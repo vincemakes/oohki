@@ -1,0 +1,95 @@
+// Finding another program, and running it so that it does not outlive its reason.
+import { spawn, type ChildProcess } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import type { Duplex, Readable, Writable } from "node:stream";
+
+/** Of Oohki's own environment. Everything else may be a secret, or make the program use another account than the one the person
+ *  has signed in with. */
+const PASSED_ON = /^(PATH|HOME|USER|LOGNAME|SHELL|LANG|LC_.*|TZ|TERM|TMPDIR|XDG_\w+|(https?|all|no)_proxy|NODE_EXTRA_CA_CERTS|CLAUDE_CONFIG_DIR|CODEX_HOME)$/i;
+export const passedOn = (env: NodeJS.ProcessEnv): Record<string, string> => Object.fromEntries(Object.entries(env).filter(([n, v]) => v !== undefined && PASSED_ON.test(n)) as [string, string][]);
+
+function on(where: string, name: string): string | undefined {
+	return where.split(":").filter((d) => d.startsWith("/")).map((d) => path.join(d, name)).find((f) => { try { fs.accessSync(f, fs.constants.X_OK); return fs.statSync(f).isFile(); } catch { return false; } });
+}
+
+/** Started from the Dock, Oohki is told of the system's folders only. Where the person's own programs are, their shell knows. */
+function shellPath(env: NodeJS.ProcessEnv): Promise<string> {
+	return new Promise((done) => {
+		let out = "";
+		const child = spawn(env["SHELL"] ?? "/bin/sh", ["-ilc", `printf '\\n%s\\n' "oohki:$PATH"`], { env, detached: true, stdio: ["ignore", "pipe", "ignore"], timeout: 5_000, killSignal: "SIGKILL" });
+		child.stdout.setEncoding("utf8").on("data", (s: string) => { out += s; });
+		child.once("error", () => done(""));
+		child.once("close", () => done(/^oohki:(.*)$/m.exec(out)?.[1] ?? ""));
+	});
+}
+
+/** `path`: with which it finds what it needs itself. */
+export async function find(name: string, env: NodeJS.ProcessEnv): Promise<{ readonly program: string; readonly path: string } | undefined> {
+	const here = env["PATH"] ?? "", program = on(here, name);
+	if (program) return { program, path: here };
+	const theirs = await shellPath(env), found = on(theirs, name);
+	return found ? { program: found, path: theirs } : undefined;
+}
+
+/** What it prints, whatever it ends with. Undefined when it takes too long or cannot be started. */
+export function printed(program: string, args: readonly string[], env: Record<string, string>, ms: number): Promise<string | undefined> {
+	return new Promise((done) => {
+		let out = "";
+		const child = spawn(program, args, { env, stdio: ["ignore", "pipe", "ignore"], timeout: ms, killSignal: "SIGKILL" });
+		child.stdout.setEncoding("utf8").on("data", (s: string) => { out += s; });
+		child.once("error", () => done(undefined));
+		child.once("close", (_, signal) => done(signal ? undefined : out));
+	});
+}
+
+/** The guard holds a line to Oohki (3). When it breaks, because the work is over, the person said stop, or Oohki is gone, also
+ *  after kill -9, everyone in the group is told to end, and ended three seconds later. */
+const AROUND = `( trap "" TERM HUP INT; read -r _ <&3; kill -TERM -$$; sleep 3; kill -KILL -$$ ) </dev/null >/dev/null 2>&1 &
+exec "$@" 3<&-`;
+
+export interface Guarded {
+	readonly pid: number | undefined;
+	/** One message, as a line of JSON. */
+	readonly send: (message: object) => void;
+	/** Nothing more will be sent. */
+	readonly close: () => void;
+	readonly end: () => void;
+	/** `complained`: the end of what it said about errors. */
+	readonly over: Promise<{ readonly code: number | null; readonly complained: string }>;
+}
+
+/** Runs a program that speaks in lines of JSON. */
+export function guarded(program: string, args: readonly string[], { cwd, env, hear }: { readonly cwd: string; readonly env: Record<string, string>; readonly hear: (message: Record<string, any>) => void }): Guarded {
+	const child: ChildProcess = spawn("/bin/sh", ["-c", AROUND, "sh", program, ...args], { cwd, env, detached: true, stdio: ["pipe", "pipe", "pipe", "pipe"] });
+	const [to, out, err, line] = child.stdio as unknown as [Writable, Readable, Readable, Duplex];
+	let rest = "", complained = "";
+	for (const s of [to, out, err, line]) s.on("error", () => {});
+	out.setEncoding("utf8").on("data", (s: string) => {
+		const lines = (rest + s).split("\n");
+		rest = lines.pop()!;
+		for (const l of lines) { let m: unknown; try { m = JSON.parse(l); } catch { continue; } if (typeof m === "object" && m !== null) hear(m as Record<string, any>); }
+	});
+	err.setEncoding("utf8").on("data", (s: string) => { complained = (complained + s).slice(-4_000); });
+	const end = (): void => { line.end(); };
+	return {
+		pid: child.pid, end,
+		send: (message) => { if (to.writable) to.write(`${JSON.stringify(message)}\n`); },
+		close: () => { to.end(); },
+		over: new Promise((done) => {
+			child.once("error", () => done({ code: null, complained }));
+			child.once("exit", (code) => {
+				// What it started and left behind goes too. Something of that may hold on to its output, so that is not waited for long.
+				end();
+				const all = setTimeout(() => done({ code, complained }), 500);
+				child.once("close", () => { clearTimeout(all); done({ code, complained }); });
+			});
+		}),
+	};
+}
+
+/** Whether anyone is left in the group a program began. */
+export const isThere = (pid: number): boolean => { try { process.kill(-pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "EPERM"; } };
+
+/** Without what looks like a key. */
+export const masked = (text: string): string => text.replace(/\b(sk|pk|eyJ)[-_.\w]{8,}|\b(Bearer|Basic)\s+\S+/g, "[left out]");
