@@ -283,6 +283,22 @@ export class Bots {
 	facts(botId: string): Fact[] { return this.#memoryOf(botId).facts(); }
 	fact(botId: string, n: number): Fact | undefined { return this.#memoryOf(botId).find(n)?.fact; }
 
+	/** The person changes themselves what is kept. Words they write there are theirs like any they say: they take the place of the old ones. */
+	correct(botId: string, n: number, { quote, note }: { readonly quote: string; readonly note?: string | undefined }): boolean {
+		const memory = this.#memoryOf(botId), facts = memory.facts(), old = facts.find((f) => f.n === n), one = (s = "") => s.replace(/\s+/g, " ").trim(), words = one(quote), meant = one(note) || undefined;
+		if (!old || !words) return false;
+		if (old.quote === words && old.note === meant) return true;
+		// The new one first, as when a Bot does it: one too many for a moment, never one too few.
+		if (!facts.some((f) => f.n !== n && f.quote === words && f.note === meant)) memory.keep({ n: this.#lines.number(`fact of ${botId}`), said: day(this.#now(), this.#zone), quote: words, note: meant });
+		memory.remove(n);
+		this.#lines.closeStretch(botId);
+		return true;
+	}
+	/** They take one back, */
+	forget(botId: string, n: number): boolean { const ok = this.#memoryOf(botId).remove(n); if (ok) this.#lines.closeStretch(botId); return ok; }
+	/** and want it again. */
+	restore(botId: string, n: number): boolean { const ok = this.#memoryOf(botId).restore(n); if (ok) this.#lines.closeStretch(botId); return ok; }
+
 	/** What a step changed in memory. `undoable`: it is still as the step left it. What was changed again since is undone from
 	 *  the newest change backwards, or two facts that exclude each other would both hold. */
 	memoryChange(execution: string): { readonly added?: Fact; readonly removed?: Fact; readonly undone: boolean; readonly undoable: boolean } | undefined {

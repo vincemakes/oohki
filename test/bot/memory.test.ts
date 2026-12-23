@@ -70,6 +70,36 @@ test("undo in every order: two that exclude each other never both hold, and in t
 	}
 });
 
+test("the person can put other words in the place of what is kept: the Bot is told those from the next line on, and the old ones no more", async () => {
+	const old = "I fly in the morning.", s = set(doing({ [old]: [remember({ quote: old, note: "short trips" })] })); s.bots.say("nest", old); await s.bots.answer("nest", await cardOf(s.bots), true); await s.bots.quiet(); const { execution } = s.bots.turns("nest")[0]!.steps[0]!;
+	assert.equal(s.bots.correct("nest", 1, { quote: "  I fly at noon,\n\nNote: or not at all.  ", note: "short trips" }), true); assert.deepEqual(facts(s), [[2, "I fly at noon, Note: or not at all.", "short trips"]]); assert.equal(fs.readFileSync(path.join(s.home, "bots/nest/memory/2.md"), "utf8"), "---\nsaid: 2026-12-23\n---\nI fly at noon, Note: or not at all.\n\nNote: short trips\n");
+	await say(s.bots, "so?"); const { system } = s.log.at(-1)!; assert.match(system, /\[2\] \(2026-12-23\) I fly at noon/); assert.ok(!system.includes(old), system); assert.equal(s.bots.memoryChange(execution!)!.undoable, false); assert.equal(s.bots.undoMemory(execution!), false, "both would hold");
+	// Without a note, nothing new, nothing at all, and what is not there.
+	assert.equal(s.bots.correct("nest", 2, { quote: "I fly at noon." }), true); assert.deepEqual(facts(s), [[3, "I fly at noon."]]); assert.equal(s.bots.correct("nest", 3, { quote: " I fly at noon. " }), true); assert.deepEqual(facts(s), [[3, "I fly at noon."]]);
+	for (const [n, quote] of [[3, " \n "], [1, "x"], [9, "x"]] as const) assert.equal(s.bots.correct("nest", n, { quote }), false); assert.deepEqual(facts(s), [[3, "I fly at noon."]]);
+	await s.bots.close();
+});
+
+test("words that are kept already are not kept twice when another fact is given them", async () => {
+	const [A, B] = ["I eat no fish.", "I sleep late."], s = set(doing({ [A]: [remember({ quote: A })], [B]: [remember({ quote: B })] })); await say(s.bots, A); await say(s.bots, B);
+	assert.equal(s.bots.correct("nest", 2, { quote: A }), true); assert.deepEqual(facts(s), [[1, A]]); await s.bots.close();
+});
+
+test("the person can take back what is kept, and want it again: the next line knows", async () => {
+	const said = "I eat no fish.", s = set(doing({ [said]: [remember({ quote: said })] })), told = async () => { await say(s.bots, "so?"); return s.log.at(-1)!.system.includes("fish"); }; const { steps } = await say(s.bots, said);
+	assert.equal(s.bots.forget("nest", 1), true); assert.deepEqual(facts(s), []); assert.equal(await told(), false); assert.equal(s.bots.forget("nest", 1), false); assert.equal(s.bots.memoryChange(steps[0]!.execution!)!.undoable, false);
+	assert.equal(s.bots.restore("nest", 1), true); assert.deepEqual(facts(s), [[1, said]]); assert.equal(await told(), true); assert.equal(s.bots.restore("nest", 1), false); assert.equal(s.bots.memoryChange(steps[0]!.execution!)!.undoable, true); await s.bots.close();
+});
+
+test("what the person changes while the Bot is at work, its next line knows too", async () => {
+	const said = "I eat no fish.", ways: readonly [string, (s: ReturnType<typeof set>) => boolean, RegExp][] = [["correct", (s) => s.bots.correct("nest", 1, { quote: "I eat no meat." }), /no meat/], ["forget", (s) => s.bots.forget("nest", 1), /^(?!.*no fish)/s], ["restore", (s) => s.bots.forget("nest", 1) && s.bots.restore("nest", 1), /no fish/]];
+	for (const [way, change, knows] of ways) {
+		const g = gate(), s = set(async ({ line, step }) => { if (line === said && !step) return remember({ quote: said }); if (line === "wait") await g.shut; return "ok"; });
+		await say(s.bots, said); s.bots.say("nest", "wait"); await until(() => s.log.at(-1)!.line === "wait"); assert.equal(change(s), true, way); g.open(); await s.bots.quiet(); await say(s.bots, "so?");
+		const asked = JSON.stringify(s.log.at(-1)!.request); assert.match(asked, knows, way); assert.equal(way === "correct" && asked.includes("no fish"), false); await s.bots.close();
+	}
+});
+
 test("of two facts from one line only the one taken back is no longer retold", async () => {
 	const line = "I eat no fish. I sleep late.", s = set(doing({ [line]: [remember({ quote: "I eat no fish." }), remember({ quote: "I sleep late." })] }));
 	const { steps } = await say(s.bots, line); s.bots.undoMemory(steps[0]!.execution!); await say(s.bots, "so?"); const { system } = s.log.at(-1)!; assert.ok(!system.includes("fish")); assert.match(system, /They: .*taken back.* I sleep late\./); await s.bots.close();
