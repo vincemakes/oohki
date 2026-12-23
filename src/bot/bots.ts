@@ -284,6 +284,16 @@ export class Bots {
 	sites(botId: string): string[] { return this.#sites.get(this.#bot(botId).id)!.all(); }
 	closeSite(botId: string, site: string): boolean { return this.#sites.get(this.#bot(botId).id)!.remove(site); }
 
+	/** Whether the person has said yes to this very call. The log says so, also after a crash. */
+	agreed(session: string, call: string): boolean {
+		const events = this.#service.events(session), from = events.findLastIndex((e) => e.type === "tool_call_end" && e.callId === call), asked = events.slice(from + 1).find((e) => e.type === "permission_requested" && e.callId === call);
+		return from >= 0 && asked?.type === "permission_requested" && events.some((e) => e.type === "permission_decided" && e.decisionId === asked.decisionId && e.decision === "approved");
+	}
+	/** Where a path leads, and the folder that makes it reachable for this Bot: its own, or one that is opened to it. */
+	reaches(botId: string, given: string): { readonly full: string; readonly by: string; readonly own: boolean } | undefined {
+		const r = this.#reachOf(botId), by = r.root(given);
+		return by === undefined ? undefined : { full: r.full(given), by, own: by === r.own };
+	}
 	/** A path as the Bot gave it, and as the person would write it. */
 	place(botId: string, given: string): { readonly full: string; readonly shown: string } { const r = this.#reachOf(botId); return { full: r.full(given), shown: r.shown(given) }; }
 
@@ -414,7 +424,8 @@ export class Bots {
 			name: "oohki-asking",
 			// The model does not answer and is asked again, for up to three minutes. That is not in the log, so it is told from here.
 			hooks: { onRetry: async ({ code }) => { this.#trying.set(session, code); const line = this.#lines.next(bot.id); if (line) this.#changed(line.id); } },
-			approvals: [{ decide: ({ name, input }) => ({ action: byName.get(name)?.asks?.(input as Readonly<Record<string, unknown>>, session) === false ? "allow" : "ask" }) }],
+			// Nobody can say whether it has to be asked for: then it is.
+			approvals: [{ decide: async ({ name, input }) => { let asks: boolean | undefined = true; try { asks = await byName.get(name)?.asks?.(input as Readonly<Record<string, unknown>>, session); } catch { /* asked */ } return { action: asks === false ? "allow" : "ask" }; } }],
 		};
 		return createAgent({
 			...connection, store: this.#store, systemPrompt: stretch.prompt, tools: tools.map((t) => t.tool), toolTable: "off", extensions: [asking],
