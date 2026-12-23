@@ -121,7 +121,8 @@ const en = {
 	gone: "Oohki is not running. This page comes back by itself when it is.",
 	notSent: "Not sent. Your line is still here.", tooLong: "Not sent: this is too long for one line. It is still here.",
 	noToken: "Open Oohki with the address it printed when it started.", noTokenMore: "It ends with a long code. Only a page that was opened with it may talk to Oohki.",
-	desktop: { view: "View", ended: "Oohki has ended", endedMore: "Something went wrong. Open it again: whatever it was doing goes on from where it was." },
+	desktop: { done: (by: string, title: string, files: number) => `${by} is done with \u201c${title}\u201d.${files ? ` ${files} ${files === 1 ? "file" : "files"} changed.` : ""}`, failed: (by: string, title: string) => `${by} could not finish \u201c${title}\u201d.`,
+		view: "View", ended: "Oohki has ended", endedMore: "Something went wrong. Open it again: whatever it was doing goes on from where it was." },
 	model: {
 		title: "Choose a model", why: "Oohki has no model of its own. You bring one, and pay its service directly.",
 		where: "Where it comes from", address: "Address", key: "Key", keyOptional: "Key, if it wants one", keyHint: "Leave empty to use the one you gave before",

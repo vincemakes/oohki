@@ -8,13 +8,13 @@ import { Oohki } from "../../src/app/oohki.ts";
 import { serve, type Served } from "../../src/app/server.ts";
 import { newHome, until } from "../bot/scripted.ts";
 
-/** A model service that speaks OpenAI's API and wants one key. Everything it hears is kept. */
-export async function service(key: string, answer: (messages: { role: string; content: unknown }[], tools: string) => string | { tool: string; input: object }) {
+/** A model service that speaks OpenAI's API and wants one key, or null: none. Everything it hears is kept. */
+export async function service(key: string | null, answer: (messages: { role: string; content: unknown }[], tools: string) => string | { tool: string; input: object }) {
 	let refused = false; const heard: { url: string; key: string | undefined }[] = [];
 	const server = http.createServer(async (req, res) => {
 		heard.push({ url: req.url!, key: req.headers.authorization });
 		let body = ""; for await (const c of req) body += c;
-		if (refused || req.headers.authorization !== `Bearer ${key}`) { res.writeHead(401, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: `Incorrect API key provided: ${String(req.headers.authorization).slice(7)}.` } })); return; }
+		if (refused || key !== null && req.headers.authorization !== `Bearer ${key}`) { res.writeHead(401, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: `Incorrect API key provided: ${String(req.headers.authorization).slice(7)}.` } })); return; }
 		if (req.url!.endsWith("/models")) { res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ data: [{ id: "small" }, { id: "large", context_length: 50_000 }] })); return; }
 		const given = JSON.parse(body), does = answer(given.messages, JSON.stringify(given.tools ?? [])), send = (delta: object, finish: string | null = null) => res.write(`data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", model: "small", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`);
 		res.writeHead(200, { "content-type": "text/event-stream" });

@@ -3,9 +3,12 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { app, BrowserWindow, dialog, Menu, nativeTheme, powerMonitor, session, shell, utilityProcess, type MenuItemConstructorOptions, type UtilityProcess } from "electron";
+import { app, BrowserWindow, dialog, Menu, nativeTheme, Notification, powerMonitor, session, shell, utilityProcess, type MenuItemConstructorOptions, type UtilityProcess } from "electron";
+import type { PageBot } from "../app/api.ts";
 import type { Word } from "../app/main.ts";
+import { eventsOf, heard } from "../web/heard.ts";
 import { t } from "../web/texts.ts";
+import { calls, waiting, type Call } from "./calls.ts";
 
 const home = process.env["OOHKI_HOME"] ?? path.join(os.homedir(), ".oohki"), own = path.join(home, "window"), sizeFile = path.join(own, "size.json");
 /** For tests: all of it happens, and nobody sees it. */
@@ -13,9 +16,16 @@ const unseen = process.env["OOHKI_UNSEEN"] === "1";
 
 let beside: UtilityProcess | null = null, window: BrowserWindow | null = null, address = "", ending = false;
 
-function show(): void {
+/** `to`: the conversation, and the line in it. */
+function show(to?: Pick<Call, "bot" | "line">): void {
 	if (!address) return;
-	if (window) { if (!unseen) { if (window.isMinimized()) window.restore(); window.show(); } return; }
+	const place = to ? `/${to.bot}${to.line === undefined ? "" : `/${to.line}`}` : "";
+	if (window) {
+		// The page is there and has the token: only the end of its address is another.
+		if (to) void window.loadURL(address.replace(/#.*/, `#${place}`)).catch(() => {});
+		if (!unseen) { if (window.isMinimized()) window.restore(); window.show(); }
+		return;
+	}
 	const size = fs.existsSync(sizeFile) ? JSON.parse(fs.readFileSync(sizeFile, "utf8")) as { width: number; height: number } : { width: 1320, height: 840 };
 	const w = window = new BrowserWindow({
 		...size, minWidth: 380, minHeight: 480, show: false, title: "Oohki", titleBarStyle: "hidden", trafficLightPosition: { x: 19, y: 23 },
@@ -24,7 +34,46 @@ function show(): void {
 	w.once("ready-to-show", () => { if (!unseen) w.show(); });
 	w.on("close", () => { const { width, height } = w.getNormalBounds(); fs.writeFileSync(sizeFile, JSON.stringify({ width, height })); });
 	w.on("closed", () => { window = null; });
-	void w.loadURL(address);
+	w.on("focus", seen);
+	w.webContents.on("did-navigate-in-page", seen);
+	void w.loadURL(address + place).catch(() => {});
+}
+
+let bots: readonly PageBot[] | undefined, count = 0;
+/** What they were called for and have not looked at. */
+const open = new Map<string, { readonly call: Call; readonly note: Notification }>();
+/** Whose conversation they have before them. The chief's address is the plain one. */
+const inView = (): string | undefined => window?.isFocused() ? /^#\/([\w-]+)/.exec(new URL(window.webContents.getURL()).hash)?.[1] ?? bots?.[0]?.id : undefined;
+
+function away(is: (call: Call) => boolean): void { for (const [id, { call, note }] of open) if (is(call)) { open.delete(id); note.close(); } }
+function seen(): void { const bot = inView(); if (bot) away((c) => c.bot === bot); }
+
+function call(c: Call): void {
+	if (c.bot === inView()) return;
+	const note = new Notification({ title: c.title, body: c.body });
+	note.on("click", () => { open.delete(c.id); show(c); });
+	open.set(c.id, { call: c, note });
+	if (unseen) console.log(`call: ${c.title}: ${c.body}`); else note.show();
+}
+
+/** Listens as the page does, also while there is none. */
+async function follow(): Promise<void> {
+	const { origin, hash } = new URL(address);
+	while (beside && !ending) {
+		try {
+			for await (const e of eventsOf(await fetch(`${origin}/api/live`, { headers: { authorization: `Bearer ${hash.slice(1)}` } }))) {
+				const now = heard(bots ?? [], e), wait = waiting(now), ids = new Set(wait.map((c) => c.id));
+				// What was there before the first look is in the window that opens now.
+				if (bots) for (const c of calls(bots, now)) call(c);
+				bots = now;
+				away((c) => c.waits && !ids.has(c.id));
+				if (count === wait.length) continue;
+				count = wait.length;
+				if (unseen) console.log(`waits: ${count}`); else app.setBadgeCount(count);
+			}
+		} catch { /* asked again below */ }
+		await new Promise((r) => setTimeout(r, 1000));
+	}
 }
 
 /** The window stays with Oohki's own page. A link in an answer opens where the person opens links. */
@@ -56,7 +105,7 @@ function start(): void {
 	session.defaultSession.setPermissionCheckHandler(() => false);
 	let wrong = "";
 	const child = beside = utilityProcess.fork(path.join(import.meta.dirname, "../app/main.ts"), [], { serviceName: "Oohki", stdio: "inherit", execArgv: ["--disable-warning=ExperimentalWarning"] });
-	child.on("message", (word: Word) => { if ("at" in word) { address = word.at; show(); } else wrong = word.wrong; });
+	child.on("message", (word: Word) => { if ("at" in word) { address = word.at; show(); void follow(); } else wrong = word.wrong; });
 	child.once("exit", () => {
 		beside = null;
 		if (!ending) { if (unseen) console.log(`ended: ${wrong}`); else dialog.showErrorBox(t.desktop.ended, wrong || t.desktop.endedMore); }
@@ -71,8 +120,8 @@ app.setName("Oohki");
 fs.mkdirSync(own, { recursive: true, mode: 0o700 });
 app.setPath("userData", own);
 if (unseen) app.setActivationPolicy?.("accessory");
-app.on("activate", show);
-app.on("second-instance", show);
+app.on("activate", () => show());
+app.on("second-instance", () => show());
 // Closing the window ends nothing: Oohki goes on, and the Dock brings it back.
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
 app.on("before-quit", (e) => {

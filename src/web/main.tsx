@@ -5,7 +5,7 @@ import "./avatar.ts";
 import { Thread } from "./chat.tsx";
 import { Hire } from "./hire.tsx";
 import { Icon } from "./icons.tsx";
-import { ask, listen, look, RefusedError, watch, type Known } from "./live.ts";
+import { ask, listen, look, moved, RefusedError, stand, start, watch, type Known, type Place } from "./live.ts";
 import { ChooseModel } from "./model.tsx";
 import { moodOf, type Mood } from "./mood.ts";
 import { Panel } from "./panel.tsx";
@@ -32,7 +32,7 @@ const noRoomForSide = matchMedia("(max-width:860px)"), noRoomForPanel = matchMed
 
 function App(): ReactNode {
 	const known = useSyncExternalStore(watch, look), side = useBeside("oohki-side-hidden", noRoomForSide), panel = useBeside("oohki-panel-hidden", noRoomForPanel);
-	const [at, setAt] = useState<{ readonly bot: string; readonly line?: number }>({ bot: "" }), [dialog, setDialog] = useState<"settings" | "model" | "own" | "hire" | null>(null);
+	const [at, setAt] = useState<Place>(start), [dialog, setDialog] = useState<"settings" | "model" | "own" | "hire" | null>(null);
 	const bot = known.bots.find((b) => b.id === at.bot) ?? known.bots[0], seen = useSeen(bot);
 	const own = !!bot?.model, choose = useCallback((): void => setDialog(own ? "own" : "model"), [own]), away = (): void => { if (side.over) side.show(false); if (panel.over) panel.show(false); };
 	// At the document: the button that was pressed may be gone, and with it the place where the keys go.
@@ -41,6 +41,9 @@ function App(): ReactNode {
 		document.addEventListener("keydown", key);
 		return () => document.removeEventListener("keydown", key);
 	});
+	useEffect(() => moved(setAt), []);
+	const other = bot && bot !== known.bots[0] ? bot.id : undefined, there = !!bot;
+	useEffect(() => { if (there) stand(other); }, [there, other]);
 	if (known.link === "opening") return null;
 	if (known.link === "closed" || !bot) return <main className="shut ink"><oohki-avatar size={104} state="sleep" /><h1>{t.noToken}</h1><p>{t.noTokenMore}</p></main>;
 	const mood = moodOf(known, bot), first = !bot.turns.length, go = (id: string, line?: number): void => { setAt(line === undefined ? { bot: id } : { bot: id, line }); if (side.over) side.show(false); };
