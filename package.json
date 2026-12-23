@@ -10,15 +10,27 @@
 	},
 	"scripts": {
 		"prepare": "git config core.hooksPath .githooks || true",
-		"check": "tsc --noEmit && node scripts/check-layers.ts && node scripts/check-names.ts && node scripts/check-cjk.ts",
-		"test": "node --test --test-concurrency=4 --test-timeout=30000 \"test/**/*.test.ts\""
+		"build": "node scripts/build.ts",
+		"start": "node scripts/build.ts && node --disable-warning=ExperimentalWarning src/app/main.ts",
+		"check": "tsc --noEmit && tsc --noEmit -p src/web && node scripts/check-layers.ts && node scripts/check-names.ts && node scripts/check-cjk.ts",
+		"test": "node --test --test-concurrency=4 --test-timeout=60000 \"test/**/*.test.ts\""
 	},
 	"devDependencies": {
 		"@types/node": "^22.0.0",
+		"@types/react": "19.3.4",
+		"@types/react-dom": "19.3.0",
+		"esbuild": "0.28.2",
+		"markdown-to-jsx": "9.12.0",
+		"playwright-core": "1.66.1",
+		"react": "19.3.1",
+		"react-dom": "19.3.1",
 		"typescript": "7.1.2"
 	},
 	"dependencies": {
 		"@vincemakes/kiso-core": "0.62.0",
+		"@vincemakes/kiso-provider-anthropic": "0.62.0",
+		"@vincemakes/kiso-provider-openai": "0.62.0",
+		"@vincemakes/kiso-provider-openai-responses": "0.62.0",
 		"@vincemakes/kiso-runtime": "0.62.0",
 		"@vincemakes/kiso-server": "0.62.0"
 	}

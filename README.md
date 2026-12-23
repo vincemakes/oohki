@@ -6,7 +6,19 @@ Oohki runs on your own computer. While the computer is on, it keeps working on w
 commitments, wakes for a reason, and finishes with evidence instead of a claim. When the computer is off, it sleeps; when
 it starts again, it catches up and continues.
 
-> Status: just started. Nothing here is ready to use yet.
+> Status: early. One Bot, one conversation, its memory, and a page to talk to it. It has no hands yet: no files, no web, no
+> schedule. It has not been used with a real model for long.
+
+## Try it
+
+Node 22.18 or later, and a key for a model or a model on your own computer.
+
+```bash
+npm install
+npm start
+```
+
+Open the address it prints, all of it. Everything Oohki keeps is in `~/.oohki`; keys are in your Mac's keychain.
 
 ## Route
 
@@ -26,8 +38,8 @@ Node 22.18 or later.
 
 ```bash
 npm install
-npm run check   # types, layers
-npm test
+npm run check   # types, layers, private names, language
+npm test        # needs Chrome for the tests of the page
 ```
 
 ## Contributing
