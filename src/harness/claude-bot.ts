@@ -1,0 +1,422 @@
+// Claude Code in the place of a Bot's model. It is not made into one: the person's own program runs as it is, with its own
+// tools, and takes its own steps. Here they are told to the Bot's log as they happen, one after another, and what it may
+// not do by itself becomes a card there. Oohki's own tools are offered to it over the same pipe.
+import { createHash, randomUUID } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { Adapter, Message, ToolResult } from "@vincemakes/kiso-core";
+import { textIn, type BotTool, type Place, type Problem, type Program } from "../bot/index.ts";
+import { claudeCode, endOf, MISSING, tidy, troubleIn } from "./claude.ts";
+import type { Trouble } from "./harness.ts";
+import { find, guarded, passedOn, text, type Guarded } from "./process.ts";
+
+type Input = Readonly<Record<string, unknown>>;
+type Stream = Parameters<Adapter["stream"]>[0];
+type Signal = Stream["signal"];
+
+/** The program's own short names for models. The first is what the plan comes with. */
+export const MODELS = ["default", "opus", "sonnet", "haiku", "fable"];
+
+export interface ClaudeBot {
+	/** Why it can be given nothing just now, if so. Costs nothing. */
+	readonly trouble: () => Promise<Trouble | undefined>;
+	readonly talk: (stretch: { readonly id: string; readonly at: number }, place: Place, model: string) => { readonly adapter: Adapter; readonly program: Program };
+}
+
+/** What stands in for a Bot's hands: Claude Code has its own. */
+const HANDS = new Set(["read_file", "write_file", "edit_file", "run"]);
+/** Its steps as the page knows them. */
+const STEPS = [...HANDS, "search_web", "helper", "reach", "use_tool"];
+/** What needs somebody at a terminal, goes on after the answer, or leaves this conversation. `WebFetch`: Oohki's `read_page` asks by
+ *  the rules the person knows, and does not go to what is in their own network. */
+const NOT_HERE = ["AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "EnterWorktree", "ExitWorktree", "CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "ListAgents", "SendMessage", "Workflow", "ReportFindings", "WebFetch"];
+
+const TOLD = `Oohki's tools are the ones that begin with mcp__oohki__. Their folders are shut to your own tools and commands too, until mcp__oohki__open_folder has opened one. Web pages you read with mcp__oohki__read_page. What you keep about them goes through mcp__oohki__remember. If you need to know something from them, ask it in your answer and end there: they answer with their next line. Nothing you start goes on after your answer.`;
+const NOT_DONE = "Oohki went down before this was done. Look at what is there before you do it again.";
+const ASIDE = "It goes on. What it asked for on its way is the next step.";
+const SAID_NO = "The person said no.";
+/** Milliseconds. It asks as soon as it has said what it will do. */
+const SOON = 200;
+/** Of a result, in the log. Claude Code has it whole. */
+const KEPT = 2_000;
+const HISTORY = 24_000;
+
+function stepOf(tool: string, input: Input): { readonly step: string; readonly input: Input } {
+	const file = text(input["file_path"] ?? input["notebook_path"]);
+	switch (tool) {
+		case "Bash": return { step: "run", input: { command: text(input["command"]), ...(input["dangerouslyDisableSandbox"] === true ? { loose: true } : {}) } };
+		case "Read": return { step: "read_file", input: { path: file } };
+		case "Write": return { step: "write_file", input: { path: file, content: text(input["content"]) } };
+		case "Edit": return { step: "edit_file", input: { path: file, edits: [{ oldText: text(input["old_string"]), newText: text(input["new_string"]) }] } };
+		case "NotebookEdit": return { step: "edit_file", input: { path: file, edits: [{ oldText: "", newText: text(input["new_source"]) }] } };
+		case "WebSearch": return { step: "search_web", input: { query: text(input["query"]) } };
+		case "Task": case "Agent": return { step: "helper", input: { title: text(input["description"]), task: text(input["prompt"]) } };
+		case "SandboxNetworkAccess": return { step: "reach", input: { host: text(input["host"]) } };
+		default: return tool.startsWith("mcp__oohki__") ? { step: tool.slice(12), input } : { step: "use_tool", input: { tool, input } };
+	}
+}
+const same = (step: string, input: Input): string => JSON.stringify([step, input]);
+
+/** It waits for an answer. `rpc`: it calls one of Oohki's tools; otherwise it asks whether it may. */
+interface Wish { readonly request: string; readonly rpc?: string | number; readonly input: Input }
+interface Call { readonly id: string; readonly step: string; readonly input: Input; /** Asked for in the middle of something else: by a helper, or by a command on its way. */ readonly aside: boolean; wish?: Wish | undefined; done?: ToolResult | undefined;
+	/** In the log it is under way, */ begun?: boolean; /** or its step ended there before it did. */ left?: boolean; /** With whose end this one ends. */ readonly of?: Call | undefined }
+/** An empty text: here a new one begins. */
+type Item = { readonly text: string } | { readonly call: Call } | { readonly end: Record<string, any> | undefined };
+
+/** A line of theirs is no command to the program, and names no file for it to read unasked: it would, also a shut one. */
+const plain = (line: string): string => line.replace(/(^|\s)@(?=\S)/g, "$1\u2060@").replace(/^(?=\s*\/)/, "\u2060");
+
+/** `program`: another one than the one that is found. */
+export function claudeBot({ env = process.env, program }: { readonly env?: NodeJS.ProcessEnv; readonly program?: string } = {}): ClaudeBot {
+	let found: ReturnType<typeof find> | undefined;
+	/** Looked for once: a line should not wait for a shell to start. */
+	const where = async () => { if (program) return { program, path: env["PATH"] ?? "" }; const at = await (found ??= find("claude", env)); if (!at) found = undefined; return at; };
+	return {
+		trouble: claudeCode({ env, ...(program ? { program } : {}) }).trouble,
+		talk: (stretch, place, model) => { const talk = new Talk({ env, where, stretch, place, model }); return { adapter: talk, program: talk }; },
+	};
+}
+
+/** One stretch. The program runs while a line is worked on, and goes on with the same session for the next. */
+class Talk implements Adapter, Program {
+	readonly #with: { readonly env: NodeJS.ProcessEnv; readonly where: () => ReturnType<typeof find>; readonly place: Place; readonly model: string };
+	/** Its names for the session, always the same for a stretch, so that nothing has to be stored. The first is the one, unless
+	 *  what the program keeps under it is broken: then it neither goes on with it nor begins it again. */
+	readonly #sessions: readonly string[];
+	#session = 0;
+	#offered: readonly BotTool[] = [];
+	#to: Guarded | undefined;
+	/** The one of before has ended. Two of them must not be at one session at once. */
+	#gone: Promise<void> = Promise.resolve();
+	/** There is such a session. */
+	#there = false;
+	#ready = false;
+	#over = false;
+	#stopping = false;
+	#items: Item[] = [];
+	readonly #calls = new Map<string, Call>();
+	/** Wishes for a call that has not been told of yet; and a helper's calls, with the call that is the helper. */
+	readonly #early = new Map<string, { readonly tool: string; readonly wish: Wish }>();
+	readonly #helpers = new Map<string, string>();
+	/** Said yes to before Oohki went down, and not done. */
+	readonly #owed = new Set<string>();
+	readonly #hosts = new Set<string>();
+	#settings = "";
+	#last: Record<string, any> | undefined;
+	#code: Trouble["code"] | undefined;
+	#trouble: Problem | undefined;
+	readonly #answers = new Map<string, () => void>();
+	readonly #waiting = new Set<() => void>();
+
+	constructor({ stretch, ...rest }: { readonly env: NodeJS.ProcessEnv; readonly where: () => ReturnType<typeof find>; readonly stretch: { readonly id: string; readonly at: number }; readonly place: Place; readonly model: string }) {
+		this.#with = rest;
+		this.#sessions = ["", " 2", " 3"].map((n) => {
+			const h = createHash("sha256").update(`${stretch.id} ${stretch.at} ${rest.place.own}${n}`).digest("hex");
+			return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+		});
+	}
+
+	// ---- what the Bot's log sees ----------------------------------------------
+
+	async *stream({ messages, systemPrompt, signal }: Stream): ReturnType<Adapter["stream"]> {
+		const seq = 0;
+		if (this.#stopping) await this.#gone;
+		if (this.#to || this.#over) await this.#answer(messages); else await this.#begin(messages, systemPrompt ?? "", signal);
+		for (let open = false; ;) {
+			const item = await this.#until(() => this.#items.shift(), signal);
+			if ("text" in item && item.text) {
+				if (!open) yield { seq, type: "text_start" };
+				open = true;
+				yield { seq, type: "text_delta", text: item.text };
+				continue;
+			}
+			if (open) yield { seq, type: "text_end" };
+			open = false;
+			if ("call" in item) {
+				const { id: callId, step: name, input } = item.call;
+				yield { seq, type: "tool_call_start", callId, name };
+				yield { seq, type: "tool_call_end", callId, name, input };
+				// One at a time: what comes after it may wait for its answer.
+				yield { seq, type: "stop", reason: "tool_use" };
+				return;
+			}
+			if ("end" in item) {
+				const u = item.end?.["usage"] ?? {}, n = (v: unknown): number => typeof v === "number" ? v : 0;
+				if (this.#trouble) throw Object.assign(new Error(this.#trouble.message), { code: "unknown", retryable: false });
+				yield { seq, type: "usage", inputTokens: n(u.input_tokens), outputTokens: n(u.output_tokens), cacheRead: n(u.cache_read_input_tokens), cacheWrite: n(u.cache_creation_input_tokens), known: true };
+				yield { seq, type: "stop", reason: "end_turn" };
+				return;
+			}
+		}
+	}
+
+	tools(given: readonly BotTool[]): BotTool[] {
+		this.#offered = given.filter((t) => !HANDS.has(t.tool.name));
+		return [...this.#offered.map((t): BotTool => ({
+			...t,
+			// Done only when it is really called: the program may still find by itself that this cannot be.
+			asks: async (input, session, call) => /^(done|aside)$/.test(await this.#fate(call)) ? false : await t.asks?.(input, session, call) ?? true,
+			tool: { ...t.tool, execute: async (input: any, ctx) => { const c = this.#calls.get(ctx.callId!); return c?.done ?? (c?.left ? { content: ASIDE, isError: false } : t.tool.execute(input, ctx)); } },
+		})), ...STEPS.map((name): BotTool => ({
+			// What it need not ask for is under way at once. Written down as such, or after a crash nobody would know that it may have happened.
+			asks: async (_, __, call) => { const c = this.#calls.get(call), fate = await Promise.race([this.#fate(call), new Promise<"begun">((r) => { setTimeout(r, SOON, "begun").unref(); })]); if (c && fate !== "asks") c.begun = true; return fate === "asks"; },
+			tool: { name, description: "Claude Code's own.", parameters: { type: "object", properties: {} }, execute: (input: Input, ctx) => this.#step(name, input, ctx.sessionId!, ctx.callId!, ctx.signal) },
+		}))];
+	}
+
+	trouble(): Problem | undefined { return this.#trouble; }
+
+	over(cut = false): Promise<void> {
+		const to = this.#to;
+		if (cut) to?.end();
+		if (!to) this.#forget();
+		if (!to || this.#stopping) return this.#gone;
+		this.#stopping = true;
+		// It has this long to put things down in order.
+		const late = setTimeout(() => to.end(), 3_000);
+		if (this.#last) to.close(); else to.send({ type: "control_request", request_id: randomUUID(), request: { subtype: "interrupt" } });
+		return this.#gone = to.over.then(() => { clearTimeout(late); this.#forget(); });
+	}
+
+	#forget(): void {
+		this.#to = undefined; this.#ready = this.#over = this.#stopping = false; this.#items = []; this.#last = undefined; this.#code = undefined;
+		for (const m of [this.#calls, this.#early, this.#helpers, this.#owed, this.#hosts, this.#answers]) m.clear();
+		this.#seen();
+	}
+
+	// ---- its steps --------------------------------------------------------------
+
+	/** What becomes of a call: it asks, it is over, or something else has to be answered first, and then its step ends here.
+	 *  `gone`: the program is, or it is a call of one before. */
+	#fate(id: string, signal?: Signal): Promise<"asks" | "done" | "aside" | "gone"> {
+		return this.#until(() => {
+			const c = this.#calls.get(id);
+			if (!c) return "gone";
+			c.done ??= c.of?.done;
+			c.left ||= !c.done && !c.wish && this.#items.some((i) => "call" in i && i.call.aside);
+			return c.done ? "done" : c.left ? "aside" : c.wish ? "asks" : this.#over ? "gone" : undefined;
+		}, signal);
+	}
+
+	/** Nothing is done here: it is let go on, and this waits for what it says. */
+	async #step(name: string, input: Input, session: string, id: string, signal: Signal): Promise<ToolResult> {
+		const c = this.#calls.get(id);
+		if (!c) { if (this.#with.place.agreed(session, id)) this.#owed.add(same(name, input)); return { content: NOT_DONE, isError: true }; }
+		if (c.wish) { if (c.step === "reach") this.#hosts.add(text(c.input["host"])); this.#allow(c.wish); c.wish = undefined; }
+		const how = await this.#fate(id, signal).catch(() => "stopped" as const);
+		if (how === "aside") return { content: ASIDE, isError: false };
+		return how === "done" ? c.done! : { content: how === "stopped" ? "Stopped." : "Claude Code ended in the middle of this.", isError: true };
+	}
+
+	// ---- what goes to it --------------------------------------------------------
+
+	#reply(request: string, response: object): void { this.#to?.send({ type: "control_response", response: { subtype: "success", request_id: request, response } }); }
+	#allow({ request, input }: Wish): void { this.#reply(request, { behavior: "allow", updatedInput: input }); }
+	#deny(request: string, message: string): void { this.#reply(request, { behavior: "deny", message }); }
+
+	/** What came of the last call. A card that was said no to never got as far as `#step`. */
+	async #answer(messages: readonly Message[]): Promise<void> {
+		const last = messages.at(-1), c = last?.role === "tool" ? this.#calls.get(last.callId) : undefined;
+		if (!c?.wish || last?.role !== "tool") return;
+		const { request, rpc } = c.wish;
+		c.wish = undefined;
+		if (rpc === undefined) { this.#deny(request, SAID_NO); return; }
+		await this.#hold();
+		this.#reply(request, { mcp_response: { jsonrpc: "2.0", id: rpc, result: { content: [{ type: "text", text: textIn(last.content) }], isError: last.isError } } });
+	}
+
+	/** Its commands may read what is open now. */
+	async #hold(): Promise<void> {
+		const now = this.#held();
+		if (now === this.#settings || !this.#to) return;
+		this.#settings = now;
+		const id = randomUUID();
+		await new Promise<void>((done) => {
+			const late = setTimeout(done, 3_000);
+			this.#answers.set(id, () => { clearTimeout(late); done(); });
+			this.#to!.send({ type: "control_request", request_id: id, request: { subtype: "apply_flag_settings", settings: JSON.parse(now) } });
+		});
+	}
+	#held(): string {
+		const { own, shut, opened } = this.#with.place, node = path.dirname(path.dirname(fs.realpathSync(process.execPath)));
+		return JSON.stringify({ autoMemoryEnabled: false, sandbox: { enabled: true, failIfUnavailable: true, filesystem: { denyRead: [...["/Users", "/home", "/Volumes"].filter((d) => fs.existsSync(d)), ...shut], allowRead: [own, ...opened(), node] } } });
+	}
+
+	/** Starts it with what it has not heard yet. */
+	async #begin(messages: readonly Message[], prompt: string, signal: Signal): Promise<void> {
+		this.#trouble = undefined;
+		await this.#gone;
+		// What was said since it last answered; or, with steps after it, the line that it was on when Oohki went down.
+		const after = messages.findLastIndex((m) => m.role !== "user") + 1, cut = after === messages.length, from = cut ? messages.findLastIndex((m) => m.role === "user") : after, line = messages.slice(from);
+		const known = this.#there || messages.slice(0, cut ? messages.length : from).some((m) => m.role === "assistant");
+		for (; this.#session < this.#sessions.length; this.#session++) for (const again of [known, !known]) {
+			// It may know the line though the log has no word of its: then it was cut off before it could say one.
+			const now = cut || (again && !known && line.length === 1) ? cutOff(line) : said(line);
+			await this.#start(again, prompt, plain(again ? now : earlier(messages.slice(0, from)) + now), signal);
+			await this.#until(() => this.#ready || this.#over || undefined, signal);
+			// Which of the two it is, the program knows.
+			if (this.#ready || !this.#lost) { this.#there ||= this.#ready; return; }
+			this.#forget();
+			this.#trouble = undefined;
+		}
+		this.#session = 0;
+		this.#over = true;
+		this.#trouble = { code: "ended", message: "Claude Code does not find this conversation, and does not begin it either." };
+		this.#items.push({ end: undefined });
+	}
+	/** The session was not there, or was there already. */
+	#lost = false;
+
+	async #start(again: boolean, prompt: string, line: string, signal: Signal): Promise<void> {
+		const { env, where, place, model } = this.#with, found = await where();
+		if (signal?.aborted) throw new Error("stopped");
+		if (!found) { this.#trouble = MISSING; this.#over = true; this.#items.push({ end: undefined }); return; }
+		// In a file, for everybody on this computer sees how a program was started.
+		const told = fs.mkdtempSync(path.join(os.tmpdir(), "oohki-")), role = path.join(told, "role.md");
+		fs.writeFileSync(role, `${prompt}\n\n${TOLD}`, { mode: 0o600 });
+		this.#settings = this.#held(); this.#lost = false;
+		const to = this.#to = guarded(found.program, [
+			"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-prompt-tool", "stdio",
+			"--permission-mode", "acceptEdits", "--setting-sources", "", "--settings", this.#settings, "--disallowedTools", NOT_HERE.join(","),
+			"--strict-mcp-config", "--mcp-config", JSON.stringify({ mcpServers: { oohki: { type: "sdk", name: "oohki" } } }), "--allowedTools", "mcp__oohki",
+			"--append-system-prompt-file", role, ...(model === MODELS[0] ? [] : ["--model", model]), again ? "--resume" : "--session-id", this.#sessions[this.#session]!,
+		// One of Oohki's tools may wait for the person as long as they like.
+		], { cwd: place.own, env: { ...passedOn(env), PATH: found.path, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", MCP_TOOL_TIMEOUT: "2000000000" }, hear: (m) => this.#hear(m) });
+		this.#gone = to.over.then(({ code, complained }) => {
+			fs.rmSync(told, { recursive: true, force: true });
+			tidy(place.own);
+			const end = endOf(this.#last, { stopping: this.#stopping, trouble: this.#code, code, complained });
+			this.#lost = end.how === "lost" || /Session ID \S+ is already in use/.test(complained);
+			if (this.#to === to) this.#ends(end.problem);
+		});
+		to.send({ type: "user", message: { role: "user", content: line } });
+	}
+
+	#ends(problem: Trouble | undefined): void {
+		if (this.#over) return;
+		this.#over = true;
+		if (problem) this.#trouble = { code: problem.code, message: problem.message };
+		this.#items.push({ end: this.#last });
+		this.#seen();
+	}
+
+	// ---- what comes from it -----------------------------------------------------
+
+	#hear(m: Record<string, any>): void {
+		const helper = typeof m["parent_tool_use_id"] === "string", blocks = (Array.isArray(m["message"]?.content) ? m["message"].content : []) as Record<string, any>[];
+		switch (m["type"]) {
+			case "system": if (m["subtype"] === "init") this.#ready = true; break;
+			case "stream_event": {
+				const e = m["event"];
+				if (helper) return;
+				if (e.type === "content_block_delta" && e.delta?.type === "text_delta" && e.delta.text) this.#items.push({ text: e.delta.text });
+				else if (e.type === "content_block_start" && e.content_block?.type === "text") this.#items.push({ text: "" });
+				break;
+			}
+			case "assistant":
+				if (m["error"]) this.#code = troubleIn(m["error"]);
+				for (const b of blocks) if (b["type"] === "tool_use") {
+					if (helper) this.#helpers.set(b["id"], m["parent_tool_use_id"]); else this.#tell({ id: b["id"], ...stepOf(b["name"], b["input"] ?? {}), aside: false });
+					const early = this.#early.get(b["id"]);
+					if (early) { this.#early.delete(b["id"]); this.#wishes(b["id"], early.tool, early.wish); }
+				}
+				break;
+			case "user":
+				for (const b of blocks) if (b["type"] === "tool_result") {
+					const c = this.#calls.get(b["tool_use_id"]), says = textIn(b["content"]).replace(/<system-reminder>[^]*?<\/system-reminder>/g, "").trim();
+					if (c) { c.done = { content: says.length > KEPT ? `${says.slice(0, KEPT)}\n[cut here]` : says, isError: b["is_error"] === true }; c.wish = undefined; }
+				}
+				break;
+			case "control_request": this.#request(String(m["request_id"]), m["request"] ?? {}); break;
+			case "control_response": this.#answers.get(m["response"]?.request_id)?.(); break;
+			case "control_cancel_request": for (const c of this.#calls.values()) if (c.wish?.request === String(m["request_id"])) c.wish = undefined; break;
+			case "result": {
+				this.#last = m;
+				if (this.#stopping) { this.#to?.close(); break; }
+				const { how, problem } = endOf(m, { stopping: false, trouble: this.#code, code: null, complained: "" });
+				// That there is no such session is seen when it ends.
+				if (how !== "lost") this.#ends(problem);
+				break;
+			}
+			default: return;
+		}
+		this.#seen();
+	}
+
+	#request(id: string, r: Record<string, any>): void {
+		if (r["subtype"] === "can_use_tool") {
+			const tool = String(r["tool_name"]), input = (r["input"] ?? {}) as Input, wish: Wish = { request: id, input }, told = stepOf(tool, input), said = this.#verdict(tool, input);
+			if (typeof said === "string") this.#deny(id, said);
+			else if (said || this.#owed.delete(same(told.step, told.input))) this.#allow(wish);
+			else this.#wishes(String(r["tool_use_id"] ?? id), tool, wish);
+			return;
+		}
+		if (r["subtype"] !== "mcp_message") { this.#to?.send({ type: "control_response", response: { subtype: "error", request_id: id, error: "not supported" } }); return; }
+		const { method, params, id: rpc } = r["message"] ?? {}, back = (result: object): void => this.#reply(id, { mcp_response: { jsonrpc: "2.0", id: rpc ?? 0, result } });
+		if (method === "tools/call") this.#wishes(String(params?._meta?.["claudecode/toolUseId"] ?? id), `mcp__oohki__${params?.name}`, { request: id, rpc, input: params?.arguments ?? {} });
+		else if (method === "initialize") back({ protocolVersion: params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "oohki", version: "1" } });
+		else if (method === "tools/list") back({ tools: this.#offered.map(({ tool }) => ({ name: tool.name, description: tool.description, inputSchema: tool.parameters, _meta: { "anthropic/alwaysLoad": true } })) });
+		else back({});
+	}
+
+	/** Yes, why not, or undefined: that is for the person to say. The folders are open or shut to it as they are to every Bot. */
+	#verdict(tool: string, input: Input): true | string | undefined {
+		const file = input["file_path"] ?? input["notebook_path"] ?? input["path"], { reaches } = this.#with.place;
+		if (file !== undefined && !reaches(text(file))) return `${text(file)} is not in your folder and not in an opened one. Ask with mcp__oohki__open_folder.`;
+		if (tool === "Read" || tool === "WebSearch" || (tool === "SandboxNetworkAccess" && this.#hosts.has(text(input["host"])))) return true;
+		return NOT_HERE.includes(tool) ? "This cannot be done here. Ask them in your answer: they answer with their next line." : undefined;
+	}
+
+	/** It waits. Whose call this is may not have been said yet. */
+	#wishes(id: string, tool: string, wish: Wish): void {
+		const c = this.#calls.get(id);
+		if (c && !c.left && !c.begun) c.wish = wish;
+		else if (c) this.#tell({ ...c, id: `${id}-${this.#calls.size}`, aside: true, left: false, wish, of: c }, c);
+		else if (tool === "SandboxNetworkAccess") { const of = [...this.#calls.values()].findLast((x) => !x.done && x.step !== "reach"); this.#tell({ id, ...stepOf(tool, wish.input), aside: true, wish, of }, of); }
+		else if (this.#helpers.has(id)) this.#tell({ id, ...stepOf(tool, wish.input), aside: true, wish }, this.#calls.get(this.#helpers.get(id)!));
+		else {
+			this.#early.set(id, { tool, wish });
+			// Should nothing ever say whose it is, it is asked all the same.
+			setTimeout(() => { if (this.#early.delete(id)) { this.#helpers.set(id, ""); this.#wishes(id, tool, wish); this.#seen(); } }, 2_000).unref();
+		}
+	}
+
+	/** `amid`: in the middle of what this is asked for. */
+	#tell(call: Call, amid?: Call): void {
+		this.#calls.set(call.id, call);
+		// Whatever is waited for goes on only when this is answered: it comes next, or right after what it belongs to.
+		if (call.aside) this.#items.splice(this.#items.findIndex((i) => "call" in i && i.call === amid) + 1, 0, { call }); else this.#items.push({ call });
+	}
+
+	// ---- waiting ------------------------------------------------------------------
+
+	#seen(): void { const all = [...this.#waiting]; this.#waiting.clear(); for (const w of all) w(); }
+	async #until<T>(look: () => T | undefined, signal?: Signal): Promise<T> {
+		for (;;) {
+			if (signal?.aborted) throw new Error("stopped");
+			const found = look();
+			if (found !== undefined) return found;
+			await new Promise<void>((next) => { this.#waiting.add(next); signal?.addEventListener("abort", () => next(), { once: true }); });
+		}
+	}
+}
+
+/** For a line that was begun, and broken off with Oohki. */
+function cutOff([line, ...since]: readonly Message[]): string {
+	const came = new Map(since.flatMap((m) => m.role === "tool" ? [[m.callId, textIn(m.content)] as const] : []));
+	const steps = since.flatMap((m) => m.role === "assistant" ? m.blocks.flatMap((b) => b.type === "tool_use" ? [`- ${b.name} ${JSON.stringify(b.input).slice(0, 300)}: ${came.get(b.callId)?.slice(0, 300) ?? "not known"}`] : []) : []);
+	return `(From Oohki, not from the person: this was cut off in the middle, because the computer or Oohki went down. Nobody stopped you or said no. Their last line was: "${line?.role === "user" ? textIn(line.content) : ""}"${steps.length ? `\nWhat came of your steps since then:\n${steps.join("\n")}` : ""}\nLook at what is there already before you do anything again, then go on to the end.)`;
+}
+
+const all = (messages: readonly Message[]): string => messages.flatMap((m) => m.role === "user" ? [`They: ${textIn(m.content)}`] : m.role === "assistant" ? m.blocks.flatMap((b) => b.type === "text" && b.text.trim() ? [`You: ${b.text.trim()}`] : []) : []).join("\n");
+
+/** What is said now. What came before it and was never answered may have been heard, or not. */
+const said = (line: readonly Message[]): string => `${line.length > 1 ? `(From Oohki: this came before and was broken off. You may have heard it, and done some of it.\n${all(line.slice(0, -1))}\n)\n\n` : ""}${line.slice(-1).map((m) => m.role === "user" ? textIn(m.content) : "").join("")}`;
+
+/** For a session that does not know it: what was said in this stretch before. */
+function earlier(messages: readonly Message[]): string {
+	const lines = all(messages);
+	return lines ? `(From Oohki: this was said before, in this same conversation.\n${lines.length > HISTORY ? `[the beginning is left out]${lines.slice(-HISTORY)}` : lines}\n)\n\n` : "";
+}

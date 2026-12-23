@@ -5,7 +5,7 @@ import path from "node:path";
 import type { Ask, Doing, End, Ground, Harness, Job, Run, Trouble, Used } from "./harness.ts";
 import { find, from, guarded, masked, passedOn, printed, text, type Guarded } from "./process.ts";
 
-const MISSING: Trouble = { code: "missing", message: "Claude Code is not installed on this computer, or Oohki cannot find it." };
+export const MISSING: Trouble = { code: "missing", message: "Claude Code is not installed on this computer, or Oohki cannot find it." };
 const SIGNED_OUT: Trouble = { code: "signed_out", message: "Claude Code is not signed in. The person signs in themselves: open a terminal, type claude, and follow what it says." };
 /** Said when it wants to ask the person something that yes and no do not answer. */
 const NOBODY = "Nobody can be asked during this run. Choose what is sensible and go on; or end here and say what you need to know, and you will be told and can go on.";
@@ -39,7 +39,7 @@ export function claudeCode({ env = process.env, program }: { readonly env?: Node
 				// A helper it had left at work has come back, and it goes on.
 				if (m["type"] === "assistant" || m["type"] === "system" && m["subtype"] === "init") clearTimeout(closing);
 				if (m["type"] === "assistant") {
-					if (m["error"]) trouble = m["error"] === "authentication_failed" ? "signed_out" : /^(rate_limit|billing_error)$/.test(m["error"]) ? "limit" : "other";
+					if (m["error"]) trouble = troubleIn(m["error"]);
 					for (const b of m["message"]?.content ?? []) if (b.type === "tool_use") say({ type: "doing", doing: doing(b.name, b.input ?? {}, job.folder) });
 				}
 				if (m["type"] === "user") say({ type: "doing", doing: { kind: "think", what: "" } });
@@ -98,8 +98,11 @@ export function claudeCode({ env = process.env, program }: { readonly env?: Node
 	};
 }
 
+/** Its own word for what went wrong with its service. */
+export const troubleIn = (error: unknown): Trouble["code"] => error === "authentication_failed" ? "signed_out" : /^(rate_limit|billing_error)$/.test(String(error)) ? "limit" : "other";
+
 /** It leaves an empty folder for itself wherever it was. Only what is empty goes. */
-function tidy(folder: string): void {
+export function tidy(folder: string): void {
 	try { fs.rmdirSync(path.join(folder, ".claude/.cc-writes")); fs.rmdirSync(path.join(folder, ".claude")); } catch { /* None, or there is more in it, and then it is somebody's. */ }
 }
 
@@ -143,7 +146,7 @@ function askOf(id: string, tool: string, input: Readonly<Record<string, unknown>
 	}
 }
 
-function endOf(last: Record<string, any> | undefined, { stopping, trouble, code, complained }: { readonly stopping: boolean; readonly trouble: Trouble["code"] | undefined; readonly code: number | null; readonly complained: string }): Omit<End, "used"> {
+export function endOf(last: Record<string, any> | undefined, { stopping, trouble, code, complained }: { readonly stopping: boolean; readonly trouble: Trouble["code"] | undefined; readonly code: number | null; readonly complained: string }): Omit<End, "used"> {
 	const says = text(last?.["result"]), errors = [last?.["errors"] ?? [], complained].flat().map(text).join("\n");
 	if (last && last["subtype"] === "success" && !last["is_error"]) return { how: "done", says };
 	if (stopping) return { how: "stopped", says: "" };
