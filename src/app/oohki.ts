@@ -58,7 +58,7 @@ export class Oohki {
 		this.#harnesses = harnesses;
 		this.#claude = claude;
 		this.bots = new Bots({ home, ...rest, connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => harnesses.length ? [this.works.tool(bot.id)] : [] });
-		this.works = new Works({ home, harnesses, reach: (bot, folder) => this.bots.reaches(bot, folder), agreed: (session, call) => this.bots.agreed(session, call), tell: (bot, news, text) => this.bots.tell(bot, news, text) });
+		this.works = new Works({ home, harnesses, reach: (bot, folder) => this.bots.reaches(bot, folder), agreed: (session, call) => this.bots.agreed(session, call), tell: (bot, news, text, of) => this.bots.tell(bot, news, text, of), lineOf: (bot) => this.bots.lineOf(bot), wanted: (line, folder) => this.bots.team?.wanted(line, folder) ?? true });
 		if (!this.bots.list().some((b) => b.id === CHIEF.id)) this.bots.create(CHIEF);
 		const token = path.join(home, "page-token");
 		if (!fs.existsSync(token)) writeWhole(token, randomBytes(32).toString("base64url"), 0o600);

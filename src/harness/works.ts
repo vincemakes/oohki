@@ -16,6 +16,8 @@ export interface Work {
 	readonly bot: string;
 	/** The step it was begun in, so that the same step begins nothing twice. */
 	readonly step: string;
+	/** The line of the Bot's that it was begun in. */
+	readonly line?: number;
 	/** By which harness. */
 	readonly by: string;
 	readonly title: string;
@@ -49,7 +51,7 @@ export interface Running extends Work { readonly doing: Doing; readonly asks: re
 
 /** What the person is told before they say yes. `unsaved`: files with changes that a copy will not have. `brings`: the
  *  repository has settings of its own for the program, and what they say runs without a question. */
-export interface Look { readonly by: string; readonly ground: Ground; readonly place: string; readonly unsaved: number; readonly brings: boolean; readonly continues?: number }
+export interface Look { readonly by: string; readonly ground: Ground; readonly place: string; readonly unsaved: number; readonly brings: boolean; readonly continues?: number; /** The goal whose folder it is, when it is one. */ readonly together?: string }
 
 export interface WorksOptions {
 	/** Oohki's folder. The copies are in it too, where no Bot can lay anything in them. */
@@ -60,7 +62,11 @@ export interface WorksOptions {
 	/** Whether the person has said yes to this very call. */
 	readonly agreed: (session: string, call: string) => boolean;
 	/** Tell the Bot something, once under this name. */
-	readonly tell: (bot: string, news: string, text: string) => void;
+	readonly tell: (bot: string, news: string, text: string, of?: number) => void;
+	/** The line that a Bot is on. */
+	readonly lineOf: (bot: string) => number | undefined;
+	/** Whether something begun in this line, in this folder, is still wanted. */
+	readonly wanted: (line: number, folder: string) => boolean;
 }
 
 type Input = { to?: string; title?: string; task?: string; folder?: string; continues?: number };
@@ -107,7 +113,10 @@ export class Works {
 
 	/** Take up what was under way when Oohki last ended, and tell what nobody was told. */
 	start(): void {
-		for (const w of this.#all.values()) if (w.state === "running") this.#go(w.id, true); else if (!w.told) this.#do(this.#report(w.id));
+		for (const w of this.#all.values()) if (w.state === "running") {
+			if (w.line !== undefined && !w.halted && !this.#options.wanted(w.line, w.folder)) this.#more(w.id, { halted: true });
+			this.#go(w.id, true);
+		} else if (!w.told) this.#do(this.#report(w.id));
 	}
 	/** The programs end with Oohki. Their work is taken up by the next `start`. */
 	async close(): Promise<void> {
@@ -124,6 +133,10 @@ export class Works {
 	all(bot: string): Work[] { return [...this.#all.values()].filter((w) => w.bot === bot); }
 	/** What is under way for a Bot. */
 	of(bot: string): Running[] { return this.all(bot).filter((w) => w.state === "running").map((w) => { const { doing, asks } = this.#live.get(w.id) ?? { doing: THINKS, asks: [] }; return { ...w, doing, asks }; }); }
+	/** Whether something begun in this line has not been told of yet. */
+	awaits(line: number): boolean { return [...this.#all.values()].some((w) => w.line === line && !w.told); }
+	/** End what was begun in it. */
+	halt(line: number): void { for (const w of this.#all.values()) if (w.line === line) this.stop(w.bot, w.id); }
 	watch(watcher: (work: Work) => void): () => void { this.#watchers.add(watcher); return () => { this.#watchers.delete(watcher); }; }
 
 	/** False: it does not wait for this any more. */
@@ -171,14 +184,15 @@ export class Works {
 					},
 				},
 				idempotent: true,
-				execute: (input, ctx) => { const begun = this.#begins.catch(() => {}).then(() => this.#begin(bot, input, ctx)); this.#begins = begun; return begun; },
+				// Which line it is, is asked now: when it is stopped while this waits, the Bot is on the next.
+				execute: (input, ctx) => { const line = this.#options.lineOf(bot), begun = this.#begins.catch(() => {}).then(() => this.#begin(bot, line, input, ctx)); this.#begins = begun; return begun; },
 			}),
 			// What would be refused anyway is not worth a card.
 			asks: async (input) => typeof await this.#ready(bot, input) !== "string",
 		};
 	}
 
-	async #begin(bot: string, input: Input, ctx: ToolContext): Promise<ToolResult> {
+	async #begin(bot: string, line: number | undefined, input: Input, ctx: ToolContext): Promise<ToolResult> {
 		const step = `${ctx.sessionId}/${ctx.executionId}`, handed = (w: Work): ToolResult => yes(`Handed over as work ${w.id}. You will be told when it ends; until then there is nothing to wait for.`);
 		const begun = [...this.#all.values()].find((w) => w.step === step);
 		if (begun) return handed(begun);
@@ -188,10 +202,11 @@ export class Works {
 		// It could not be begun when it was called, so they were not asked; and now it could.
 		if (!this.#options.agreed(ctx.sessionId!, ctx.callId!)) return no("The person was not asked, since it could not be begun a moment ago. Hand it over again.");
 		const { harness, ground, folder, top, head, before } = plan, id = Math.max(0, ...this.#numbers()) + 1, title = input.title!.replace(/\s+/g, " ").trim().slice(0, 80);
-		fs.mkdirSync(path.join(this.#dir, String(id)), { mode: 0o700 });
 		const copy = before ? before.copy : top && head ? { repo: top, base: head, branch: await freeBranch(top, `oohki/${[id, slug(title)].filter(Boolean).join("-")}`) } : undefined;
+		if (ctx.signal?.aborted || (line !== undefined && !this.#options.wanted(line, folder))) return no("Stopped before it was begun.");
+		fs.mkdirSync(path.join(this.#dir, String(id)), { mode: 0o700 });
 		const work = this.#keep({
-			id, bot, step, by: harness.id, title, task: input.task!.trim(), ground, folder, place: before?.place ?? (copy ? path.join(this.#dir, String(id), path.basename(copy.repo)) : folder),
+			id, bot, step, line, by: harness.id, title, task: input.task!.trim(), ground, folder, place: before?.place ?? (copy ? path.join(this.#dir, String(id), path.basename(copy.repo)) : folder),
 			...(copy ? { copy } : {}), ...(before ? { continues: before.id, session: before.session! } : {}), state: "running", begun: Date.now(),
 		});
 		this.#go(id, false);
@@ -263,7 +278,7 @@ export class Works {
 		for (let n = 0; again && w.group && isThere(w.group) && n < 50; n++) await new Promise((r) => setTimeout(r, 100));
 		if (w.copy && !w.session) await makeCopy(w.copy, w.place);
 		if (w.ground === "own") fs.mkdirSync(w.place, { recursive: true });
-		const env = await heldBack(w), fixed = w.copy ? await fixedIn(w.copy) : [], open = w.copy ? await openIn(w.place) : [], shut = w.ground === "theirs" ? [this.#home] : beside(this.#home, w.ground === "own" ? this.#options.reach(w.bot, ".")!.by : w.place);
+		const env = await heldBack(w), fixed = w.copy ? await fixedIn(w.copy) : [], open = w.copy ? await openIn(w.place) : [], shut = w.ground === "theirs" ? [this.#home] : beside(this.#home, w.ground === "own" ? (this.#options.reach(w.bot, w.folder) ?? this.#options.reach(w.bot, "."))!.by : w.place);
 		const once = (task: string, session: string | undefined): Promise<End | undefined> => new Promise((ended) => {
 			if (this.#closing || this.#all.get(id)!.halted) { ended(undefined); return; }
 			live.run = harness.start({ task, folder: w.place, ground: w.ground, session, shut, fixed, open, env }, (heard) => {
@@ -291,7 +306,7 @@ export class Works {
 		const changed = w.changed ?? await (w.copy ? changedInCopy(w.copy, w.place) : changedSince(w.begun, w.place)).catch(() => undefined);
 		if (this.#closing) return;
 		const now = changed && !w.changed ? this.#more(id, { changed }) : w;
-		this.#options.tell(w.bot, `work ${id}`, reportOf(now, this.#options.harnesses.find((h) => h.id === w.by)?.name ?? w.by));
+		this.#options.tell(w.bot, `work ${id}`, reportOf(now, this.#options.harnesses.find((h) => h.id === w.by)?.name ?? w.by), w.line);
 		this.#more(id, { told: true });
 	}
 }

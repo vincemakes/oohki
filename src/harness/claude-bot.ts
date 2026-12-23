@@ -33,7 +33,7 @@ const LOOKS = new Set(["read_file", "read_page", "search_web"]);
 /** What needs somebody at a terminal, goes on after the answer, or leaves this conversation. */
 const NOT_HERE = ["AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "EnterWorktree", "ExitWorktree", "CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "ListAgents", "SendMessage", "Workflow", "ReportFindings"];
 
-const TOLD = `Oohki's tools are the ones that begin with mcp__oohki__. Their folders are shut to your own tools and commands too, until mcp__oohki__open_folder has opened one. What you keep about them goes through mcp__oohki__remember. If you need to know something from them, ask it in your answer and end there: they answer with their next line. Nothing you start goes on after your answer.`;
+const TOLD = `Oohki's tools are the ones that begin with mcp__oohki__. The person's folders are shut to your own tools and commands too, until mcp__oohki__open_folder has opened one. What you keep about them goes through mcp__oohki__remember. If you need to know something from them, ask it in your answer and end there: they answer with their next line. Nothing you start goes on after your answer, but for what you give to another Bot or hand over with these tools.`;
 const NOT_DONE = "Oohki went down before this was done. Look at what is there before you do it again.";
 const ASIDE = "It goes on. What it asked for on its way is the next step.";
 const NO_WEB = "This address is not opened: only the web is read, not this computer or the network it is in, and no address with a password in it.";
@@ -246,8 +246,8 @@ class Talk implements Adapter, Program {
 		});
 	}
 	#held(): string {
-		const { own, shut, opened } = this.#with.place, node = path.dirname(path.dirname(fs.realpathSync(process.execPath)));
-		return JSON.stringify({ autoMemoryEnabled: false, sandbox: { enabled: true, failIfUnavailable: true, filesystem: { denyRead: [...["/Users", "/home", "/Volumes"].filter((d) => fs.existsSync(d)), ...shut], allowRead: [own, ...opened(), node] } } });
+		const { own, shared, shut, opened } = this.#with.place, together = shared(), node = path.dirname(path.dirname(fs.realpathSync(process.execPath)));
+		return JSON.stringify({ autoMemoryEnabled: false, permissions: { additionalDirectories: together }, sandbox: { enabled: true, failIfUnavailable: true, filesystem: { denyRead: [...["/Users", "/home", "/Volumes"].filter((d) => fs.existsSync(d)), ...shut], allowRead: [own, ...together, ...opened(), node], allowWrite: together } } });
 	}
 
 	/** Starts it with what it has not heard yet. */
