@@ -72,10 +72,14 @@ export async function listModels({ source, at }: Place, key: string | undefined)
 	});
 }
 
-export function connection({ source, at }: Place, model: string, key: string | undefined, window: number | undefined): Connection {
-	const { provider } = source, scope = resolveContinuationScope(provider, model, at);
+/** Services that refuse a request which does not say what conversation it belongs to, and where they look for it. No other is told. */
+const TOLD: Readonly<Record<string, string>> = { "api.commandcode.ai": "CommandCode-Session-Id" };
+
+/** `conversation`: the same for all requests of one, and of no other. */
+export function connection({ source, at }: Place, model: string, key: string | undefined, window: number | undefined, conversation: string): Connection {
+	const { provider } = source, told = TOLD[new URL(at).hostname], scope = resolveContinuationScope(provider, model, at);
 	// The adapters insist on a key; a service on this computer that wants none is sent this word.
-	const config = { baseUrl: at, apiKey: key ?? "none", ...(scope && provider !== "anthropic" ? { scope } : {}) };
+	const config = { baseUrl: at, apiKey: key ?? "none", ...(told ? { headers: { [told]: conversation } } : {}), ...(scope && provider !== "anthropic" ? { scope } : {}) };
 	const adapter = provider === "anthropic" ? createAnthropicProvider({ ...config, promptCaching: true }) : provider === "openai-responses" ? createOpenAIResponsesProvider(config) : createOpenAICompatProvider(config);
 	return { model, provider, baseUrl: at, windowTokens: window ?? source.window, adapter: key ? withoutKey(adapter, key) : adapter };
 }

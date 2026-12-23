@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { Bots, NoModelError, siteOf, writeWhole, type BotsOptions, type Connection, type Turn } from "../bot/index.ts";
 import { claudeCode } from "../harness/claude.ts";
 import { claudeBot, MODELS, type ClaudeBot } from "../harness/claude-bot.ts";
@@ -122,7 +122,8 @@ export class Oohki {
 		}
 		const place = placeOf(chosen.source, chosen.address), key = await this.#keys.get(place.account);
 		if (!key && place.source.key === "needed") throw new NoModelError("The key for this model is not in the keychain.");
-		return connection(place, chosen.model, key, chosen.window);
+		// Not the stretch's own name: that has the Bot's in it.
+		return connection(place, chosen.model, key, chosen.window, createHmac("sha256", this.token).update(stretch.id).digest("hex").slice(0, 32));
 	}
 
 	async models(source: string, address: string | undefined, key: string | undefined): Promise<string[]> {
