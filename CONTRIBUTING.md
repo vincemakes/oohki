@@ -23,7 +23,9 @@ Types: `feat`, `fix`, `refactor` (state why behaviour is unchanged), `test`, `do
 
 ## Code
 
-- TypeScript, Node 22+.
+- TypeScript, Node 22.18+. Node runs the sources as they are: no build step for the server side.
+- `src/bot` is the Bot layer. It uses Node, kiso and itself, never the rest of Oohki; `npm run check` enforces it.
+- `npm install` turns on a pre-push hook that runs what CI runs.
 - Use kiso through its published packages and public APIs only; never copy kiso code or reach into its internals.
 - Prose in the repository (code comments, docs, ADRs) is English.
 
