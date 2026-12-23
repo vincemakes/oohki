@@ -11,9 +11,9 @@ hours, longer than a conversation stands still and longer than Oohki may be runn
 
 ## Decision
 
-1. **Such a program is a pair of hands and never the brain.** The person's own original program runs, with its own tools
+1. **Work is handed to such a program as to a pair of hands.** The person's own original program runs, with its own tools
    and its own sign-in. Oohki does not sign in for them, does not pass their plan on, and does not take a program's tools
-   away to use it as a model.
+   away to use it as a model. That a Bot itself may run on one is another matter: see 0007.
 2. **A Bot hands work over with one tool, and nothing begins without a yes to that very call.** The card shows the whole
    task, the folder and whose ground it is. The yes is read from the log when the work begins, not remembered.
 3. **Whose ground it is decides how freely it works.** A git repository is copied as a worktree on a branch of its own:

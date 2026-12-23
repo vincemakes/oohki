@@ -8,7 +8,7 @@ import { createSessionService, type SessionService } from "@vincemakes/kiso-serv
 import { writeWhole } from "./files.ts";
 import type { KeptList } from "./files.ts";
 import { handTools, Reach } from "./hands.ts";
-import { Lines, type Line, type Problem } from "./lines.ts";
+import { Lines, type Line, type Problem, type Stretch } from "./lines.ts";
 import { Memory, showFact, type Fact } from "./memory.ts";
 import { day, LAST_TURNS, writePrompt } from "./prompt.ts";
 import type { Passage } from "./recall.ts";
@@ -24,13 +24,37 @@ export interface Bot {
 }
 
 /** How to reach a model: kiso's own words for it. `windowTokens`: how much the model takes in. */
-export type Connection = Pick<AgentDefinition, "model" | "adapter" | "provider" | "apiKey" | "baseUrl" | "headers" | "promptCaching" | "reasoning"> & { readonly windowTokens: number };
+export type Connection = Pick<AgentDefinition, "model" | "adapter" | "provider" | "apiKey" | "baseUrl" | "headers" | "promptCaching" | "reasoning"> & { readonly windowTokens: number; readonly program?: Program };
+
+/** Another program in the place of a model. It takes its own steps, and the adapter only tells of them, as calls of `tools`:
+ *  so the log, the page, the cards and what happens after a crash are the same as with any model. */
+export interface Program {
+	/** What the calls it tells of mean. `given`: the tools a Bot has with a model. */
+	readonly tools: (given: readonly BotTool[]) => readonly BotTool[];
+	/** The run has ended, however it did. `cut`: Oohki ends too. Resolves when nothing of it is left. */
+	readonly over: (cut?: boolean) => Promise<void>;
+	/** Why the run could not go on, when the program knows it better than the log. */
+	readonly trouble: () => Problem | undefined;
+}
+
+/** Where such a program may go: where every Bot may. */
+export interface Place {
+	/** The Bot's own folder. */
+	readonly own: string;
+	/** Shut, but for its own folder and what is opened: where the person's things and Oohki's are. */
+	readonly shut: readonly string[];
+	readonly opened: () => readonly string[];
+	/** Whether something is in its own folder or in an opened one. */
+	readonly reaches: (p: string) => boolean;
+	/** Whether the log says that the person said yes to this very call. */
+	readonly agreed: (session: string, call: string) => boolean;
+}
 
 export interface BotsOptions {
 	/** Everything lives in this folder. One process at a time. */
 	readonly home: string;
 	/** Asked when a stretch is opened. Throw a `NoModelError` when there is nothing to connect to yet. */
-	readonly connect: (bot: Bot) => Connection | Promise<Connection>;
+	readonly connect: (bot: Bot, stretch: Pick<Stretch, "id" | "at">) => Connection | Promise<Connection>;
 	/** The person's home folder, when it is not the one of this account. */
 	readonly person?: string;
 	/** See `FetchOptions`. */
@@ -58,6 +82,8 @@ const NOT_KNOWN = "Oohki went down during this step. It is not known whether it 
 const SWITCHED: Problem = { code: "switched", message: "Another model was chosen while this one did not answer." };
 /** Model requests for one line. Reached, the line ends as "limit" and the person decides. */
 const MOST_REQUESTS = 40;
+/** A program tells of each of its steps in a request of its own. */
+const MOST_STEPS = 200;
 
 const isId = (id: string): boolean => /^[a-z0-9][a-z0-9-]{0,39}$/.test(id);
 
@@ -80,6 +106,8 @@ export class Bots {
 	/** Which connection is the one of now, counted, and with which each session's agent was made. */
 	#connection = 0;
 	readonly #openedWith = new Map<string, number>();
+	/** By session, where a program is in the place of a model. */
+	readonly #programs = new Map<string, Program>();
 	/** Stretches whose model is being asked again, and why. */
 	readonly #trying = new Map<string, string>();
 	/** Lines the person stopped before there was a run to stop. */
@@ -221,9 +249,11 @@ export class Bots {
 	retry(botId: string): void { this.#wake(this.#bot(botId).id); }
 
 	/** The connection changed: every stretch is opened anew with it, what had failed is tried again, and nobody waits for a
-	 *  model that does not answer and is no longer wanted. */
-	reconnected(): void {
+	 *  model that does not answer and is no longer wanted. A program knows only what it was told itself, so with `anew` the
+	 *  next line begins a stretch. */
+	reconnected(anew: readonly string[] = []): void {
 		this.#connection++;
+		for (const id of anew) this.#lines.closeStretch(this.#bot(id).id);
 		for (const id of this.#bots.keys()) {
 			const line = this.#lines.next(id);
 			if (line?.session && this.#trying.has(line.session)) {
@@ -294,6 +324,7 @@ export class Bots {
 		const r = this.#reachOf(botId), by = r.root(given);
 		return by === undefined ? undefined : { full: r.full(given), by, own: by === r.own };
 	}
+	placeOf(botId: string): Place { const r = this.#reachOf(botId); return { own: r.own, shut: r.shut, opened: () => r.opened(), reaches: (p) => r.root(p) !== undefined, agreed: (session, call) => this.agreed(session, call) }; }
 	/** A path as the Bot gave it, and as the person would write it. */
 	place(botId: string, given: string): { readonly full: string; readonly shown: string } { const r = this.#reachOf(botId); return { full: r.full(given), shown: r.shown(given) }; }
 
@@ -315,6 +346,7 @@ export class Bots {
 		// Only now are the runs let go: with the log closed, their end is not written, so the next start finds them open. Ending
 		// them first would put "stopped" under a line nobody stopped, and void the card it may be waiting on.
 		await this.#service.close();
+		await Promise.all([...this.#programs.values()].map((p) => p.over(true)));
 		this.#lines.close();
 	}
 
@@ -360,12 +392,12 @@ export class Bots {
 				this.#changed(line.id);
 				if (this.#stops.has(line.id)) await this.#service.abort(session, { force: true });
 				await run.done;
-			} finally { unfollow(); this.#trying.delete(session); }
+			} finally { unfollow(); this.#trying.delete(session); void this.#programs.get(session)?.over(this.#closing); }
 			outcome = outcomeOf(mine());
 		}
 		if (!outcome) throw new Error("the run ended without saying how");
 		if (outcome.kind === "aborted" && this.#lines.get(line.id)?.problem?.code === SWITCHED.code && !this.#stops.has(line.id)) return SWITCHED;
-		if (outcome.kind === "error") return { code: outcome.error.code, message: outcome.error.message };
+		if (outcome.kind === "error") return this.#programs.get(session)?.trouble() ?? { code: outcome.error.code, message: outcome.error.message };
 		this.#lines.done(line.id, mine().at(-1)!.seq, this.#now(), this.#known(line.bot));
 		return null;
 	}
@@ -409,28 +441,31 @@ export class Bots {
 	async #open(session: string) {
 		const stretch = this.#lines.stretch(session);
 		if (!stretch) throw new Error(`there is no stretch ${session}`);
-		const bot = this.#bot(stretch.bot), tools = this.#toolsOf(bot);
+		const bot = this.#bot(stretch.bot);
 		// Counted before it is asked for: a change that comes while the key is looked up must be noticed.
 		const before = this.#openedWith.get(session);
 		this.#openedWith.set(session, this.#connection);
 		let made: Connection;
-		try { made = await this.#options.connect(bot); } catch (e) {
+		try { made = await this.#options.connect(bot, stretch); } catch (e) {
 			if (before === undefined) this.#openedWith.delete(session); else this.#openedWith.set(session, before);
 			throw e;
 		}
-		const { windowTokens, ...connection } = made;
+		const { windowTokens, program, ...connection } = made, given = this.#toolsOf(bot), tools = program?.tools(given) ?? given;
+		if (program) this.#programs.set(session, program); else this.#programs.delete(session);
 		const byName = new Map(tools.map((t) => [t.tool.name, t]));
 		const asking: KisoExtension = {
 			name: "oohki-asking",
 			// The model does not answer and is asked again, for up to three minutes. That is not in the log, so it is told from here.
 			hooks: { onRetry: async ({ code }) => { this.#trying.set(session, code); const line = this.#lines.next(bot.id); if (line) this.#changed(line.id); } },
 			// Nobody can say whether it has to be asked for: then it is.
-			approvals: [{ decide: async ({ name, input }) => { let asks: boolean | undefined = true; try { asks = await byName.get(name)?.asks?.(input as Readonly<Record<string, unknown>>, session); } catch { /* asked */ } return { action: asks === false ? "allow" : "ask" }; } }],
+			approvals: [{ decide: async ({ name, input }, { callId }) => { let asks: boolean | undefined = true; try { asks = await byName.get(name)?.asks?.(input as Readonly<Record<string, unknown>>, session, callId!); } catch { /* asked */ } return { action: asks === false ? "allow" : "ask" }; } }],
 		};
 		return createAgent({
 			...connection, store: this.#store, systemPrompt: stretch.prompt, tools: tools.map((t) => t.tool), toolTable: "off", extensions: [asking],
 			// Nothing runs because nobody spoke: what no rule allows waits for the person.
-			permissionPolicy: { rules: [], default: "defer" }, maxTurns: MOST_REQUESTS, contextPolicy: { tiers: { windowTokens, compactAt: () => "auto" } },
+			permissionPolicy: { rules: [], default: "defer" },
+			// A program keeps its own context small, and may work for long before there is something to tell.
+			...(program ? { maxTurns: MOST_STEPS, streamIdleMs: 0 } : { maxTurns: MOST_REQUESTS, contextPolicy: { tiers: { windowTokens, compactAt: () => "auto" } } }),
 		});
 	}
 
