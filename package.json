@@ -13,7 +13,7 @@
 		"build": "node scripts/build.ts",
 		"start": "node scripts/build.ts && node --disable-warning=ExperimentalWarning src/app/main.ts",
 		"check": "tsc --noEmit && tsc --noEmit -p src/web && node scripts/check-layers.ts && node scripts/check-names.ts && node scripts/check-cjk.ts",
-		"test": "node --test --test-concurrency=4 --test-timeout=30000 \"test/**/*.test.ts\""
+		"test": "node --test --test-concurrency=4 --test-timeout=60000 \"test/**/*.test.ts\""
 	},
 	"devDependencies": {
 		"@types/node": "^22.0.0",

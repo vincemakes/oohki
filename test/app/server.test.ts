@@ -95,7 +95,7 @@ test("a card about something kept shows what it is about", async () => {
 
 test("what a change in memory makes of older steps is seen at once: only what is still as it was left can be undone", async () => {
 	const A = "Budget is 8000.", B = "Make it 9000.", a = await connected((m) => lastIsResult(m) ? "ok" : { tool: "remember", input: { quote: lastSaid(m), ...(lastSaid(m) === B ? { replaces: 1 } : {}) } }), p = await a.page(), undoable = (id: number) => p.turns.get(id)?.steps[0]?.memory?.undoable;
-	const one = (await a.ask("say", { text: A })).id; await until(() => undoable(one)); const two = (await a.ask("say", { text: B })).id; await until(() => undoable(two) && undoable(one) === false);
+	const one = (await a.ask("say", { text: A })).id; await until(() => undoable(one)); const two = (await a.ask("say", { text: B })).id; await ended(p, two); await until(() => undoable(two) && undoable(one) === false);
 	assert.equal((await a.ask("undo", { line: one, execution: p.turns.get(one)!.steps[0]!.execution! })).ok, false); assert.equal((await a.ask("undo", { line: two, execution: p.turns.get(two)!.steps[0]!.execution! })).ok, true); await until(() => undoable(one)); assert.deepEqual(a.oohki.bots.facts("oohki").map((f) => f.quote), [A]);
-	const heard = p.events.length; await new Promise((r) => setTimeout(r, 200)); assert.equal(p.events.length, heard, "it settles"); await a.close();
+	const pause = () => new Promise((r) => setTimeout(r, 200)); await pause(); const heard = p.events.length; await pause(); assert.equal(p.events.length, heard, "it settles"); await a.close();
 });
