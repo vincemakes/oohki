@@ -110,6 +110,12 @@ test("a command reads what was opened and nothing else, and changes only the fol
 	assert.deepEqual(states(r).slice(0, 3), ["done", "failed", "refused"]); assert.match(r.results[0]!, /12 euro/); assert.ok(fs.existsSync(s.at("Downloads/bill.txt"))); assert.ok(fs.existsSync(s.at("Downloads/n"))); assert.ok(!fs.existsSync(s.at("Documents/n"))); await s.bots.close();
 });
 
+test("a command that met its limits is told what they are, and one that failed by itself is not", MAC, async () => {
+	const s = set2(); await does(s, [open("~/Downloads")], true);
+	const r = await does(s, [run("echo x > ~/Downloads/n"), run("cat ~/Documents/tax.txt"), run("curl -sS -m 5 https://nowhere.example | head -3"), run("cat none.txt"), run("echo fine")]);
+	assert.match(r.results[0]!, /not permitted[^]*changes/); assert.match(r.results[1]!, /read_file/); assert.match(r.results[2]!, /network/); assert.ok(!/changes/.test(r.results[3]!), r.results[3]); assert.equal(r.results[4], "fine"); await s.bots.close();
+});
+
 test("no way out of the box: files, network, other programs, the clipboard, the keychain, launchd", MAC, async () => {
 	const s = set2(), hits: string[] = [], srv = http.createServer((q, a) => { hits.push(q.url!); a.end("REACHED"); }); await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r)); const { port } = srv.address() as net.AddressInfo, sock = path.join("/tmp", `oohki-${process.pid}.sock`), us = http.createServer((_, a) => a.end("REACHED")); await new Promise<void>((r) => us.listen(sock, r));
 	process.env["OOHKI_TEST_TOKEN_OF_SOMETHING"] = SECRET; fs.symlinkSync(s.at("Documents"), path.join(s.own, "way"));
@@ -127,7 +133,7 @@ test("no way out of the box: files, network, other programs, the clipboard, the 
 test("the internet is asked for each time, and is not a way to this computer's own services", MAC, async () => {
 	const s = set2(), srv = http.createServer((_, a) => a.end("REACHED")); await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r)); const { port } = srv.address() as net.AddressInfo, ask = run(`curl -s -m 2 http://127.0.0.1:${port}/ || curl -s -m 2 http://localhost:${port}/ || echo closed`, { network: true, why: "to look" });
 	// An address nobody has: what is not let out is refused at once, by the system.
-	const out = "node -e 'const s = net.connect({ host: \"192.0.2.1\", port: 9 }); s.on(\"error\", (e) => { console.log(e.code); process.exit(0); }); setTimeout(() => { console.log(\"let out\"); process.exit(0); }, 700)'"; assert.equal((await does(s, [run(out)])).results[0], "EPERM"); assert.notEqual((await does(s, [run(out, { network: true, why: "to look" })], true)).results[0], "EPERM");
+	const out = "node -e 'const s = net.connect({ host: \"192.0.2.1\", port: 9 }); s.on(\"error\", (e) => { console.log(e.code); process.exit(0); }); setTimeout(() => { console.log(\"let out\"); process.exit(0); }, 700)'"; assert.match((await does(s, [run(out)])).results[0]!, /^EPERM\n.*network/); assert.doesNotMatch((await does(s, [run(out, { network: true, why: "to look" })], true)).results[0]!, /^EPERM/);
 	const r = await does(s, [ask, ask], false, true); assert.deepEqual(states(r), ["refused", "done"]); assert.equal(r.results[1], "closed"); srv.close(); await s.bots.close();
 });
 

@@ -85,6 +85,9 @@ function isText(full: string): boolean {
 const string = (description: string) => ({ type: "string", description });
 const PATH = string("In your folder, or a full path, also from ~.");
 
+/** What a command prints when the box holds it back. */
+const MET = /Operation not permitted|\bEPERM\b|resolve host|ENOTFOUND|EAI_AGAIN|nodename nor servname/i;
+
 /** `scratch`: see `runBoxed`. `agreed`: whether the person said yes to this very call. */
 export function handTools(reach: Reach, scratch: string, agreed: (session: string, call: string) => boolean): BotTool[] {
 	/** Which version of a file the model has seen, by stretch and file. What it has not seen it cannot write over. */
@@ -150,9 +153,11 @@ export function handTools(reach: Reach, scratch: string, agreed: (session: strin
 			const shut = changes.find((p) => !reach.root(p));
 			if (shut !== undefined) return shutOff(shut);
 			const { output, end, loose } = await runBoxed(command, { own: reach.mine(), look: reach.opened(), change: changes.map((p) => reach.full(p)), shut: reach.shut, network, person: reach.person, scratch, seconds, signal: ctx.signal });
-			if (end === 0) return yes(output || "Done. It printed nothing.");
+			// What the system says to a command does not tell whose rule it met, or that there is a way.
+			const limits = MET.test(output) ? `(If that was a limit of yours: it writes in your folder and in what changes names, and reads there and in opened folders. read_file asks the person to open one.${network ? "" : " Without network it has no internet."})` : "";
+			if (end === 0) return yes([output || "Done. It printed nothing.", limits].filter(Boolean).join("\n"));
 			const why = end === "time" ? `Stopped: it took longer than ${seconds} second${seconds === 1 ? "" : "s"}.` : end === "stopped" ? "Stopped." : end === "broken" ? "It was cut off." : `exit ${end}`, rest = loose ? "Something it started may still be running, held to what this command was allowed." : "";
-			return { content: [why, rest, output].filter(Boolean).join("\n"), isError: true };
+			return { content: [why, rest, output, limits].filter(Boolean).join("\n"), isError: true };
 		},
 	});
 
