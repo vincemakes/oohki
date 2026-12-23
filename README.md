@@ -29,6 +29,9 @@ you can have Oohki open when you log in: it then waits in the Dock, without a wi
 Without a window, `npm start` prints an address to open in a browser, all of it. Use one or the other: only one Oohki at a
 time works on a folder. Everything it keeps is in `~/.oohki`; keys are in your Mac's keychain.
 
+What a Bot remembers are your own sentences, each in a file of its own. Beside the conversation you can put one in other
+words or drop it; from your next line on, the Bot goes by that.
+
 The Bot works freely in a folder of its own. It looks into one of yours once you have opened it, and asks each time
 before it changes something there or lets a command use the internet. It opens web addresses that you or a page gave
 it, and asks before one it made up. Its commands run in macOS's sandbox; on other systems it has none yet.
