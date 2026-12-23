@@ -23,6 +23,11 @@ const en = {
 		network: "The model service could not be reached.",
 		rate_limit: "The model service asks for a longer pause.",
 		overloaded: "The model service is overloaded.",
+		missing: "Claude Code is not installed on this computer, or Oohki cannot find it. Your line is kept.",
+		signed_out: "Claude Code is not signed in. Open a terminal, type claude, sign in there, and try again.",
+		limit: "Your plan with Claude Code has reached its limit. Your line is kept.",
+		ended: "Claude Code ended before it was done. Your line is kept.",
+		other: "Claude Code could not go on. Your line is kept.",
 	} as Readonly<Record<string, string>>,
 	problemElse: "The model service answered with an error. Your line is kept.",
 	hideSide: "Show only the figures", showSide: "Show the names too", hidePanel: "Close", showPanel: "Details", about: (name: string) => `About ${name}`,
@@ -30,7 +35,7 @@ const en = {
 	settings: { title: "Settings", look: "Appearance", looks: { system: "System", light: "Light", dark: "Dark" }, model: "Model", another: "Change", close: "Done" },
 	local: "Local", you: "You", on: "On it:", sayHi: "Say what you need",
 	/** What it waits for, in a few words. */
-	wants: { open_folder: (p) => `Wants to look into ${p}`, write_file: (p) => `Wants to write ${p}`, edit_file: (p) => `Wants to change ${p}`, run: () => "Wants to run a command", read_page: (p) => `Wants to read ${p}`, hand_over: (p) => `Wants to hand over \u201c${p}\u201d`, remember: () => "Wants to keep something", forget: () => "Wants to forget something" } as Readonly<Record<string, (place: string) => string>>,
+	wants: { open_folder: (p) => `Wants to look into ${p}`, write_file: (p) => `Wants to write ${p}`, edit_file: (p) => `Wants to change ${p}`, run: () => "Wants to run a command", read_page: (p) => `Wants to read ${p}`, hand_over: (p) => `Wants to hand over \u201c${p}\u201d`, reach: (p) => `Wants to reach ${p}`, use_tool: (p) => `Wants to use \u201c${p}\u201d`, remember: () => "Wants to keep something", forget: () => "Wants to forget something" } as Readonly<Record<string, (place: string) => string>>,
 	wantsElse: () => "Wants your yes",
 	newBot: "New bot", newBotMore: "It has its own conversation, its own memory and its own folder. It sees nothing of the others.",
 	name: "Name", does: "What is it there for?", doesHint: "Say it in your own words", colour: "Colour", cancel: "Cancel", create: "Create",
@@ -50,6 +55,7 @@ const en = {
 	opened: "Folders it may read", openedMore: "Reads, and asks before it changes anything", openedHow: "Close one and it can no longer look inside.", openedNone: "None. It asks when it needs one, and you say yes or no.", close: "Close", closeIt: (what: string) => `Close ${what}`,
 	sites: "Websites it may read", sitesMore: "Any page there", sitesHow: "Close one and it asks again.",
 	keeps: (name: string) => `${name} remembers`, keepsHow: "These are your own words. To change or drop one, just say so.", keepsNone: "Nothing yet. Tell it something worth keeping, and it is kept here in your own words.",
+	runsOn: "Runs on", asOthers: "The same as the others",
 	letGo: "Let go", letGoSure: (name: string) => `Let ${name} go? Its conversation and its files are put aside, not deleted.`, letGoBusy: "It is at work. Stop it first.",
 	yes: "Yes", no: "No",
 	asks: {
@@ -68,6 +74,9 @@ const en = {
 		run: (name: string) => `${name} wants to run a command`,
 		runChanges: (places: string) => `It can change and delete what is in ${places}.`,
 		runNetwork: "It can use the internet, and send there whatever it can read.",
+		runLoose: "Outside its sandbox: it could do whatever you can do on this computer.",
+		reach: (name: string, host: string) => `${name} wants to reach ${host}`,
+		reachWhy: "Whatever it can read could be sent there. A yes is for this line only.",
 	},
 	/** Work that is handed to another program. `by`: its name. */
 	work: {
@@ -99,11 +108,11 @@ const en = {
 	insteadOf: "Instead of", itsNote: "Its note", itsWords: "In its words:",
 	kept: "Kept", keptInstead: "Kept, instead of", forgot: "No longer kept", undo: "Undo", undone: "Undone",
 	/** What a step did; what it was to do, when it has not; and what it is doing. */
-	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Look into"], run: ["Ran", "Run", "Running"], read_page: ["Read", "Read", "Reading"], hand_over: ["Handed over", "Hand over", "Handing over"] } as Readonly<Record<string, readonly [string, string, string]>>,
+	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Look into"], run: ["Ran", "Run", "Running"], read_page: ["Read", "Read", "Reading"], hand_over: ["Handed over", "Hand over", "Handing over"], search_web: ["Searched the web for", "Search the web for", "Searching the web for"], helper: ["Had a helper:", "Have a helper:", "Has a helper at work:"], reach: ["Reached", "Reach", "Reaching"], use_tool: ["Used", "Use", "Using"] } as Readonly<Record<string, readonly [string, string, string]>>,
 	/** Several steps in one line. */
 	many: {
 		read_file: (n) => `read ${n === 1 ? "a file" : `${n} files`}`, write_file: (n) => `wrote ${n === 1 ? "a file" : `${n} files`}`, edit_file: (n) => `changed ${n === 1 ? "a file" : `${n} files`}`,
-		run: (n) => `ran ${n === 1 ? "a command" : `${n} commands`}`, read_page: (n) => `read ${n === 1 ? "a web page" : `${n} web pages`}`, recall: () => "looked back",
+		run: (n) => `ran ${n === 1 ? "a command" : `${n} commands`}`, read_page: (n) => `read ${n === 1 ? "a web page" : `${n} web pages`}`, recall: () => "looked back", search_web: () => "searched the web",
 	} as Readonly<Record<string, (n: number) => string>>,
 	lines: (n: number) => `${n} lines. Scroll to see them all.`,
 	closeAgain: "Close it again", closed: "Closed again",
@@ -116,7 +125,9 @@ const en = {
 	model: {
 		title: "Choose a model", why: "Oohki has no model of its own. You bring one, and pay its service directly.",
 		where: "Where it comes from", address: "Address", key: "Key", keyOptional: "Key, if it wants one", keyHint: "Leave empty to use the one you gave before",
-		keyLasts: "The key goes into your Mac’s keychain. It is sent to this service and nowhere else.", keyDoesNotLast: "The key is kept until Oohki ends. It is sent to this service and nowhere else.",
+		keyLasts: "The key goes into your Mac’s keychain. It is sent to this service and nowhere else.", share: "Use the same", keyDoesNotLast: "The key is kept until Oohki ends. It is sent to this service and nowhere else.",
+		titleOf: (name: string) => `What ${name} runs on`, whyOf: "It can have a model of its own.",
+		usual: "The one your plan comes with", claude: "Claude Code runs on this computer as you installed it, with the sign-in you have there. What it does counts against your plan. Its steps and questions are shown here.",
 		see: "See its models", looking: "Asking…", which: "Model", filter: "Filter", none: "No model with that name.", connect: "Use this model", close: "Close",
 	},
 };

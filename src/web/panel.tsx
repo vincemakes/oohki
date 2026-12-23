@@ -5,6 +5,7 @@ import { Do } from "./chat.tsx";
 import { Swatches } from "./hire.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { ask, type Known } from "./live.ts";
+import { inWords } from "./model.tsx";
 import { moodOf, news, wants, when, type Mood } from "./mood.ts";
 import { plain } from "./plain.ts";
 import { Figure } from "./side.tsx";
@@ -16,7 +17,7 @@ type Tab = keyof typeof TABS;
 /** How many lines of its work are listed. */
 const FEW = 12;
 
-export function Panel({ known, bot, mood, over, go, hide }: { readonly known: Known; readonly bot: PageBot; readonly mood: Mood; readonly over: boolean; readonly go: Go; readonly hide: () => void }): ReactNode {
+export function Panel({ known, bot, mood, over, go, choose, hide }: { readonly known: Known; readonly bot: PageBot; readonly mood: Mood; readonly over: boolean; readonly go: Go; readonly choose: () => void; readonly hide: () => void }): ReactNode {
 	const [tab, setTab] = useState<Tab>("work"), chief = bot.id === known.bots[0]!.id, asking = bot.turns.filter((x) => x.state === "waiting"), stuck = bot.works.filter((w) => w.asks.length);
 	return (
 		<aside className={`panel ${over ? "over" : ""}`} aria-label={t.about(bot.name)}>
@@ -30,7 +31,7 @@ export function Panel({ known, bot, mood, over, go, hide }: { readonly known: Kn
 				{(Object.keys(TABS) as Tab[]).map((k) => <button key={k} role="tab" aria-selected={k === tab} aria-label={t.tabs[k]} title={t.tabs[k]} onClick={() => setTab(k)}><Icon name={TABS[k]} />{k === "access" && asking.length + stuck.length > 0 && <em>{asking.length + stuck.length}</em>}</button>)}
 			</div>
 			<div className="inside" role="tabpanel" aria-label={t.tabs[tab]}>
-				{tab === "work" ? <Work known={known} bot={bot} chief={chief} go={go} /> : tab === "access" ? <Access bot={bot} asking={asking} stuck={stuck} go={go} /> : tab === "memory" ? <Memory bot={bot} /> : <Look bot={bot} chief={chief} />}
+				{tab === "work" ? <Work known={known} bot={bot} chief={chief} go={go} /> : tab === "access" ? <Access bot={bot} asking={asking} stuck={stuck} go={go} /> : tab === "memory" ? <Memory bot={bot} /> : <Look known={known} bot={bot} chief={chief} choose={choose} />}
 			</div>
 		</aside>
 	);
@@ -81,7 +82,7 @@ function Memory({ bot }: { readonly bot: PageBot }): ReactNode {
 	);
 }
 
-function Look({ bot, chief }: { readonly bot: PageBot; readonly chief: boolean }): ReactNode {
+function Look({ known, bot, chief, choose }: { readonly known: Known; readonly bot: PageBot; readonly chief: boolean; readonly choose: () => void }): ReactNode {
 	const [name, setName] = useState(bot.name), [does, setDoes] = useState(bot.does), [sure, setSure] = useState(false), [busy, setBusy] = useState(false);
 	const save = (change: Partial<PageFace>): void => {
 		const now = { id: bot.id, name: name.trim() || bot.name, does, colour: bot.colour, ...change };
@@ -94,6 +95,7 @@ function Look({ bot, chief }: { readonly bot: PageBot; readonly chief: boolean }
 			<Head>{t.colour}</Head><Swatches colour={bot.colour} pick={(colour) => save({ colour })} />
 			<label className="field">{t.name}<input value={name} maxLength={30} onChange={(e) => setName(e.target.value)} onBlur={() => save({})} onKeyDown={enter} /></label>
 			{!chief && <label className="field">{t.does}<textarea rows={3} value={does} maxLength={400} placeholder={t.doesHint} onChange={(e) => setDoes(e.target.value)} onBlur={() => save({})} onKeyDown={enter} /></label>}
+			<Head>{t.runsOn}</Head><Item icon={<Icon name="model" />} title={bot.model ? inWords(bot.model, known) : t.asOthers} more={bot.model ? "" : known.model ? inWords(known.model, known) : t.noModel} does={choose} />
 			{!chief && (sure
 				? <div className="sure"><p>{t.letGoSure(bot.name)}</p><Do what={async () => { setBusy(!(await ask("dismiss", { bot: bot.id })).ok); }}>{t.letGo}</Do><button className="btn" onClick={() => setSure(false)}>{t.cancel}</button>{busy && <p>{t.letGoBusy}</p>}</div>
 				: <button className="btn" onClick={() => setSure(true)}>{t.letGo}</button>)}

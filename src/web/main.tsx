@@ -32,9 +32,9 @@ const noRoomForSide = matchMedia("(max-width:860px)"), noRoomForPanel = matchMed
 
 function App(): ReactNode {
 	const known = useSyncExternalStore(watch, look), side = useBeside("oohki-side-hidden", noRoomForSide), panel = useBeside("oohki-panel-hidden", noRoomForPanel);
-	const [at, setAt] = useState<{ readonly bot: string; readonly line?: number }>({ bot: "" }), [dialog, setDialog] = useState<"settings" | "model" | "hire" | null>(null);
+	const [at, setAt] = useState<{ readonly bot: string; readonly line?: number }>({ bot: "" }), [dialog, setDialog] = useState<"settings" | "model" | "own" | "hire" | null>(null);
 	const bot = known.bots.find((b) => b.id === at.bot) ?? known.bots[0], seen = useSeen(bot);
-	const choose = useCallback((): void => setDialog("model"), []), away = (): void => { if (side.over) side.show(false); if (panel.over) panel.show(false); };
+	const own = !!bot?.model, choose = useCallback((): void => setDialog(own ? "own" : "model"), [own]), away = (): void => { if (side.over) side.show(false); if (panel.over) panel.show(false); };
 	// At the document: the button that was pressed may be gone, and with it the place where the keys go.
 	useEffect(() => {
 		const key = (e: KeyboardEvent): void => { if (e.key === "Escape" && !dialog) away(); };
@@ -55,10 +55,10 @@ function App(): ReactNode {
 				{first ? <Hello bot={bot} chief={bot.id === known.bots[0]!.id} /> : <Talk key={bot.id} bot={bot} line={at.line} canReveal={known.canReveal} choose={choose} />}
 				<Composer key={`to ${bot.id}`} known={known} bot={bot} mood={mood} first={first} />
 			</main>
-			{panel.shown && <Panel key={`of ${bot.id}`} known={known} bot={bot} mood={mood} over={panel.over} go={go} hide={() => panel.show(false)} />}
+			{panel.shown && <Panel key={`of ${bot.id}`} known={known} bot={bot} mood={mood} over={panel.over} go={go} choose={() => setDialog("own")} hide={() => panel.show(false)} />}
 			{(side.over && side.shown || panel.over && panel.shown) && <div className="scrim" onClick={away} />}
-			{dialog === "settings" && <Settings known={known} choose={choose} close={() => setDialog((now) => now === "settings" ? null : now)} />}
-			{dialog === "model" && <ChooseModel known={known} close={() => setDialog(null)} />}
+			{dialog === "settings" && <Settings known={known} choose={() => setDialog("model")} close={() => setDialog((now) => now === "settings" ? null : now)} />}
+			{(dialog === "model" || dialog === "own") && <ChooseModel known={known} bot={dialog === "own" ? bot : undefined} close={() => setDialog(null)} />}
 			{dialog === "hire" && <Hire bots={known.bots} close={() => setDialog(null)} hired={go} />}
 		</div>
 	);

@@ -30,11 +30,11 @@ export interface PageWork extends Pick<Work, "id" | "title" | "ground" | "folder
 }
 export type PageRunning = PageWork & Pick<Running, "doing" | "asks">;
 
-/** Where models come from. `key`: whether it wants one. `address`: where it is, when the person may say. */
+/** Where models come from. `key`: whether it wants one; `none`: it is a program on this computer, and the person has signed in there. `address`: where it is, when the person may say. */
 export interface PageSource {
 	readonly id: string;
 	readonly label: string;
-	readonly key: "needed" | "optional";
+	readonly key: "needed" | "optional" | "none";
 	readonly address?: string;
 }
 /** What stays from line to line: the person's sentences the Bot keeps, and the folders and sites that are open to it. */
@@ -48,8 +48,10 @@ export const COLOURS = ["ink", "blue", "coral", "green", "violet", "orange", "pi
 export type Colour = (typeof COLOURS)[number];
 /** Who a Bot is. `does`: what it is there for, in the person's words. */
 export interface PageFace { readonly id: string; readonly name: string; readonly does: string; readonly colour: Colour }
+/** `model`: of its own. Null: the one all the others use. */
+export interface PageWho extends PageFace { readonly model: PageModel | null }
 /** `more`: there are turns before these. */
-export interface PageBot extends PageFace { readonly holds: PageHolds; readonly turns: readonly PageTurn[]; readonly more: boolean; /** Under way now. */ readonly works: readonly PageRunning[] }
+export interface PageBot extends PageWho { readonly holds: PageHolds; readonly turns: readonly PageTurn[]; readonly more: boolean; /** Under way now. */ readonly works: readonly PageRunning[] }
 /** Where something was said. */
 export interface PageFound { readonly bot: string; readonly line: number; readonly at: number; readonly byBot: boolean; readonly text: string }
 export interface PageModel { readonly source: string; readonly model: string; readonly address?: string }
@@ -62,7 +64,7 @@ export type LiveEvent =
 	| { readonly type: "holds"; readonly bot: string; readonly holds: PageHolds }
 	| { readonly type: "works"; readonly bot: string; readonly works: readonly PageRunning[] }
 	/** A new Bot, or one that is another now. */
-	| { readonly type: "bot"; readonly bot: PageFace }
+	| { readonly type: "bot"; readonly bot: PageWho }
 	| { readonly type: "left"; readonly bot: string }
 	| { readonly type: "model"; readonly model: PageModel };
 
@@ -81,7 +83,10 @@ export interface Requests {
 	"files": To;
 	/** Which models a key opens. Nothing is kept yet. An absent key means the one already kept for this place. */
 	"models": { readonly source: string; readonly address?: string; readonly key?: string };
-	"connect": { readonly source: string; readonly address?: string; readonly key?: string; readonly model: string };
+	/** `bot`: for this one only. Nobody named: for all that have none of their own. */
+	"connect": To & { readonly source: string; readonly address?: string; readonly key?: string; readonly model: string };
+	/** This Bot uses what the others use again. */
+	"share": { readonly bot: string };
 	"older": To & { readonly before: number };
 	"find": { readonly text: string };
 	"hire": Omit<PageFace, "id">;
@@ -108,6 +113,7 @@ export interface Answers {
 	"files": { readonly ok: boolean };
 	"models": { readonly models: readonly string[] };
 	"connect": { readonly ok: boolean };
+	"share": { readonly ok: boolean };
 	"older": { readonly turns: readonly PageTurn[]; readonly more: boolean };
 	"find": { readonly found: readonly PageFound[] };
 	"hire": { readonly id: string };

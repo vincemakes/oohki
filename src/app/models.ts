@@ -8,6 +8,7 @@ import type { Connection } from "../bot/index.ts";
 import type { PageSource } from "./api.ts";
 
 interface Source extends PageSource {
+	readonly key: "needed" | "optional";
 	readonly provider: "anthropic" | "openai-compat" | "openai-responses";
 	readonly at: string;
 	/** Its list of models, below `at`. */
@@ -25,7 +26,10 @@ const SOURCES: readonly Source[] = [
 	{ id: "other", label: "Another service that speaks OpenAI's API", provider: "openai-compat", at: "", list: "/models", key: "optional", address: "", window: 64_000 },
 ];
 
-export const pageSources = (): PageSource[] => SOURCES.map(({ id, label, key, address }) => ({ id, label, key, ...(address === undefined ? {} : { address }) }));
+/** Not a service but a program, with the person's own sign-in. */
+export const CLAUDE: PageSource = { id: "claude", label: "Claude Code, on your own plan", key: "none" };
+
+export const pageSources = (claude: boolean): PageSource[] => [...SOURCES.map(({ id, label, key, address }) => ({ id, label, key, ...(address === undefined ? {} : { address }) })), ...(claude ? [CLAUDE] : [])];
 
 export class ModelError extends Error {
 	readonly code: string;

@@ -68,7 +68,7 @@ const OneTurn = memo(function OneTurn({ turn, found, bot, name, holds, canReveal
 					{reply && <Said>{reply}</Said>}
 					{state === "working" && (turn.trying || steps.at(-1)?.state !== "running") && <div className="sys busy"><i className="dots"><b /><b /><b /></i>{turn.trying ? t.trying : `${t.working}\u2026`}</div>}
 					{problem && (
-							<div className="card"><header><b>{t.problem[problem.code] ?? t.problemElse}{!t.problem[problem.code] && <small>{problem.message}</small>}</b></header>
+							<div className="card"><header><b>{t.problem[problem.code] ?? t.problemElse}{(!t.problem[problem.code] || SAYS_MORE.has(problem.code)) && <small>{problem.message}</small>}</b></header>
 								<footer>
 									{problem.code === "no_model" ? <button className="btn acc" onClick={choose}>{t.chooseModel}</button> : <><Do acc what={() => ask("retry", { bot })}>{t.tryAgain}</Do><button className="btn" onClick={choose}>{t.chooseModel}</button></>}
 									{!turn.work && <Do what={() => ask("drop", { line })}>{t.takeBack}</Do>}
@@ -106,11 +106,14 @@ const str = (v: unknown): string => typeof v === "string" ? plain(v) : v === und
 /** How many lines are seen without scrolling. */
 export const SEEN = 12;
 
-const ICON: Readonly<Record<string, IconName>> = { read_file: "file", write_file: "change", edit_file: "change", open_folder: "folder", run: "run", read_page: "web", recall: "back", remember: "keep", forget: "keep", hand_over: "give" };
+const ICON: Readonly<Record<string, IconName>> = { read_file: "file", write_file: "change", edit_file: "change", open_folder: "folder", run: "run", read_page: "web", recall: "back", remember: "keep", forget: "keep", hand_over: "give", search_web: "web", reach: "web", helper: "give" };
+
+/** What came of it is in the message: when a limit ends, or what the program said. */
+const SAYS_MORE = new Set(["limit", "ended", "other"]);
 
 /** From so many steps in a row that went well and ask for nothing, one line says them all. */
 const MANY = 3;
-const QUIET = new Set(["read_file", "write_file", "edit_file", "run", "read_page", "recall"]);
+const QUIET = new Set(["read_file", "write_file", "edit_file", "run", "read_page", "recall", "search_web"]);
 const isQuiet = (s: PageStep): boolean => s.state === "done" && QUIET.has(s.tool);
 /** Steps that can stand in one line. What was said on the way begins a new one: it belongs before what followed. */
 function together(steps: readonly PageStep[]): PageStep[][] {
@@ -129,7 +132,7 @@ function inShort(steps: readonly PageStep[]): string {
 function What({ tool, input }: { readonly tool: string; readonly input: PageStep["input"] }): ReactNode {
 	const edits = tool === "edit_file" && Array.isArray(input["edits"]) ? input["edits"] as { oldText?: unknown; newText?: unknown }[] : undefined;
 	if (edits) return edits.map((e, i) => <pre key={i}><del>{str(e?.oldText)}</del>{"\n"}<ins>{str(e?.newText)}</ins></pre>);
-	return <pre>{tool === "write_file" ? str(input["content"]) : tool === "run" ? str(input["command"]) : tool === "read_page" ? str(input["url"]) : tool === "hand_over" ? str(input["task"]) : JSON.stringify(input, null, 2)}</pre>;
+	return <pre>{tool === "write_file" ? str(input["content"]) : tool === "run" ? str(input["command"]) : tool === "read_page" ? str(input["url"]) : tool === "hand_over" || tool === "helper" ? str(input["task"]) : tool === "reach" ? str(input["host"]) : tool === "search_web" ? str(input["query"]) : JSON.stringify(input, null, 2)}</pre>;
 }
 
 /** `last`: no later step of its line is about the same site. */
@@ -139,8 +142,9 @@ function OneStep({ step, last, line, bot, name, holds }: { readonly step: PageSt
 	if (card) {
 		const place = plain(step.place ?? ""), lines = str(input["content"] ?? input["command"]).split("\n").length, [title, why] = tool === "open_folder" ? [t.asks.open(name, place), t.asks.openWhy] : tool === "write_file" ? [(step.replaces ? t.asks.replace : t.asks.write)(name, place), ""] : tool === "edit_file" ? [t.asks.change(name, place), ""]
 			: tool === "read_page" ? [t.asks.read(name, step.site ?? place), t.asks.readWhy]
-			: tool === "run" ? [t.asks.run(name), [step.changes ? t.asks.runChanges(plain(step.changes.join(", "))) : "", input["network"] === true ? t.asks.runNetwork : ""].filter(Boolean).join(" ")]
-			: tool === "remember" ? [t.asks.remember(name), t.asks.rememberWhy] : tool === "forget" ? [t.asks.forget(name), t.asks.forgetWhy] : [t.asks.other(name, tool), ""];
+			: tool === "run" ? [t.asks.run(name), [step.changes ? t.asks.runChanges(plain(step.changes.join(", "))) : "", input["network"] === true ? t.asks.runNetwork : "", input["loose"] === true ? t.asks.runLoose : ""].filter(Boolean).join(" ")]
+			: tool === "reach" ? [t.asks.reach(name, place), t.asks.reachWhy]
+			: tool === "remember" ? [t.asks.remember(name), t.asks.rememberWhy] : tool === "forget" ? [t.asks.forget(name), t.asks.forgetWhy] : [t.asks.other(name, tool === "use_tool" ? place : tool), ""];
 		return (
 			<div className="card">
 				<header><b>{title}{why && <small>{why}</small>}</b><em className="ask">{t.needsYou}</em></header>

@@ -5,7 +5,7 @@ import http from "node:http";
 import path from "node:path";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { Answers, Colour, LiveEvent, PageTurn, Requests } from "./api.ts";
-import { ModelError, pageSources } from "./models.ts";
+import { ModelError } from "./models.ts";
 import { NotABotError, type Oohki } from "./oohki.ts";
 
 const PAGE = 40;
@@ -54,11 +54,13 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		close: ({ bot, line, folder, site }) => { const who = to(bot), ok = site === undefined ? bots.closeFolder(who, text(folder)) : bots.closeSite(who, text(site)); for (const l of live) { if (line !== undefined) l.changed(number(line)); l.holds(who); } return { ok }; },
 		files: ({ bot }) => { oohki.reveal?.(bots.filesOf(to(bot))); return { ok: oohki.reveal !== undefined }; },
 		models: async ({ source, address, key }) => ({ models: await oohki.models(text(source), maybe(address), maybe(key)) }),
-		connect: async ({ source, address, key, model }) => {
-			await oohki.connect(text(source), maybe(address), maybe(key), text(model));
-			for (const l of live) l.send({ type: "model", model: oohki.model! });
+		connect: async ({ bot, source, address, key, model }) => {
+			const who = maybe(bot) === undefined ? undefined : to(bot);
+			await oohki.connect(text(source), maybe(address), maybe(key), text(model), who);
+			for (const l of live) l.send(who === undefined ? { type: "model", model: oohki.model! } : { type: "bot", bot: oohki.who(who) });
 			return { ok: true };
 		},
+		share: ({ bot }) => { const who = to(text(bot)); oohki.share(who); for (const l of live) l.send({ type: "bot", bot: oohki.who(who) }); return { ok: true }; },
 		older: ({ bot, before }) => oohki.page(to(bot), PAGE, number(before)),
 		find: ({ text: t }) => ({ found: oohki.find(text(t), FOUND) }),
 		hire: ({ name, does, colour }) => { const face = oohki.hire({ name: text(name), does: text(does), colour: text(colour) as Colour }); for (const l of live) l.send({ type: "bot", bot: face }); return { id: face.id }; },
@@ -90,7 +92,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			res.on("drain", () => { this.#full = false; this.#flush(); });
 			const all = oohki.all(PAGE);
 			for (const b of all) { this.#holds.set(b.id, JSON.stringify(b.holds)); for (const t of b.turns) this.#noteMemory(t); }
-			this.send({ type: "state", bots: all, model: oohki.model, sources: pageSources(), keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined });
+			this.send({ type: "state", bots: all, model: oohki.model, sources: oohki.sources, keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined });
 		}
 		/** Said again only when it is not what was said last. */
 		holds(bot: string): void {
