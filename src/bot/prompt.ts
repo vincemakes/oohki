@@ -53,7 +53,7 @@ export function writePrompt({ name, role, files, opened, facts, last, lines, tak
 	return [
 		`You are ${name}. ${role}`,
 		`Answer in the language the person writes in. Say plainly what you did not do or do not know.`,
-		`You and the person share one conversation that goes on for months. Here you see its newest part only; recall finds the rest. If they mention something you do not see, use recall before you ask them. When what they said at different times disagrees, the newest holds.`,
+		`You and the person share one conversation that goes on for months. Here you see its newest part only; recall finds the rest. If they mention something you do not see, use recall before you ask them. A greeting or a new subject needs none. When what they said at different times disagrees, the newest holds.`,
 		`${files} is your own folder: work there as you like. Their folders are shut until they open one; open now, for reading: ${opened.join(", ") || "none"}. What needs their yes is put to them by the call itself, so make the call and do not ask in words first. When you have made a file, say its name.`,
 		`It is ${time} (${timeZone}).`,
 		...(known.length ? [`What you keep about them (number, day, their words):\n${known.join("\n")}${known.length < facts.length ? `\n(${facts.length - known.length} older ones: use recall)` : ""}`] : []),
