@@ -24,7 +24,9 @@ export interface Bot {
 }
 
 /** How to reach a model: kiso's own words for it. `windowTokens`: how much the model takes in. */
-export type Connection = Pick<AgentDefinition, "model" | "adapter" | "provider" | "apiKey" | "baseUrl" | "headers" | "promptCaching" | "reasoning"> & { readonly windowTokens: number; readonly program?: Program };
+export type Connection = Pick<AgentDefinition, "model" | "adapter" | "provider" | "apiKey" | "baseUrl" | "headers" | "promptCaching" | "reasoning"> & { readonly windowTokens: number; readonly program?: Program;
+	/** Why a request was not even made, when whoever connects stands before the model. The log only knows a few reasons. */
+	readonly trouble?: () => Problem | undefined };
 
 /** Another program in the place of a model. It takes its own steps, and the adapter only tells of them, as calls of `tools`:
  *  so the log, the page, the cards and what happens after a crash are the same as with any model. */
@@ -108,6 +110,7 @@ export class Bots {
 	readonly #openedWith = new Map<string, number>();
 	/** By session, where a program is in the place of a model. */
 	readonly #programs = new Map<string, Program>();
+	readonly #troubles = new Map<string, NonNullable<Connection["trouble"]>>();
 	/** Stretches whose model is being asked again, and why. */
 	readonly #trying = new Map<string, string>();
 	/** Lines the person stopped before there was a run to stop. */
@@ -413,7 +416,7 @@ export class Bots {
 		}
 		if (!outcome) throw new Error("the run ended without saying how");
 		if (outcome.kind === "aborted" && this.#lines.get(line.id)?.problem?.code === SWITCHED.code && !this.#stops.has(line.id)) return SWITCHED;
-		if (outcome.kind === "error") return this.#programs.get(session)?.trouble() ?? { code: outcome.error.code, message: outcome.error.message };
+		if (outcome.kind === "error") return this.#programs.get(session)?.trouble() ?? this.#troubles.get(session)?.() ?? { code: outcome.error.code, message: outcome.error.message };
 		this.#lines.done(line.id, mine().at(-1)!.seq, this.#now(), this.#known(line.bot));
 		return null;
 	}
@@ -466,8 +469,9 @@ export class Bots {
 			if (before === undefined) this.#openedWith.delete(session); else this.#openedWith.set(session, before);
 			throw e;
 		}
-		const { windowTokens, program, ...connection } = made, given = this.#toolsOf(bot), tools = program?.tools(given) ?? given;
+		const { windowTokens, program, trouble, ...connection } = made, given = this.#toolsOf(bot), tools = program?.tools(given) ?? given;
 		if (program) this.#programs.set(session, program); else this.#programs.delete(session);
+		if (trouble) this.#troubles.set(session, trouble); else this.#troubles.delete(session);
 		const byName = new Map(tools.map((t) => [t.tool.name, t]));
 		const asking: KisoExtension = {
 			name: "oohki-asking",

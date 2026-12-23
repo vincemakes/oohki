@@ -6,6 +6,7 @@ import { createOpenAIResponsesProvider } from "@vincemakes/kiso-provider-openai-
 import { resolveContinuationScope } from "@vincemakes/kiso-runtime";
 import type { Connection } from "../bot/index.ts";
 import type { PageSource } from "./api.ts";
+import { listedPrice, type Price } from "./prices.ts";
 
 interface Source extends PageSource {
 	readonly key: "needed" | "optional";
@@ -53,7 +54,10 @@ export function placeOf(id: string, address?: string): Place {
 	return { source, at, account: `${source.id} ${at}` };
 }
 
-export interface Listed { readonly id: string; readonly window?: number }
+export interface Listed { readonly id: string; readonly window?: number; readonly price?: Price }
+
+/** On the person's own computers nobody sends a bill. */
+export const isFree = ({ source, at }: Place): boolean => source.id === "local" || PRIVATE.test(new URL(at).hostname);
 
 /** Asks the place which models there are. It costs nothing, and it shows whether the key is good. */
 export async function listModels({ source, at }: Place, key: string | undefined): Promise<Listed[]> {
@@ -67,8 +71,8 @@ export async function listModels({ source, at }: Place, key: string | undefined)
 	const body = await answer.json().catch(() => null) as { data?: unknown } | null;
 	if (!Array.isArray(body?.data)) throw new ModelError("unreachable", `${at} does not give a list of models.`);
 	return body.data.flatMap((m: Record<string, unknown>) => {
-		const window = [m["max_input_tokens"], m["context_length"]].find((w): w is number => typeof w === "number" && w > 0);
-		return typeof m?.["id"] === "string" ? [{ id: m["id"], ...(window ? { window } : {}) }] : [];
+		const window = [m["max_input_tokens"], m["context_length"]].find((w): w is number => typeof w === "number" && w > 0), price = listedPrice(m["pricing"]);
+		return typeof m?.["id"] === "string" ? [{ id: m["id"], ...(window ? { window } : {}), ...(price ? { price } : {}) }] : [];
 	});
 }
 

@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
+import type { TestContext } from "node:test";
 import type { Answers, LiveEvent, PageTurn, Requests } from "../../src/app/api.ts";
 import { KeysUntilExit, type Keys } from "../../src/app/keys.ts";
 import { Oohki } from "../../src/app/oohki.ts";
@@ -10,21 +11,25 @@ import { newHome, until } from "../bot/scripted.ts";
 
 /** A model service that speaks OpenAI's API and wants one key, or null: none. Everything it hears is kept. */
 export async function service(key: string | null, answer: (messages: { role: string; content: unknown }[], tools: string) => string | { tool: string; input: object }) {
-	let refused = false; const heard: { url: string; key: string | undefined }[] = [];
+	let refused = false; const says: { lists: object[]; used?: object } = { lists: [{ id: "small" }, { id: "large", context_length: 50_000 }] }, heard: { url: string; key: string | undefined }[] = [];
 	const server = http.createServer(async (req, res) => {
 		heard.push({ url: req.url!, key: req.headers.authorization });
 		let body = ""; for await (const c of req) body += c;
 		if (refused || key !== null && req.headers.authorization !== `Bearer ${key}`) { res.writeHead(401, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: `Incorrect API key provided: ${String(req.headers.authorization).slice(7)}.` } })); return; }
-		if (req.url!.endsWith("/models")) { res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ data: [{ id: "small" }, { id: "large", context_length: 50_000 }] })); return; }
+		if (req.url!.endsWith("/models")) { res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ data: says.lists })); return; }
 		const given = JSON.parse(body), does = answer(given.messages, JSON.stringify(given.tools ?? [])), send = (delta: object, finish: string | null = null) => res.write(`data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", model: "small", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`);
 		res.writeHead(200, { "content-type": "text/event-stream" });
 		if (typeof does === "string") { send({ role: "assistant", content: does }); send({}, "stop"); }
 		else { send({ role: "assistant", tool_calls: [{ index: 0, id: `c${heard.length}`, type: "function", function: { name: does.tool, arguments: JSON.stringify(does.input) } }] }); send({}, "tool_calls"); }
+		if (says.used) res.write(`data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", model: "small", choices: [], usage: says.used })}\n\n`);
 		res.end("data: [DONE]\n\n");
 	});
 	await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-	return { at: `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`, heard, refuse: () => { refused = true; }, close: () => { server.closeAllConnections(); server.close(); } };
+	return { at: `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`, heard, /** Its models, and what it says each answer took. */ says, refuse: () => { refused = true; }, close: () => { server.closeAllConnections(); server.close(); } };
 }
+
+/** A service on the web is answered by a stand-in on this computer. */
+export const standsFor = (t: TestContext, web: string, at: string): void => { const real = globalThis.fetch; t.mock.method(globalThis, "fetch", (async (to: string | URL | Request, how?: RequestInit) => real(to instanceof Request ? to : String(to).startsWith(web) ? at + String(to).slice(web.length) : to, how)) as typeof fetch); };
 
 export interface Page {
 	readonly turns: Map<number, PageTurn>;

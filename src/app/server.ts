@@ -4,7 +4,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { LONGEST, type Answers, type Colour, type LiveEvent, type PageTurn, type Requests } from "./api.ts";
+import { LONGEST, MOST_DOLLARS, type Answers, type Colour, type LiveEvent, type PageTurn, type Requests } from "./api.ts";
 import { ModelError } from "./models.ts";
 import { NotABotError, type Oohki } from "./oohki.ts";
 
@@ -33,6 +33,8 @@ const text = (v: unknown): string => { if (typeof v !== "string") throw new Refu
 const maybe = (v: unknown): string | undefined => v === undefined || v === null || v === "" ? undefined : text(v);
 const number = (v: unknown): number => { if (typeof v !== "number" || !Number.isSafeInteger(v)) throw new Refused(400, "bad_request", "a number expected"); return v; };
 const sure = (v: unknown): boolean => { if (typeof v !== "boolean") throw new Refused(400, "bad_request", "yes or no expected"); return v; };
+/** Null: no limit. Nothing at all is not a limit but a switch, and there is none. */
+const dollars = (v: unknown): number | null => { if (v !== null && !(typeof v === "number" && v > 0 && v <= MOST_DOLLARS)) throw new Refused(400, "bad_request", "dollars expected"); return v; };
 
 type Handlers = { readonly [K in keyof Requests]: (body: { readonly [F in keyof Requests[K]]: unknown }) => Answers[K] | Promise<Answers[K]> };
 
@@ -62,10 +64,15 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		connect: async ({ bot, source, address, key, model }) => {
 			const who = maybe(bot) === undefined ? undefined : to(bot);
 			await oohki.connect(text(source), maybe(address), maybe(key), text(model), who);
-			for (const l of live) l.send(who === undefined ? { type: "model", model: oohki.model! } : { type: "bot", bot: oohki.who(who) });
+			for (const l of live) { l.send(who === undefined ? { type: "model", model: oohki.model! } : { type: "bot", bot: oohki.who(who) }); l.spent(); }
 			return { ok: true };
 		},
-		share: ({ bot }) => { const who = to(text(bot)); oohki.share(who); for (const l of live) l.send({ type: "bot", bot: oohki.who(who) }); return { ok: true }; },
+		share: ({ bot }) => { const who = to(text(bot)); oohki.share(who); for (const l of live) { l.send({ type: "bot", bot: oohki.who(who) }); l.spent(); } return { ok: true }; },
+		limit: ({ day, month }) => {
+			oohki.limit({ day: dollars(day), month: dollars(month) });
+			for (const l of live) l.spent();
+			return { ok: true };
+		},
 		older: ({ bot, before }) => oohki.page(to(bot), PAGE, number(before)),
 		find: ({ text: t }) => ({ found: oohki.find(text(t), FOUND) }),
 		hire: ({ name, does, colour }) => { const face = oohki.hire({ name: text(name), does: text(does), colour: text(colour) as Colour }); for (const l of live) l.send({ type: "bot", bot: face }); return { id: face.id }; },
@@ -89,6 +96,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		readonly #moved = new Set<string>();
 		/** Whose memory the person has changed, and no line was the reason. */
 		readonly #corrected = new Set<string>();
+		#spent = false;
 		#timer: NodeJS.Timeout | null = null;
 		#full = false;
 		/** Per line what was last said about its steps in memory. One such step changes what can be undone in others. */
@@ -99,7 +107,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			res.on("drain", () => { this.#full = false; this.#flush(); });
 			const all = oohki.all(PAGE);
 			for (const b of all) { this.#holds.set(b.id, JSON.stringify(b.holds)); for (const t of b.turns) this.#noteMemory(t); }
-			this.send({ type: "state", bots: all, model: oohki.model, sources: oohki.sources, keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined });
+			this.send({ type: "state", bots: all, model: oohki.model, money: oohki.money, sources: oohki.sources, keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined });
 		}
 		/** Said again only when it is not what was said last. */
 		holds(bot: string): void {
@@ -118,12 +126,14 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		}
 		works(bot: string): void { this.#moved.add(bot); this.#soon(); }
 		remembers(bot: string): void { this.#corrected.add(bot); this.#soon(); }
+		spent(): void { this.#spent = true; this.#soon(); }
 		#soon(): void { this.#timer ??= setTimeout(() => { this.#timer = null; this.#flush(); }, EVERY_MS); }
 		#flush(): void {
 			if (this.#full || this.#res.writableEnded) return;
 			const changed = [...this.#dirty], moved = [...this.#moved].filter(isBot);
 			this.#dirty.clear();
 			this.#moved.clear();
+			if (this.#spent) { this.#spent = false; this.send({ type: "money", money: oohki.money }); }
 			for (const bot of moved) this.send({ type: "works", bot, works: oohki.running(bot) });
 			/** Whose memory is another now, and who holds something else. */
 			const memory = new Set<string>([...this.#corrected].filter(isBot)), holds = new Set<string>();
@@ -144,7 +154,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		}
 		end(): void { if (this.#timer) clearTimeout(this.#timer); this.#res.end(); }
 	}
-	const unwatch = [bots.watch((line) => { for (const l of live) l.changed(line); }), works.watch((w) => { for (const l of live) l.works(w.bot); })];
+	const unwatch = [bots.watch((line) => { for (const l of live) l.changed(line); }), works.watch((w) => { for (const l of live) l.works(w.bot); }), oohki.spending.watch(() => { for (const l of live) l.spent(); })];
 
 	const answer = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
 		const own = `127.0.0.1:${(server.address() as { port: number }).port}`, hosts = [own, own.replace("127.0.0.1", "localhost")];
