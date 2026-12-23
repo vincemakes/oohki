@@ -5,6 +5,7 @@
 	"description": "An open-source, local-first personal agent built on kiso.",
 	"license": "Apache-2.0",
 	"type": "module",
+	"main": "src/desktop/main.ts",
 	"engines": {
 		"node": ">=22.18"
 	},
@@ -12,6 +13,7 @@
 		"prepare": "git config core.hooksPath .githooks || true",
 		"build": "node scripts/build.ts",
 		"start": "node scripts/build.ts && node --disable-warning=ExperimentalWarning src/app/main.ts",
+		"desktop": "node scripts/build.ts && electron .",
 		"check": "tsc --noEmit && tsc --noEmit -p src/web && node scripts/check-layers.ts && node scripts/check-names.ts && node scripts/check-cjk.ts",
 		"test": "node --test --test-concurrency=4 --test-timeout=60000 \"test/**/*.test.ts\""
 	},
@@ -19,6 +21,7 @@
 		"@types/node": "^22.0.0",
 		"@types/react": "19.3.4",
 		"@types/react-dom": "19.3.0",
+		"electron": "45.8.2",
 		"esbuild": "0.28.2",
 		"markdown-to-jsx": "9.12.0",
 		"playwright-core": "1.66.1",

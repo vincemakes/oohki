@@ -21,5 +21,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npx install-electron
       - run: npm run check
-      - run: npm test
+      - run: xvfb-run -a npm test # the window needs a screen, if only a made-up one
