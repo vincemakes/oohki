@@ -70,8 +70,8 @@ test("a file it has not read, or that changed since, is not written over", async
 test("what it is told: where its folder is, what is open, and commands only where they can be held", async () => {
 	const s = set2(); await does(s, [open("~/Downloads")], true); s.clock.now += 86_400_000; await does(s, []);
 	const { system, request } = s.log.at(-1)!, tools = (request.tools ?? []).map((t) => t.name).sort(); assert.ok(system.includes(s.own)); assert.ok(system.includes("~/Downloads"));
-	assert.deepEqual(tools, ["edit_file", "forget", "open_folder", "read_file", "recall", "remember", ...(MAC.skip ? [] : ["run"]), "write_file"]);
-	assert.ok(JSON.stringify(request.tools).length < 6_500, `${JSON.stringify(request.tools).length} characters of tools`); await s.bots.close();
+	assert.deepEqual(tools, ["edit_file", "forget", "open_folder", "read_file", "read_page", "recall", "remember", ...(MAC.skip ? [] : ["run"]), "write_file"]);
+	assert.ok(JSON.stringify(request.tools).length < 7_500, `${JSON.stringify(request.tools).length} characters of tools`); await s.bots.close();
 });
 
 test("a command works in its own folder without asking", MAC, async () => {
