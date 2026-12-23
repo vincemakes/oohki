@@ -42,6 +42,17 @@ test("Enter sends, but not while an input method is at work, and never twice", a
 	await box.evaluate((b) => { for (let i = 0; i < 3; i++) b.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); }); await page.getByText("ok", { exact: true }).waitFor(); assert.equal(a.oohki.bots.turns("oohki").length, 1); await end();
 });
 
+test("Enter at the moment a line has arrived does not send it again", async () => {
+	const { page, a, end } = await set(() => "ok"), box = page.getByRole("textbox", { name: "Message Oohki" }); await box.fill("only once");
+	/* Pressed again and again from when the answer is here until the page has drawn the empty box. */
+	await box.evaluate((b) => { const real = window.fetch; window.fetch = async (...of) => {
+		const res = await real(...of); if (!String(of[0]).endsWith("/api/say")) return res;
+		window.fetch = real; const json = res.json.bind(res);
+		res.json = async () => { const said = await json() as unknown; void (async () => { for (let i = 0; i < 50; i++) { await null; b.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); } })(); return said; }; return res;
+	}; });
+	await box.press("Enter"); await until(async () => await box.inputValue() === ""); await page.getByText("ok", { exact: true }).first().waitFor(); await a.oohki.bots.quiet(); assert.equal(a.oohki.bots.turns("oohki").length, 1); await end();
+});
+
 test("lines behind a card can be taken back, and Stop stops what is under way", async () => {
 	const { page, a, say, end } = await set((m) => lastIsResult(m) ? "ok" : { tool: "remember", input: { quote: lastSaid(m), note: "n" } }); await say("first"); await page.getByRole("button", { name: "Yes" }).waitFor(); await say("second");
 	await page.getByRole("button", { name: "Take back" }).click(); await page.getByText("second").waitFor({ state: "detached" }); await page.getByRole("button", { name: "Stop" }).click(); await page.getByText("You stopped this.").waitFor();
