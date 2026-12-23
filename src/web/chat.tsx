@@ -13,7 +13,7 @@ const HOUR = 3_600_000;
 const sizeOf = (v: HTMLElement): string => `${v.clientWidth} ${v.clientHeight}`;
 
 /** `line`: one that is looked for. */
-export function Thread({ bot, line, canReveal, choose }: { readonly bot: PageBot; readonly line: number | undefined; readonly canReveal: boolean; readonly choose: () => void }): ReactNode {
+export function Thread({ bot, line, canReveal, choose, settings }: { readonly bot: PageBot; readonly line: number | undefined; readonly canReveal: boolean; readonly choose: () => void; readonly settings: () => void }): ReactNode {
 	const { id, turns, works } = bot, view = useRef<HTMLDivElement>(null), atEnd = useRef(true), before = useRef({ first: turns[0]?.id, last: turns.at(-1)?.id, height: 0 }), loading = useRef(false), size = useRef("");
 	// The end stays in view while it grows, unless the person has scrolled away from it; what is loaded above moves nothing.
 	useLayoutEffect(() => {
@@ -45,7 +45,7 @@ export function Thread({ bot, line, canReveal, choose }: { readonly bot: PageBot
 				{bot.more && <button className="btn older" onClick={() => void more()}>{t.older}</button>}
 				{turns.map((turn, i) => {
 					const last = turns[i - 1];
-					return <Fragment key={turn.id}>{(!last || turn.at - last.at > HOUR) && <div className="when">{when(turn.at)}</div>}<OneTurn turn={turn} found={turn.id === line} bot={id} name={bot.name} holds={bot.holds} canReveal={canReveal} choose={choose} /></Fragment>;
+					return <Fragment key={turn.id}>{(!last || turn.at - last.at > HOUR) && <div className="when">{when(turn.at)}</div>}<OneTurn turn={turn} found={turn.id === line} bot={id} name={bot.name} holds={bot.holds} canReveal={canReveal} choose={choose} settings={settings} /></Fragment>;
 				})}
 				{works.map((w) => <UnderWay key={`work ${w.id}`} bot={bot} work={w} />)}
 			</div>
@@ -53,7 +53,7 @@ export function Thread({ bot, line, canReveal, choose }: { readonly bot: PageBot
 	);
 }
 
-const OneTurn = memo(function OneTurn({ turn, found, bot, name, holds, canReveal, choose }: { readonly turn: PageTurn; readonly found: boolean; readonly bot: string; readonly name: string; readonly holds: PageHolds; readonly canReveal: boolean; readonly choose: () => void }): ReactNode {
+const OneTurn = memo(function OneTurn({ turn, found, bot, name, holds, canReveal, choose, settings }: { readonly turn: PageTurn; readonly found: boolean; readonly bot: string; readonly name: string; readonly holds: PageHolds; readonly canReveal: boolean; readonly choose: () => void; readonly settings: () => void }): ReactNode {
 	const { state, steps, reply, problem } = turn, line = turn.id, busy = state === "working" || state === "waiting";
 	const one = (s: PageStep): ReactNode => <OneStep key={s.id} step={s} last={s === steps.findLast((x) => x.site === s.site)} line={line} bot={bot} name={name} holds={holds} />;
 	return (
@@ -70,7 +70,7 @@ const OneTurn = memo(function OneTurn({ turn, found, bot, name, holds, canReveal
 					{problem && (
 							<div className="card"><header><b>{t.problem[problem.code] ?? t.problemElse}{(!t.problem[problem.code] || SAYS_MORE.has(problem.code)) && <small>{problem.message}</small>}</b></header>
 								<footer>
-									{problem.code === "no_model" ? <button className="btn acc" onClick={choose}>{t.chooseModel}</button> : <><Do acc what={() => ask("retry", { bot })}>{t.tryAgain}</Do><button className="btn" onClick={choose}>{t.chooseModel}</button></>}
+									{problem.code === "no_model" ? <button className="btn acc" onClick={choose}>{t.chooseModel}</button> : problem.code.startsWith("spent_") ? <><button className="btn acc" onClick={settings}>{t.changeLimit}</button><Do what={() => ask("retry", { bot })}>{t.tryAgain}</Do></> : <><Do acc what={() => ask("retry", { bot })}>{t.tryAgain}</Do><button className="btn" onClick={choose}>{t.chooseModel}</button></>}
 									{!turn.work && <Do what={() => ask("drop", { line })}>{t.takeBack}</Do>}
 								</footer>
 							</div>
@@ -109,7 +109,7 @@ export const SEEN = 12;
 const ICON: Readonly<Record<string, IconName>> = { read_file: "file", write_file: "change", edit_file: "change", open_folder: "folder", run: "run", read_page: "web", recall: "back", remember: "keep", forget: "keep", hand_over: "give", search_web: "web", reach: "web", helper: "give" };
 
 /** What came of it is in the message: when a limit ends, or what the program said. */
-const SAYS_MORE = new Set(["limit", "ended", "other"]);
+const SAYS_MORE = new Set(["spent_day", "spent_month", "limit", "ended", "other"]);
 
 /** From so many steps in a row that went well and ask for nothing, one line says them all. */
 const MANY = 3;
