@@ -36,8 +36,8 @@ function show(to?: Pick<Call, "bot" | "line">): void {
 		backgroundColor: nativeTheme.shouldUseDarkColors ? "#0e0e0e" : "#ffffff", webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, ...(canOpenAtLogin ? { preload: path.join(import.meta.dirname, "page.cjs") } : {}) },
 	});
 	w.once("ready-to-show", () => { if (!unseen) w.show(); });
-	w.on("close", () => { const { width, height } = w.getNormalBounds(); fs.writeFileSync(sizeFile, JSON.stringify({ width, height })); });
-	w.on("closed", () => { window = null; });
+	// From here on it is of no use to anybody: wanted while it still closes, there is a new one.
+	w.on("close", () => { const { width, height } = w.getNormalBounds(); fs.writeFileSync(sizeFile, JSON.stringify({ width, height })); window = null; });
 	w.on("focus", seen);
 	w.webContents.on("did-navigate-in-page", seen);
 	void w.loadURL(address + place).catch(() => {});
