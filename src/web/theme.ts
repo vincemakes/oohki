@@ -1,10 +1,17 @@
 // Light or dark: as the computer is, until the person says otherwise.
-const KEPT = "oohki-theme", system = matchMedia("(prefers-color-scheme:dark)"), root = document.documentElement;
-const said = localStorage.getItem(KEPT);
-if (said === "light" || said === "dark") root.dataset["theme"] = said;
+import { useState } from "react";
 
-export function flip(): void {
-	const dark = (root.dataset["theme"] ?? (system.matches ? "dark" : "light")) === "dark", to = dark ? "light" : "dark";
-	// Back to what the computer has: from here on it is followed again.
-	if ((to === "dark") === system.matches) { delete root.dataset["theme"]; localStorage.removeItem(KEPT); } else { root.dataset["theme"] = to; localStorage.setItem(KEPT, to); }
+export const THEMES = ["system", "light", "dark"] as const;
+export type Theme = (typeof THEMES)[number];
+const KEPT = "oohki-theme", root = document.documentElement;
+const kept = (): Theme => { const said = localStorage.getItem(KEPT); return said === "light" || said === "dark" ? said : "system"; };
+
+function show(theme: Theme): void {
+	if (theme === "system") delete root.dataset["theme"]; else root.dataset["theme"] = theme;
+}
+show(kept());
+
+export function useTheme(): readonly [Theme, (theme: Theme) => void] {
+	const [theme, setTheme] = useState(kept);
+	return [theme, (to) => { if (to === "system") localStorage.removeItem(KEPT); else localStorage.setItem(KEPT, to); show(to); setTheme(to); }];
 }

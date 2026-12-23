@@ -10,9 +10,9 @@ import { ChooseModel } from "./model.tsx";
 import { moodOf, type Mood } from "./mood.ts";
 import { Panel } from "./panel.tsx";
 import { useSeen } from "./seen.ts";
+import { Settings } from "./settings.tsx";
 import { Figure, Side } from "./side.tsx";
 import { t } from "./texts.ts";
-import "./theme.ts";
 
 /** Whether something beside the conversation is there. In a wide window that is remembered; in a narrow one it lies over the
  *  conversation, for as long as it is needed. */
@@ -32,7 +32,7 @@ const noRoomForSide = matchMedia("(max-width:860px)"), noRoomForPanel = matchMed
 
 function App(): ReactNode {
 	const known = useSyncExternalStore(watch, look), side = useBeside("oohki-side-hidden", noRoomForSide), panel = useBeside("oohki-panel-hidden", noRoomForPanel);
-	const [at, setAt] = useState<{ readonly bot: string; readonly line?: number }>({ bot: "" }), [dialog, setDialog] = useState<"model" | "hire" | null>(null);
+	const [at, setAt] = useState<{ readonly bot: string; readonly line?: number }>({ bot: "" }), [dialog, setDialog] = useState<"settings" | "model" | "hire" | null>(null);
 	const bot = known.bots.find((b) => b.id === at.bot) ?? known.bots[0], seen = useSeen(bot);
 	const choose = useCallback((): void => setDialog("model"), []), away = (): void => { if (side.over) side.show(false); if (panel.over) panel.show(false); };
 	// At the document: the button that was pressed may be gone, and with it the place where the keys go.
@@ -46,7 +46,7 @@ function App(): ReactNode {
 	const mood = moodOf(known, bot), first = !bot.turns.length, go = (id: string, line?: number): void => { setAt(line === undefined ? { bot: id } : { bot: id, line }); if (side.over) side.show(false); };
 	return (
 		<div className={`app ${bot.colour}`}>
-			<Side known={known} at={bot.id} full={side.shown} over={side.over} seen={seen} go={go} show={side.show} hire={() => setDialog("hire")} choose={choose} />
+			<Side known={known} at={bot.id} full={side.shown} over={side.over} seen={seen} go={go} show={side.show} hire={() => setDialog("hire")} settings={() => setDialog("settings")} />
 			<main className="main">
 				<div className="band">
 					<button className="pill" title={t.about(bot.name)} aria-expanded={panel.shown} onClick={() => panel.show(!panel.shown)}><Figure mood={mood} size={24} /><b>{bot.name}</b><span className={`stat ${mood}`} role="status"><i />{t[mood]}</span></button>
@@ -57,6 +57,7 @@ function App(): ReactNode {
 			</main>
 			{panel.shown && <Panel key={`of ${bot.id}`} known={known} bot={bot} mood={mood} over={panel.over} go={go} hide={() => panel.show(false)} />}
 			{(side.over && side.shown || panel.over && panel.shown) && <div className="scrim" onClick={away} />}
+			{dialog === "settings" && <Settings known={known} choose={choose} close={() => setDialog((now) => now === "settings" ? null : now)} />}
 			{dialog === "model" && <ChooseModel known={known} close={() => setDialog(null)} />}
 			{dialog === "hire" && <Hire bots={known.bots} close={() => setDialog(null)} hired={go} />}
 		</div>

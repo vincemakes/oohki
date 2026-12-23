@@ -6,7 +6,6 @@ import { ask, type Known } from "./live.ts";
 import { brief, moodOf, news, useFace, type Mood } from "./mood.ts";
 import { plain } from "./plain.ts";
 import { t } from "./texts.ts";
-import { flip } from "./theme.ts";
 
 export const Figure = ({ mood, size }: { readonly mood: Mood; readonly size: number }): ReactNode => <oohki-avatar size={size} state={useFace(mood)} />;
 
@@ -21,15 +20,14 @@ interface Props {
 	readonly go: (bot: string, line?: number) => void;
 	readonly show: (yes: boolean) => void;
 	readonly hire: () => void;
-	readonly choose: () => void;
+	readonly settings: () => void;
 }
 
-export function Side({ known, at, full, over, seen, go, show, hire, choose }: Props): ReactNode {
+export function Side({ known, at, full, over, seen, go, show, hire, settings }: Props): ReactNode {
 	const [wanted, setWanted] = useState(""), [chief, ...others] = known.bots, looking = full && wanted.trim() !== "", mood = moodOf(known, chief!), toggle = full ? t.hideSide : t.showSide;
 	return (
 		<aside className={`side ${full ? over ? "over" : "" : "slim"}`} aria-label={t.bots}>
 			<div className="band">
-				{full && <b className="brand">Oohki</b>}
 				<button className="tool" aria-label={toggle} title={toggle} onClick={() => show(!full)}><Icon name="column" /></button>
 				{full && <button className="tool" aria-label={t.newBot} title={t.newBot} onClick={hire}><Icon name="plus" /></button>}
 			</div>
@@ -47,9 +45,8 @@ export function Side({ known, at, full, over, seen, go, show, hire, choose }: Pr
 				</>}
 			</div>
 			<footer>
-				<button className="tool" aria-label={t.theme} title={t.theme} onClick={flip}><Icon name="moon" /></button>
 				{full && <span title={known.model?.model}>{known.model ? `${t.local} · ${known.model.model}` : t.noModel}</span>}
-				<button className={known.model ? "tool" : "tool wanted"} aria-label={t.chooseModel} title={t.chooseModel} onClick={choose}><Icon name="settings" /></button>
+				<button className={known.model ? "tool" : "tool wanted"} aria-label={t.settings.title} title={t.settings.title} onClick={settings}><Icon name="settings" /></button>
 			</footer>
 		</aside>
 	);
