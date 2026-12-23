@@ -104,12 +104,34 @@ export class Bots {
 
 	create(bot: Bot): Bot {
 		if (!isId(bot.id)) throw new Error(`"${bot.id}" cannot be a Bot's id: small letters, digits and dashes`);
-		if (this.#bots.has(bot.id)) throw new Error(`there is a Bot "${bot.id}" already`);
+		if (!this.isFree(bot.id)) throw new Error(`there is a Bot "${bot.id}" already, or there was`);
 		const dir = path.join(this.#home, "bots", bot.id);
 		fs.mkdirSync(dir, { recursive: true });
 		writeWhole(path.join(dir, "bot.json"), `${JSON.stringify({ name: bot.name, role: bot.role }, null, "\t")}\n`);
 		return this.#take({ id: bot.id, name: bot.name, role: bot.role });
 	}
+
+	/** Another name or another role. The next line is answered by who it is then. */
+	change(id: string, { name, role }: Omit<Bot, "id">): Bot {
+		const bot = { id: this.#bot(id).id, name, role };
+		writeWhole(path.join(this.#home, "bots", id, "bot.json"), `${JSON.stringify({ name, role }, null, "\t")}\n`);
+		this.#bots.set(id, bot);
+		this.#lines.closeStretch(id);
+		return bot;
+	}
+
+	/** Let a Bot go. False while it is at work. Its folder is put aside and not deleted, and its id is not given to another: the
+	 *  lines said to it are still stored under it. */
+	dismiss(id: string): boolean {
+		if (this.#busy.has(this.#bot(id).id)) return false;
+		fs.mkdirSync(path.join(this.#home, "dismissed"), { recursive: true });
+		fs.renameSync(path.join(this.#home, "bots", id), path.join(this.#home, "dismissed", id));
+		for (const map of [this.#bots, this.#memory, this.#reach, this.#hands]) map.delete(id);
+		return true;
+	}
+
+	/** Whether a new Bot may have this id. */
+	isFree(id: string): boolean { return isId(id) && !this.#bots.has(id) && !fs.existsSync(path.join(this.#home, "dismissed", id)); }
 
 	#take(bot: Bot): Bot {
 		this.#bots.set(bot.id, bot);
