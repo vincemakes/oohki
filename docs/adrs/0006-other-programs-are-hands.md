@@ -31,6 +31,11 @@ hours, longer than a conversation stands still and longer than Oohki may be runn
    report: nothing in it is a wish of the person, and an address in it is not one they gave.
 8. **The interface is thin and of no one's protocol**: start, what it is doing, what it asks, stop, go on, an end. What a
    program speaks stays in its own file.
+9. **What the makers of these programs forbid is a limit too.** [Anthropic's](https://code.claude.com/docs/en/legal-and-compliance)
+   and [OpenAI's](https://developers.openai.com/codex/app-server) pages were read on 2026-12-23. The program runs as its
+   maker published it, and the person signs in there. Oohki reads, keeps and sends no sign-in, also not to ask how much of
+   a plan is left. It does not pay for anyone's use or pass it on, and does not change accounts when a limit is reached.
+   Plans are meant for one person's ordinary use: each work begins with a yes, and few run at once.
 
 ## Consequences
 
@@ -54,3 +59,11 @@ hours, longer than a conversation stands still and longer than Oohki may be runn
   here.
 - That Claude Code asks through its output is what its own SDK uses, and is not in its handbook. It was seen to work with
   version 2.1.303, and Codex's app-server with 0.169.0. If they change, the work fails; it does not go on without asking.
+- All this is for an Oohki on the person's own computer. OpenAI lets local and open-source apps use the sign-in of Codex
+  this way, advises them to move to its sign-in for apps, and has never allowed it to commercial or hosted ones. A paid
+  Oohki, or one in the cloud, needs another way.
+- Open until the first release: Anthropic asks whoever runs Claude Code in a product to accept its commercial terms, and
+  not to restrict any of its ways to sign in. That a key in the environment is not passed on may count as that. Whether
+  its rule on using plans on behalf of others touches Oohki is to be asked in writing.
+- Terms change. That a plan covers `claude -p` is [said for now](https://support.claude.com/en/articles/15036540). They are
+  read again before each release.
