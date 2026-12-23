@@ -1,0 +1,50 @@
+name: Bug report
+description: Something behaves differently from what it says it does.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Enough detail that someone else can check it. For a security problem, see SECURITY.md instead.
+  - type: input
+    id: version
+    attributes:
+      label: Commit
+      description: The output of `git log -1 --format=%h`. There is no release yet.
+      placeholder: "8f0d4cc"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: System, Node and browser
+      placeholder: "macOS 15.6, Node 22.18, Safari 18"
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model, if one was connected
+      description: The service and the model's name. Never the key.
+  - type: textarea
+    id: what
+    attributes:
+      label: What you did, and what happened
+      description: "In that order. A picture helps if it is about how the page looks. Leave out the address that `npm start` prints: it holds your token."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected instead
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: The smallest way to make it happen again
+  - type: textarea
+    id: log
+    attributes:
+      label: Session log, if you can share it
+      description: "The newest `.jsonl` file in `~/.oohki/sessions`. It holds what you said and what the Bot answered: read it before you paste it."
