@@ -32,13 +32,15 @@ export function calls(before: readonly PageBot[], now: readonly PageBot[]): Call
 }
 
 /** Undefined when there is nothing to call for: it goes on, they ended it themselves, or its end is still to come. */
-function endOf({ state, steps, reply, problem, work }: PageTurn): string | undefined {
+function endOf({ state, steps, reply, problem, work, given }: PageTurn): string | undefined {
 	if (UNDER_WAY.has(state) || state === "stopped") return undefined;
 	if (work) return work.state === "done" ? t.desktop.done(plain(work.by), plain(work.title), (work.changed?.files.length ?? 0) + (work.changed?.more ?? 0)) : work.state === "failed" ? t.desktop.failed(plain(work.by), plain(work.title)) : undefined;
 	if (state === "failed") return problem ? t.problem[problem.code] ?? t.problemElse : t.states.failed;
+	// Another Bot waits for this and not the person.
+	if (given) return undefined;
 	if (state === "limit") return t.states.limit;
-	// Handed over: that has an end of its own.
-	if (steps.some((s) => s.tool === "hand_over" && s.state === "done")) return undefined;
+	// Handed over, or given to another: that has an end of its own.
+	if (steps.some((s) => (s.tool === "hand_over" || s.tool === "give_task") && s.state === "done")) return undefined;
 	const said = bare(reply);
 	return said.length > MOST ? `${said.slice(0, said.lastIndexOf(" ", MOST) > MOST / 2 ? said.lastIndexOf(" ", MOST) : MOST)}\u2026` : said || t.states.done;
 }
