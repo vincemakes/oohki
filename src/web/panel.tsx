@@ -6,8 +6,9 @@ import { Swatches } from "./hire.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { ask, type Known } from "./live.ts";
 import { inWords } from "./model.tsx";
-import { moodOf, news, wants, when, type Mood } from "./mood.ts";
+import { moodOf, news, when, type Mood } from "./mood.ts";
 import { plain } from "./plain.ts";
+import { wants } from "./said.ts";
 import { Figure } from "./side.tsx";
 import { t } from "./texts.ts";
 

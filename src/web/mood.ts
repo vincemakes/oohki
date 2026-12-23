@@ -1,9 +1,10 @@
 // How a Bot is just now: how it stands then, and the one line that says it.
 import { useEffect, useRef, useState } from "react";
 import type { AvatarState } from "./avatar.ts";
-import type { PageBot, PageTurn } from "../app/api.ts";
+import type { PageBot } from "../app/api.ts";
 import type { Known } from "./live.ts";
 import { plain } from "./plain.ts";
+import { bare, wants } from "./said.ts";
 import { t } from "./texts.ts";
 
 export type Mood = "ready" | "working" | "needsYou" | "noModel" | "away";
@@ -44,13 +45,6 @@ export function brief(at: number): string {
 	return ago === 0 ? clock(d) : ago < 7 ? d.toLocaleDateString(t.lang, { weekday: "short" }) : d.toLocaleDateString(t.lang, { day: "numeric", month: "short" });
 }
 
-/** The words of a text with marks, without the marks. */
-const bare = (text: string): string => plain(text.slice(0, 400).replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*(#+|[-*>]|\d+\.)\s+/gm, "").replace(/[*_`]{1,3}/g, "").replace(/\s+/g, " ").trim());
-
-export const wants = (turn: PageTurn): string => {
-	const card = turn.steps.find((s) => s.card), place = plain(card?.site ?? card?.place ?? "");
-	return card ? (t.wants[card.tool] ?? t.wantsElse)(place) : "";
-};
 /** What there is to say of it in one line. */
 export function news({ turns, does, works }: PageBot): string {
 	const asking = turns.find((x) => x.state === "waiting"), busy = turns.find((x) => x.state === "working"), last = turns.findLast((x) => x.state !== "queued");

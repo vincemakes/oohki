@@ -1,0 +1,39 @@
+// What is heard from Oohki, and what is known of its Bots then. For the page, and for the window around it.
+import type { LiveEvent, PageBot } from "../app/api.ts";
+
+/** Everything that comes, until the line breaks. */
+export async function* eventsOf(res: Response): AsyncGenerator<LiveEvent> {
+	let rest = "";
+	const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+	for (let part = await reader.read(); !part.done; part = await reader.read()) {
+		const events = (rest + part.value).split("\n\n");
+		rest = events.pop()!;
+		for (const e of events) if (e.startsWith("data: ")) yield JSON.parse(e.slice(6)) as LiveEvent;
+	}
+}
+
+/** The same list when nothing in it is another now. */
+export function heard(bots: readonly PageBot[], e: LiveEvent): readonly PageBot[] {
+	const change = (id: string, to: (bot: PageBot) => Partial<PageBot>): readonly PageBot[] => bots.map((b) => b.id === id ? { ...b, ...to(b) } : b);
+	switch (e.type) {
+		case "state": return e.bots.map((b) => {
+			const had = bots.find((x) => x.id === b.id), from = b.turns[0]?.id;
+			// After a break, what had been looked up from before is kept, as long as nothing is missing in between.
+			const before = had && from !== undefined && had.turns.some((x) => x.id === from) ? had.turns.filter((x) => x.id < from) : [];
+			return before.length ? { ...b, turns: [...before, ...b.turns], more: had!.more } : b;
+		});
+		case "turn": return change(e.bot, ({ turns }) => {
+			const { turn } = e, at = turns.findIndex((x) => x.id === turn.id);
+			return at >= 0 ? { turns: turns.with(at, turn) } : turn.id > (turns.at(-1)?.id ?? -1) ? { turns: [...turns, turn] } : {};
+		});
+		case "gone": return bots.map((b) => b.turns.some((x) => x.id === e.id) ? { ...b, turns: b.turns.filter((x) => x.id !== e.id) } : b);
+		case "holds": return change(e.bot, () => ({ holds: e.holds }));
+		case "works": return change(e.bot, () => ({ works: e.works }));
+		case "bot": {
+			const [chief, ...others] = bots.some((b) => b.id === e.bot.id) ? change(e.bot.id, () => e.bot) : [...bots, { ...e.bot, holds: { kept: [], open: [], sites: [] }, turns: [], more: false, works: [] }];
+			return [chief!, ...others.sort((a, b) => a.name.localeCompare(b.name))];
+		}
+		case "left": return bots.filter((b) => b.id !== e.bot);
+		case "model": return bots;
+	}
+}

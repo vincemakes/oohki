@@ -1,5 +1,6 @@
 // The page's side of the server: what it knows, and what it asks for.
 import type { Answers, LiveEvent, PageBot, PageModel, PageSource, Refusal, Requests } from "../app/api.ts";
+import { eventsOf, heard } from "./heard.ts";
 
 export interface Known {
 	/** `closed`: this page has no token, or not the right one. */
@@ -62,8 +63,6 @@ export async function ask<K extends keyof Requests>(what: K, body: Requests[K]):
 	return answer as Answers[K];
 }
 
-/** One Bot is another now. */
-const change = (id: string, to: (bot: PageBot) => Partial<PageBot>): void => now({ bots: known.bots.map((b) => b.id === id ? { ...b, ...to(b) } : b) });
 const botOf = (id: string): PageBot | undefined => known.bots.find((b) => b.id === id);
 
 /** `before`: called when the earlier lines are here and not yet shown. */
@@ -74,7 +73,7 @@ export async function older(bot: string, before: () => void = () => {}): Promise
 	// Whatever came meanwhile stays: these are all from before the first line of now.
 	if (botOf(bot)?.turns[0]?.id !== first.id) return;
 	before();
-	change(bot, (b) => ({ turns: [...turns, ...b.turns], more }));
+	now({ bots: known.bots.map((b) => b.id === bot ? { ...b, turns: [...turns, ...b.turns], more } : b) });
 }
 
 /** Load as far back as this line. */
@@ -83,32 +82,10 @@ export async function reach(bot: string, line: number): Promise<void> {
 }
 
 function hear(e: LiveEvent): void {
-	switch (e.type) {
-		case "state": {
-			const { type: _, bots, ...rest } = e;
-			now({ ...rest, link: "open", bots: bots.map((b) => {
-				const had = botOf(b.id), from = b.turns[0]?.id;
-				// After a break, what had been looked up from before is kept, as long as nothing is missing in between.
-				const before = had && from !== undefined && had.turns.some((x) => x.id === from) ? had.turns.filter((x) => x.id < from) : [];
-				return before.length ? { ...b, turns: [...before, ...b.turns], more: had!.more } : b;
-			}) });
-			break;
-		}
-		case "turn": change(e.bot, ({ turns }) => {
-			const { turn } = e, at = turns.findIndex((x) => x.id === turn.id);
-			return at >= 0 ? { turns: turns.with(at, turn) } : turn.id > (turns.at(-1)?.id ?? -1) ? { turns: [...turns, turn] } : {};
-		}); break;
-		case "gone": now({ bots: known.bots.map((b) => b.turns.some((x) => x.id === e.id) ? { ...b, turns: b.turns.filter((x) => x.id !== e.id) } : b) }); break;
-		case "holds": change(e.bot, () => ({ holds: e.holds })); break;
-		case "works": change(e.bot, () => ({ works: e.works })); break;
-		case "bot": {
-			const [chief, ...others] = botOf(e.bot.id) ? known.bots.map((b) => b.id === e.bot.id ? { ...b, ...e.bot } : b) : [...known.bots, { ...e.bot, holds: { kept: [], open: [], sites: [] }, turns: [], more: false, works: [] }];
-			now({ bots: [chief!, ...others.sort((a, b) => a.name.localeCompare(b.name))] });
-			break;
-		}
-		case "left": now({ bots: known.bots.filter((b) => b.id !== e.bot) }); break;
-		case "model": now({ model: e.model }); break;
-	}
+	const bots = heard(known.bots, e);
+	if (e.type !== "state") { now(e.type === "model" ? { model: e.model } : { bots }); return; }
+	const { type: _, ...rest } = e;
+	now({ ...rest, link: "open", bots });
 }
 
 /** Listens for as long as the page is open, and comes back after every break. */
@@ -118,15 +95,7 @@ export async function listen(): Promise<never> {
 			token = await findToken();
 			if (!token) now({ link: "closed" });
 			const res = token ? await fetch("/api/live", { headers: headers() }) : undefined;
-			if (res?.ok) {
-				let rest = "";
-				const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
-				for (let part = await reader.read(); !part.done; part = await reader.read()) {
-					const events = (rest + part.value).split("\n\n");
-					rest = events.pop()!;
-					for (const e of events) if (e.startsWith("data: ")) hear(JSON.parse(e.slice(6)) as LiveEvent);
-				}
-			}
+			if (res?.ok) for await (const e of eventsOf(res)) hear(e);
 		} catch { /* not running: asked again below */ }
 		if (known.link !== "closed") now({ link: "lost" });
 		await new Promise((r) => setTimeout(r, 1000));
