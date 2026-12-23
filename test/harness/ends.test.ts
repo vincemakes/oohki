@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { newHome, until } from "../bot/scripted.ts";
-import { desk, ended, give } from "./desk.ts";
+import { desk, ended, give, noted } from "./desk.ts";
 import { git, repository } from "./stand.ts";
 
 // Most of the time each of these waits for the guard, so they do that together.
@@ -22,6 +22,6 @@ test("stopped, and Oohki ends before it has: it is not taken up again", async ()
 });
 
 test("Oohki ends in order: the program ends with it, and goes on when Oohki is back", async () => {
-	const d = desk({ yes: true }), repo = repository(path.join(d.person, "shop")), go = path.join(d.home, "go"); d.open(repo); await d.say(give({ folder: repo }, { write: "f1" }, { wait: go }, { says: "The end." })); const { pid, args } = await until(() => d.stand.calls()[0]); /* The stand-in knows of a step only once it has noted it. */ await until(() => /"done":1/.test(d.stand.text(`session-${args[args.indexOf("--session-id") + 1]}.json`))); await d.close(); await until(() => { try { process.kill(pid, 0); return false; } catch { return true; } });
+	const d = desk({ yes: true }), repo = repository(path.join(d.person, "shop")), go = path.join(d.home, "go"); d.open(repo); await d.say(give({ folder: repo }, { write: "f1" }, { wait: go }, { says: "The end." })); await noted(d); const { pid } = d.stand.calls()[0]!; await d.close(); await until(() => { try { process.kill(pid, 0); return false; } catch { return true; } });
 	fs.writeFileSync(go, ""); const again = desk({ home: d.root, yes: true }); again.start(); const w = await ended(again); assert.equal(w.says, "The end."); assert.equal(fs.readFileSync(path.join(w.place, "f1"), "utf8"), "x"); await again.close();
 });
