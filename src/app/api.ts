@@ -43,6 +43,8 @@ export interface PageHolds {
 	readonly open: readonly string[];
 	readonly sites: readonly string[];
 }
+/** How long what is kept can be, and the note to it. */
+export const LONGEST = 500;
 /** The colours a Bot can have. `ink` is black on white, and white on black. */
 export const COLOURS = ["ink", "blue", "coral", "green", "violet", "orange", "pink"] as const;
 export type Colour = (typeof COLOURS)[number];
@@ -77,6 +79,12 @@ export interface Requests {
 	"drop": { readonly line: number };
 	"retry": To;
 	"undo": { readonly line: number; readonly execution: string };
+	/** Put other words in the place of something that is kept, */
+	"correct": To & { readonly fact: number; readonly quote: string; readonly note?: string };
+	/** take it back, */
+	"forget": To & { readonly fact: number };
+	/** or have it kept again after that. */
+	"restore": To & { readonly fact: number };
 	/** Close a folder or a site that was opened to the Bot. `line`: where it was opened, when it is closed from there. */
 	"close": To & { readonly line?: number } & ({ readonly folder: string; readonly site?: never } | { readonly site: string; readonly folder?: never });
 	/** Show the Bot's own folder. */
@@ -109,6 +117,9 @@ export interface Answers {
 	"drop": { readonly ok: boolean };
 	"retry": { readonly ok: boolean };
 	"undo": { readonly ok: boolean };
+	"correct": { readonly ok: boolean };
+	"forget": { readonly ok: boolean };
+	"restore": { readonly ok: boolean };
 	"close": { readonly ok: boolean };
 	"files": { readonly ok: boolean };
 	"models": { readonly models: readonly string[] };

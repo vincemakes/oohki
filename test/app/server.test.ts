@@ -102,6 +102,16 @@ test("what a change in memory makes of older steps is seen at once: only what is
 	const pause = () => new Promise((r) => setTimeout(r, 200)); await pause(); const heard = p.events.length; await pause(); assert.equal(p.events.length, heard, "it settles"); await a.close();
 });
 
+test("what is kept is changed, taken back and wanted again from the page; every page and every older step is told, once", async () => {
+	const said = "I never fly at night.", a = await connected((m) => lastIsResult(m) ? "ok" : { tool: "remember", input: { quote: lastSaid(m) } }), p = await a.page(), kept = () => p.events.findLast((e) => e.type === "holds")?.holds.kept, undoable = (id: number) => p.turns.get(id)?.steps[0]?.memory?.undoable;
+	const { id } = await a.ask("say", { text: said }); await ended(p, id); await until(() => kept()?.length === 1 && undoable(id)); const before = p.events.filter((e) => e.type === "holds").length;
+	assert.equal((await a.ask("forget", { fact: 1 })).ok, true); await until(() => kept()?.length === 0 && undoable(id) === false); assert.equal((await a.ask("forget", { fact: 1 })).ok, false);
+	assert.equal((await a.ask("restore", { fact: 1 })).ok, true); await until(() => kept()?.length === 1 && undoable(id)); assert.equal((await a.ask("correct", { fact: 1, quote: "I fly at night only." })).ok, true); await until(() => undoable(id) === false); assert.deepEqual(kept(), [{ n: 2, quote: "I fly at night only." }]);
+	assert.equal(p.events.filter((e) => e.type === "holds").length, before + 3, "said once for each change"); assert.deepEqual((await a.page()).state().bots[0]!.holds.kept, kept());
+	for (const [body, status] of [[{ fact: 2, quote: "  " }, 400], [{ fact: 2, quote: "x".repeat(501) }, 400], [{ fact: 2, quote: "x", note: "x".repeat(501) }, 400], [{ fact: "2", quote: "x" }, 400], [{ fact: 2, quote: "x", bot: "nobody" }, 404]] as const) assert.equal((await a.ask("correct", body as never)).status, status);
+	assert.deepEqual(a.oohki.bots.facts("oohki").map((f) => f.quote), ["I fly at night only."]); await a.close();
+});
+
 test("the page is told what is kept and what is open: at first, and whenever it is another", async () => {
 	const person = fs.realpathSync(newHome()), dir = path.join(person, "Bills"), said = "I never fly at night."; fs.mkdirSync(dir);
 	const a = await connected((m) => lastIsResult(m) ? "ok" : lastSaid(m) === said ? { tool: "remember", input: { quote: said } } : { tool: "open_folder", input: { path: dir, why: "x" } }, { person }), p = await a.page(), now = () => p.events.findLast((e) => e.type === "holds")?.holds; assert.deepEqual(p.state().bots[0]!.holds, { kept: [], open: [], sites: [] });

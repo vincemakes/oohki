@@ -1,6 +1,6 @@
 // Beside the conversation: who the Bot is, what it does, what it may, what it remembers, and how it looks.
 import { useState, type ReactNode } from "react";
-import type { PageBot, PageFace, PageTurn, PageWork } from "../app/api.ts";
+import { LONGEST, type PageBot, type PageFace, type PageHolds, type PageTurn, type PageWork } from "../app/api.ts";
 import { Do } from "./chat.tsx";
 import { Swatches } from "./hire.tsx";
 import { Icon, type IconName } from "./icons.tsx";
@@ -13,6 +13,7 @@ import { Figure } from "./side.tsx";
 import { t } from "./texts.ts";
 
 type Go = (bot: string, line?: number) => void;
+type Fact = PageHolds["kept"][number];
 const TABS = { work: "list", access: "shield", memory: "book", look: "look" } as const satisfies Record<string, IconName>;
 type Tab = keyof typeof TABS;
 /** How many lines of its work are listed. */
@@ -73,13 +74,46 @@ function Access({ bot, asking, stuck, go }: { readonly bot: PageBot; readonly as
 }
 
 function Memory({ bot }: { readonly bot: PageBot }): ReactNode {
-	const kept = bot.holds.kept.toReversed();
+	const { kept } = bot.holds, [dropped, setDropped] = useState<readonly Fact[]>([]);
+	// What was dropped just now stays where it was, so that it can be had again.
+	const shown = [...kept, ...dropped.filter((f) => !kept.some((k) => k.n === f.n))].sort((a, b) => b.n - a.n);
 	return (
 		<>
 			<Head {...(kept.length ? { end: kept.length } : {})}>{t.keeps(bot.name)}</Head>
-			{kept.map((f) => <div key={f.n} className="kept"><q>{plain(f.quote)}</q>{f.note && <small>{plain(f.note)}</small>}</div>)}
+			{shown.map((f) => kept.includes(f)
+				? <Kept key={f.n} bot={bot.id} fact={f} drop={async () => { if ((await ask("forget", { bot: bot.id, fact: f.n })).ok) setDropped((all) => [...all.filter((x) => x.n !== f.n), f]); }} />
+				: <div key={f.n} className="kept"><div><s>{plain(f.quote)}</s><small>{t.forgot}</small></div><Do what={() => ask("restore", { bot: bot.id, fact: f.n })}>{t.undo}</Do></div>)}
 			<p>{kept.length ? t.keepsHow : t.keepsNone}</p>
 		</>
+	);
+}
+
+const oneLine = (s: string): string => s.replace(/\s+/g, " ").trim();
+function Kept({ bot, fact: { n, quote, note }, drop }: { readonly bot: string; readonly fact: Fact; readonly drop: () => Promise<void> }): ReactNode {
+	const [words, setWords] = useState<string>(), [more, setMore] = useState("");
+	const save = async (): Promise<void> => {
+		if (!words?.trim()) return;
+		if (oneLine(words) === quote && oneLine(more) === (note ?? "")) setWords(undefined);
+		// It stays until this fact is gone and the new one there. Closed before that, the old words would be seen once more.
+		else await ask("correct", { bot, fact: n, quote: words, note: more });
+	};
+	const key = (e: React.KeyboardEvent): void => {
+		if (e.nativeEvent.isComposing) return;
+		if (e.key === "Enter") { e.preventDefault(); void save().catch(() => {}); }
+		// Only the writing is left, not all that lies over the conversation.
+		if (e.key === "Escape") { e.stopPropagation(); setWords(undefined); }
+	};
+	if (words === undefined) return (
+		<div className="kept"><div><q>{plain(quote)}</q>{note && <small>{plain(note)}</small>}</div>
+			<button aria-label={t.changeIt(plain(quote))} title={t.change} onClick={() => { setWords(quote); setMore(note ?? ""); }}><Icon name="change" /></button>
+			<button aria-label={t.dropIt(plain(quote))} title={t.dropKept} onClick={() => void drop().catch(() => {})}><Icon name="close" /></button></div>
+	);
+	return (
+		<div className="kept open" onKeyDown={key}>
+			<label className="field">{t.inYourWords}<textarea autoFocus value={words} maxLength={LONGEST} onFocus={(e) => e.target.setSelectionRange(words.length, words.length)} onChange={(e) => setWords(e.target.value)} /></label>
+			{note && <label className="field">{t.itsNote}<textarea value={more} maxLength={LONGEST} onChange={(e) => setMore(e.target.value)} /></label>}
+			<footer><button className="btn" onClick={() => setWords(undefined)}>{t.cancel}</button><Do acc off={!words.trim()} what={save}>{t.save}</Do></footer>
+		</div>
 	);
 }
 

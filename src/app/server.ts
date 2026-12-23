@@ -4,7 +4,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import type { Answers, Colour, LiveEvent, PageTurn, Requests } from "./api.ts";
+import { LONGEST, type Answers, type Colour, type LiveEvent, type PageTurn, type Requests } from "./api.ts";
 import { ModelError } from "./models.ts";
 import { NotABotError, type Oohki } from "./oohki.ts";
 
@@ -44,6 +44,8 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 	const isBot = (id: string): boolean => bots.list().some((b) => b.id === id);
 	const to = (v: unknown): string => { const id = maybe(v) ?? oohki.bot; if (!isBot(id)) throw new Refused(404, "no_bot", "There is no such Bot."); return id; };
 
+	const remembers = (who: string, change: (who: string) => boolean): { readonly ok: boolean } => { const ok = change(who); if (ok) for (const l of live) l.remembers(who); return { ok }; };
+
 	const handlers: Handlers = {
 		say: ({ bot, text: t }) => { const line = text(t); if (!line.trim()) throw new Refused(400, "bad_request", "nothing in this line"); return { id: bots.say(to(bot), line) }; },
 		answer: async ({ bot, card, yes }) => ({ ok: await bots.answer(to(bot), text(card), sure(yes)) }),
@@ -51,6 +53,9 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		drop: ({ line }) => ({ ok: bots.drop(number(line)) }),
 		retry: ({ bot }) => { bots.retry(to(bot)); return { ok: true }; },
 		undo: ({ line, execution }) => { const ok = bots.undoMemory(text(execution)); for (const l of live) l.changed(number(line)); return { ok }; },
+		correct: ({ bot, fact, quote, note }) => { const words = text(quote), more = maybe(note); if (!words.trim() || words.length > LONGEST || (more?.length ?? 0) > LONGEST) throw new Refused(400, "bad_request", "nothing in it, or too much"); return remembers(to(bot), (who) => bots.correct(who, number(fact), { quote: words, note: more })); },
+		forget: ({ bot, fact }) => remembers(to(bot), (who) => bots.forget(who, number(fact))),
+		restore: ({ bot, fact }) => remembers(to(bot), (who) => bots.restore(who, number(fact))),
 		close: ({ bot, line, folder, site }) => { const who = to(bot), ok = site === undefined ? bots.closeFolder(who, text(folder)) : bots.closeSite(who, text(site)); for (const l of live) { if (line !== undefined) l.changed(number(line)); l.holds(who); } return { ok }; },
 		files: ({ bot }) => { oohki.reveal?.(bots.filesOf(to(bot))); return { ok: oohki.reveal !== undefined }; },
 		models: async ({ source, address, key }) => ({ models: await oohki.models(text(source), maybe(address), maybe(key)) }),
@@ -82,6 +87,8 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		readonly #dirty = new Set<number>();
 		/** Whose handed over work has moved. */
 		readonly #moved = new Set<string>();
+		/** Whose memory the person has changed, and no line was the reason. */
+		readonly #corrected = new Set<string>();
 		#timer: NodeJS.Timeout | null = null;
 		#full = false;
 		/** Per line what was last said about its steps in memory. One such step changes what can be undone in others. */
@@ -110,6 +117,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			this.#soon();
 		}
 		works(bot: string): void { this.#moved.add(bot); this.#soon(); }
+		remembers(bot: string): void { this.#corrected.add(bot); this.#soon(); }
 		#soon(): void { this.#timer ??= setTimeout(() => { this.#timer = null; this.#flush(); }, EVERY_MS); }
 		#flush(): void {
 			if (this.#full || this.#res.writableEnded) return;
@@ -118,7 +126,8 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			this.#moved.clear();
 			for (const bot of moved) this.send({ type: "works", bot, works: oohki.running(bot) });
 			/** Whose memory is another now, and who holds something else. */
-			const memory = new Set<string>(), holds = new Set<string>();
+			const memory = new Set<string>([...this.#corrected].filter(isBot)), holds = new Set<string>();
+			this.#corrected.clear();
 			for (const id of changed) {
 				const bot = bots.botOf(id);
 				if (bot === undefined || !isBot(bot)) continue;
