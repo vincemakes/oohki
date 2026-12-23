@@ -31,8 +31,8 @@ export async function repositoryOf(folder: string): Promise<Repository | undefin
 
 /** How much of theirs is not committed, and so not in a copy. */
 export const unsaved = async (top: string): Promise<number> => lines(await git(top, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")).length;
-/** Whether it brings settings for a harness, which run what they say without asking. */
-export const brings = async (top: string, commit: string): Promise<boolean> => await git(top, "ls-tree", "--name-only", commit, "--", ".claude", ".mcp.json") !== "";
+/** Whether a commit has any of these. */
+export const brings = async (top: string, commit: string, names: readonly string[]): Promise<boolean> => names.length > 0 && await git(top, "ls-tree", "--name-only", commit, "--", ...names) !== "";
 
 export interface Copy { readonly repo: string; readonly branch: string; readonly base: string }
 export async function freeBranch(repo: string, wanted: string): Promise<string> {
@@ -56,6 +56,9 @@ export async function fixedIn({ repo, branch }: Copy): Promise<string[]> {
 		...[...branches, ...mine.filter((b) => b !== branch)].map((b) => path.join(heads, b)),
 	])];
 }
+
+/** Where git writes when something is committed in the copy: all of the repository's, and in there the copy's own part. */
+export const openIn = async (place: string): Promise<string[]> => lines(await git(place, "rev-parse", "--path-format=absolute", "--git-common-dir", "--absolute-git-dir"));
 
 /** What git is told while the work runs. A push goes to an address that does not exist: it is for the person to push. Of
  *  several rules git takes the longest, so each address that is known has one of its full length, whatever the person's own

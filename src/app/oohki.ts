@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { Bots, NoModelError, siteOf, writeWhole, type BotsOptions, type Connection, type Turn } from "../bot/index.ts";
 import { claudeCode } from "../harness/claude.ts";
+import { codex } from "../harness/codex.ts";
 import type { Harness } from "../harness/harness.ts";
 import { Works, type Look as Before, type Work } from "../harness/works.ts";
 import { COLOURS, type Colour, type PageBot, type PageFace, type PageFound, type PageHolds, type PageModel, type PageRunning, type PageStep, type PageTurn, type PageWork } from "./api.ts";
@@ -35,7 +36,7 @@ export class Oohki {
 	readonly reveal: ((folder: string) => void) | undefined;
 	#settings: Settings;
 
-	constructor({ home, keys, reveal = process.platform === "darwin" ? (folder) => { spawn("/usr/bin/open", [folder], { stdio: "ignore" }); } : undefined, harnesses = [claudeCode()], ...rest }: { readonly home: string; readonly keys: Keys; /** The programs a Bot can hand work to. */ readonly harnesses?: readonly Harness[]; readonly reveal?: ((folder: string) => void) | undefined } & Pick<BotsOptions, "now" | "pauseMs" | "person" | "hosts">) {
+	constructor({ home, keys, reveal = process.platform === "darwin" ? (folder) => { spawn("/usr/bin/open", [folder], { stdio: "ignore" }); } : undefined, harnesses = [claudeCode(), codex()], ...rest }: { readonly home: string; readonly keys: Keys; /** The programs a Bot can hand work to. */ readonly harnesses?: readonly Harness[]; readonly reveal?: ((folder: string) => void) | undefined } & Pick<BotsOptions, "now" | "pauseMs" | "person" | "hosts">) {
 		this.reveal = reveal;
 		fs.mkdirSync(home, { recursive: true, mode: 0o700 });
 		this.#keys = keys;

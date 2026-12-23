@@ -7,8 +7,9 @@ commitments, wakes for a reason, and finishes with evidence instead of a claim. 
 it starts again, it catches up and continues.
 
 > Status: early. A chief and as many Bots beside it as you want, each with its own conversation, memory and folder; a
-> window to talk to them; and hands: files, commands, web pages, and your own Claude Code for longer work. They do not
-> hand work to each other yet, cannot search the web, and there is no schedule. It has not been used with a real model for long.
+> window to talk to them; and hands: files, commands, web pages, and your own Claude Code or Codex for longer work.
+> They do not hand work to each other yet, cannot search the web, and there is no schedule. It has not been used with a
+> real model for long.
 
 ## Try it
 
@@ -29,10 +30,10 @@ The Bot works freely in a folder of its own. It looks into one of yours once you
 before it changes something there or lets a command use the internet. It opens web addresses that you or a page gave
 it, and asks before one it made up. Its commands run in macOS's sandbox; on other systems it has none yet.
 
-If you have [Claude Code](https://code.claude.com) and are signed in to it, a Bot can hand it a longer piece of work, after
-your yes: open a folder to the Bot and say what is to be done. A git repository is copied and gets a branch of its own,
-so your files stay as they are; nothing is pushed or merged. It works on your own plan. You can go on talking meanwhile,
-and you are told what came of it.
+If you have [Claude Code](https://code.claude.com) or [Codex](https://developers.openai.com/codex) and are signed in to it,
+a Bot can hand it a longer piece of work, after your yes: open a folder to the Bot and say what is to be done, and by
+whom. A git repository is copied and gets a branch of its own, so your files stay as they are; nothing is pushed or
+merged. It works on your own plan. You can go on talking meanwhile, and you are told what came of it.
 
 ## Route
 

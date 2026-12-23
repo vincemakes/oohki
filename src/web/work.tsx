@@ -46,7 +46,7 @@ export function UnderWay({ bot, work }: { readonly bot: PageBot; readonly work: 
 				const what = plain(a.what), answer = (yes: boolean) => () => ask("allow", { bot: bot.id, work: id, ask: a.id, yes });
 				return (
 					<div key={a.id} className="card">
-						<header><b>{a.kind === "run" ? w.run(by) : a.kind === "change" ? w.change(by, what) : a.kind === "reach" ? w.reach(by, what) : w.other(by, what)}<small>{[w.forWork(plain(title)), a.loose ? w.loose : a.kind === "reach" ? w.reachWhy : ""].filter(Boolean).join(" ")}</small></b><em className="ask">{t.needsYou}</em></header>
+						<header><b>{a.kind === "run" ? w.run(by) : a.kind === "change" ? w.change(by, what) : a.kind === "reach" ? w.reach(by, what) : w.other(by, what)}<small>{[w.forWork(plain(title)), a.loose ? w.loose : a.net ? w.net : a.kind === "reach" ? w.reachWhy : ""].filter(Boolean).join(" ")}</small></b><em className="ask">{t.needsYou}</em></header>
 						<div className="body">
 							{a.kind === "run" && <Long text={a.what} />}
 							{a.before !== undefined && <pre><del>{plain(a.before)}</del></pre>}{a.after !== undefined && <Long text={a.after} />}

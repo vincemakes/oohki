@@ -4,16 +4,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { claudeCode } from "../../src/harness/claude.ts";
-import type { Ask, End, Ground, Heard, Job, Run } from "../../src/harness/harness.ts";
+import type { Ground } from "../../src/harness/harness.ts";
 import { isThere } from "../../src/harness/process.ts";
 import { newHome, until } from "../bot/scripted.ts";
-import { stand, todo, type Stand } from "./stand.ts";
+import { begin, stand, todo, type Stand } from "./stand.ts";
 
-function begin(s: Stand, task: string, { ground = "copy", yes, ...more }: { ground?: Ground; yes?: (ask: Ask) => boolean } & Partial<Job> = {}): { run: Run; heard: Heard[]; end: Promise<End>; folder: string; asks: () => Ask[] } {
-	const folder = more.folder ?? fs.realpathSync(newHome()), heard: Heard[] = []; let done = (_: End): void => {}; const end = new Promise<End>((r) => { done = r; });
-	const run: Run = s.harness.start({ task, folder, ground, shut: [], fixed: [], env: {}, ...more }, (h) => { heard.push(h); if (h.type === "asks" && yes) queueMicrotask(() => run.answer(h.ask.id, yes(h.ask))); if (h.type === "end") done(h.end); });
-	return { run, heard, end, folder, asks: () => heard.flatMap((h) => h.type === "asks" ? [h.ask] : []) };
-}
 /** Without what the program lays there for itself while it runs. */
 const there = (folder: string): string[] => fs.readdirSync(folder).filter((n) => n !== ".claude");
 

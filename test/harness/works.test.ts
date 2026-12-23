@@ -19,6 +19,13 @@ test("a yes first; then in a copy on its own branch, and the person's files, bra
 	const [call] = d.stand.calls(); assert.equal(call!.cwd, w.place); const deny = JSON.parse(call!.args[call!.args.indexOf("--settings") + 1]!).permissions.deny as string[]; for (const p of ["oohki.sqlite", "bots", "sessions"]) assert.ok(deny.includes(`Read(/${path.join(d.home, p)}/**)`), p); assert.ok(deny.includes(`Edit(/${repo}/a.txt)`)); assert.ok(!deny.some((r) => r === `Edit(/${repo}/.git)`), "it has to be able to commit"); assert.ok(deny.includes(`Edit(/${repo}/.git/refs/heads/main)`)); await d.close();
 });
 
+test("Codex is told which part of the person's repository it needs, and what a repository brings for it does not run", async () => {
+	const d = desk({ yes: true, by: "codex" }), repo = repository(path.join(d.person, "shop"), { "a.txt": "one\n", ".codex/config.toml": "", ".claude/settings.json": "{}" }); d.open(repo); const job = give({ to: "codex", folder: repo }, { write: "new.txt" }, { says: "Fixed it." });
+	assert.equal((await d.works.look("nest", JSON.parse(job.slice(5))))!.brings, false); await d.say(job); const w = await ended(d); assert.deepEqual([w.state, w.says, w.by], ["done", "Fixed it.", "codex"]); assert.deepEqual(w.changed!.files, ["new.txt"]);
+	const files = d.stand.calls().at(-1)!.args.find((x) => x.startsWith("permissions."))!, says = (p: string): string | undefined => files.split(`${JSON.stringify(p)}="`)[1]?.split('"')[0], git = path.join(repo, ".git");
+	assert.deepEqual([git, path.join(git, "worktrees/shop"), path.join(git, "refs/heads/main"), path.join(git, "config"), path.join(repo, "a.txt"), w.place, path.join(w.place, ".git"), path.join(d.home, "bots"), path.join(d.home, "work/1/work.json")].map(says), ["write", "write", "read", "read", "read", "write", "read", "deny", "deny"]); await d.close();
+});
+
 test("whatever way to push the repository or the person's own git knows, it leads nowhere", async () => {
 	const d = desk({ yes: true }), repo = repository(path.join(d.person, "shop")); d.open(repo); fs.writeFileSync(d.stand.at(".gitconfig"), `[url "git@github.com:"]\n\tpushInsteadOf = https://github.com/\n`);
 	for (const [k, v] of [["remote.origin.url", "https://github.com/me/shop.git"], ["remote.fork.url", "https://github.com/you/shop.git"], ["remote.fork.pushurl", "git@github.com:me/fork.git"], ["remote.other.url", "ssh://git@example.com/x.git"]] as const) git(repo, "config", k, v);

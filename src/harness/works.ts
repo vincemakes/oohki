@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { defineTool, type ToolContext, type ToolResult } from "@vincemakes/kiso-core";
 import { writeWhole, type BotTool } from "../bot/index.ts";
-import { brings, changedInCopy, changedSince, fixedIn, freeBranch, heldBack, makeCopy, repositoryOf, unsaved, type Changed, type Copy } from "./copy.ts";
+import { brings, changedInCopy, changedSince, fixedIn, freeBranch, heldBack, makeCopy, openIn, repositoryOf, unsaved, type Changed, type Copy } from "./copy.ts";
 import type { Ask, Doing, End, Ground, Harness, Run, Trouble, Used } from "./harness.ts";
 import { isThere, masked } from "./process.ts";
 
@@ -151,7 +151,7 @@ export class Works {
 		const { harness, ground, folder, top, head, before } = plan, copy = before?.copy;
 		return {
 			by: harness.name, ground, place: folder, ...(before ? { continues: before.id } : {}),
-			unsaved: top && !before ? await unsaved(top) : 0, brings: copy ? await brings(copy.repo, copy.base) : top && head ? await brings(top, head) : false,
+			unsaved: top && !before ? await unsaved(top) : 0, brings: copy ? await brings(copy.repo, copy.base, harness.brings) : top && head ? await brings(top, head, harness.brings) : false,
 		};
 	}
 
@@ -263,10 +263,10 @@ export class Works {
 		for (let n = 0; again && w.group && isThere(w.group) && n < 50; n++) await new Promise((r) => setTimeout(r, 100));
 		if (w.copy && !w.session) await makeCopy(w.copy, w.place);
 		if (w.ground === "own") fs.mkdirSync(w.place, { recursive: true });
-		const env = await heldBack(w), fixed = w.copy ? await fixedIn(w.copy) : [], shut = w.ground === "theirs" ? [this.#home] : beside(this.#home, w.ground === "own" ? this.#options.reach(w.bot, ".")!.by : w.place);
+		const env = await heldBack(w), fixed = w.copy ? await fixedIn(w.copy) : [], open = w.copy ? await openIn(w.place) : [], shut = w.ground === "theirs" ? [this.#home] : beside(this.#home, w.ground === "own" ? this.#options.reach(w.bot, ".")!.by : w.place);
 		const once = (task: string, session: string | undefined): Promise<End | undefined> => new Promise((ended) => {
 			if (this.#closing || this.#all.get(id)!.halted) { ended(undefined); return; }
-			live.run = harness.start({ task, folder: w.place, ground: w.ground, session, shut, fixed, env }, (heard) => {
+			live.run = harness.start({ task, folder: w.place, ground: w.ground, session, shut, fixed, open, env }, (heard) => {
 				switch (heard.type) {
 					case "session": if (heard.id !== this.#all.get(id)!.session) this.#more(id, { session: heard.id }); return;
 					case "process": this.#more(id, { group: heard.id }); return;

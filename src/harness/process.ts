@@ -91,5 +91,9 @@ export function guarded(program: string, args: readonly string[], { cwd, env, he
 /** Whether anyone is left in the group a program began. */
 export const isThere = (pid: number): boolean => { try { process.kill(-pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "EPERM"; } };
 
+/** Within its folder, from there; else in full. */
+export const from = (folder: string, p: string): string => p.startsWith(folder + path.sep) ? path.relative(folder, p) : p;
+export const text = (v: unknown): string => typeof v === "string" ? v : v === undefined || v === null ? "" : JSON.stringify(v);
+
 /** Without what looks like a key. */
 export const masked = (text: string): string => text.replace(/\b(sk|pk|eyJ)[-_.\w]{8,}|\b(Bearer|Basic)\s+\S+/g, "[left out]");
