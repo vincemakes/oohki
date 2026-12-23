@@ -18,5 +18,6 @@ export function desk({ home: root = newHome(), yes, env = {}, by = "claude", har
 	if (yes !== undefined) bots.watch((line) => { const card = bots.turn(line)?.steps.find((x) => x.card && !seen.has(x.card))?.card; if (card) { seen.add(card); void bots.answer("nest", card, yes); } });
 	return { root, home, person, bots, works, stand: s, open: (folder) => { const file = path.join(home, "bots/nest/opened.json"); fs.writeFileSync(file, JSON.stringify([...fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) as string[] : [], folder])); }, say: async (text) => { const id = bots.say("nest", text); return until(() => { const t = bots.turn(id)!; return t.state === "done" ? t : undefined; }); }, cards: () => seen.size, start: () => { bots.start(); works.start(); }, close: async () => { await works.close(); await bots.close(); } };
 }
-/** The work, when it has ended and the Bot has been told and has answered. */
-export const ended = (d: Desk, id = 1) => until(() => { const w = d.works.get(id); return w && w.state !== "running" && d.bots.turns("nest").some((t) => t.news === `work ${id}` && t.state === "done") ? w : undefined; });
+/** The work, when it has ended and the Bot has been told and has answered. After a restart the guard of the program before comes first: more than
+ *  three seconds, and more on a slow machine. */
+export const ended = (d: Desk, id = 1) => until(() => { const w = d.works.get(id); return w && w.state !== "running" && d.bots.turns("nest").some((t) => t.news === `work ${id}` && t.state === "done") ? w : undefined; }, 12_000);

@@ -36,7 +36,7 @@ test("a session that can neither be gone on with nor begun again gets another na
 suite("kill -9", { concurrency: 3 }, () => { for (const [when, where] of [["while a card waits", "card"], ["while a card of Oohki's own waits", "ours"], ["in the middle of a step", "step"], ["while it speaks", "talking"]] as const) test(when, async () => {
 	const root = newHome(), child = spawn(process.execPath, [path.join(import.meta.dirname, "child-brain.ts"), root, where], { stdio: ["ignore", "pipe", "inherit"] }), gone = new Promise((r) => child.on("exit", r));
 	await new Promise<void>((ready, failed) => { child.stdout.on("data", (x) => { if (String(x).includes("READY")) ready(); }); child.on("exit", () => failed(new Error("ended by itself"))); }); child.kill("SIGKILL"); await gone;
-	const b = brain({ root, yes: () => true }), before = b.stand.calls()[0]!.pid; await until(() => !isThere(before), 6_000); fs.writeFileSync(b.stand.at("go"), ""); b.bots.start(); await b.bots.quiet(); const t = b.bots.turns("nest").at(-1)!, told = b.stand.all("heard").at(-1).line as string;
+	const b = brain({ root, yes: () => true }), before = b.stand.calls()[0]!.pid; await until(() => !isThere(before), 12_000); fs.writeFileSync(b.stand.at("go"), ""); b.bots.start(); await b.bots.quiet(); const t = b.bots.turns("nest").at(-1)!, told = b.stand.all("heard").at(-1).line as string;
 	assert.equal(t.state, "done"); assert.match(told, /cut off in the middle/); assert.match(told, /Please\./); assert.equal(b.stand.calls().at(-1)!.args.includes("--resume"), true);
 	if (where === "card") { assert.equal(b.asked.length, 1, "the yes from before the end holds for the very same"); assert.equal(b.stand.all("ran").length, 1); }
 	if (where === "ours") assert.deepEqual(b.bots.facts("nest").map((f) => f.note), ["n"]);
@@ -45,6 +45,6 @@ suite("kill -9", { concurrency: 3 }, () => { for (const [when, where] of [["whil
 }); });
 
 test("Oohki ends in order: the program ends with it, and the line goes on when it is back", async () => {
-	const root = newHome(), b = brain({ root }); b.bots.say("nest", line({ run: "x" }, { wait: path.join(root, "never") })); await until(() => b.stand.text("ran")); const { pid } = b.stand.calls()[0]!; await b.close(); await until(() => !isThere(pid), 6_000);
+	const root = newHome(), b = brain({ root }); b.bots.say("nest", line({ run: "x" }, { wait: path.join(root, "never") })); await until(() => b.stand.text("ran")); const { pid } = b.stand.calls()[0]!; await b.close(); await until(() => !isThere(pid), 12_000);
 	fs.writeFileSync(path.join(root, "never"), ""); const again = brain({ root }); again.bots.start(); await again.bots.quiet(); assert.equal(again.bots.turns("nest")[0]!.state, "done"); await again.close();
 });
