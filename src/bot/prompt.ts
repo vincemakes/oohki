@@ -12,6 +12,7 @@ const LAST = { said: 1_500, reply: 600 };
 export const cut = (text: string, most: number): string => text.length > most ? `${text.slice(0, most)} [cut here, recall has the rest]` : text;
 
 export const day = (at: number, timeZone: string): string => new Intl.DateTimeFormat("en-CA", { timeZone, dateStyle: "short" }).format(at);
+export const clock = (at: number, timeZone: string): string => new Intl.DateTimeFormat("en-GB", { timeZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(at);
 
 /** The newest that fit, in their order. */
 function fit<T>(items: readonly T[], show: (item: T) => string, chars: number, count = Number.POSITIVE_INFINITY): string[] {

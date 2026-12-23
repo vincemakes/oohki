@@ -10,7 +10,7 @@ import type { KeptList } from "./files.ts";
 import { handTools, Reach } from "./hands.ts";
 import { Lines, type Line, type Problem, type Stretch } from "./lines.ts";
 import { Memory, showFact, type Fact } from "./memory.ts";
-import { day, LAST_TURNS, writePrompt } from "./prompt.ts";
+import { clock, day, LAST_TURNS, writePrompt } from "./prompt.ts";
 import type { Passage } from "./recall.ts";
 import { Team, type TeamOptions } from "./team.ts";
 import { standardTools, type BotTool } from "./tools.ts";
@@ -114,6 +114,8 @@ export class Bots {
 	/** Which connection is the one of now, counted, and with which each session's agent was made. */
 	#connection = 0;
 	readonly #openedWith = new Map<string, number>();
+	/** When a stretch was last told the time, if that was after its beginning. After a restart this is not known: then it is told again. */
+	readonly #toldTime = new Map<string, number>();
 	/** By session, where a program is in the place of a model. */
 	readonly #programs = new Map<string, Program>();
 	readonly #troubles = new Map<string, NonNullable<Connection["trouble"]>>();
@@ -442,8 +444,8 @@ export class Bots {
 			const unfollow = await this.#service.subscribe(session, mine().at(-1)?.seq ?? after, () => { this.#trying.delete(session); this.#changed(line.id); });
 			try {
 				const run = unfinished ? await this.#service.resume(session)
-					: outcome ? await this.#service.run(session, GO_ON, { source: "system" })
-					: await this.#service.run(session, line.text, line.news === null ? {} : { source: "system" });
+					: outcome ? await this.#service.run(session, this.#timed(session, GO_ON), { source: "system" })
+					: await this.#service.run(session, this.#timed(session, line.text), line.news === null ? {} : { source: "system" });
 				this.#changed(line.id);
 				if (this.#stops.has(line.id)) await this.#service.abort(session, { force: true });
 				await run.done;
@@ -465,6 +467,14 @@ export class Bots {
 			&& estimateTokens(projectMessages(this.#service.events(last.id))) <= (this.#options.roomTokens ?? 30_000);
 		const stretch = goesOn ? last : this.#lines.newStretch(line.bot, this.#promptFor(line), this.#now());
 		return this.#lines.begin(line.id, stretch.id, this.#service.events(stretch.id).at(-1)?.seq ?? -1);
+	}
+
+	/** The prompt says when the stretch began and stays as it is. How late it has become since then is said under the line. */
+	#timed(session: string, text: string): string | { type: "text"; text: string }[] {
+		const now = this.#now();
+		if (now - (this.#toldTime.get(session) ?? this.#lines.stretch(session)!.at) < 60_000) return text;
+		this.#toldTime.set(session, now);
+		return [{ type: "text", text }, { type: "text", text: `\n\n(From Oohki: it is ${clock(now, this.#zone)}.)` }];
 	}
 
 	/** All that is kept, as one text to compare. */
