@@ -83,7 +83,7 @@ const en = {
 		running: "Handed over", waits: "Waits for you", stopping: "Stopping\u2026", wants: (by: string) => `${by} needs your yes`,
 		doing: { run: (x) => `Running ${x}`, change: (x) => `Changing ${x}`, read: (x) => `Reading ${x}`, reach: (x) => `Looking at ${x}`, think: () => "Thinking", help: (x) => `Has a helper at work: ${x}`, other: (x) => `Using ${x}` } as Readonly<Record<PageRunning["doing"]["kind"], (what: string) => string>>,
 		forWork: (title: string) => `For \u201c${title}\u201d.`,
-		run: (by: string) => `${by} wants to run a command`, loose: "Outside its sandbox: it could do whatever you can do on this computer.",
+		run: (by: string) => `${by} wants to run a command`, loose: "Outside its sandbox: it could do whatever you can do on this computer.", net: "With the internet: whatever it can read could be sent there.",
 		change: (by: string, place: string) => `${by} wants to change ${place}`,
 		reach: (by: string, host: string) => `${by} wants to reach ${host}`, reachWhy: "Whatever it can read could be sent there.",
 		other: (by: string, tool: string) => `${by} wants to use \u201c${tool}\u201d`,

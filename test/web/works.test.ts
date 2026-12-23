@@ -30,3 +30,9 @@ test("Stop ends the work and not the conversation; what cannot be begun any more
 	const done = page.locator(".card.ended"); await done.getByText("Claude Code · Stopped").waitFor(); assert.match(await done.innerText(), /No file changed/); await until(() => a.oohki.bots.turns("oohki").length === 2 && a.oohki.bots.turns("oohki")[1]!.state === "done");
 	await say(`in ${notes}`); await card.getByText("in ~/notes itself and asks before it changes anything").waitFor(); fs.writeFileSync(opened, "[]"); await page.reload(); await card.getByText("this cannot be begun").waitFor(); assert.equal(await yes.count(), 0); await card.getByRole("button", { name: "No", exact: true }).click(); await page.getByText(/^Hand over “in .*notes”\. You said no$/).waitFor(); await end();
 });
+
+test("Codex asks for the internet alone, and the card says what that means", async () => {
+	const s = stand({ by: "codex" }), { page, say, end } = await set((m) => lastSaid(m) === "Set it up" && !lastIsResult(m) ? { tool: "hand_over", input: { to: "codex", title: "Set it up", task: todo({ run: "npm ci", net: true }, { says: "Ready." }) } } : "Well.", { app: { harnesses: [s.harness] } }), card = page.locator(".card"), yes = card.getByRole("button", { name: "Yes", exact: true });
+	await say("Set it up"); await card.getByText("Oohki wants to hand this to Codex").waitFor(); await yes.click(); await card.getByText("Codex wants to run a command").waitFor(); const said = await page.locator(".thread").innerText(); assert.match(said, /With the internet: whatever it can read could be sent there\./); assert.doesNotMatch(said, /Outside its sandbox/); assert.match(said, /npm ci/); await yes.click();
+	const done = page.locator(".card.ended"); await done.getByText("Codex · Done").waitFor(); assert.equal(s.text("ran"), "npm ci\n"); await done.getByText("What it says, and its files").click(); await done.getByText(/&& codex resume /).waitFor(); await end();
+});
