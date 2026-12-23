@@ -6,7 +6,7 @@
 ## Context
 
 A long piece of work on code is done better by a program made for it, and many people have one and pay for it: Claude
-Code first, others later. Each has its own tools, its own sign-in and its own way of asking. It works for minutes or
+Code and Codex first, others later. Each has its own tools, its own sign-in and its own way of asking. It works for minutes or
 hours, longer than a conversation stands still and longer than Oohki may be running.
 
 ## Decision
@@ -38,6 +38,11 @@ hours, longer than a conversation stands still and longer than Oohki may be runn
   for, and hooks in them run at once. The card says when a repository brings such settings.
 - The sandbox is the program's, not Oohki's. It holds commands; the program's own file tools are held by its rules. It can
   read what the person can read, Oohki's folder aside, and what it reads goes to its maker as always.
+- Codex is given a sandbox of its own making for each ground, for one run and without touching the person's settings. It is
+  also told not to trust the folder: otherwise it writes into those settings that it does, and runs what a repository
+  brings for it. So with Codex a repository's own settings do not count; what its AGENTS.md says is pointed out to it.
+- Codex asks for the internet as a whole and for one command, not site by site; the card says so. That way of asking is
+  marked as under development. Without it a command would stay without the internet, not get it unasked.
 - Three works at most run at once, for all Bots together. Each takes from the person's plan.
 - A copy has what is committed. Changes that are not, files git ignores and submodules are missing in it.
 - Copies are kept, in `~/.oohki/work`, and nothing clears them away yet. `git worktree remove` does.
@@ -47,5 +52,5 @@ hours, longer than a conversation stands still and longer than Oohki may be runn
 - Without git, a deleted file is not noticed as a change.
 - Who signs in through a variable of the environment, or through a setting where every change is asked for, is signed out
   here.
-- That the program asks through its output is what its own SDK uses, and is not in its handbook. It was seen to work with
-  version 2.1.303. If it changes, the work fails; it does not go on without asking.
+- That Claude Code asks through its output is what its own SDK uses, and is not in its handbook. It was seen to work with
+  version 2.1.303, and Codex's app-server with 0.169.0. If they change, the work fails; it does not go on without asking.
