@@ -1,9 +1,10 @@
 // A model that does what the test says, and a clock the test moves. No key, no network.
+import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Adapter, StreamOptions } from "@vincemakes/kiso-core";
-import { Bots, type Bot, type BotsOptions } from "../../src/bot/index.ts";
+import { Bots, type Bot, type BotsOptions, type Step } from "../../src/bot/index.ts";
 
 export const HOUR = 3_600_000, DAY = 24 * HOUR;
 /** `says`: what it says before the step. */
@@ -71,3 +72,24 @@ export async function say(bots: Bots, text: string) {
 
 export const cardOf = (bots: Bots) => until(() => bots.turns("nest").flatMap((t) => t.steps).find((s) => s.card)?.card);
 export function gate() { let open = (): void => {}; const shut = new Promise<void>((r) => { open = r; }); return { shut, open }; }
+
+/** A Bot that does the calls it is given for a line, one after another. */
+export type Worker = Set & { readonly plans: Map<string, readonly Call[]> };
+export function worker(options: Partial<BotsOptions> = {}): Worker {
+	const plans = new Map<string, readonly Call[]>();
+	return { ...set(({ line, step }) => plans.get(line)?.[step] ?? "done", options), plans };
+}
+let jobs = 0;
+/** Says something that makes it do these calls, and answers its cards in turn. */
+export async function does(s: Worker, calls: readonly Call[], ...answers: boolean[]): Promise<{ steps: readonly Step[]; asked: readonly Step[]; results: string[] }> { return doesFor(s, `job ${++jobs}`, calls, ...answers); }
+/** The same with a line of one's own. */
+export async function doesFor(s: Worker, line: string, calls: readonly Call[], ...answers: boolean[]): Promise<{ steps: readonly Step[]; asked: readonly Step[]; results: string[] }> {
+	const asked: Step[] = []; s.plans.set(line, calls);
+	const id = s.bots.say("nest", line), end = s.bots.quiet().then(() => "over" as const), now = () => s.bots.turn(id)!.steps;
+	for (let over = false; !over;) {
+		over = await Promise.race([end, new Promise((r) => setTimeout(r, 5))]) === "over"; const step = now().find((x) => x.card && !asked.some((a) => a.card === x.card));
+		if (over || !step) continue;
+		asked.push(step); const yes = answers.shift(); assert.notEqual(yes, undefined, `asked without need: ${step.tool} ${JSON.stringify(step.input)}`); await s.bots.answer("nest", step.card!, yes!);
+	}
+	assert.equal(answers.length, 0, "asked less often than expected"); return { steps: now(), asked, results: now().map((x) => x.result ?? "") };
+}
