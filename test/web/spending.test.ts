@@ -8,7 +8,7 @@ import { KEY, set } from "./browser.ts";
 test("the settings hold a limit for the day and one for the month; each can be changed, or taken away", async () => {
 	const { page, a, end } = await set(() => "ok"), limits = () => a.oohki.spending.limits; await page.getByRole("button", { name: "Settings" }).click();
 	const day = page.getByRole("textbox", { name: "Most in a day" }), month = page.getByRole("textbox", { name: "Most in a month" }); assert.deepEqual([await day.inputValue(), await month.inputValue()], ["5", "50"]); await page.getByText("$0.00 so far today").waitFor();
-	await page.evaluate(() => { const seen = Object.assign(globalThis, { seen: [] as string[] }).seen, look = (): void => { seen.push(document.querySelector<HTMLInputElement>(".amount input")!.value); requestAnimationFrame(look); }; look(); });
+	await page.evaluate(() => { const seen = Object.assign(globalThis, { seen: [] as string[] }).seen, look = (): void => { const box = document.querySelector<HTMLInputElement>(".amount input"); if (!box) return; seen.push(box.value); requestAnimationFrame(look); }; look(); });
 	await day.fill("2.50"); await day.press("Enter"); await until(() => limits().day === 2.5); await until(async () => await day.inputValue() === "2.5"); assert.deepEqual(limits(), { day: 2.5, month: 50 });
 	assert.equal(await page.evaluate(() => { const { seen } = globalThis as unknown as { seen: string[] }; return seen.filter((v, i) => v !== seen[i - 1]).slice(1).includes("5"); }), false, "the old limit is not seen again for a moment");
 	await month.fill("1,200"); await day.focus(); await until(() => limits().month === 1200); await month.fill("$ 30,5"); await month.press("Enter"); await until(() => limits().month === 30.5);
