@@ -29,7 +29,7 @@ const en = {
 	settings: { title: "Settings", look: "Appearance", looks: { system: "System", light: "Light", dark: "Dark" }, model: "Model", another: "Change", close: "Done" },
 	local: "Local", you: "You", on: "On it:", sayHi: "Say what you need",
 	/** What it waits for, in a few words. */
-	wants: { open_folder: (p) => `Wants to look into ${p}`, write_file: (p) => `Wants to write ${p}`, edit_file: (p) => `Wants to change ${p}`, run: () => "Wants to run a command", remember: () => "Wants to keep something", forget: () => "Wants to forget something" } as Readonly<Record<string, (place: string) => string>>,
+	wants: { open_folder: (p) => `Wants to look into ${p}`, write_file: (p) => `Wants to write ${p}`, edit_file: (p) => `Wants to change ${p}`, run: () => "Wants to run a command", read_page: (p) => `Wants to read ${p}`, remember: () => "Wants to keep something", forget: () => "Wants to forget something" } as Readonly<Record<string, (place: string) => string>>,
 	wantsElse: () => "Wants your yes",
 	newBot: "New bot", newBotMore: "It has its own conversation, its own memory and its own folder. It sees nothing of the others.",
 	name: "Name", does: "What is it there for?", doesHint: "Say it in your own words", colour: "Colour", cancel: "Cancel", create: "Create",
@@ -46,7 +46,8 @@ const en = {
 	states: { queued: "Waits its turn", working: "Working on it", waiting: "Needs you", failed: "Did not work", done: "Done", stopped: "Stopped", limit: "Not finished" },
 	itsFiles: "Its files", itsFolder: "Open its folder", itsFolderMore: "What it makes for you is in there",
 	waitsForYou: "Waits for you",
-	opened: "Folders it may read", openedMore: "Reads, and asks before it changes anything", openedHow: "Close one and it can no longer look inside.", openedNone: "None. It asks when it needs one, and you say yes or no.", close: "Close", closeFolder: (folder: string) => `Close ${folder}`,
+	opened: "Folders it may read", openedMore: "Reads, and asks before it changes anything", openedHow: "Close one and it can no longer look inside.", openedNone: "None. It asks when it needs one, and you say yes or no.", close: "Close", closeIt: (what: string) => `Close ${what}`,
+	sites: "Websites it may read", sitesMore: "Any page there", sitesHow: "Close one and it asks again.",
 	keeps: (name: string) => `${name} remembers`, keepsHow: "These are your own words. To change or drop one, just say so.", keepsNone: "Nothing yet. Tell it something worth keeping, and it is kept here in your own words.",
 	letGo: "Let go", letGoSure: (name: string) => `Let ${name} go? Its conversation and its files are put aside, not deleted.`, letGoBusy: "It is at work. Stop it first.",
 	yes: "Yes", no: "No",
@@ -61,6 +62,8 @@ const en = {
 		write: (name: string, place: string) => `${name} wants to write ${place}`,
 		replace: (name: string, place: string) => `${name} wants to replace ${place}`,
 		change: (name: string, place: string) => `${name} wants to change ${place}`,
+		read: (name: string, site: string) => `${name} wants to read ${site}`,
+		readWhy: "It made up this address, and the site will see all of it. A yes is for any page there, until you close it again.",
 		run: (name: string) => `${name} wants to run a command`,
 		runChanges: (places: string) => `It can change and delete what is in ${places}.`,
 		runNetwork: "It can use the internet, and send there whatever it can read.",
@@ -68,11 +71,11 @@ const en = {
 	insteadOf: "Instead of", itsNote: "Its note", itsWords: "In its words:",
 	kept: "Kept", keptInstead: "Kept, instead of", forgot: "No longer kept", undo: "Undo", undone: "Undone",
 	/** What a step did; what it was to do, when it has not; and what it is doing. */
-	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Look into"], run: ["Ran", "Run", "Running"] } as Readonly<Record<string, readonly [string, string, string]>>,
+	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Look into"], run: ["Ran", "Run", "Running"], read_page: ["Read", "Read", "Reading"] } as Readonly<Record<string, readonly [string, string, string]>>,
 	/** Several steps in one line. */
 	many: {
 		read_file: (n) => `read ${n === 1 ? "a file" : `${n} files`}`, write_file: (n) => `wrote ${n === 1 ? "a file" : `${n} files`}`, edit_file: (n) => `changed ${n === 1 ? "a file" : `${n} files`}`,
-		run: (n) => `ran ${n === 1 ? "a command" : `${n} commands`}`, recall: () => "looked back",
+		run: (n) => `ran ${n === 1 ? "a command" : `${n} commands`}`, read_page: (n) => `read ${n === 1 ? "a web page" : `${n} web pages`}`, recall: () => "looked back",
 	} as Readonly<Record<string, (n: number) => string>>,
 	lines: (n: number) => `${n} lines. Scroll to see them all.`,
 	closeAgain: "Close it again", closed: "Closed again",

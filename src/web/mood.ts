@@ -46,7 +46,7 @@ export function brief(at: number): string {
 const bare = (text: string): string => plain(text.slice(0, 400).replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*(#+|[-*>]|\d+\.)\s+/gm, "").replace(/[*_`]{1,3}/g, "").replace(/\s+/g, " ").trim());
 
 export const wants = (turn: PageTurn): string => {
-	const card = turn.steps.find((s) => s.card), place = plain(card?.place ?? "");
+	const card = turn.steps.find((s) => s.card), place = plain(card?.site ?? card?.place ?? "");
 	return card ? (t.wants[card.tool] ?? t.wantsElse)(place) : "";
 };
 /** What there is to say of it in one line. */

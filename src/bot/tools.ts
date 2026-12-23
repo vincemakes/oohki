@@ -9,6 +9,8 @@ export interface BotTool {
 	readonly tool: Tool<any>;
 	/** Whether THIS call waits for the person's yes. Absent: always. */
 	readonly asks?: (input: Readonly<Record<string, unknown>>, session: string) => boolean;
+	/** Told of a yes, for one that holds longer than this call. The call itself may already be under way. */
+	readonly agreed?: (input: Readonly<Record<string, unknown>>) => void;
 }
 
 export interface Desk {

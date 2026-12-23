@@ -5,7 +5,7 @@ import path from "node:path";
 import { defineTool, type Tool, type ToolContext, type ToolResult } from "@vincemakes/kiso-core";
 import { diskPath, editFileTool, readFileTool, writeFileTool, type WorkspaceToolsOptions } from "@vincemakes/kiso-tools-node";
 import { canBox, runBoxed } from "./box.ts";
-import { writeWhole } from "./files.ts";
+import { KeptList } from "./files.ts";
 import type { BotTool } from "./tools.ts";
 
 const yes = (content: string): ToolResult => ({ content, isError: false });
@@ -17,7 +17,7 @@ export class Reach {
 	readonly own: string;
 	readonly person: string;
 	readonly #oohki: string;
-	readonly #file: string;
+	readonly #opened: KeptList;
 
 	constructor({ dir, oohki, person }: { readonly dir: string; readonly oohki: string; readonly person: string }) {
 		fs.mkdirSync(path.join(dir, "files"), { recursive: true });
@@ -26,17 +26,13 @@ export class Reach {
 		if (this.own !== files) throw new Error(`${files} leads to ${this.own}. A Bot's own folder has to be a real one: it may do there as it likes.`);
 		this.person = fs.realpathSync.native(person);
 		this.#oohki = fs.realpathSync.native(oohki);
-		this.#file = path.join(dir, "opened.json");
+		this.#opened = new KeptList(path.join(dir, "opened.json"));
 	}
 
-	opened(): string[] { return fs.existsSync(this.#file) ? JSON.parse(fs.readFileSync(this.#file, "utf8")) as string[] : []; }
-	#keep(opened: readonly string[]): void { writeWhole(this.#file, `${JSON.stringify(opened, null, "\t")}\n`); }
-	open(p: string): void { this.#keep([...this.opened(), this.full(p)]); }
-	close(p: string): boolean {
-		const opened = this.opened(), left = opened.filter((d) => d !== p && this.shown(d) !== p);
-		if (left.length < opened.length) this.#keep(left);
-		return left.length < opened.length;
-	}
+	opened(): string[] { return this.#opened.all(); }
+	open(p: string): void { this.#opened.add(this.full(p)); }
+	/** `p`: as it is kept, or as it is shown. */
+	close(p: string): boolean { return this.#opened.remove(this.opened().find((d) => d === p || this.shown(d) === p) ?? p); }
 
 	/** Where a name leads once every link is followed, spelled as the disk spells it: to a Mac, ~/library is ~/Library. */
 	full(p: string): string { return diskPath(path.resolve(this.own, p.replace(/^~(?=\/|$)/, this.person))).replace(/^\/System\/Volumes\/Data(?=\/)/, ""); }

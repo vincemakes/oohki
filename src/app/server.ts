@@ -50,7 +50,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		drop: ({ line }) => ({ ok: bots.drop(number(line)) }),
 		retry: ({ bot }) => { bots.retry(to(bot)); return { ok: true }; },
 		undo: ({ line, execution }) => { const ok = bots.undoMemory(text(execution)); for (const l of live) l.changed(number(line)); return { ok }; },
-		close: ({ bot, line, folder }) => { const who = to(bot), ok = bots.closeFolder(who, text(folder)); for (const l of live) { if (line !== undefined) l.changed(number(line)); l.holds(who); } return { ok }; },
+		close: ({ bot, line, folder, site }) => { const who = to(bot), ok = site === undefined ? bots.closeFolder(who, text(folder)) : bots.closeSite(who, text(site)); for (const l of live) { if (line !== undefined) l.changed(number(line)); l.holds(who); } return { ok }; },
 		files: ({ bot }) => { oohki.reveal?.(bots.filesOf(to(bot))); return { ok: oohki.reveal !== undefined }; },
 		models: async ({ source, address, key }) => ({ models: await oohki.models(text(source), maybe(address), maybe(key)) }),
 		connect: async ({ source, address, key, model }) => {

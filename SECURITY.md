@@ -34,6 +34,8 @@ understood. You are credited with the finding unless you prefer otherwise.
   after a restart.
 - **A command getting out of its box**, or a file being read or changed outside the Bot's own folder and what you opened
   ([ADR-0004](docs/adrs/0004-its-own-folder-freely-yours-when-opened.md)).
+- **An address** that the Bot made up being opened without a yes, or anything on your computer or your network being read
+  as if it were the web ([ADR-0005](docs/adrs/0005-an-address-can-carry-things-away.md)).
 - **Text the Bot has read** leading to one of the above.
 
 ## What is out of scope

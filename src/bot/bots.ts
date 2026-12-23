@@ -6,6 +6,7 @@ import { projectMessages, type Event } from "@vincemakes/kiso-core";
 import { createAgent, estimateTokens, SessionStore, type AgentDefinition, type KisoExtension } from "@vincemakes/kiso-runtime";
 import { createSessionService, type SessionService } from "@vincemakes/kiso-server";
 import { writeWhole } from "./files.ts";
+import type { KeptList } from "./files.ts";
 import { handTools, Reach } from "./hands.ts";
 import { Lines, type Line, type Problem } from "./lines.ts";
 import { Memory, showFact, type Fact } from "./memory.ts";
@@ -13,6 +14,7 @@ import { day, LAST_TURNS, writePrompt } from "./prompt.ts";
 import type { Passage } from "./recall.ts";
 import { standardTools, type BotTool } from "./tools.ts";
 import { inStretch, outcomeOf, readTurn, textIn, type Turn } from "./turns.ts";
+import { webTools, type FetchOptions } from "./web.ts";
 
 export interface Bot {
 	/** Also its folder's name. */
@@ -31,6 +33,8 @@ export interface BotsOptions {
 	readonly connect: (bot: Bot) => Connection | Promise<Connection>;
 	/** The person's home folder, when it is not the one of this account. */
 	readonly person?: string;
+	/** See `FetchOptions`. */
+	readonly hosts?: FetchOptions["hosts"];
 	/** More tools than every Bot has. */
 	readonly tools?: (bot: Bot) => readonly BotTool[];
 	readonly now?: () => number;
@@ -68,6 +72,7 @@ export class Bots {
 	readonly #bots = new Map<string, Bot>();
 	readonly #memory = new Map<string, Memory>();
 	readonly #reach = new Map<string, Reach>();
+	readonly #sites = new Map<string, KeptList>();
 	readonly #hands = new Map<string, readonly BotTool[]>();
 	/** Bots at work now. */
 	readonly #busy = new Map<string, Promise<void>>();
@@ -126,7 +131,7 @@ export class Bots {
 		if (this.#busy.has(this.#bot(id).id)) return false;
 		fs.mkdirSync(path.join(this.#home, "dismissed"), { recursive: true });
 		fs.renameSync(path.join(this.#home, "bots", id), path.join(this.#home, "dismissed", id));
-		for (const map of [this.#bots, this.#memory, this.#reach, this.#hands]) map.delete(id);
+		for (const map of [this.#bots, this.#memory, this.#reach, this.#hands, this.#sites]) map.delete(id);
 		return true;
 	}
 
@@ -138,7 +143,9 @@ export class Bots {
 		const dir = path.join(this.#home, "bots", bot.id), reach = new Reach({ dir, oohki: this.#home, person: this.#options.person ?? os.homedir() });
 		this.#memory.set(bot.id, new Memory(dir));
 		this.#reach.set(bot.id, reach);
-		this.#hands.set(bot.id, handTools(reach, path.join(fs.realpathSync(this.#home), "scratch", bot.id)));
+		const web = webTools({ dir, said: () => this.#lines.of(bot.id).map((l) => l.text), hosts: this.#options.hosts });
+		this.#sites.set(bot.id, web.sites);
+		this.#hands.set(bot.id, [...handTools(reach, path.join(fs.realpathSync(this.#home), "scratch", bot.id)), ...web.tools]);
 		return bot;
 	}
 
@@ -172,6 +179,7 @@ export class Bots {
 		const open = line?.session ? (await this.#service.pendingApprovals(line.session)).find((c) => inStretch(line.session!, c.decisionId) === card) : undefined;
 		if (!line?.session || !open) return false;
 		const { needsResume, verdict } = await this.#service.approve(line.session, open.decisionId, yes, yes ? undefined : "The person said no.");
+		if (verdict === "approved") this.#toolsOf(this.#bot(botId)).find((b) => b.tool.name === open.name)?.agreed?.(open.input as Readonly<Record<string, unknown>>);
 		if (needsResume) this.#wake(botId);
 		this.#changed(line.id);
 		return verdict === (yes ? "approved" : "denied");
@@ -264,6 +272,10 @@ export class Bots {
 	/** The person's folders it may look into. */
 	opened(botId: string): string[] { return this.#reachOf(botId).opened(); }
 	closeFolder(botId: string, folder: string): boolean { return this.#reachOf(botId).close(folder); }
+	/** Sites it may read any page of, also at an address it made up. */
+	sites(botId: string): string[] { return this.#sites.get(this.#bot(botId).id)!.all(); }
+	closeSite(botId: string, site: string): boolean { return this.#sites.get(this.#bot(botId).id)!.remove(site); }
+
 	/** A path as the Bot gave it, and as the person would write it. */
 	place(botId: string, given: string): { readonly full: string; readonly shown: string } { const r = this.#reachOf(botId); return { full: r.full(given), shown: r.shown(given) }; }
 

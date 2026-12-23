@@ -6,9 +6,11 @@ export interface PageStep extends Step {
 	readonly memory?: { readonly added?: string; readonly removed?: string; readonly undone: boolean; readonly undoable: boolean };
 	/** The kept fact a waiting card is about. */
 	readonly concerns?: string;
-	/** The file or folder it is about, as the person would write it. */
+	/** The file, folder or web address it is about, as the person would write it. */
 	readonly place?: string;
-	/** A folder this step asked for: whether it is open now. */
+	/** The site that address is on. */
+	readonly site?: string;
+	/** A folder this step asked for: whether it is open now. An address on a site that is open: true. */
 	readonly open?: boolean;
 	/** A waiting card would write over a file that is there. */
 	readonly replaces?: boolean;
@@ -24,10 +26,11 @@ export interface PageSource {
 	readonly key: "needed" | "optional";
 	readonly address?: string;
 }
-/** What stays from line to line: the person's sentences the Bot keeps, and their folders it may look into. */
+/** What stays from line to line: the person's sentences the Bot keeps, and the folders and sites that are open to it. */
 export interface PageHolds {
 	readonly kept: readonly { readonly n: number; readonly quote: string; readonly note?: string }[];
 	readonly open: readonly string[];
+	readonly sites: readonly string[];
 }
 /** The colours a Bot can have. `ink` is black on white, and white on black. */
 export const COLOURS = ["ink", "blue", "coral", "green", "violet", "orange", "pink"] as const;
@@ -60,8 +63,8 @@ export interface Requests {
 	"drop": { readonly line: number };
 	"retry": To;
 	"undo": { readonly line: number; readonly execution: string };
-	/** Close a folder that was opened to the Bot. `line`: where it was opened, when it is closed from there. */
-	"close": To & { readonly line?: number; readonly folder: string };
+	/** Close a folder or a site that was opened to the Bot. `line`: where it was opened, when it is closed from there. */
+	"close": To & { readonly line?: number } & ({ readonly folder: string; readonly site?: never } | { readonly site: string; readonly folder?: never });
 	/** Show the Bot's own folder. */
 	"files": To;
 	/** Which models a key opens. Nothing is kept yet. An absent key means the one already kept for this place. */

@@ -8,29 +8,17 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import type { BotsOptions, Step } from "../../src/bot/index.ts";
-import { newHome, set, until, type Call, type Set } from "./scripted.ts";
+import { does, newHome, until, worker, type Call, type Worker } from "./scripted.ts";
 
 const MAC = { skip: process.platform === "darwin" ? false : "commands run on a Mac only" };
 const SECRET = "the tax number is 4711";
 
 /** A Bot, and a person with a home folder. The Bot does the calls it is given, one after another. */
-function set2(options: Partial<BotsOptions> = {}): Set & { person: string; own: string; at: (...p: string[]) => string; plans: Map<string, readonly Call[]> } {
-	const plans = new Map<string, readonly Call[]>(), person = options.person ?? fs.realpathSync(newHome());
+function set2(options: Partial<BotsOptions> = {}): Worker & { person: string; own: string; at: (...p: string[]) => string } {
+	const person = options.person ?? fs.realpathSync(newHome());
 	for (const [file, text] of [["Downloads/bill.txt", "bill: 12 euro\n"], ["Documents/tax.txt", SECRET], [".ssh/id", SECRET], ["Library/Mail/m", SECRET]] as const) { const f = path.join(person, file); if (!fs.existsSync(f)) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); } }
-	const s = set(({ line, step }) => plans.get(line)?.[step] ?? "done", { person, ...options });
-	return { ...s, person, plans, own: s.bots.filesOf("nest"), at: (...p) => path.join(person, ...p) };
-}
-let jobs = 0;
-/** Says something that makes the Bot do these calls, and answers its cards in turn. */
-async function does(s: ReturnType<typeof set2>, calls: readonly Call[], ...answers: boolean[]): Promise<{ steps: readonly Step[]; asked: readonly Step[]; results: string[] }> {
-	const line = `job ${++jobs}`, asked: Step[] = []; s.plans.set(line, calls);
-	const id = s.bots.say("nest", line), end = s.bots.quiet().then(() => "over" as const), now = () => s.bots.turn(id)!.steps;
-	for (let over = false; !over;) {
-		over = await Promise.race([end, new Promise((r) => setTimeout(r, 5))]) === "over"; const step = now().find((x) => x.card && !asked.some((a) => a.card === x.card));
-		if (over || !step) continue;
-		asked.push(step); const yes = answers.shift(); assert.notEqual(yes, undefined, `asked without need: ${step.tool} ${JSON.stringify(step.input)}`); await s.bots.answer("nest", step.card!, yes!);
-	}
-	assert.equal(answers.length, 0, "asked less often than expected"); return { steps: now(), asked, results: now().map((x) => x.result ?? "") };
+	const s = worker({ person, ...options });
+	return { ...s, person, own: s.bots.filesOf("nest"), at: (...p) => path.join(person, ...p) };
 }
 const read = (p: string): Call => ({ tool: "read_file", input: { path: p } }), write = (p: string, content: string): Call => ({ tool: "write_file", input: { path: p, content } }), edit = (p: string, oldText: string, newText: string): Call => ({ tool: "edit_file", input: { path: p, edits: [{ oldText, newText }] } });
 const open = (p: string): Call => ({ tool: "open_folder", input: { path: p, why: "to sort the bills" } }), run = (command: string, more: Record<string, unknown> = {}): Call => ({ tool: "run", input: { command, ...more } });
@@ -82,8 +70,8 @@ test("a file it has not read, or that changed since, is not written over", async
 test("what it is told: where its folder is, what is open, and commands only where they can be held", async () => {
 	const s = set2(); await does(s, [open("~/Downloads")], true); s.clock.now += 86_400_000; await does(s, []);
 	const { system, request } = s.log.at(-1)!, tools = (request.tools ?? []).map((t) => t.name).sort(); assert.ok(system.includes(s.own)); assert.ok(system.includes("~/Downloads"));
-	assert.deepEqual(tools, ["edit_file", "forget", "open_folder", "read_file", "recall", "remember", ...(MAC.skip ? [] : ["run"]), "write_file"]);
-	assert.ok(JSON.stringify(request.tools).length < 6_500, `${JSON.stringify(request.tools).length} characters of tools`); await s.bots.close();
+	assert.deepEqual(tools, ["edit_file", "forget", "open_folder", "read_file", "read_page", "recall", "remember", ...(MAC.skip ? [] : ["run"]), "write_file"]);
+	assert.ok(JSON.stringify(request.tools).length < 7_500, `${JSON.stringify(request.tools).length} characters of tools`); await s.bots.close();
 });
 
 test("a command works in its own folder without asking", MAC, async () => {
