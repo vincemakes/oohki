@@ -1,0 +1,73 @@
+// A model that does what the test says, and a clock the test moves. No key, no network.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import type { Adapter, StreamOptions } from "@vincemakes/kiso-core";
+import { Bots, type Bot, type BotsOptions } from "../../src/bot/index.ts";
+
+export const HOUR = 3_600_000, DAY = 24 * HOUR;
+/** `says`: what it says before the step. */
+export type Call = { readonly tool: string; readonly input: Record<string, unknown>; readonly says?: string };
+export interface Asked { readonly line: string; readonly step: number; readonly system: string; readonly results: readonly string[]; readonly request: StreamOptions }
+/** What the model does: says something, or calls a tool. `step` counts the requests made for this line so far. */
+export type Script = (asked: Asked) => string | Call | Promise<string | Call>;
+
+export const textOf = (content: unknown): string => typeof content === "string" ? content : (content as { text?: string }[] ?? []).map((b) => b.text ?? "").join("");
+
+let calls = 0;
+export function scripted(script: Script, log: Asked[] = []): Adapter {
+	return {
+		async *stream(request) {
+			const { messages } = request, from = messages.findLastIndex((m) => m.role === "user");
+			const asked: Asked = {
+				line: textOf((messages[from] as { content: unknown }).content), step: messages.slice(from).filter((m) => m.role === "assistant").length, system: request.systemPrompt ?? "",
+				results: messages.slice(from).filter((m) => m.role === "tool").map((m) => textOf((m as { content: unknown }).content)), request: structuredClone({ ...request, signal: undefined }) as StreamOptions,
+			};
+			log.push(asked);
+			// Like a real connection, it breaks when the run is stopped.
+			const broken = new Promise<never>((_, no) => request.signal?.addEventListener("abort", () => no(new Error("aborted")), { once: true }));
+			const does = await Promise.race([script(asked), broken]);
+			const text = typeof does === "string" ? does : does.says;
+			if (text !== undefined) {
+				yield { seq: 0, type: "text_start" };
+				yield { seq: 0, type: "text_delta", text };
+				yield { seq: 0, type: "text_end" };
+			}
+			if (typeof does !== "string") {
+				const callId = `call-${process.pid}-${++calls}`;
+				yield { seq: 0, type: "tool_call_start", callId, name: does.tool };
+				yield { seq: 0, type: "tool_call_end", callId, name: does.tool, input: does.input };
+			}
+			yield { seq: 0, type: "stop", reason: typeof does === "string" ? "end_turn" : "tool_use" };
+		},
+	};
+}
+
+export const NEST: Bot = { id: "nest", name: "Nest", role: "You plan trips." };
+export const newHome = (): string => fs.mkdtempSync(path.join(os.tmpdir(), "oohki-bot-"));
+
+export interface Set { bots: Bots; log: Asked[]; home: string; clock: { now: number } }
+export function set(script: Script, options: Partial<BotsOptions> & { clock?: { now: number } } = {}): Set {
+	const { clock = { now: Date.UTC(2026, 11, 23, 9) }, home = newHome(), ...rest } = options, log: Asked[] = [];
+	const bots = new Bots({ home, now: () => clock.now, timeZone: "UTC", connect: () => ({ model: "scripted", adapter: scripted(script, log), windowTokens: 1_000_000 }), ...rest });
+	if (!bots.list().length) bots.create(NEST);
+	return { bots, log, home, clock };
+}
+
+export async function until<T>(look: () => T | Promise<T>, ms = 5_000): Promise<NonNullable<T>> {
+	for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 10))) {
+		const found = await look();
+		if (found) return found;
+	}
+	throw new Error(`waited ${ms} ms for: ${look}`);
+}
+
+/** Say it and wait for its end. */
+export async function say(bots: Bots, text: string) {
+	const id = bots.say("nest", text);
+	await bots.quiet();
+	return bots.turn(id)!;
+}
+
+export const cardOf = (bots: Bots) => until(() => bots.turns("nest").flatMap((t) => t.steps).find((s) => s.card)?.card);
+export function gate() { let open = (): void => {}; const shut = new Promise<void>((r) => { open = r; }); return { shut, open }; }

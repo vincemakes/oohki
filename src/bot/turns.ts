@@ -1,0 +1,91 @@
+// One line of the chat with everything that happened for it, read from kiso's log. Nothing here is stored: the page, the
+// next stretch's prompt and recall all see the conversation through this one reading.
+import type { Event } from "@vincemakes/kiso-core";
+import type { Line, Problem } from "./lines.ts";
+
+export interface Step {
+	/** Its place in the log. */
+	readonly id: number;
+	readonly tool: string;
+	readonly input: Readonly<Record<string, unknown>>;
+	/** `refused`: the person said no. `stopped`: never done, the run ended first. `unknown`: Oohki went down in the middle of
+	 *  it and cannot tell whether it happened. */
+	readonly state: "running" | "waiting" | "done" | "failed" | "refused" | "stopped" | "unknown";
+	readonly result?: string;
+	/** What to answer with, while `waiting`. This and `execution` name the stretch too: kiso counts both anew in every session. */
+	readonly card?: string;
+	readonly execution?: string;
+	/** What the Bot said on its way to this step. */
+	readonly before?: string;
+}
+
+export interface Turn {
+	readonly id: number;
+	readonly at: number;
+	readonly said: string;
+	/** `queued`: waits for the lines before it. `waiting`: waits for the person. `stopped`: by the person. `limit`: ended before it was finished. */
+	readonly state: "queued" | "working" | "waiting" | "failed" | "done" | "stopped" | "limit";
+	readonly steps: readonly Step[];
+	readonly reply: string;
+	readonly problem?: Problem;
+	/** Why the model is being asked again just now. */
+	readonly trying?: string;
+}
+
+export const textIn = (content: unknown): string => typeof content === "string" ? content
+	: Array.isArray(content) ? content.map((b: { text?: string }) => b.text ?? "").join("") : "";
+
+export const inStretch = (session: string, id: string): string => `${session}/${id}`;
+
+export type Outcome = Extract<Event, { type: "terminal" }>["outcome"];
+
+/** How the last run in these events ended, or null when it has not. */
+export function outcomeOf(events: readonly Event[]): Outcome | null {
+	const last = events.findLast((e) => e.type === "terminal" || e.type === "user_input");
+	return last?.type === "terminal" ? last.outcome : null;
+}
+
+/** `events`: the part of the log that belongs to this line. */
+export function readTurn(line: Line, events: readonly Event[]): Turn {
+	type Open = { -readonly [K in keyof Step]: Step[K] };
+	const list: Open[] = [], full = (id: string): string => inStretch(line.session!, id);
+	/** By the model's own id for a call. Some services begin at the same one in every answer: the newest is meant. */
+	const steps = new Map<string, Open>();
+	let text = "", outcome: Outcome | null = null;
+	for (const e of events) {
+		switch (e.type) {
+			case "user_input": text = ""; outcome = null; break;
+			case "text_delta": text += e.text; break;
+			case "text_end": text += "\n\n"; break;
+			// What was streamed before a connection broke is sent again by the next attempt.
+			case "model_output_abandoned": text = ""; break;
+			case "tool_call_end": {
+				const before = text.trim(); text = "";
+				const step: Open = { id: e.seq, tool: e.name, input: e.input ?? {}, state: "running", ...(before ? { before } : {}) };
+				list.push(step); steps.set(e.callId, step);
+				break;
+			}
+			case "permission_requested": { const s = steps.get(e.callId); if (s) { s.state = "waiting"; s.card = full(e.decisionId); } break; }
+			case "permission_decided": { const s = list.find((x) => x.card === full(e.decisionId)); if (s) { s.state = e.decision === "approved" ? "running" : "refused"; delete s.card; } break; }
+			case "permission_expired": { const s = list.find((x) => x.card === full(e.decisionId)); if (s) { s.state = "stopped"; delete s.card; } break; }
+			case "tool_execution_started": { const s = steps.get(e.callId); if (s) s.execution = full(e.executionId); break; }
+			case "tool_execution_resolved": { const s = steps.get(e.callId); if (s) s.state = e.resolution === "abandoned" ? "unknown" : "done"; break; }
+			case "tool_result": {
+				const s = steps.get(e.callId);
+				if (!s) break;
+				s.result = textIn(e.content);
+				if (s.state === "waiting") { s.state = "stopped"; delete s.card; }
+				else if (s.state === "running") s.state = e.isError ? "failed" : "done";
+				break;
+			}
+			case "terminal": outcome = e.outcome; break;
+			default: break;
+		}
+	}
+	// A run that ended asks nothing any more, whatever it had open.
+	if (outcome) for (const s of list) if (s.state === "running" || s.state === "waiting") { s.state = "stopped"; delete s.card; }
+	const state: Turn["state"] = line.state === "queued" || line.state === "failed" ? line.state
+		: line.state === "working" ? (list.some((s) => s.state === "waiting") ? "waiting" : "working")
+		: outcome?.kind === "aborted" ? "stopped" : outcome?.kind === "completed" ? "done" : "limit";
+	return { id: line.id, at: line.at, said: line.text, state, steps: list, reply: text.trim(), ...(line.problem ? { problem: line.problem } : {}) };
+}

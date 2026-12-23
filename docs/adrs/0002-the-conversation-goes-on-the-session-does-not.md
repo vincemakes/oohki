@@ -1,0 +1,35 @@
+# 0002 — The conversation goes on, the session does not
+
+- Status: **Proposed** (only the owner marks an ADR accepted)
+- Date: 2026-12-23
+
+## Context
+
+A conversation of months cannot be sent with every request. Compacting it at some share of the window keeps it in one
+session, but every request then carries tens of thousands of tokens, and what the summary drops is gone from view.
+
+## Decision
+
+1. **Short stretches.** A line begins a new kiso session when the last one has been quiet for an hour, has grown past
+   about 30,000 tokens, was begun on another day, or when what is kept was changed behind its back. Never in the middle
+   of a line. Both numbers are parameters; they are guesses until measured.
+2. **What a new stretch is told is written by code, not by a model**, once, and does not change while the stretch lasts,
+   so the provider's cache holds. In this order: name and role; kept facts (40, 600 characters each, 6,000 in all); the
+   person's own earlier lines, word for word, newest first to fit 4,000 characters; the last three turns.
+3. **The rest is searched, not carried.** `recall` looks through everything said and kept.
+4. **A kept fact is the person's own whole sentence.** Code checks that they typed it. The Bot's own words are put to
+   them, and so is keeping again what was once taken back, unless they have just said it. Forgetting is always put to
+   them: whether a sentence means that, code cannot tell. So text from a page or a file cannot become a fact on its own.
+5. **A fact can be replaced, taken back, and that can be undone**, the newest change first, so that two facts that
+   exclude each other never both hold. A sentence that was taken back is marked as such wherever its line is retold. A
+   change made by the person closes the stretch, so the next line is told right.
+
+## Consequences
+
+- A condition from the first day survives as long as it fits or was kept as a fact. With enough talk the oldest lines
+  fall out of what is retold; `recall` still finds them, if the model thinks of looking. Whether real models do is not
+  measured.
+- Pasted text of up to 500 characters counts as said by the person. The fact is shown when it is kept, with an undo.
+- A forgotten fact is out of what the Bot is told, not out of the conversation: the line itself is still there to be
+  found.
+- Searching reads all of the Bot's logs once per process. Fine for months of talk by estimate; not measured for years.

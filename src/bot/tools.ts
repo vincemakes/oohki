@@ -1,0 +1,94 @@
+// The three tools every Bot has. Each call is either plainly allowed or put to the person; a tool that says nothing about
+// asking is always put to them.
+import { defineTool, type Tool, type ToolContext, type ToolResult } from "@vincemakes/kiso-core";
+import { saysWhole, showFact, type Fact, type Memory } from "./memory.ts";
+import { inStretch } from "./turns.ts";
+import { around, search, type Passage } from "./recall.ts";
+
+export interface BotTool {
+	readonly tool: Tool<any>;
+	/** Whether THIS call waits for the person's yes. Absent: always. */
+	readonly asks?: (input: Readonly<Record<string, unknown>>) => boolean;
+}
+
+export interface Desk {
+	readonly memory: Memory;
+	/** The person's lines, oldest first; the last is the one being answered. */
+	readonly lines: () => readonly { readonly id: number; readonly text: string }[];
+	readonly passages: () => readonly Passage[];
+	readonly today: () => string;
+	readonly nextFact: () => number;
+	/** What this very step had already noted, when a crash cut it short and it is done again. */
+	readonly noted: (execution: string) => { readonly added: number | null } | undefined;
+	/** Told of every change to what is kept, before it is made. */
+	readonly noteChange: (execution: string, added: number | null, removed: number | null) => void;
+}
+
+const yes = (content: string): ToolResult => ({ content, isError: false });
+const no = (content: string): ToolResult => ({ content, isError: true, errorKind: "precondition" });
+const string = (description: string) => ({ type: "string", description });
+const number = (description: string) => ({ type: "integer", description });
+
+export function standardTools(desk: Desk): BotTool[] {
+	const { memory } = desk;
+	const saidBy = (quote: string) => desk.lines().findLast((l) => saysWhole(l.text, quote));
+	const saidNow = (quote: string): boolean => { const l = desk.lines().at(-1); return !!l && saysWhole(l.text, quote); };
+	const at = (ctx: ToolContext): string => inStretch(ctx.sessionId!, ctx.executionId!);
+
+	const remember = defineTool<{ quote: string; note?: string; replaces?: number }>({
+		name: "remember",
+		description: "Keep something for all later conversations: a lasting preference, a decision, a correction, a condition. Not for things that are over by tomorrow. The person sees it and can undo it.",
+		parameters: {
+			type: "object", required: ["quote"], additionalProperties: false,
+			properties: { quote: string("Their own whole sentence, word for word."), note: string("Only if the sentence is unclear by itself. They are asked first."), replaces: number("Number of the kept fact that this one changes.") },
+		},
+		idempotent: true,
+		execute: async ({ quote, note, replaces }, ctx) => {
+			const words = quote.trim(), from = saidBy(words), facts = memory.facts(), begun = desk.noted(at(ctx));
+			if (!from) return no("Not kept. Quote one whole sentence they typed, exactly.");
+			const same = begun ? undefined : facts.find((f) => f.quote === words && (f.note ?? "") === (note?.trim() ?? "") && f.n !== replaces);
+			const old = facts.find((f) => f.n === replaces);
+			if (replaces !== undefined && !old && !same && !begun) return no(`Not kept. There is no fact [${replaces}].`);
+			const n = begun?.added ?? same?.n ?? desk.nextFact();
+			if (!begun && (!same || old)) desk.noteChange(at(ctx), same ? null : n, old ? old.n : null);
+			// The new one first: if this stops between the two there is one fact too many, never one too few.
+			if (!same) memory.keep({ n, said: desk.today(), quote: words, note: note?.trim() || undefined, line: from.id });
+			if (old) memory.remove(old.n);
+			return yes(`${same ? `Already kept as [${n}].` : `Kept as [${n}].`}${old ? ` [${old.n}] no longer holds.` : ""}`);
+		},
+	});
+
+	const forget = defineTool<{ fact: number }>({
+		name: "forget",
+		description: "Take back a kept fact when the person says it no longer holds. They are asked first. If they said what holds instead, use remember with replaces.",
+		parameters: { type: "object", required: ["fact"], additionalProperties: false, properties: { fact: number("Its number.") } },
+		idempotent: true,
+		execute: async ({ fact }, ctx) => {
+			if (memory.removed().some((f) => f.n === fact)) return yes(`[${fact}] is already gone.`);
+			if (!memory.facts().some((f) => f.n === fact)) return no(`There is no fact [${fact}].`);
+			desk.noteChange(at(ctx), null, fact);
+			memory.remove(fact);
+			return yes(`[${fact}] no longer holds.`);
+		},
+	});
+
+	const recall = defineTool<{ query: string }>({
+		name: "recall",
+		description: "Search everything said before in this conversation and everything kept.",
+		parameters: { type: "object", required: ["query"], additionalProperties: false, properties: { query: string("A few telling words, in the language it was said in.") } },
+		idempotent: true,
+		effects: { concurrency: "shared" },
+		execute: async ({ query }) => {
+			const found = search([...desk.passages(), ...memory.facts().map((f: Fact): Passage => ({ from: "kept", text: showFact(f) }))], query), best = found.slice(0, 8);
+			return yes(best.length ? `${found.length} found, the best ${best.length}:\n${best.map((p) => `${p.from}: ${around(p.text, query, 400)}`).join("\n")}` : "Nothing found. Try other words.");
+		},
+	});
+
+	return [
+		// Their own sentence is kept at once. Asked is: the Bot's words; and, unless they have said it just now, what puts
+		// something else out of force or was once taken back. Whether a sentence means "forget this" code cannot tell.
+		{ tool: remember, asks: ({ quote, note, replaces }) => { const words = String(quote).trim(); return !!String(note ?? "").trim() || (!saidNow(words) && (replaces !== undefined || memory.removed().some((f) => f.quote === words))); } },
+		{ tool: forget },
+		{ tool: recall, asks: () => false },
+	];
+}

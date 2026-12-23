@@ -1,0 +1,409 @@
+// The Bot layer: who does the lines, when a new stretch of the conversation begins, and what the page may ask.
+import fs from "node:fs";
+import path from "node:path";
+import { projectMessages, type Event } from "@vincemakes/kiso-core";
+import { createAgent, estimateTokens, SessionStore, type AgentDefinition, type KisoExtension } from "@vincemakes/kiso-runtime";
+import { createSessionService, type SessionService } from "@vincemakes/kiso-server";
+import { writeWhole } from "./files.ts";
+import { Lines, type Line, type Problem } from "./lines.ts";
+import { Memory, showFact, type Fact } from "./memory.ts";
+import { day, LAST_TURNS, writePrompt } from "./prompt.ts";
+import type { Passage } from "./recall.ts";
+import { standardTools, type BotTool } from "./tools.ts";
+import { inStretch, outcomeOf, readTurn, textIn, type Turn } from "./turns.ts";
+
+export interface Bot {
+	/** Also its folder's name. */
+	readonly id: string;
+	readonly name: string;
+	readonly role: string;
+}
+
+/** How to reach a model: kiso's own words for it. `windowTokens`: how much the model takes in. */
+export type Connection = Pick<AgentDefinition, "model" | "adapter" | "provider" | "apiKey" | "baseUrl" | "headers" | "promptCaching" | "reasoning"> & { readonly windowTokens: number };
+
+export interface BotsOptions {
+	/** Everything lives in this folder. One process at a time. */
+	readonly home: string;
+	/** Asked when a stretch is opened. Throw a `NoModelError` when there is nothing to connect to yet. */
+	readonly connect: (bot: Bot) => Connection | Promise<Connection>;
+	/** More tools than the standard three. */
+	readonly tools?: (bot: Bot) => readonly BotTool[];
+	readonly now?: () => number;
+	readonly timeZone?: string;
+	/** A new stretch begins after this long without a line, */
+	readonly pauseMs?: number;
+	/** or when the stretch has grown past this many tokens. */
+	readonly roomTokens?: number;
+}
+
+export class NoModelError extends Error {
+	constructor(message = "No model is connected yet.") {
+		super(message);
+		this.name = "NoModelError";
+	}
+}
+
+/** What is said to the model, not by the person, when a run that broke off is taken up again. */
+const GO_ON = "(From Oohki, not from the person: the connection broke before you had finished. Go on with their last line. What the steps above show as done is done.)";
+const NOT_KNOWN = "Oohki went down during this step. It is not known whether it happened. Find out before you do it again; if you cannot find out, ask the person.";
+const SWITCHED: Problem = { code: "switched", message: "Another model was chosen while this one did not answer." };
+/** Model requests for one line. Reached, the line ends as "limit" and the person decides. */
+const MOST_REQUESTS = 40;
+
+const isId = (id: string): boolean => /^[a-z0-9][a-z0-9-]{0,39}$/.test(id);
+
+export class Bots {
+	readonly #home: string;
+	readonly #options: BotsOptions;
+	readonly #now: () => number;
+	readonly #zone: string;
+	readonly #lines: Lines;
+	readonly #store: SessionStore;
+	readonly #service: SessionService;
+	readonly #bots = new Map<string, Bot>();
+	readonly #memory = new Map<string, Memory>();
+	/** Bots at work now. */
+	readonly #busy = new Map<string, Promise<void>>();
+	readonly #watchers = new Set<(line: number) => void>();
+	/** Which connection is the one of now, counted, and with which each session's agent was made. */
+	#connection = 0;
+	readonly #openedWith = new Map<string, number>();
+	/** Stretches whose model is being asked again, and why. */
+	readonly #trying = new Map<string, string>();
+	/** Lines the person stopped before there was a run to stop. */
+	readonly #stops = new Set<number>();
+	/** Lines that have ended do not change, so they are read once. */
+	readonly #ended = new Map<number, Turn>();
+	#closing = false;
+
+	constructor(options: BotsOptions) {
+		this.#options = options;
+		this.#home = options.home;
+		this.#now = options.now ?? Date.now;
+		this.#zone = options.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+		fs.mkdirSync(path.join(this.#home, "bots"), { recursive: true });
+		this.#lines = new Lines(path.join(this.#home, "oohki.sqlite"));
+		this.#store = new SessionStore(path.join(this.#home, "sessions"));
+		this.#service = createSessionService({ store: this.#store, open: (id) => this.#open(id) });
+		for (const id of fs.readdirSync(path.join(this.#home, "bots")).filter(isId)) {
+			const file = path.join(this.#home, "bots", id, "bot.json");
+			if (fs.existsSync(file)) this.#take({ ...JSON.parse(fs.readFileSync(file, "utf8")) as Omit<Bot, "id">, id });
+		}
+	}
+
+	// ---- the Bots -------------------------------------------------------------
+
+	list(): Bot[] { return [...this.#bots.values()]; }
+
+	create(bot: Bot): Bot {
+		if (!isId(bot.id)) throw new Error(`"${bot.id}" cannot be a Bot's id: small letters, digits and dashes`);
+		if (this.#bots.has(bot.id)) throw new Error(`there is a Bot "${bot.id}" already`);
+		const dir = path.join(this.#home, "bots", bot.id);
+		fs.mkdirSync(dir, { recursive: true });
+		writeWhole(path.join(dir, "bot.json"), `${JSON.stringify({ name: bot.name, role: bot.role }, null, "\t")}\n`);
+		return this.#take({ id: bot.id, name: bot.name, role: bot.role });
+	}
+
+	#take(bot: Bot): Bot {
+		this.#bots.set(bot.id, bot);
+		this.#memory.set(bot.id, new Memory(path.join(this.#home, "bots", bot.id)));
+		return bot;
+	}
+
+	#bot(id: string): Bot {
+		const bot = this.#bots.get(id);
+		if (!bot) throw new Error(`there is no Bot "${id}"`);
+		return bot;
+	}
+
+	// ---- what the person does -------------------------------------------------
+
+	/** Take up what was left when Oohki last ended. */
+	start(): void { for (const id of this.#bots.keys()) this.#wake(id); }
+
+	/** The line is on disk when this returns; it is done when its turn comes. */
+	say(botId: string, text: string): number {
+		const bot = this.#bot(botId);
+		if (this.#closing) throw new Error("Oohki is closing.");
+		// SQLite would end the text at this character.
+		const line = text.replaceAll("\0", "");
+		if (!line.trim()) throw new Error("There is nothing in this line.");
+		const { id } = this.#lines.add(bot.id, line, this.#now());
+		this.#changed(id);
+		this.#wake(bot.id);
+		return id;
+	}
+
+	/** Answer the card the Bot waits for. False: that card is not open any more. */
+	async answer(botId: string, card: string, yes: boolean): Promise<boolean> {
+		const line = this.#lines.next(this.#bot(botId).id);
+		const open = line?.session ? (await this.#service.pendingApprovals(line.session)).find((c) => inStretch(line.session!, c.decisionId) === card) : undefined;
+		if (!line?.session || !open) return false;
+		const { needsResume, verdict } = await this.#service.approve(line.session, open.decisionId, yes, yes ? undefined : "The person said no.");
+		if (needsResume) this.#wake(botId);
+		this.#changed(line.id);
+		return verdict === (yes ? "approved" : "denied");
+	}
+
+	/** Stop the line the Bot is on, and only that one: the lines behind it are done next. */
+	async stop(botId: string, lineId: number): Promise<boolean> {
+		const line = this.#lines.next(this.#bot(botId).id);
+		if (line?.id !== lineId || !this.#busy.has(botId)) return false;
+		this.#stops.add(lineId);
+		if (line.session) await this.#service.abort(line.session, { force: true });
+		return true;
+	}
+
+	/** Take back a line that has not begun or could not go on. */
+	drop(lineId: number): boolean {
+		const line = this.#lines.get(lineId);
+		if (!line || !(line.state === "queued" || line.state === "failed")) return false;
+		if (this.#busy.has(line.bot) && this.#lines.next(line.bot)?.id === lineId) return false;
+		// What was kept because of it goes with it, the last change first.
+		for (const s of this.#turn(line).steps.toReversed()) if (s.execution) this.undoMemory(s.execution);
+		this.#lines.drop(lineId);
+		// Its beginning is in this stretch's log; the next line must not be answered as if it had been said.
+		if (line.session) this.#lines.closeStretch(line.bot);
+		this.#changed(lineId);
+		this.#wake(line.bot);
+		return true;
+	}
+
+	/** Try again what could not go on. */
+	retry(botId: string): void { this.#wake(this.#bot(botId).id); }
+
+	/** The connection changed: every stretch is opened anew with it, what had failed is tried again, and nobody waits for a
+	 *  model that does not answer and is no longer wanted. */
+	reconnected(): void {
+		this.#connection++;
+		for (const id of this.#bots.keys()) {
+			const line = this.#lines.next(id);
+			if (line?.session && this.#trying.has(line.session)) {
+				// Noted first: a run cut off like this has failed. Without the note it would read as stopped by the person.
+				this.#lines.fail(line.id, SWITCHED);
+				void this.#service.abort(line.session, { force: true });
+			}
+			this.#wake(id);
+		}
+	}
+
+	// ---- what the page sees ---------------------------------------------------
+
+	turns(botId: string, page: { readonly before?: number | undefined; readonly limit?: number | undefined } = {}): Turn[] {
+		const logs = new Map<string, readonly Event[]>();
+		return this.#lines.of(this.#bot(botId).id, page).map((l) => this.#turn(l, logs));
+	}
+
+	/** Undefined when the line was taken back. */
+	turn(lineId: number): Turn | undefined {
+		const line = this.#lines.get(lineId);
+		return line && line.state !== "dropped" ? this.#turn(line) : undefined;
+	}
+
+	botOf(lineId: number): string | undefined { return this.#lines.get(lineId)?.bot; }
+
+	facts(botId: string): Fact[] { return this.#memoryOf(botId).facts(); }
+	fact(botId: string, n: number): Fact | undefined { return this.#memoryOf(botId).find(n)?.fact; }
+
+	/** What a step changed in memory. `undoable`: it is still as the step left it. What was changed again since is undone from
+	 *  the newest change backwards, or two facts that exclude each other would both hold. */
+	memoryChange(execution: string): { readonly added?: Fact; readonly removed?: Fact; readonly undone: boolean; readonly undoable: boolean } | undefined {
+		const c = this.#lines.change(execution);
+		if (!c) return undefined;
+		const memory = this.#memoryOf(c.bot), added = c.added === null ? undefined : memory.find(c.added), removed = c.removed === null ? undefined : memory.find(c.removed);
+		return { ...(added ? { added: added.fact } : {}), ...(removed ? { removed: removed.fact } : {}), undone: c.undone, undoable: !c.undone && (c.added === null ? removed?.holds === false : added?.holds === true) };
+	}
+
+	undoMemory(execution: string): boolean {
+		const c = this.#lines.change(execution);
+		if (!c || !this.memoryChange(execution)!.undoable) return false;
+		const memory = this.#memoryOf(c.bot);
+		// If this stops half-way, both hold and it can be undone once more.
+		if (c.removed !== null) memory.restore(c.removed);
+		if (c.added !== null) memory.remove(c.added);
+		this.#lines.undo(execution);
+		// The stretch under way was told otherwise; the next line begins one that is told right.
+		this.#lines.closeStretch(c.bot);
+		return true;
+	}
+
+	/** Told the number of every line that changed. Returns how to stop being told. */
+	watch(watcher: (line: number) => void): () => void {
+		this.#watchers.add(watcher);
+		return () => { this.#watchers.delete(watcher); };
+	}
+
+	/** Resolves when no Bot is at work. A Bot that waits for the person is at work. */
+	async quiet(): Promise<void> { while (this.#busy.size) await Promise.all(this.#busy.values()); }
+
+	/** Let running tools end (up to `graceMs`), then let go of the files. Whatever was cut is taken up by the next `start`. */
+	async close(graceMs = 3_000): Promise<void> {
+		if (this.#closing) return;
+		this.#closing = true;
+		await this.#service.drain(graceMs);
+		await this.#store.closeAll();
+		// Only now are the runs let go: with the log closed, their end is not written, so the next start finds them open. Ending
+		// them first would put "stopped" under a line nobody stopped, and void the card it may be waiting on.
+		await this.#service.close();
+		this.#lines.close();
+	}
+
+	// ---- doing the lines ------------------------------------------------------
+
+	#wake(bot: string): void {
+		if (this.#busy.has(bot) || this.#closing) return;
+		this.#busy.set(bot, Promise.resolve().then(() => this.#work(bot)));
+	}
+
+	/** One line after another. The end is decided and noted in one step, so a line that comes in meanwhile wakes it again. */
+	async #work(bot: string): Promise<void> {
+		for (;;) {
+			const line = this.#closing ? undefined : this.#lines.next(bot);
+			if (!line) break;
+			let problem: Problem | null = null;
+			const connection = this.#connection;
+			try { problem = await this.#do(line); } catch (e) { problem = problemOf(e); }
+			if (this.#closing) break;
+			this.#stops.delete(line.id);
+			if (problem) this.#lines.fail(line.id, problem);
+			this.#changed(line.id);
+			// What failed with the connection of before is tried with the new one, not left lying.
+			if (problem && connection === this.#connection) break;
+		}
+		this.#busy.delete(bot);
+	}
+
+	/** Bring one line to its end, from wherever it stands. The log says where that is. Returns what stopped it, if something did. */
+	async #do(stored: Line): Promise<Problem | null> {
+		const line = stored.session ? this.#lines.again(stored.id) : this.#begin(stored);
+		const session = line.session!, after = line.after!, mine = (): Event[] => this.#service.events(session, after);
+		if ((this.#openedWith.get(session) ?? this.#connection) !== this.#connection) await this.#service.reopen(session);
+		let outcome = outcomeOf(mine());
+		if (!outcome || outcome.kind === "error" || (outcome.kind === "aborted" && stored.problem?.code === SWITCHED.code)) {
+			const unfinished = this.#service.openRun(session) !== null;
+			if (unfinished) await this.#settleUnknown(session, line.bot);
+			const unfollow = await this.#service.subscribe(session, mine().at(-1)?.seq ?? after, () => { this.#trying.delete(session); this.#changed(line.id); });
+			try {
+				const run = unfinished ? await this.#service.resume(session)
+					: outcome ? await this.#service.run(session, GO_ON, { source: "system" })
+					: await this.#service.run(session, line.text);
+				this.#changed(line.id);
+				if (this.#stops.has(line.id)) await this.#service.abort(session, { force: true });
+				await run.done;
+			} finally { unfollow(); this.#trying.delete(session); }
+			outcome = outcomeOf(mine());
+		}
+		if (!outcome) throw new Error("the run ended without saying how");
+		if (outcome.kind === "aborted" && this.#lines.get(line.id)?.problem?.code === SWITCHED.code && !this.#stops.has(line.id)) return SWITCHED;
+		if (outcome.kind === "error") return { code: outcome.error.code, message: outcome.error.message };
+		this.#lines.done(line.id, mine().at(-1)!.seq, this.#now(), this.#known(line.bot));
+		return null;
+	}
+
+	/** The line goes to the stretch under way, or begins a new one. Only ever between two lines. */
+	#begin(line: Line): Line {
+		const last = this.#lines.latestStretch(line.bot);
+		const goesOn = last && !last.closed && this.#now() - last.lastAt <= (this.#options.pauseMs ?? 3_600_000)
+			&& day(last.at, this.#zone) === day(this.#now(), this.#zone) && last.knew === this.#known(line.bot)
+			&& estimateTokens(projectMessages(this.#service.events(last.id))) <= (this.#options.roomTokens ?? 30_000);
+		const stretch = goesOn ? last : this.#lines.newStretch(line.bot, this.#promptFor(line), this.#now());
+		return this.#lines.begin(line.id, stretch.id, this.#service.events(stretch.id).at(-1)?.seq ?? -1);
+	}
+
+	/** All that is kept, as one text to compare. */
+	#known(bot: string): string { return this.#memoryOf(bot).facts().map(showFact).join("\n"); }
+
+	#promptFor(line: Line): string {
+		const bot = this.#bot(line.bot), memory = this.#memoryOf(bot.id), facts = memory.facts(), takenBack = new Map<number, string[]>();
+		for (const f of memory.removed()) if (f.line !== undefined && !facts.some((h) => h.line === f.line && h.quote === f.quote)) takenBack.set(f.line, [...takenBack.get(f.line) ?? [], f.quote]);
+		return writePrompt({
+			name: bot.name, role: bot.role, facts, takenBack,
+			last: this.turns(bot.id, { before: line.id, limit: LAST_TURNS }), lines: this.#lines.of(bot.id, { before: line.id }),
+			now: this.#now(), timeZone: this.#zone,
+		});
+	}
+
+	/** A step was under way when the last process went down. Safe to repeat: it is repeated here, for kiso itself would only tell
+	 *  the model that it was not applied. Anything else: the Bot is told that nobody knows. */
+	async #settleUnknown(session: string, bot: string): Promise<void> {
+		const tools = this.#toolsOf(this.#bot(bot));
+		for (const u of await this.#service.uncertainExecutions(session)) {
+			const tool = tools.find((t) => t.tool.idempotent && t.tool.name === u.name)?.tool;
+			const again = await tool?.execute(u.input, { signal: new AbortController().signal, sessionId: session, callId: u.callId, executionId: u.executionId }).catch(() => undefined);
+			await this.#service.write(session, (s) => again && !again.isError ? s.resolveUncertain(u.executionId, "rerun", `Done. ${textIn(again.content)}`) : s.resolveUncertain(u.executionId, "abandoned", NOT_KNOWN));
+		}
+	}
+
+	// ---- a stretch's agent ----------------------------------------------------
+
+	async #open(session: string) {
+		const stretch = this.#lines.stretch(session);
+		if (!stretch) throw new Error(`there is no stretch ${session}`);
+		const bot = this.#bot(stretch.bot), tools = this.#toolsOf(bot);
+		// Counted before it is asked for: a change that comes while the key is looked up must be noticed.
+		const before = this.#openedWith.get(session);
+		this.#openedWith.set(session, this.#connection);
+		let made: Connection;
+		try { made = await this.#options.connect(bot); } catch (e) {
+			if (before === undefined) this.#openedWith.delete(session); else this.#openedWith.set(session, before);
+			throw e;
+		}
+		const { windowTokens, ...connection } = made;
+		const byName = new Map(tools.map((t) => [t.tool.name, t]));
+		const asking: KisoExtension = {
+			name: "oohki-asking",
+			// The model does not answer and is asked again, for up to three minutes. That is not in the log, so it is told from here.
+			hooks: { onRetry: async ({ code }) => { this.#trying.set(session, code); const line = this.#lines.next(bot.id); if (line) this.#changed(line.id); } },
+			approvals: [{ decide: ({ name, input }) => ({ action: byName.get(name)?.asks?.(input as Readonly<Record<string, unknown>>) === false ? "allow" : "ask" }) }],
+		};
+		return createAgent({
+			...connection, store: this.#store, systemPrompt: stretch.prompt, tools: tools.map((t) => t.tool), toolTable: "off", extensions: [asking],
+			// Nothing runs because nobody spoke: what no rule allows waits for the person.
+			permissionPolicy: { rules: [], default: "defer" }, maxTurns: MOST_REQUESTS, contextPolicy: { tiers: { windowTokens, compactAt: () => "auto" } },
+		});
+	}
+
+	#toolsOf(bot: Bot): BotTool[] {
+		return [...standardTools({
+			memory: this.#memoryOf(bot.id),
+			lines: () => this.#lines.of(bot.id).filter((l) => l.id <= (this.#lines.next(bot.id)?.id ?? 0)),
+			passages: () => this.#passages(bot.id),
+			today: () => day(this.#now(), this.#zone),
+			nextFact: () => this.#lines.number(`fact of ${bot.id}`),
+			noted: (execution) => this.#lines.change(execution),
+			noteChange: (execution, added, removed) => this.#lines.noteChange({ execution, bot: bot.id, added, removed }),
+		}), ...(this.#options.tools?.(bot) ?? [])];
+	}
+
+	/** Everything said before the line being answered. */
+	#passages(bot: string): Passage[] {
+		const now = this.#lines.next(bot)?.id;
+		return this.turns(bot, now === undefined ? {} : { before: now }).flatMap((t) => {
+			const when = day(t.at, this.#zone);
+			return [{ from: `they, ${when}`, text: t.said }, ...t.steps.flatMap((s) => s.before ? [{ from: `you, ${when}`, text: s.before }] : []), ...(t.reply ? [{ from: `you, ${when}`, text: t.reply }] : [])];
+		});
+	}
+
+	#memoryOf(bot: string): Memory { return this.#memory.get(this.#bot(bot).id)!; }
+
+	/** `logs`: what one reading of many lines has loaded so far, so that a stretch's file is read once and not once per line. */
+	#turn(line: Line, logs = new Map<string, readonly Event[]>()): Turn {
+		const known = this.#ended.get(line.id);
+		if (known) return known;
+		if (line.session && !logs.has(line.session)) logs.set(line.session, this.#service.events(line.session));
+		// kiso numbers a session's events from 0 without gaps: the number is the place.
+		const events = line.session ? logs.get(line.session)!.slice(line.after! + 1, line.upto === null ? undefined : line.upto + 1) : [];
+		const turn = readTurn(line, events);
+		if (line.state === "done") this.#ended.set(line.id, turn);
+		const trying = turn.state === "working" ? this.#trying.get(line.session!) : undefined;
+		return trying ? { ...turn, trying } : turn;
+	}
+
+	#changed(line: number): void { for (const w of this.#watchers) w(line); }
+}
+
+function problemOf(e: unknown): Problem {
+	if (e instanceof NoModelError) return { code: "no_model", message: e.message };
+	return { code: "internal", message: e instanceof Error ? e.message : String(e) };
+}
