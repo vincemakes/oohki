@@ -5,7 +5,6 @@ import { chromium, type Browser, type Page } from "playwright-core";
 import { buildPage } from "../../scripts/build.ts";
 import { newHome, until } from "../bot/scripted.ts";
 import { app, service, type App } from "../app/page.ts";
-import { painted } from "./painted.ts";
 
 export const KEY = "sk-stand-in-0001";
 export let browser: Browser, assets: string;
@@ -13,6 +12,11 @@ before(async () => { assets = newHome(); [browser] = await Promise.all([chromium
 /** Closed here when a test failed before its end: what is left open would hold the file until its time is up. */
 const left = new Set<() => Promise<void>>();
 after(async () => { await Promise.all([...left].map((close) => close())); await browser.close(); });
+
+/** Until the first picture is on the screen, the browser throws keys away. A person cannot type before that; a test can. */
+async function painted(page: Page): Promise<void> {
+	await page.waitForFunction(() => performance.getEntriesByName("first-contentful-paint").length > 0);
+}
 
 type Answer = Parameters<typeof service>[1];
 export async function set(answer: Answer, { connect = true, app: more = {} as Parameters<typeof app>[0] } = {}): Promise<{ page: Page; a: App; s: Awaited<ReturnType<typeof service>>; say: (line: string) => Promise<void>; errors: string[]; end: () => Promise<void> }> {
