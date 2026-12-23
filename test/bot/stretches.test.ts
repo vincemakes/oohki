@@ -48,7 +48,7 @@ test("a condition from the first day is still there, word for word, on the twent
 test("a long line is cut where it is retold, and says so", async () => {
 	const { bots, log, clock } = set(() => "ok");
 	await say(bots, `start ${"x".repeat(5_000)} end`); clock.now += 2 * HOUR; await say(bots, "next");
-	assert.match(log.at(-1)!.system, /start x+ \[cut here, recall has the rest\]/); assert.ok(log.at(-1)!.system.length < 3_500);
+	assert.match(log.at(-1)!.system, /start x+ \[cut here, recall line 1 has the rest\]/); assert.ok(log.at(-1)!.system.length < 3_500);
 	await bots.close();
 });
 

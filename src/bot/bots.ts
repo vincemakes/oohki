@@ -552,7 +552,7 @@ export class Bots {
 		const now = this.#lines.next(bot)?.id;
 		return this.turns(bot, now === undefined ? {} : { before: now }).flatMap((t) => {
 			const when = day(t.at, this.#zone);
-			return [{ from: `${t.news === undefined ? "they" : "Oohki"}, ${when}`, text: t.said }, ...t.steps.flatMap((s) => s.before ? [{ from: `you, ${when}`, text: s.before }] : []), ...(t.reply ? [{ from: `you, ${when}`, text: t.reply }] : [])];
+			return [{ from: `${t.news === undefined ? "they" : "Oohki"}, ${when}`, text: t.said, line: t.id }, ...t.steps.flatMap((s) => s.before ? [{ from: `you, ${when}`, text: s.before, line: t.id }] : []), ...(t.reply ? [{ from: `you, ${when}`, text: t.reply, line: t.id }] : [])];
 		});
 	}
 
