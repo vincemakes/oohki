@@ -3,13 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
-import { Bots, NoModelError, siteOf, writeWhole, type BotsOptions, type Connection, type Turn } from "../bot/index.ts";
+import { Bots, MOST_FOR_GOAL, NoModelError, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type Task, type Team, type Turn } from "../bot/index.ts";
 import { claudeCode } from "../harness/claude.ts";
 import { claudeBot, MODELS, type ClaudeBot } from "../harness/claude-bot.ts";
 import { codex } from "../harness/codex.ts";
 import type { Harness } from "../harness/harness.ts";
 import { Works, type Look as Before, type Work } from "../harness/works.ts";
-import { COLOURS, type Colour, type PageBot, type PageFace, type PageFound, type PageHolds, type Limits, type PageModel, type PageMoney, type PageRunning, type PageSource, type PageStep, type PageTurn, type PageWho, type PageWork } from "./api.ts";
+import { COLOURS, type Colour, type PageBot, type PageEnd, type PageFace, type PageFound, type PageGiven, type PageGoal, type PageHand, type PageHolds, type Limits, type PageModel, type PageMoney, type PagePlan, type PageRunning, type PageSource, type PageStep, type PageTask, type PageTurn, type PageWho, type PageWork } from "./api.ts";
 import type { Keys } from "./keys.ts";
 import { CLAUDE, connection, isFree, listModels, ModelError, pageSources, placeOf } from "./models.ts";
 import { isPriced, type Price } from "./prices.ts";
@@ -29,6 +29,9 @@ const PENDING = 200;
 
 export class NotABotError extends Error {}
 
+/** So many goals that have ended are shown beside the open ones. */
+const ENDED = 8;
+
 export class Oohki {
 	readonly bots: Bots;
 	/** What the Bots have handed to other programs. */
@@ -36,6 +39,7 @@ export class Oohki {
 	readonly spending: Spending;
 	readonly #harnesses: readonly Harness[];
 	readonly #claude: ClaudeBot | null;
+	readonly #newcomers = new Set<(bot: PageWho) => void>();
 	/** The chief: whom a line is for when nobody is named. */
 	readonly bot = CHIEF.id;
 	/** Opens the page's requests. In a file only this user can read, so that an open page survives a restart. */
@@ -57,7 +61,10 @@ export class Oohki {
 		this.spending = new Spending(path.join(home, "spending.sqlite"), { limits: this.#settings.limits ?? LIMITS, now: rest.now });
 		this.#harnesses = harnesses;
 		this.#claude = claude;
-		this.bots = new Bots({ home, ...rest, connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => harnesses.length ? [this.works.tool(bot.id)] : [] });
+		this.bots = new Bots({
+			home, ...rest, team: { chief: CHIEF.id, hire: ({ name, does }) => { const { id } = this.hire({ name, does, colour: this.#free() }); return this.bots.list().find((b) => b.id === id)!; }, does: (bot) => this.who(bot).does, awaits: (line) => this.works.awaits(line), halt: (line) => this.works.halt(line) },
+			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => harnesses.length ? [this.works.tool(bot.id)] : [],
+		});
 		this.works = new Works({ home, harnesses, reach: (bot, folder) => this.bots.reaches(bot, folder), agreed: (session, call) => this.bots.agreed(session, call), tell: (bot, news, text, of) => this.bots.tell(bot, news, text, of), lineOf: (bot) => this.bots.lineOf(bot), wanted: (line, folder) => this.bots.team?.wanted(line, folder) ?? true });
 		if (!this.bots.list().some((b) => b.id === CHIEF.id)) this.bots.create(CHIEF);
 		const token = path.join(home, "page-token");
@@ -91,8 +98,13 @@ export class Oohki {
 		for (let n = 2; !this.bots.isFree(id); n++) id = `${plain}-${n}`;
 		this.bots.create({ id, name, role: roleOf(does) });
 		this.#keep({ ...this.#settings, looks: { ...this.#settings.looks, [id]: { does, colour } } });
+		for (const n of this.#newcomers) n(this.who(id));
 		return this.who(id);
 	}
+	/** Told of every new Bot: the chief finds some too, once the person has said yes. */
+	watchHired(newcomer: (bot: PageWho) => void): () => void { this.#newcomers.add(newcomer); return () => { this.#newcomers.delete(newcomer); }; }
+	/** A colour that nobody has yet, if there is one. */
+	#free(): Colour { const taken = new Set(this.faces().map((f) => f.colour)); return COLOURS.find((c) => c !== "ink" && !taken.has(c)) ?? COLOURS[1 + this.bots.list().length % (COLOURS.length - 1)]!; }
 
 	change(face: PageFace): PageWho {
 		const { name, does, colour } = seemly(face), now = this.who(face.id), role = face.id === this.bot ? CHIEF.role : roleOf(does);
@@ -197,7 +209,8 @@ export class Oohki {
 	/** What a waiting card to hand work over would mean. Null when it could not be begun. */
 	async look(bot: string, line: number, step: number): Promise<Before | null> {
 		const card = this.bots.botOf(line) === bot ? this.bots.turn(line)?.steps.find((s) => s.id === step && s.card && s.tool === "hand_over") : undefined, look = card && await this.works.look(bot, card.input);
-		return look ? { ...look, place: this.bots.place(bot, look.place).shown } : null;
+		const goal = look && this.#team.shared(bot).find((s) => look.place === s.dir || look.place.startsWith(s.dir + path.sep));
+		return look ? { ...look, place: this.bots.place(bot, look.place).shown, ...(goal ? { together: goal.name } : {}) } : null;
 	}
 	/** Show the person where a work is done. */
 	showWork(bot: string, id: number): boolean {
@@ -207,13 +220,63 @@ export class Oohki {
 		return true;
 	}
 
+	// ---- what they do together ---------------------------------------------------
+
+	get #team(): Team { return this.bots.team!; }
+	/** One that was let go has its id still. */
+	#hand(bot: string): PageHand { const known = this.bots.list().some((b) => b.id === bot); return known ? { bot, name: this.who(bot).name, colour: this.who(bot).colour } : { bot, name: bot, colour: "ink" }; }
+	/** Where a task began to be worked on. That does not change. */
+	readonly #begun = new Map<number, number>();
+	#task(t: Task, says = false): PageTask {
+		const known = t.state === "open" ? undefined : this.#begun.get(t.id);
+		if (known !== undefined) return { ...this.#hand(t.bot), id: t.id, title: t.title, state: t.state as PageTask["state"], line: known, ...(says && t.says ? { says: t.says } : {}) };
+		const lines = this.#team.linesOf(t.id), turns = t.state === "open" ? lines.map((l) => this.bots.turn(l.id)) : [], states = turns.map((x) => x?.state), asked = t.state === "open" && this.works.of(t.bot).some((w) => w.asks.length && lines.some((l) => l.id === w.line));
+		const state = t.state !== "open" ? t.state : asked || states.includes("waiting") ? "waiting" : states.includes("failed") ? "failed" : states.every((s) => s === "queued") ? "queued" : "working", line = lines[0]?.id, problem = state === "failed" ? turns.find((x) => x?.state === "failed")?.problem?.code : undefined;
+		if (line !== undefined) this.#begun.set(t.id, line);
+		return { ...this.#hand(t.bot), id: t.id, title: t.title, state, ...(line === undefined ? {} : { line }), ...(problem === undefined ? {} : { problem }), ...(says && t.says ? { says: t.says } : {}) };
+	}
+	#goal(g: Goal): PageGoal {
+		const { id, title, what, doneWhen, state, line, at, most, endedAt } = g, tasks = this.#team.tasksFor(id);
+		return { id, title, what, doneWhen, state, line, at, most, ...(endedAt === null ? {} : { endedAt }), rests: this.#team.rests(g), used: tasks.length, tasks: tasks.map((t) => this.#task(t)) };
+	}
+	goals(): PageGoal[] { const all = this.#team.goals(), over = all.filter((g) => g.state !== "open").slice(-ENDED); return all.filter((g) => g.state === "open" || over.includes(g)).map((g) => this.#goal(g)); }
+	showGoal(id: number): boolean {
+		const folder = this.#team.folder(id);
+		if (!this.reveal || !this.#team.goal(id) || !fs.existsSync(folder)) return false;
+		this.reveal(folder);
+		return true;
+	}
+	/** What a line of Oohki's was about, when it was about a task or a goal: the person sees that, and not what the Bot was told. */
+	#together(news: string): { readonly said: string; readonly given?: PageGiven; readonly back?: readonly PageTask[]; readonly goes?: string } | undefined {
+		const [, what, first, second] = /^(task|tasks|goal) (\d+)(?: (?:on )?(\d+))?$/.exec(news) ?? [], n = Number(first);
+		if (what === "task") {
+			const t = this.#team.task(n), goal = t?.goal ? this.#team.goal(t.goal)?.title : undefined;
+			return t && { said: t.title, given: { by: this.#hand(t.by), title: t.title, task: t.task, ...(goal ? { goal } : {}) } };
+		}
+		if (what === "tasks") { const back = this.#team.tasksIn(n, Number(second) || null).map((t) => this.#task(t, true)); return { said: back.map((t) => t.title).join(", "), back }; }
+		const goes = what === "goal" ? this.#team.goal(n)?.title : undefined;
+		return goes === undefined ? undefined : { said: goes, goes };
+	}
+	/** What a card to begin a goal asks for, and how one stood when it was ended. */
+	#aim({ tool, input, state }: Turn["steps"][number]): { readonly plan?: PagePlan; readonly ended?: PageEnd } {
+		if (tool === "begin_goal" && state === "waiting") {
+			const plan = this.#team.plan(input);
+			return typeof plan === "string" ? {} : { plan: { title: plan.title, what: plan.what, doneWhen: plan.doneWhen, most: MOST_FOR_GOAL, team: plan.team.map(({ name, does, bot }) => ({ name, does, fresh: !bot })) } };
+		}
+		const g = tool === "end_goal" && state === "done" ? this.#team.goal(Number(input["goal"])) : undefined;
+		return g?.checks ? { ended: { id: g.id, title: g.title, state: g.state, doneWhen: g.doneWhen, checks: g.checks } } : {};
+	}
+
 	/** What a step would touch, in the person's words for it. */
 	#places(bot: string, { tool, input, state }: Turn["steps"][number]): Partial<PageStep> {
 		if (tool === "read_page" && typeof input["url"] === "string") {
 			const site = siteOf(input["url"]);
 			return { place: input["url"].replace(/^https?:\/\//i, ""), ...(site ? { site, ...(this.bots.sites(bot).includes(site) ? { open: true } : {}) } : {}) };
 		}
-		if (tool === "hand_over") return { place: String(input["title"] ?? "") };
+		if (tool === "hand_over" || tool === "begin_goal") return { place: String(input["title"] ?? "") };
+		if (tool === "give_task") return { place: `${String(input["to"] ?? "")}: ${String(input["title"] ?? "")}` };
+		if (tool === "hire_bot") return { place: String(input["name"] ?? "") };
+		if (tool === "end_goal") return { place: this.#team.goal(Number(input["goal"]))?.title ?? "" };
 		// What Claude Code does beside files and commands.
 		const about = OF_CLAUDE[tool];
 		if (about) return { place: String(input[about] ?? "") };
@@ -227,11 +290,11 @@ export class Oohki {
 	show(bot: string, turn: Turn): PageTurn {
 		const told = turn.news === undefined ? undefined : this.works.get(Number(/^work (\d+)$/.exec(turn.news)?.[1]));
 		// What the Bot is told is written for a Bot. The person sees the work itself.
-		return { ...turn, ...(told ? { said: told.title, work: this.#work(told) } : {}), steps: turn.steps.map((step): PageStep => {
+		return { ...turn, ...(told ? { said: told.title, work: this.#work(told) } : turn.news === undefined ? {} : this.#together(turn.news)), steps: turn.steps.map((step): PageStep => {
 			const change = step.execution ? this.bots.memoryChange(step.execution) : undefined;
 			const about = step.state === "waiting" ? this.bots.fact(bot, Number(step.input["fact"] ?? step.input["replaces"]))?.quote : undefined;
 			return {
-				...step, ...(about ? { concerns: about } : {}), ...this.#places(bot, step),
+				...step, ...(about ? { concerns: about } : {}), ...this.#places(bot, step), ...this.#aim(step),
 				...(change && step.state === "done" ? { memory: { undone: change.undone, undoable: change.undoable, ...(change.added ? { added: change.added.quote + (change.added.note ? ` (${change.added.note})` : "") } : {}), ...(change.removed ? { removed: change.removed.quote } : {}) } } : {}),
 			};
 		}) };

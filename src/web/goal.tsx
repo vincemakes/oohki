@@ -1,0 +1,97 @@
+// What several Bots do together: a goal before the yes, while they work on it and at its end, and the tasks they give each other.
+import type { ReactNode } from "react";
+import type { PageEnd, PageGiven, PageGoal, PagePlan, PageTask, PageTurn } from "../app/api.ts";
+import { Do, isSpent, Said } from "./chat.tsx";
+import { Icon, type IconName } from "./icons.tsx";
+import { ask } from "./live.ts";
+import { plain } from "./plain.ts";
+import { t } from "./texts.ts";
+
+type Go = (bot: string, line?: number) => void;
+/** Of the tasks that have ended, so many are seen at once. */
+const FEW = 5;
+const WANTS = new Set<PageTask["state"]>(["waiting", "failed"]), OPEN = new Set<PageTask["state"]>(["queued", "working", "waiting", "failed"]);
+const FACE = { queued: "idle", working: "working", waiting: "ask", failed: "ask", done: "idle", stopped: "sleep", limit: "sleep" } as const satisfies Record<PageTurn["state"], string>;
+
+const Conditions = ({ of, marks = [] }: { readonly of: readonly string[]; readonly marks?: PageEnd["checks"] }): ReactNode => (
+	<ul className="conditions">{of.map((c, i) => { const m = marks[i], icon: IconName = m ? m.met ? "check" : "wrong" : "aim"; return <li key={i} className={m && !m.met ? "not" : ""}><Icon name={icon} /><span>{plain(c)}{m && <small>{m.met ? "" : `${t.goal.notMet} `}{plain(m.how)}{m.file && <> <code>{plain(m.file)}</code></>}</small>}</span></li>; })}</ul>
+);
+
+/** Before it begins: what is wanted, how one will know, who does it, and how far a yes goes. */
+export function Aim({ plan, card, bot, name }: { readonly plan: PagePlan; readonly card: string; readonly bot: string; readonly name: string }): ReactNode {
+	const g = t.goal;
+	return (
+		<div className="card aim">
+			<header><b>{g.asks(name)}<small>{g.means(plan.most)}</small></b><em className="ask">{t.needsYou}</em></header>
+			<div className="body">
+				<p><b>{plain(plan.title)}</b></p><p>{plain(plan.what)}</p>
+				<h4>{g.reached}</h4><Conditions of={plan.doneWhen} />
+				<h4>{g.who}</h4><ul className="crew">{plan.team.map((b) => <li key={b.name}><oohki-avatar size={22} /><span><b>{plain(b.name)}</b>{b.fresh && <em>{g.fresh}</em>}<small>{plain(b.does) || t.doesNothing}</small></span></li>)}</ul>
+			</div>
+			<footer><Do acc what={() => ask("answer", { bot, card, yes: true })}>{t.yes}</Do><Do what={() => ask("answer", { bot, card, yes: false })}>{t.no}</Do></footer>
+		</div>
+	);
+}
+
+const Row = ({ task, go }: { readonly task: PageTask; readonly go: Go }): ReactNode => (
+	<button className={`item ${task.colour} ${WANTS.has(task.state) ? "wants" : ""}`} onClick={() => go(task.bot, task.line)}>
+		<oohki-avatar size={26} state={FACE[task.state]} /><span className="what"><b>{plain(task.title)}</b><small>{plain(task.name)} · {isSpent(task.problem) ? t.goal.atLimit : t.states[task.state]}</small></span>
+	</button>
+);
+
+/** How it stands, in a few words. `stuck`: who leads it could not go on. */
+export const standing = ({ state, rests, tasks, used, most }: PageGoal, stuck = false): string => {
+	const g = t.goal, open = tasks.filter((x) => OPEN.has(x.state)), wants = open.filter((x) => WANTS.has(x.state)).length;
+	return state !== "open" ? g.states[state] : rests ? used >= most ? g.usedUp(most) : g.rests : [open.length ? g.busy(open.length) : stuck ? g.stuck : g.thinks, ...(wants ? [g.wants(wants)] : [])].join(" \u00b7 ");
+};
+
+/** While it is open: who is on what, and what it waits for. */
+export function Goal({ goal, halted, canReveal, settings, go }: { readonly settings: () => void; readonly goal: PageGoal; readonly halted: boolean; readonly canReveal: boolean; readonly go: Go }): ReactNode {
+	const { id, title, what, doneWhen, rests, tasks, used, most } = goal, g = t.goal, open = tasks.filter((x) => OPEN.has(x.state)), over = tasks.filter((x) => !OPEN.has(x.state)), stuck = new Set(open.filter((x) => x.state === "failed").map((x) => x.bot));
+	const spent = open.some((x) => isSpent(x.problem)), asks = rests || halted || open.some((x) => WANTS.has(x.state));
+	return (
+		<div className="oo"><oohki-avatar size={26} state={asks ? "ask" : "working"} /><div className="stack"><section className="card goal" aria-label={plain(title)}>
+			<header><b>{plain(title)}<small className={asks ? "" : "busy"}>{standing(goal, halted)}</small></b>{asks && <em className="ask">{t.needsYou}</em>}<Do what={() => ask("callOff", { goal: id })}>{t.stop}</Do></header>
+			<div className="body">
+				{open.map((x) => <Row key={x.id} task={x} go={go} />)}
+				{over.slice(-FEW).reverse().map((x) => <Row key={x.id} task={x} go={go} />)}
+				<details><summary>{g.more(used, most)}</summary><p>{plain(what)}</p><Conditions of={doneWhen} />{over.slice(0, -FEW).reverse().map((x) => <Row key={x.id} task={x} go={go} />)}</details>
+			</div>
+			{(rests || stuck.size > 0 || canReveal && used > 0) && <footer>
+				{rests && <Do acc what={() => ask("further", { goal: id })}>{g.further}</Do>}
+				{spent && <button className="btn acc" onClick={settings}>{t.changeLimit}</button>}
+				{stuck.size > 0 && <Do acc={!spent} what={() => Promise.all([...stuck].map((bot) => ask("retry", { bot })))}>{t.tryAgain}</Do>}
+				{canReveal && <Do what={() => ask("showGoal", { goal: id })}>{t.work.show}</Do>}
+			</footer>}
+		</section></div></div>
+	);
+}
+
+/** Where it was ended. */
+export function GoalEnd({ end, canReveal }: { readonly end: PageEnd; readonly canReveal: boolean }): ReactNode {
+	return (
+		<div className="card goal">
+			<header><b>{plain(end.title)}<small>{t.goal.states[end.state]}</small></b>{canReveal && <Do what={() => ask("showGoal", { goal: end.id })}>{t.work.show}</Do>}</header>
+			<div className="body"><Conditions of={end.doneWhen} marks={end.checks} /></div>
+		</div>
+	);
+}
+
+/** In the conversation of the Bot whose task it is. */
+export function Given({ given: { by, title, task, goal }, found }: { readonly given: PageGiven; readonly found: boolean }): ReactNode {
+	return (
+		<div className={`card given ${by.colour} ${found ? "found" : ""}`}>
+			<header><oohki-avatar size={26} /><b>{plain(title)}<small>{t.goal.from(plain(by.name), goal && plain(goal))}</small></b></header>
+			<div className="body"><details><summary>{t.goal.all}</summary><Said>{task}</Said></details></div>
+		</div>
+	);
+}
+
+/** In the conversation of who gave them: what came of it. */
+export function Back({ tasks, go, found }: { readonly tasks: readonly PageTask[]; readonly go: Go; readonly found: boolean }): ReactNode {
+	return (
+		<div className={`card given ${found ? "found" : ""}`}>
+			{tasks.map((x) => <div key={x.id} className="body"><Row task={x} go={go} />{x.says && <details><summary>{t.goal.says(plain(x.name))}</summary><Said>{x.says}</Said></details>}</div>)}
+		</div>
+	);
+}

@@ -1,5 +1,5 @@
 // What travels between the page and the server. Types, and one list both sides go by.
-import type { Problem, Step, Turn } from "../bot/index.ts";
+import type { Check, Goal, Problem, Step, Turn } from "../bot/index.ts";
 import type { Look, Running, Work } from "../harness/works.ts";
 
 export interface PageStep extends Step {
@@ -17,9 +17,24 @@ export interface PageStep extends Step {
 	readonly replaces?: boolean;
 	/** The folders a command would change something in. */
 	readonly changes?: readonly string[];
+	/** The goal that a waiting card is about: what a yes begins. */
+	readonly plan?: PagePlan;
+	/** The goal that was ended here, and how it stood. */
+	readonly ended?: PageEnd;
 }
-/** `work`: that has ended, when this is where it was told. */
-export type PageTurn = Omit<Turn, "steps"> & { readonly steps: readonly PageStep[]; readonly work?: PageWork };
+/** `work`: that has ended, when this is where it was told. `given`: another Bot gave this to it. `back`: what came of the tasks it gave. `goes`: the title of a goal that the person let go on here. */
+export type PageTurn = Omit<Turn, "steps"> & { readonly steps: readonly PageStep[]; readonly work?: PageWork; readonly given?: PageGiven; readonly back?: readonly PageTask[]; readonly goes?: string };
+
+/** A Bot as it is named and coloured where another speaks of it. */
+export interface PageHand { readonly bot: string; readonly name: string; readonly colour: Colour }
+export interface PageGiven { readonly by: PageHand; readonly title: string; readonly task: string; readonly goal?: string }
+/** A task and whose it is. `line`: where it is worked on. `state`: `waiting` and `failed` want the person. */
+export interface PageTask extends PageHand { readonly id: number; readonly title: string; readonly state: PageTurn["state"]; readonly line?: number; readonly says?: string; /** Why it did not go on, as a code. */ readonly problem?: string }
+/** `fresh`: the yes makes this Bot. */
+export interface PagePlan { readonly title: string; readonly what: string; readonly doneWhen: readonly string[]; readonly most: number; readonly team: readonly { readonly name: string; readonly does: string; readonly fresh: boolean }[] }
+export interface PageEnd { readonly id: number; readonly title: string; readonly state: Goal["state"]; readonly doneWhen: readonly string[]; readonly checks: readonly Check[] }
+/** What several Bots work on. `rests`: nothing goes on for it until the person says something. `used`: tasks so far, of `most`. */
+export interface PageGoal extends Pick<Goal, "id" | "title" | "what" | "doneWhen" | "state" | "line" | "at" | "most"> { readonly rests: boolean; readonly used: number; readonly tasks: readonly PageTask[]; readonly endedAt?: number }
 
 /** Work that was handed to another program. `by`: its name. `folder`: as the person would write it. */
 export interface PageWork extends Pick<Work, "id" | "title" | "ground" | "folder" | "state" | "halted" | "begun" | "ended" | "says" | "problem" | "used" | "changed"> {
@@ -68,11 +83,12 @@ export interface PageModel { readonly source: string; readonly model: string; re
 
 export type LiveEvent =
 	/** `bots`: the chief first. */
-	| { readonly type: "state"; readonly bots: readonly PageBot[]; readonly model: PageModel | null; readonly money: PageMoney; readonly sources: readonly PageSource[]; /** Whether a key stays when Oohki ends. */ readonly keysLast: boolean; /** Whether the Bot's folder can be shown on this computer. */ readonly canReveal: boolean }
+	| { readonly type: "state"; readonly bots: readonly PageBot[]; /** Those that are open, and the last that have ended. Oldest first. */ readonly goals: readonly PageGoal[]; readonly model: PageModel | null; readonly money: PageMoney; readonly sources: readonly PageSource[]; /** Whether a key stays when Oohki ends. */ readonly keysLast: boolean; /** Whether the Bot's folder can be shown on this computer. */ readonly canReveal: boolean }
 	| { readonly type: "turn"; readonly bot: string; readonly turn: PageTurn }
 	| { readonly type: "gone"; readonly id: number }
 	| { readonly type: "holds"; readonly bot: string; readonly holds: PageHolds }
 	| { readonly type: "works"; readonly bot: string; readonly works: readonly PageRunning[] }
+	| { readonly type: "goals"; readonly goals: readonly PageGoal[] }
 	/** A new Bot, or one that is another now. */
 	| { readonly type: "bot"; readonly bot: PageWho }
 	| { readonly type: "left"; readonly bot: string }
@@ -120,6 +136,12 @@ export interface Requests {
 	"show": To & { readonly work: number };
 	/** Let a Bot go. Not the chief, and not while it is at work. */
 	"dismiss": { readonly bot: string };
+	/** End a goal and all that is done for it, */
+	"callOff": { readonly goal: number };
+	/** let one that rests go on, */
+	"further": { readonly goal: number };
+	/** or show its folder. */
+	"showGoal": { readonly goal: number };
 }
 export interface Answers {
 	"say": { readonly id: number };
@@ -146,5 +168,8 @@ export interface Answers {
 	"halt": { readonly ok: boolean };
 	"show": { readonly ok: boolean };
 	"dismiss": { readonly ok: boolean };
+	"callOff": { readonly ok: boolean };
+	"further": { readonly ok: boolean };
+	"showGoal": { readonly ok: boolean };
 }
 export interface Refusal { readonly error: Problem }

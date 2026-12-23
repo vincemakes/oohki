@@ -53,5 +53,5 @@ export function news({ turns, does, works }: PageBot): string {
 	if (stuck) return t.work.wants(stuck.by);
 	if (busy) return `${t.on} ${bare(busy.said)}`;
 	if (under) return `${t.on} ${plain(under.title)}`;
-	return last ? last.reply ? bare(last.reply) : last.work ? bare(last.said) : `${t.you}: ${bare(last.said)}` : does || t.sayHi;
+	return last ? last.reply ? bare(last.reply) : last.work || last.news !== undefined ? bare(last.said) : `${t.you}: ${bare(last.said)}` : does || t.sayHi;
 }

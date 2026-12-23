@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from "react";
 import { LONGEST, type PageBot, type PageFace, type PageHolds, type PageTurn, type PageWork } from "../app/api.ts";
 import { Do } from "./chat.tsx";
+import { standing } from "./goal.tsx";
 import { Swatches } from "./hire.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { ask, type Known } from "./live.ts";
@@ -50,6 +51,7 @@ function Work({ known, bot, chief, go }: { readonly known: Known; readonly bot: 
 	const lines = bot.turns.slice(-FEW).reverse(), others = known.bots.slice(1);
 	return (
 		<>
+			{chief && known.goals.length > 0 && <><Head end={known.goals.length}>{t.goal.title}</Head>{known.goals.toReversed().map((g) => <Item key={g.id} icon={<Icon name={g.state === "open" ? "aim" : g.state === "done" ? "check" : "stopped"} />} title={plain(g.title)} more={g.state === "open" ? standing(g, bot.turns.some((x) => x.state === "failed")) : `${standing(g)} \u00b7 ${when(g.endedAt!)}`} does={() => go(bot.id, g.line)} />)}</>}
 			{bot.works.length > 0 && <><Head end={bot.works.length}>{t.work.running}</Head>{bot.works.map((w) => <Item key={w.id} icon={<Icon name={w.asks.length ? "hand" : "give"} />} title={plain(w.title)} more={`${w.by} · ${w.asks.length ? t.work.waits : t.work.doing[w.doing.kind](plain(w.doing.what))}`} />)}</>}
 			<Head>{t.lately}</Head>
 			{lines.length ? lines.map((x) => <Item key={x.id} icon={<Icon name={STATE[x.state]} />} title={plain(x.said)} more={x.state === "waiting" ? wants(x) : `${t.states[x.state]} · ${when(x.at)}`} does={() => go(bot.id, x.id)} />) : <p>{t.latelyNone}</p>}
