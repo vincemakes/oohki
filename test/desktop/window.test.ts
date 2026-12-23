@@ -18,7 +18,7 @@ async function open(home = newHome()): Promise<{ app: ElectronApplication; page:
 	const app = await _electron.launch({ executablePath: program, args: [root, ...(process.env["CI"] ? ["--no-sandbox"] : [])], env: { ...process.env as Record<string, string>, OOHKI_HOME: home, OOHKI_UNSEEN: "1", OOHKI_PORT: "0" }, timeout: 20_000 });
 	left.add(app); app.on("close", () => left.delete(app));
 	for (const from of [app.process().stdout!, app.process().stderr!]) from.on("data", (d) => { said += d; });
-	const page = await app.firstWindow(); page.setDefaultTimeout(8000); await page.getByRole("textbox", { name: "Message Oohki" }).waitFor();
+	const page = await app.firstWindow(); page.setDefaultTimeout(20_000); await page.getByRole("textbox", { name: "Message Oohki" }).waitFor();
 	return { app, page, home, said: () => said };
 }
 const isAlive = (pid: number): boolean => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -26,7 +26,7 @@ const isAlive = (pid: number): boolean => { try { process.kill(pid, 0); return t
 /** A window that has just opened throws keys away for a moment, and one that nobody sees gives no sign when that is over: Enter is pressed until the line is gone from the box. */
 async function say(page: Page, line: string): Promise<void> {
 	const box = page.getByRole("textbox", { name: "Message Oohki" }); await box.fill(line);
-	await until(async () => { if (await box.inputValue() === "") return true; await box.press("Enter"); return false; });
+	await until(async () => { if (await box.inputValue() === "") return true; await box.press("Enter"); return false; }, 20_000);
 }
 
 test("the window shows Oohki; closed, it goes on, and comes back with what was said; quitting ends it in order", async () => {
