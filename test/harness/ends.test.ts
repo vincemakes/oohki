@@ -12,7 +12,10 @@ import { git, repository } from "./stand.ts";
 suite("kill -9", { concurrency: 3 }, () => { for (const [when, where, by] of [["before there was a copy", "copying", "claude"], ["while it works", "middle", "claude"], ["while it waits for a yes", "asking", "claude"], ["before its session was there", "early", "claude"], ["when it had ended and nobody was told", "untold", "claude"], ["while Codex works", "middle", "codex"], ["while Codex waits for a yes", "asking", "codex"], ["before Codex had begun", "early", "codex"]] as const) test(`${when}: not done twice, and nothing is lost`, async () => {
 	const home = newHome(), child = spawn(process.execPath, [path.join(import.meta.dirname, "child.ts"), home, where, by], { stdio: ["ignore", "pipe", "inherit"] }), gone = new Promise((r) => child.on("exit", r));
 	await new Promise<void>((ready, failed) => { child.stdout.on("data", (x) => { if (String(x).includes("READY")) ready(); }); child.on("exit", () => failed(new Error("ended by itself"))); }); child.kill("SIGKILL"); await gone;
-	const d = desk({ home, yes: true, by }); fs.writeFileSync(path.join(home, "go"), ""); d.start(); if (where === "asking") { const ask = await until(() => d.works.of("nest")[0]?.asks[0], 9_000); d.works.answer("nest", 1, ask.id, true); }
+	const d = desk({ home, yes: true, by }), before = d.works.get(1)?.group; d.start();
+	// The program of before may live a moment longer than Oohki. It is not to end the work itself.
+	if (where !== "asking" && where !== "untold") { await until(() => d.works.get(1)!.group !== before, 9_000); fs.writeFileSync(path.join(home, "go"), ""); }
+	if (where === "asking") { const ask = await until(() => d.works.of("nest")[0]?.asks[0], 9_000); d.works.answer("nest", 1, ask.id, true); }
 	const w = await until(() => { const x = d.works.get(1); return x?.state !== "running" && d.bots.turns("nest").some((t) => t.news && t.state === "done") ? x : undefined; }, 12_000); assert.equal(w.state, "done"); assert.equal(w.says, "The end."); assert.equal(fs.readFileSync(path.join(w.place, "once"), "utf8"), "x", "done once"); assert.equal(d.bots.turns("nest").filter((t) => t.news).length, 1); assert.equal(d.works.all("nest").length, 1);
 	assert.equal(git(path.join(home, "person/shop"), "worktree", "list").split("\n").length, 2, "one copy"); await d.close();
 }); });
