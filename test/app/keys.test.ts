@@ -38,6 +38,21 @@ test("a key is for one place: another address is never sent it, not even by a re
 	assert.equal((await a.ask("models", { source: "other", address: `http://127.0.0.1:${(away.address() as { port: number }).port}`, key: KEY })).error!.code, "unreachable"); assert.equal(other.heard.length, 1); away.close(); await a.close(); s.close(); other.close();
 });
 
+test("a service that wants to know which requests are one conversation is told so, by a name that says nothing; no other is", async (t) => {
+	const s = await service(null, () => "ok"), real = globalThis.fetch, asked: { host: string; name: string | null }[] = [];
+	t.mock.method(globalThis, "fetch", (async (to: string | URL | Request, how?: RequestInit) => {
+		const url = to instanceof Request ? to.url : String(to), headers = new Headers(how?.headers ?? (to instanceof Request ? to.headers : undefined));
+		if (/\/chat\/completions$/.test(url)) asked.push({ host: new URL(url).hostname, name: headers.get("CommandCode-Session-Id") });
+		return real(url.replace(/^https:\/\/api\.commandcode\.ai\/provider\/v1/, s.at), how);
+	}) as typeof fetch);
+	const say = async (a: Awaited<ReturnType<typeof app>>, bot: string, text: string): Promise<string | null> => { const p = await a.page(), { id } = await a.ask("say", { bot, text }); await until(() => p.turns.get(id)?.state === "done"); p.close(); return asked.at(-1)!.name; };
+	let a = await app(); const { home } = a; assert.ok((await a.ask("connect", { source: "other", address: "https://api.commandcode.ai/provider/v1", model: "small" })).ok);
+	const { id: other } = await a.ask("hire", { name: "Tax papers", does: "", colour: "blue" }) as { id: string }, first = await say(a, "oohki", "one");
+	assert.match(first!, /^[0-9a-f]{32}$/); assert.equal(await say(a, "oohki", "two"), first); const theirs = await say(a, other, "one"); assert.match(theirs!, /^[0-9a-f]{32}$/); assert.notEqual(theirs, first);
+	await a.close(); a = await app({ home }); assert.equal(await say(a, "oohki", "after a restart"), first);
+	assert.ok((await a.ask("connect", { source: "other", address: s.at, model: "small" })).ok); assert.equal(await say(a, "oohki", "elsewhere"), null); assert.equal(asked.at(-1)!.host, "127.0.0.1"); await a.close(); s.close();
+});
+
 test("addresses: https anywhere, plain http only at home, no key inside", () => {
 	for (const good of ["https://api.example.com/v1/", "http://localhost:1234/v1", "http://192.168.1.20:11434/v1", "http://100.101.102.103:8080", "http://[::1]:9"]) assert.ok(placeOf("other", good).at);
 	for (const bad of ["http://api.example.com/v1", "http://192.168.1.20.evil.example", "https://me:secret@api.example.com", "https://api.example.com/v1?key=abc", "ftp://x", "", "not an address"]) assert.throws(() => placeOf("other", bad), ModelError, bad);
