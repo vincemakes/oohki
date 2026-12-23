@@ -1,5 +1,5 @@
 // The page's side of the server: what it knows, and what it asks for.
-import type { Answers, LiveEvent, PageBot, PageModel, PageMoney, PageSource, Refusal, Requests } from "../app/api.ts";
+import type { Answers, LiveEvent, PageBot, PageGoal, PageModel, PageMoney, PageSource, Refusal, Requests } from "../app/api.ts";
 import { eventsOf, heard } from "./heard.ts";
 
 export interface Known {
@@ -7,6 +7,7 @@ export interface Known {
 	readonly link: "opening" | "open" | "lost" | "closed";
 	/** The chief first. */
 	readonly bots: readonly PageBot[];
+	readonly goals: readonly PageGoal[];
 	readonly model: PageModel | null;
 	readonly money: PageMoney;
 	readonly sources: readonly PageSource[];
@@ -57,7 +58,7 @@ async function findToken(): Promise<string> {
 	return kept && await isKnown(kept) ? kept : "";
 }
 
-let known: Known = { link: "opening", bots: [], model: null, money: { today: 0, month: 0, limits: { day: null, month: null }, guessed: [] }, sources: [], keysLast: true, canReveal: false };
+let known: Known = { link: "opening", bots: [], goals: [], model: null, money: { today: 0, month: 0, limits: { day: null, month: null }, guessed: [] }, sources: [], keysLast: true, canReveal: false };
 const watchers = new Set<() => void>();
 const now = (change: Partial<Known>): void => { known = { ...known, ...change }; for (const w of watchers) w(); };
 export const look = (): Known => known;
@@ -96,7 +97,7 @@ export async function reach(bot: string, line: number): Promise<void> {
 
 function hear(e: LiveEvent): void {
 	const bots = heard(known.bots, e);
-	if (e.type !== "state") { now(e.type === "model" ? { model: e.model } : e.type === "money" ? { money: e.money } : { bots }); return; }
+	if (e.type !== "state") { now(e.type === "model" ? { model: e.model } : e.type === "money" ? { money: e.money } : e.type === "goals" ? { goals: e.goals } : { bots }); return; }
 	const { type: _, ...rest } = e;
 	now({ ...rest, link: "open", bots });
 }

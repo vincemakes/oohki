@@ -85,9 +85,9 @@ export function readTurn(line: Line, events: readonly Event[]): Turn {
 		}
 	}
 	// A run that ended asks nothing any more, whatever it had open.
-	if (outcome) for (const s of list) if (s.state === "running" || s.state === "waiting") { s.state = "stopped"; delete s.card; }
+	if (outcome || line.state === "stopped") for (const s of list) if (s.state === "running" || s.state === "waiting") { s.state = "stopped"; delete s.card; }
 	const state: Turn["state"] = line.state === "queued" || line.state === "failed" ? line.state
 		: line.state === "working" ? (list.some((s) => s.state === "waiting") ? "waiting" : "working")
-		: outcome?.kind === "aborted" ? "stopped" : outcome?.kind === "completed" ? "done" : "limit";
+		: line.state === "stopped" || outcome?.kind === "aborted" ? "stopped" : outcome?.kind === "completed" ? "done" : "limit";
 	return { id: line.id, at: line.at, said: line.text, ...(line.news === null ? {} : { news: line.news }), state, steps: list, reply: text.trim(), ...(line.problem ? { problem: line.problem } : {}) };
 }

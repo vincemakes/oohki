@@ -1,0 +1,35 @@
+// A chief, some Bots and a model that does what a line tells it to: what the tests of working together begin with.
+import type { Bot, BotsOptions, BotTool, Goal, Turn } from "../../src/bot/index.ts";
+import { newHome, set, until, type Call, type Script, type Set } from "./scripted.ts";
+
+export const CHIEF: Bot = { id: "chief", name: "Oohki", role: "You help." }, BUILDER: Bot = { id: "builder", name: "Builder", role: "You build." }, WRITER: Bot = { id: "writer", name: "Writer", role: "You write." };
+export type Crew = Set & { readonly say: (bot: string, text: string) => Promise<Turn>; readonly turns: (bot: string) => string[]; readonly goal: (id?: number) => Goal; readonly yes: (bot?: string, yes?: boolean) => Promise<void> };
+/** `do: [...]` in a line is done call by call, then `say: ...` is the answer. A report is answered by what `next` says to it. */
+export const plan = (calls: readonly Call[], says = "ok"): string => `do: ${JSON.stringify(calls)}\nsay: ${says}`;
+export const give = (to: string, task: string, more: object = {}): Call => ({ tool: "give_task", input: { to, title: task.slice(0, 20), task, ...more } });
+/** A step that lasts until it is stopped. */
+export const WAIT: Call = { tool: "wait", input: {} };
+const wait: BotTool = { tool: { name: "wait", description: "", parameters: { type: "object", properties: {} }, execute: (_, { signal }) => new Promise((r) => { signal?.addEventListener("abort", () => r({ content: "stopped", isError: true }), { once: true }); }) }, asks: () => false };
+export const GOAL = { title: "Games", what: "A site with small games.", done_when: ["There is a page", "Somebody played it"], team: [{ name: "Builder" }, { name: "Writer" }] };
+export const begin = (more: object = {}): Call => ({ tool: "begin_goal", input: { ...GOAL, ...more } });
+
+export function crew({ next = () => "seen", bots: with_ = [CHIEF, BUILDER, WRITER], alone = false, awaits, halt, tools = () => [], ...options }: { readonly alone?: boolean; readonly next?: (line: string, step: number) => string | Call | Promise<string | Call>; readonly bots?: readonly Bot[]; readonly awaits?: (line: number) => boolean; readonly halt?: (line: number) => void } & Partial<BotsOptions> = {}): Crew {
+	const script: Script = ({ line, step }) => {
+		if (/^\(From Oohki, not from the person\.\) (What the others|\nThe person lets)/.test(line.replace("person.)\n", "person.) \n"))) return next(line, step);
+		const calls = JSON.parse(/^do: (\[.*\])$/m.exec(line)?.[1] ?? "[]") as Call[];
+		// The service says no, for good.
+		if (calls[step]?.tool === "refuse") throw Object.assign(new Error("no credit"), { code: "quota", retryable: false });
+		return calls[step] ?? /^say: (.*)$/m.exec(line)?.[1] ?? `did: ${line.split("\n\n")[1] ?? line}`;
+	};
+	const home = options.home ?? newHome(), s = set(script, {
+		...options, home, tools: (b) => [wait, ...tools(b)],
+		...(alone ? {} : { team: { chief: "chief", does: (id) => ({ builder: "builds", writer: "writes" })[id] ?? "", hire: ({ name, does }) => s.bots.create({ id: name.toLowerCase(), name, role: does }), ...(awaits ? { awaits } : {}), ...(halt ? { halt } : {}) } }),
+	});
+	// The one that every other test begins with.
+	if (s.bots.list().some((b) => b.id === "nest")) s.bots.dismiss("nest");
+	for (const b of with_) if (!s.bots.list().some((x) => x.id === b.id)) s.bots.create(b);
+	return {
+		...s, say: async (bot, text) => { const id = s.bots.say(bot, text); await s.bots.quiet(); return s.bots.turn(id)!; }, turns: (bot) => s.bots.turns(bot).map((t) => `${t.news ?? "person"}: ${t.reply || t.state}`), goal: (id = 1) => s.bots.team!.goal(id)!,
+		yes: async (bot = "chief", yes = true) => { const card = await until(() => s.bots.turns(bot).flatMap((t) => t.steps).find((x) => x.card)?.card); await s.bots.answer(bot, card, yes); },
+	};
+}

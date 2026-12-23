@@ -4,8 +4,9 @@
 import { DatabaseSync } from "node:sqlite";
 
 /** `queued`: not begun. `working`: begun, its run is in the log of `session` after event `after`. `failed`: the run could
- *  not go on, `problem` says why; it is still the Bot's to do. `done`: ended, at event `upto`. `dropped`: taken back. */
-export type LineState = "queued" | "working" | "failed" | "done" | "dropped";
+ *  not go on, `problem` says why; it is still the Bot's to do. `done`: ended, at event `upto`. `dropped`: taken back.
+ *  `stopped`: begun, and not wanted any more while nobody was at it, so that the log does not say how it ended. */
+export type LineState = "queued" | "working" | "failed" | "done" | "dropped" | "stopped";
 
 export interface Problem {
 	readonly code: string;
@@ -25,6 +26,63 @@ export interface Line {
 	readonly problem: Problem | null;
 	/** Set when Oohki says this and not the person: the name of what happened. */
 	readonly news: string | null;
+	readonly from: From;
+}
+
+/** What a line belongs to. The person's own lines belong to nothing, unless a goal is begun or worked for in one. */
+export interface From {
+	/** The task it is a part of, */
+	readonly task: number | null;
+	/** the goal that it serves, */
+	readonly goal: number | null;
+	/** and the person's line that all this came from. */
+	readonly root: number | null;
+}
+const NOTHING: From = { task: null, goal: null, root: null };
+
+/** A piece of work that one Bot gave another. `open`: until the last line it led to has ended. */
+export interface Task {
+	readonly id: number;
+	/** The step it was given in, so that the same step gives nothing twice. */
+	readonly step: string;
+	readonly goal: number | null;
+	readonly root: number;
+	/** Who gave it, and in which line. */
+	readonly by: string;
+	readonly line: number;
+	/** Whose it is. */
+	readonly bot: string;
+	readonly title: string;
+	readonly task: string;
+	readonly state: "open" | "done" | "stopped" | "limit";
+	readonly at: number;
+	readonly endedAt: number | null;
+	/** What came of it, in the words of who did it. */
+	readonly says: string | null;
+	/** Who gave it knows, or need not know any more. */
+	readonly told: boolean;
+}
+
+export interface Check { readonly met: boolean; readonly how: string; readonly file?: string }
+/** What the person wants to be reached, and has agreed to be worked for without being asked at each turn. */
+export interface Goal {
+	readonly id: number;
+	readonly step: string;
+	/** The line it was agreed to in. */
+	readonly line: number;
+	readonly title: string;
+	readonly what: string;
+	readonly doneWhen: readonly string[];
+	/** The Bots that are in on it. */
+	readonly team: readonly string[];
+	/** `missed`: ended without all that was wanted. `stopped`: by the person. */
+	readonly state: "open" | "done" | "missed" | "stopped";
+	readonly at: number;
+	readonly endedAt: number | null;
+	/** How many tasks it may take. */
+	readonly most: number;
+	/** At its end: how each condition stands, in their order. */
+	readonly checks: readonly Check[] | null;
 }
 
 /** One stretch of a Bot's conversation: a kiso session, and exactly what it was told at its start. */
@@ -54,6 +112,15 @@ const lineOf = (r: Row): Line => ({
 	id: r["id"] as number, bot: r["bot"] as string, text: r["text"] as string, state: r["state"] as LineState, at: r["at"] as number,
 	session: r["session"] as string | null, after: r["after"] as number | null, upto: r["upto"] as number | null,
 	endedAt: r["ended_at"] as number | null, problem: r["problem"] === null ? null : JSON.parse(r["problem"] as string) as Problem, news: r["news"] as string | null,
+	from: { task: r["task"] as number | null, goal: r["goal"] as number | null, root: r["root"] as number | null },
+});
+const taskOf = (r: Row): Task => ({
+	id: r["id"] as number, step: r["step"] as string, goal: r["goal"] as number | null, root: r["root"] as number, by: r["by"] as string, line: r["line"] as number, bot: r["bot"] as string, title: r["title"] as string, task: r["task"] as string,
+	state: r["state"] as Task["state"], at: r["at"] as number, endedAt: r["ended_at"] as number | null, says: r["says"] as string | null, told: r["told"] === 1,
+});
+const goalOf = (r: Row): Goal => ({
+	id: r["id"] as number, step: r["step"] as string, line: r["line"] as number, title: r["title"] as string, what: r["what"] as string, doneWhen: JSON.parse(r["done_when"] as string) as string[], team: JSON.parse(r["team"] as string) as string[],
+	state: r["state"] as Goal["state"], at: r["at"] as number, endedAt: r["ended_at"] as number | null, most: r["most"] as number, checks: r["checks"] === null ? null : JSON.parse(r["checks"] as string) as Check[],
 });
 const stretchOf = (r: Row): Stretch => ({ id: r["id"] as string, bot: r["bot"] as string, prompt: r["prompt"] as string, at: r["at"] as number, knew: r["knew"] as string | null, closed: r["closed"] === 1 });
 const changeOf = (r: Row): MemoryChange => ({ execution: r["execution"] as string, bot: r["bot"] as string, added: r["added"] as number | null, removed: r["removed"] as number | null, undone: r["undone"] === 1 });
@@ -79,15 +146,22 @@ export class Lines {
 					UNIQUE (bot, n)) STRICT;
 				CREATE TABLE IF NOT EXISTS line (
 					id INTEGER PRIMARY KEY AUTOINCREMENT, bot TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'queued', at INTEGER NOT NULL,
-					session TEXT REFERENCES stretch (id), after INTEGER, upto INTEGER, ended_at INTEGER, problem TEXT, news TEXT) STRICT;
+					session TEXT REFERENCES stretch (id), after INTEGER, upto INTEGER, ended_at INTEGER, problem TEXT, news TEXT, task INTEGER, goal INTEGER, root INTEGER) STRICT;
 				CREATE INDEX IF NOT EXISTS line_of_bot ON line (bot, id);
 				CREATE TABLE IF NOT EXISTS memory_change (
 					execution TEXT PRIMARY KEY, bot TEXT NOT NULL, added INTEGER, removed INTEGER, undone INTEGER NOT NULL DEFAULT 0) STRICT;
 				CREATE TABLE IF NOT EXISTS counter (name TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT;
+				CREATE TABLE IF NOT EXISTS goal (
+					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, line INTEGER NOT NULL, title TEXT NOT NULL, what TEXT NOT NULL, done_when TEXT NOT NULL, team TEXT NOT NULL,
+					state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL, ended_at INTEGER, most INTEGER NOT NULL, checks TEXT) STRICT;
+				CREATE TABLE IF NOT EXISTS task (
+					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, goal INTEGER REFERENCES goal (id), root INTEGER NOT NULL, by TEXT NOT NULL, line INTEGER NOT NULL, bot TEXT NOT NULL, title TEXT NOT NULL, task TEXT NOT NULL,
+					state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL, ended_at INTEGER, says TEXT, told INTEGER NOT NULL DEFAULT 0) STRICT;
 				COMMIT;`);
-			// From before anything but the person could say a line.
-			if (!(this.#db.prepare("PRAGMA table_info(line)").all() as Row[]).some((c) => c["name"] === "news")) this.#db.exec("ALTER TABLE line ADD COLUMN news TEXT");
-			this.#db.exec("CREATE UNIQUE INDEX IF NOT EXISTS news_of_bot ON line (bot, news)");
+			// From before anything but the person could say a line, and from before Bots worked together.
+			const has = new Set((this.#db.prepare("PRAGMA table_info(line)").all() as Row[]).map((c) => c["name"]));
+			for (const [name, type] of [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"]] as const) if (!has.has(name)) this.#db.exec(`ALTER TABLE line ADD COLUMN ${name} ${type}`);
+			this.#db.exec("CREATE UNIQUE INDEX IF NOT EXISTS news_of_bot ON line (bot, news); CREATE INDEX IF NOT EXISTS line_of_task ON line (task) WHERE task IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_goal ON line (goal) WHERE goal IS NOT NULL");
 		} catch (e) {
 			this.#db.close();
 			if (/locked|busy/i.test(String(e))) throw new AlreadyRunningError();
@@ -100,8 +174,8 @@ export class Lines {
 	}
 
 	/** Undefined when it was told under this name before. */
-	addNews(bot: string, news: string, text: string, at: number): Line | undefined {
-		const r = this.#db.prepare("INSERT INTO line (bot, text, at, news) VALUES (?, ?, ?, ?) ON CONFLICT (bot, news) DO NOTHING RETURNING *").get(bot, text, at, news) as Row | undefined;
+	addNews(bot: string, news: string, text: string, at: number, { task, goal, root }: From = NOTHING): Line | undefined {
+		const r = this.#db.prepare("INSERT INTO line (bot, text, at, news, task, goal, root) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (bot, news) DO NOTHING RETURNING *").get(bot, text, at, news, task, goal, root) as Row | undefined;
 		return r && lineOf(r);
 	}
 
@@ -134,6 +208,11 @@ export class Lines {
 		this.#db.prepare("UPDATE line SET state = 'done', upto = ?, ended_at = ?, problem = NULL WHERE id = ?").run(upto, at, id);
 	}
 
+	/** See `stopped`. */
+	leave(id: number, upto: number, at: number): void {
+		this.#db.prepare("UPDATE line SET state = 'stopped', upto = ?, ended_at = ?, problem = NULL WHERE id = ?").run(upto, at, id);
+	}
+
 	drop(id: number): void {
 		this.#db.prepare("UPDATE line SET state = 'dropped' WHERE id = ?").run(id);
 	}
@@ -161,6 +240,70 @@ export class Lines {
 	closeStretch(bot: string): void {
 		this.#db.prepare("UPDATE stretch SET closed = 1 WHERE bot = ?").run(bot);
 	}
+
+	// ---- what Bots do together --------------------------------------------------
+
+	/** All of it or nothing: a task without its line would never be done, and a report without its mark would be told again. */
+	#whole<T>(what: () => T): T {
+		this.#db.exec("BEGIN IMMEDIATE");
+		try { const made = what(); this.#db.exec("COMMIT"); return made; } catch (e) { this.#db.exec("ROLLBACK"); throw e; }
+	}
+	#tasks(where: string, ...by: (string | number)[]): Task[] { return (this.#db.prepare(`SELECT * FROM task WHERE ${where} ORDER BY id`).all(...by) as Row[]).map(taskOf); }
+
+	/** `text`: what the other Bot is told, which names the task's number. */
+	give({ step, goal, root, by, line, bot, title, task, at }: Omit<Task, "id" | "state" | "endedAt" | "says" | "told">, text: (id: number) => string): { readonly task: Task; readonly line: Line } {
+		return this.#whole(() => {
+			const given = taskOf(this.#db.prepare("INSERT INTO task (step, goal, root, by, line, bot, title, task, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *").get(step, goal, root, by, line, bot, title, task, at) as Row);
+			if (goal !== null) this.join(goal, bot);
+			return { task: given, line: this.addNews(bot, `task ${given.id}`, text(given.id), at, { task: given.id, goal, root })! };
+		});
+	}
+	task(id: number): Task | undefined { return this.#tasks("id = ?", id)[0]; }
+	taskAt(step: string): Task | undefined { return this.#tasks("step = ?", step)[0]; }
+	openTasks(): Task[] { return this.#tasks("state = 'open'"); }
+	/** Ended, and who gave them has not heard of it. */
+	untold(): Task[] { return this.#tasks("state <> 'open' AND told = 0"); }
+	tasksIn(line: number): Task[] { return this.#tasks("line = ?", line); }
+	tasksFor(goal: number): Task[] { return this.#tasks("goal = ?", goal); }
+	/** Given for no goal, out of one line of the person's. */
+	tasksFrom(root: number): Task[] { return this.#tasks("goal IS NULL AND root = ?", root); }
+	endTask(id: number, state: Exclude<Task["state"], "open">, says: string, at: number): void { this.#db.prepare("UPDATE task SET state = ?, says = ?, ended_at = ? WHERE id = ? AND state = 'open'").run(state, says, at, id); }
+	/** The line that tells who gave them, or none when there is nobody to tell. */
+	report(tasks: readonly Task[], line?: { readonly bot: string; readonly news: string; readonly text: string; readonly at: number; readonly from: From }): Line | undefined {
+		return this.#whole(() => {
+			for (const { id } of tasks) this.#db.prepare("UPDATE task SET told = 1 WHERE id = ?").run(id);
+			return line && this.addNews(line.bot, line.news, line.text, line.at, line.from);
+		});
+	}
+	/** Every line that belongs to a task or serves a goal, also those taken back. */
+	linesOf(what: "task" | "goal", id: number): Line[] { return (this.#db.prepare(`SELECT * FROM line WHERE ${what} = ? ORDER BY id`).all(id) as Row[]).map(lineOf); }
+
+	beginGoal({ step, line, title, what, doneWhen, team, at, most }: Omit<Goal, "id" | "state" | "endedAt" | "checks">): Goal {
+		return this.#whole(() => {
+			const goal = goalOf(this.#db.prepare("INSERT INTO goal (step, line, title, what, done_when, team, at, most) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *").get(step, line, title, what, JSON.stringify(doneWhen), JSON.stringify(team), at, most) as Row);
+			this.serve(line, goal.id);
+			return goal;
+		});
+	}
+	/** What is done in this line from now on is done for this goal. */
+	serve(line: number, goal: number): void { this.#db.prepare("UPDATE line SET goal = ? WHERE id = ?").run(goal, line); }
+	/** Oldest first. */
+	goals(): Goal[] { return (this.#db.prepare("SELECT * FROM goal ORDER BY id").all() as Row[]).map(goalOf); }
+	goal(id: number): Goal | undefined { const r = this.#db.prepare("SELECT * FROM goal WHERE id = ?").get(id) as Row | undefined; return r && goalOf(r); }
+	join(goal: number, bot: string): void {
+		const { team } = this.goal(goal)!;
+		if (!team.includes(bot)) this.#db.prepare("UPDATE goal SET team = ? WHERE id = ?").run(JSON.stringify([...team, bot]), goal);
+	}
+	endGoal(id: number, state: Exclude<Goal["state"], "open">, checks: readonly Check[] | null, at: number): void { this.#db.prepare("UPDATE goal SET state = ?, checks = ?, ended_at = ? WHERE id = ? AND state = 'open'").run(state, checks && JSON.stringify(checks), at, id); }
+	/** All at once: nobody goes on with it, nobody is told, and who leads it is told anew what there is. */
+	stopGoal(id: number, chief: string, at: number): void {
+		this.#whole(() => {
+			this.endGoal(id, "stopped", null, at);
+			this.#db.prepare("UPDATE task SET state = CASE state WHEN 'open' THEN 'stopped' ELSE state END, ended_at = COALESCE(ended_at, ?), told = 1 WHERE goal = ?").run(at, id);
+			this.closeStretch(chief);
+		});
+	}
+	extend(goal: number, more: number): void { this.#db.prepare("UPDATE goal SET most = most + ? WHERE id = ?").run(more, goal); }
 
 	/** Numbers that are never given twice, even when what carried one is gone. */
 	number(name: string): number {

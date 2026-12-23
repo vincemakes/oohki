@@ -23,7 +23,7 @@ export function HandOver({ step, line, bot, name }: { readonly step: PageStep; r
 			<header><b>{look ? w.asks(name, look.by) : w.asksElse(name)}<small>{w.plan}</small></b><em className="ask">{t.needsYou}</em></header>
 			<div className="body">
 				<p><b>{plain(step.place ?? "")}</b></p>
-				{look && <><p>{look.continues !== undefined && `${w.goesOn} `}{look.ground === "copy" ? w.copy(place) : look.ground === "own" ? w.own(name) : w.theirs(place)}</p>
+				{look && <><p>{look.continues !== undefined && `${w.goesOn} `}{look.ground === "copy" ? w.copy(place) : look.together ? w.together(plain(look.together)) : look.ground === "own" ? w.own(name) : w.theirs(place)}</p>
 					{look.unsaved > 0 && <p>{w.unsaved(look.unsaved)}</p>}
 					{look.brings && <p>{w.brings(look.by)}</p>}</>}
 				{look === null && <p>{w.cannot}</p>}

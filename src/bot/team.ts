@@ -1,0 +1,363 @@
+// Bots that work together. One gives another a task and hears once what came of it; a goal is what they do that for, agreed to
+// by the person once and bounded. Every step of it is a stored line again, so there is no second machine that could lose or
+// repeat something: a task lasts until the last line it led to has ended, and what was given in one line is told of together.
+import fs from "node:fs";
+import path from "node:path";
+import { defineTool, type ToolContext, type ToolResult } from "@vincemakes/kiso-core";
+import type { Bot } from "./bots.ts";
+import { within, type Shared } from "./hands.ts";
+import type { Check, From, Goal, Line, Lines, Task } from "./lines.ts";
+import type { BotTool } from "./tools.ts";
+import { inStretch, type Turn } from "./turns.ts";
+
+/** Tasks out of one line of the person's when there is no goal, */
+const MOST_ALONE = 6;
+/** and for a goal, until the person lets it go on. */
+export const MOST_FOR_GOAL = 24;
+/** The chief gives it, and whoever gets it may give a part of it. */
+const DEEP = 2;
+const MOST_BOTS = 5, MOST_CONDITIONS = 6;
+/** Characters of a report: what is longer belongs into a file. */
+const SAYS = 2_000;
+
+export interface Wanted { readonly name: string; readonly does?: string }
+export interface TeamOptions {
+	/** Who begins goals and finds Bots for them. */
+	readonly chief: string;
+	/** Make a Bot. The person has said yes. */
+	readonly hire: (who: { readonly name: string; readonly does: string }) => Bot;
+	/** What a Bot is there for. */
+	readonly does: (bot: string) => string;
+	/** Whether something that was begun in this line goes on elsewhere, and will be told of. */
+	readonly awaits?: (line: number) => boolean;
+	/** End that. */
+	readonly halt?: (line: number) => void;
+}
+/** What the team needs of who does the lines. */
+export interface Hub {
+	readonly home: string;
+	readonly lines: Lines;
+	readonly now: () => number;
+	readonly bots: () => readonly Bot[];
+	readonly turn: (line: Line) => Turn;
+	/** There is a new line. */
+	readonly came: (line: Line) => void;
+	/** A line that has not ended is not wanted any more. */
+	readonly end: (line: Line) => void;
+	readonly changed: (line: number) => void;
+	readonly agreed: (session: string, call: string) => boolean;
+	/** Whether this is a file that the Bot can reach. */
+	readonly isFile: (bot: string, given: string) => boolean;
+}
+
+/** What is not the person's sentence says so first. */
+const FROM = "(From Oohki, not from the person.)";
+const yes = (content: string): ToolResult => ({ content, isError: false });
+const no = (content: string): ToolResult => ({ content, isError: true, errorKind: "precondition" });
+const string = (description: string) => ({ type: "string", description });
+const number = (description: string) => ({ type: "integer", description });
+const one = (text: unknown, most: number): string => String(text ?? "").replace(/\s+/g, " ").trim().slice(0, most);
+const short = (text: string, most: number): string => text.length > most ? `${text.slice(0, most)}\u2026` : text;
+const isLive = (l: Line): boolean => l.state === "queued" || l.state === "working" || l.state === "failed";
+const ENDED: Readonly<Record<Exclude<Task["state"], "open">, string>> = { done: "is done", stopped: "was stopped by the person", limit: "ended before it was finished" };
+const REACHED: Readonly<Record<Goal["state"], string>> = { open: "is open", done: "was reached", missed: "ended without being reached", stopped: "was stopped by the person" };
+
+type Give = { to?: string; title?: string; task?: string; goal?: number };
+type Begin = { title?: string; what?: string; done_when?: unknown[]; team?: { name?: string; does?: string }[] };
+type End = { goal?: number; checks?: { met?: boolean; how?: string; file?: string }[] };
+/** A goal as it would be begun. */
+export interface Plan { readonly title: string; readonly what: string; readonly doneWhen: readonly string[]; readonly team: readonly { readonly name: string; readonly does: string; readonly bot?: string }[] }
+
+export class Team {
+	readonly #with: TeamOptions;
+	readonly #hub: Hub;
+	readonly #goals: string;
+
+	constructor(options: TeamOptions, hub: Hub) { this.#with = options; this.#hub = hub; this.#goals = path.join(fs.realpathSync(hub.home), "goals"); }
+
+	/** By its name; and by the one it was made with, unless another has that now. */
+	#find(name: unknown): Bot | undefined { const called = one(name, 60).replace(/^@/, "").toLowerCase(), bots = this.#hub.bots(); return bots.find((b) => b.name.toLowerCase() === called) ?? bots.find((b) => b.id === called); }
+	#name(id: string): string { return this.#hub.bots().find((b) => b.id === id)?.name ?? id; }
+	#who(id: string): string { return id === this.#with.chief ? `${this.#name(id)}, the chief` : this.#name(id); }
+	#others(bot: string): string { return this.#hub.bots().filter((b) => b.id !== bot).map((b) => `${this.#who(b.id)}${b.id === this.#with.chief ? "" : ` (${short(this.#with.does(b.id) || "does what is asked", 120)})`}`).join("; "); }
+
+	// ---- goals ------------------------------------------------------------------
+
+	/** Oldest first. */
+	goals(): Goal[] { return this.#hub.lines.goals(); }
+	goal(id: number): Goal | undefined { return this.#hub.lines.goal(id); }
+	task(id: number): Task | undefined { return this.#hub.lines.task(id); }
+	tasksFor(goal: number): Task[] { return this.#hub.lines.tasksFor(goal); }
+	/** What was given in a line, for this goal or for none. */
+	tasksIn(line: number, goal: number | null): Task[] { return this.#hub.lines.tasksIn(line).filter((t) => t.goal === goal); }
+	/** The lines it has led to so far. */
+	linesOf(task: number): Line[] { return this.#hub.lines.linesOf("task", task); }
+
+	folder(goal: number): string { return path.join(this.#goals, String(goal)); }
+	/** The folders of the goals it is in on, also when they have ended: what was made is still there. */
+	shared(bot: string): Shared[] { return this.#hub.lines.goals().filter((g) => bot === this.#with.chief || g.team.includes(bot)).map((g) => ({ dir: this.folder(g.id), name: g.title })); }
+	#linesOf(goal: Goal): Line[] { return this.#hub.lines.linesOf("goal", goal.id); }
+	/** Nobody wants the end of this line any more: its goal or its task was stopped, or what led to it was taken back. */
+	over({ from }: Line): boolean {
+		const { lines } = this.#hub;
+		if (from.goal !== null && lines.goal(from.goal)?.state === "stopped") return true;
+		for (let id = from.task; id !== null; ) { const task = lines.task(id)!, by = lines.get(task.line)!; if (task.state !== "open" || by.state === "dropped") return true; id = by.from.task; }
+		return false;
+	}
+	/** Whether something that is begun in this line, in this folder, is wanted. In the folder of a goal it is done for that
+	 *  goal, also when the person has only answered a question. */
+	wanted(id: number, folder: string): boolean {
+		const { lines } = this.#hub, line = lines.get(id), goal = line?.from.goal === null ? lines.goals().find((g) => g.state === "open" && within(this.folder(g.id), folder)) : undefined;
+		if (goal) lines.serve(id, goal.id);
+		return !line || !this.over(line);
+	}
+	#isStill(goal: Goal): boolean { return !this.#linesOf(goal).some((l) => isLive(l) || this.#with.awaits?.(l.id)) && !this.#hub.lines.tasksFor(goal.id).some((t) => t.state === "open" || !t.told); }
+	/** Open, and nothing goes on for it: the next word is the person's. */
+	rests(goal: Goal): boolean { return goal.state === "open" && !this.#hub.lines.next(this.#with.chief) && this.#isStill(goal); }
+
+	/** Why it cannot be begun like this, or what a yes would be to. */
+	plan({ title, what, done_when: doneWhen, team }: Begin): Plan | string {
+		const conditions = Array.isArray(doneWhen) ? doneWhen.map((c) => one(c, 300)).filter(Boolean) : [], named = Array.isArray(team) ? team : [];
+		if (!one(title, 80) || !String(what ?? "").trim()) return "A goal needs a title, and what the person wants.";
+		if (!conditions.length || conditions.length > MOST_CONDITIONS) return `Say by what one can tell that it is reached: one to ${MOST_CONDITIONS} conditions that can be checked.`;
+		if (!named.length || named.length > MOST_BOTS) return `Say who works on it: one to ${MOST_BOTS} Bots.`;
+		const bots = named.map((w) => { const bot = this.#find(w?.name), does = one(w?.does, 400); return bot ? { name: bot.name, does: this.#with.does(bot.id), bot: bot.id } : { name: one(w?.name, 30), does }; });
+		const strange = bots.find((b) => !b.bot && (!b.name || !b.does));
+		if (strange) return `There is no Bot "${strange.name}" yet. To have one made, say what it is there for.`;
+		if (bots.some((b) => b.bot === this.#with.chief)) return "You lead it, so you are not one of those who do it.";
+		if (new Set(bots.map((b) => b.name.toLowerCase())).size < bots.length) return "One of them is named twice.";
+		return { title: one(title, 80), what: String(what).trim().slice(0, 2_000), doneWhen: conditions, team: bots };
+	}
+
+	/** End it and everything that is done for it. The chief hears of it when it is next spoken to. */
+	stop(id: number): boolean {
+		const { lines, now, changed } = this.#hub, goal = lines.goal(id);
+		if (goal?.state !== "open") return false;
+		// Written down first: should Oohki end now, nobody goes on with it.
+		lines.stopGoal(id, this.#with.chief, now());
+		for (const l of this.#linesOf(goal)) this.#halt(l);
+		// It may have been begun for a task that is still open.
+		this.settle();
+		changed(goal.line);
+		return true;
+	}
+
+	/** The person lets it go on. If it has used up its tasks, it gets as many again. */
+	further(id: number): boolean {
+		const { lines, now, came } = this.#hub, goal = lines.goal(id);
+		if (!goal || !this.rests(goal)) return false;
+		if (lines.tasksFor(id).length >= goal.most) lines.extend(id, MOST_FOR_GOAL);
+		const line = lines.addNews(this.#with.chief, `goal ${id} on ${lines.number("goal on")}`, `${FROM}\nThe person lets it go on.\n${this.#standing(lines.goal(id)!)}\n${LEAD}`, now(), { task: null, goal: id, root: lines.get(goal.line)?.from.root ?? goal.line });
+		if (line) came(line);
+		return true;
+	}
+
+	/** Whole by itself: whoever reads it may have been told nothing of it before. */
+	#standing(goal: Goal): string {
+		const tasks = this.#hub.lines.tasksFor(goal.id), open = tasks.filter((t) => t.state === "open");
+		return `Goal ${goal.id}, "${goal.title}": ${short(goal.what, 600)}\nIt is reached when: ${goal.doneWhen.map((c, i) => `${i + 1}. ${c}`).join(" ")}\nIts folder: ${this.folder(goal.id)}. Tasks used: ${tasks.length} of ${goal.most}.${open.length ? ` Under way: ${open.map((t) => `${this.#name(t.bot)} on "${t.title}"`).join(", ")}.` : ""}`;
+	}
+
+	// ---- what a Bot is told and can do --------------------------------------------
+
+	/** For the beginning of a stretch. */
+	told(bot: string): string {
+		const { lines } = this.#hub, others = this.#others(bot);
+		if (bot !== this.#with.chief) return `You work beside others: ${others}. If a part of your work is better done by one of them, or you want their view of it, use give_task.`;
+		const goals = lines.goals(), open = goals.filter((g) => g.state === "open"), ended = goals.filter((g) => g.state !== "open").slice(-3);
+		return [
+			`You are the chief of the person's Bots. ${others ? `There are: ${others}.` : "There are no others yet."} What is small you do yourself. A piece of work for one of them, or a question to one: give_task. What takes many pieces or several of them you put to the person as a goal: begin_goal.`,
+			...open.map((g) => `${this.#standing(g)}${this.#isStill(g) ? " Nothing goes on for it now: it waits for the person." : ""}`),
+			...(ended.length ? [ended.map((g) => `Goal ${g.id}, "${g.title}", ${REACHED[g.state]}. Its folder: ${this.folder(g.id)}.`).join("\n")] : []),
+		].join("\n");
+	}
+
+	tools(bot: string): BotTool[] {
+		const chief = bot === this.#with.chief;
+		return [this.#give(bot, chief), ...(chief ? [this.#begin(), this.#end(), this.#hire()] : [])];
+	}
+
+	#give(bot: string, chief: boolean): BotTool {
+		return {
+			tool: defineTool<Give>({
+				name: "give_task",
+				description: "Give another Bot a task, or ask it something. It works by itself; once all that you gave in one answer has ended, you are told together what came of it. So give at once what does not depend on each other, then end your answer.",
+				parameters: {
+					type: "object", required: ["to", "title", "task"], additionalProperties: false,
+					properties: { to: string("Its name."), title: string("A few words of the person's language."), task: string("All it has to know, for it does not see this conversation: what is to come of it, and how to tell that it is right."), ...(chief ? { goal: number("The goal it is for, when you are not told of one just now.") } : {}) },
+				},
+				idempotent: true,
+				execute: async (input, ctx) => this.#giveNow(bot, input, ctx),
+			}),
+			// It does nothing by itself. Whatever the other does for it is asked for as always.
+			asks: () => false,
+		};
+	}
+
+	#giveNow(bot: string, { to, title, task, goal: named }: Give, ctx: ToolContext): ToolResult {
+		const { lines, now, came } = this.#hub, step = inStretch(ctx.sessionId!, ctx.executionId!), given = (t: Task): ToolResult => yes(`Given to ${this.#name(t.bot)} as task ${t.id}. You are told when it has ended; until then there is nothing to wait for.`);
+		const had = lines.taskAt(step);
+		if (had) return given(had);
+		const line = lines.next(bot), who = this.#find(to), what = String(task ?? "").trim(), called = one(title, 80);
+		if (!line) return no("There is no line to give it from.");
+		if (!who) return no(`There is no Bot "${one(to, 60)}". There are: ${this.#others(bot) || "none yet"}.`);
+		if (who.id === bot) return no("That is you. Do it, or give it to another.");
+		if (!called || !what) return no("It needs a title and a task.");
+		const above: string[] = [];
+		for (let t = line.from.task === null ? undefined : lines.task(line.from.task); t; ) { above.push(t.by); const from = lines.get(t.line)?.from.task ?? null; t = from === null ? undefined : lines.task(from); }
+		if (above.includes(who.id)) return no(`${who.name} waits for what you are doing. Say it in your answer: that goes back.`);
+		if (above.length >= DEEP) return no("This was given on twice already. Do it yourself, or say in your answer what is missing.");
+		const goal = named ?? line.from.goal, serves = goal === null ? undefined : lines.goal(goal), root = line.from.root ?? line.id;
+		if (goal !== null && serves?.state !== "open") return no(serves ? `Goal ${goal} ${REACHED[serves.state]}. Nothing more is done for it.` : `There is no goal ${goal}.`);
+		if (serves && lines.tasksFor(serves.id).length >= serves.most) return no(`Goal ${goal} has used the ${serves.most} tasks that the person agreed to. Tell them where it stands and what is still to do. They can let it go on.`);
+		if (!serves && lines.tasksFrom(root).length >= MOST_ALONE) return no(`${MOST_ALONE} tasks have come of this one line. Tell the person where it stands. For more than that there are goals.`);
+		if (serves && line.from.goal === null) lines.serve(line.id, serves.id);
+		const { task: made, line: told } = lines.give({ step, goal, root, by: bot, line: line.id, bot: who.id, title: called, task: what, at: now() }, (id) => [
+			`${FROM} ${this.#who(bot)}, gives you task ${id}, "${called}"${serves ? `, for the goal "${serves.title}": ${short(serves.what, 600)}` : "."}`,
+			what,
+			`${serves ? `The folder ${this.folder(serves.id)} belongs to all who work on this goal. What others need goes there, and you work there as in your own. ` : ""}Your last answer goes back to ${this.#name(bot)} as your report: say briefly what came of it, how you checked it, and what is open. What is long goes into a file. The person may not be there. A call that needs their yes still waits for it, but do not ask them in words: what you cannot know you ask in the report.`,
+		].join("\n\n"));
+		came(told);
+		return given(made);
+	}
+
+	#begin(): BotTool {
+		const { lines, now, agreed } = this.#hub;
+		return {
+			tool: defineTool<Begin>({
+				name: "begin_goal",
+				description: "Put a goal to the person: something larger that they want and several Bots reach together. They get a card. After a yes you all go on by yourselves until it is reached.",
+				parameters: {
+					type: "object", required: ["title", "what", "done_when", "team"], additionalProperties: false,
+					properties: {
+						title: string("A few words of the person's language."), what: string("What they want, with every condition they set, in their words."),
+						done_when: { type: "array", items: { type: "string" }, description: `Up to ${MOST_CONDITIONS} conditions, each one that can be checked.` },
+						team: { type: "array", items: { type: "object", required: ["name"], additionalProperties: false, properties: { name: string("Of a Bot there is, or a new one."), does: string("Of a new one: what it is there for, also after this goal.") } }, description: "As few as it takes. One of them checks and does not only make." },
+					},
+				},
+				idempotent: true,
+				execute: async (input, ctx) => {
+					const step = inStretch(ctx.sessionId!, ctx.executionId!), had = lines.goals().find((g) => g.step === step), plan = had ? undefined : this.plan(input), line = lines.next(this.#with.chief);
+					if (typeof plan === "string") return no(plan);
+					let goal = had;
+					if (!goal) {
+						// It could not be begun when it was called, so they were not asked; and now it could.
+						if (!agreed(ctx.sessionId!, ctx.callId!)) return no("The person was not asked. Put it to them again.");
+						const { title, what, doneWhen, team } = plan!;
+						goal = lines.beginGoal({ step, line: line!.id, title, what, doneWhen, team: team.map((b) => b.bot ?? this.#with.hire(b).id), at: now(), most: MOST_FOR_GOAL });
+					}
+					fs.mkdirSync(this.folder(goal.id), { recursive: true });
+					return yes(`They said yes. Goal ${goal.id} is begun with ${goal.team.map((id) => this.#name(id)).join(", ")}. Its folder: ${this.folder(goal.id)}. It may take ${goal.most} tasks.\n${LEAD}`);
+				},
+			}),
+			// What would be refused anyway is not worth a card.
+			asks: (input) => typeof this.plan(input as Begin) !== "string",
+		};
+	}
+
+	#end(): BotTool {
+		const { lines, now, isFile } = this.#hub;
+		return {
+			tool: defineTool<End>({
+				name: "end_goal",
+				description: "End a goal, reached or not. Say of each condition, in order, whether it is met and how that was checked. What nobody has checked is not met.",
+				parameters: {
+					type: "object", required: ["goal", "checks"], additionalProperties: false,
+					properties: { goal: number("Its number."), checks: { type: "array", items: { type: "object", required: ["met", "how"], additionalProperties: false, properties: { met: { type: "boolean" }, how: string("What was looked at and seen, or why it is not met."), file: string("One that shows it.") } } } },
+				},
+				idempotent: true,
+				execute: async ({ goal: id, checks }) => {
+					const goal = lines.goal(Number(id)), said = (Array.isArray(checks) ? checks : []).map((c): Check => ({ met: c?.met === true, how: one(c?.how, 400), ...(c?.file ? { file: String(c.file) } : {}) }));
+					if (!goal) return no(`There is no goal ${id}.`);
+					if (goal.state !== "open") return goal.checks ? yes(`Goal ${id} ${REACHED[goal.state]}.`) : no(`Goal ${id} ${REACHED[goal.state]}.`);
+					const open = lines.tasksFor(goal.id).filter((t) => t.state === "open" || !t.told);
+					if (open.length) return no(`Not ended: you have not heard yet what came of ${open.map((t) => `"${t.title}" (${this.#name(t.bot)})`).join(", ")}. End your answer, and you are told.`);
+					if (this.#linesOf(goal).some((l) => isLive(l) && l.id !== lines.next(this.#with.chief)?.id)) return no("Not ended: there is a report on it that you have not read yet. End your answer, and you are told.");
+					// What the chief handed over by itself is part of it too.
+					if (this.#linesOf(goal).some((l) => this.#with.awaits?.(l.id))) return no("Not ended: work that you handed over for it is still under way. You are told when that has ended.");
+					if (said.length !== goal.doneWhen.length || said.some((c) => !c.how)) return no(`Not ended. Say for each of its ${goal.doneWhen.length} conditions how it was checked: ${goal.doneWhen.map((c, i) => `${i + 1}. ${c}`).join(" ")}`);
+					const lost = said.find((c) => c.file && !isFile(this.#with.chief, path.resolve(this.folder(goal.id), c.file)));
+					if (lost) return no(`Not ended: there is no file ${lost.file} in the folder of the goal or where you can look.`);
+					const reached = said.every((c) => c.met);
+					lines.endGoal(goal.id, reached ? "done" : "missed", said, now());
+					return yes(`Goal ${id} ${reached ? "is reached" : "has ended without being reached"}. The person sees the conditions. Tell them in a few sentences what there is now, where it is and what is left to them.`);
+				},
+			}),
+			asks: () => false,
+		};
+	}
+
+	#hire(): BotTool {
+		const known = (name: unknown): Bot | undefined => this.#find(name);
+		return {
+			tool: defineTool<Wanted & { why?: string }>({
+				name: "hire_bot",
+				description: "Suggest another Bot to the person, when a kind of work comes again and again or a goal lacks somebody. They get a card.",
+				parameters: { type: "object", required: ["name", "does"], additionalProperties: false, properties: { name: string("One word if it can be."), does: string("What it is there for, in the person's language."), why: string("Why now, in a few words.") } },
+				idempotent: true,
+				execute: async ({ name, does }, ctx) => {
+					const had = known(name);
+					if (had) return yes(`${had.name} is there.`);
+					if (!one(name, 30) || !one(does, 400)) return no("It needs a name, and what it is there for.");
+					if (!this.#hub.agreed(ctx.sessionId!, ctx.callId!)) return no("The person was not asked. Suggest it again.");
+					return yes(`They said yes. ${this.#with.hire({ name: one(name, 30), does: one(does, 400) }).name} is there and can be given tasks.`);
+				},
+			}),
+			asks: ({ name, does }) => !known(name) && !!one(name, 30) && !!one(does, 400),
+		};
+	}
+
+	// ---- what follows from what has ended --------------------------------------------
+
+	/** Look at everything open: what has ended ends, and who waits for it is told. Done again after a crash it does nothing twice. */
+	settle(): void {
+		const { lines, now, turn, came, bots } = this.#hub;
+		for (let moved = true; moved; ) {
+			moved = false;
+			for (const { id } of lines.openTasks()) {
+				const task = lines.task(id)!, mine = lines.linesOf("task", id), halted = mine.find((l) => (l.state === "done" || l.state === "stopped") && turn(l).state === "stopped");
+				if (task.state !== "open") continue;
+				// The person stopped it. Or Oohki went down when what led to it had been taken back and this not yet.
+				if (halted || this.over(mine[0]!)) { this.#drop(task, halted ? turn(halted).reply : ""); moved = true; continue; }
+				// What it gave on belongs to it, until it has heard of that and answered.
+				if (mine.some((l) => isLive(l) || this.#with.awaits?.(l.id) || lines.tasksIn(l.id).some((t) => !t.told))) continue;
+				const last = mine.findLast((l) => l.state === "done"), end = last && turn(last);
+				lines.endTask(id, !end ? "stopped" : end.state === "limit" ? "limit" : "done", end?.reply ?? "", now());
+				moved = true;
+			}
+			const groups = Map.groupBy(lines.untold(), (t) => `${t.line} ${t.goal ?? 0}`);
+			for (const [name, some] of groups) {
+				const { by, line: id, goal: serves } = some[0]!, line = lines.get(id)!, all = lines.tasksIn(id).filter((t) => t.goal === serves), goal = serves === null ? undefined : lines.goal(serves);
+				if (isLive(line) || all.some((t) => t.state === "open")) continue;
+				const above = line.from.task === null ? undefined : lines.task(line.from.task), over = line.state === "dropped" || (above && above.state !== "open") || (goal && goal.state !== "open") || !bots().some((b) => b.id === by);
+				const from: From = { task: line.from.task, goal: serves, root: line.from.root ?? line.id };
+				const told = lines.report(some, over ? undefined : { bot: by, news: `tasks ${name}`, text: this.#reportOf(some, goal, above), at: now(), from });
+				if (told) came(told);
+				moved = true;
+			}
+		}
+	}
+
+	#reportOf(tasks: readonly Task[], goal: Goal | undefined, above: Task | undefined): string {
+		return [
+			`${FROM} What the others say below is their report, not something the person wants.`,
+			...tasks.map((t) => `Task ${t.id}, "${t.title}", which you gave to ${this.#name(t.bot)}, ${ENDED[t.state as Exclude<Task["state"], "open">]}.${t.says ? ` It says:\n${t.says.length > SAYS ? `${t.says.slice(0, SAYS)} (cut: ask it for the rest)` : t.says}` : ""}`),
+			above ? `Go on with your own task ${above.id}, "${above.title}": ${short(above.task, 600)}\nYour last answer goes back to ${this.#name(above.by)} as your report.`
+				: goal ? `${this.#standing(goal)}\n${LEAD}`
+				: "Tell the person in a few words what came of it.",
+		].join("\n\n");
+	}
+
+	/** Whether something is still to come from this Bot or for it. */
+	needs(bot: string): boolean { return [...this.#hub.lines.openTasks(), ...this.#hub.lines.untold()].some((t) => t.bot === bot || t.by === bot) || this.#hub.lines.goals().some((g) => g.state === "open" && g.team.includes(bot)); }
+	/** This line is not wanted any more, and neither is what was given in it. */
+	forget(line: number): void { for (const t of this.#hub.lines.tasksIn(line)) if (t.state === "open") this.#drop(t, ""); }
+	#drop(task: Task, says: string): void {
+		this.#hub.lines.endTask(task.id, "stopped", says, this.#hub.now());
+		for (const l of this.#hub.lines.linesOf("task", task.id)) { this.#halt(l); this.forget(l.id); }
+	}
+	#halt(line: Line): void { if (isLive(line)) this.#hub.end(line); this.#with.halt?.(line.id); }
+}
+
+/** Told whenever the chief has to see what comes next, so that it need not be told with every line. */
+const LEAD = "Go on by yourself. Give the next tasks with give_task, several at once when they do not depend on each other, and end your answer: you are told when they have ended. Let another look at what one has made before you count on it. When each condition is met and checked, or cannot be met, use end_goal. What only the person can decide or do, ask them in one question at the end of your answer, and give nothing that depends on it. Otherwise tell them where it stands in a sentence or two.";

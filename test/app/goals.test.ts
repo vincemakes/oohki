@@ -1,0 +1,74 @@
+// A goal as the page sees it: the card, who is on what, what waits for the person, stop and go on.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import type { PageGoal } from "../../src/app/api.ts";
+import { newHome, until } from "../bot/scripted.ts";
+import { app, connected, ended, lastSaid, service, standsFor, type Page } from "./page.ts";
+
+type Said = { role: string; content: unknown }[];
+const GOAL = { title: "Games", what: "A site with small games.", done_when: ["There is a page"], team: [{ name: "Builder", does: "builds" }] };
+/** Of the calls a line asks for, the next one that has no result yet. A task may ask for some too. */
+const does = (after: (round: number) => string | { tool: string; input: object } = () => "Red or blue?") => { let round = 0; return (m: Said) => {
+	const said = lastSaid(m), done = m.slice(m.findLastIndex((x) => x.role === "user")).filter((x) => x.role === "tool").length;
+	if (/What the others say below|The person lets it go on/.test(said)) return done ? "ok" : after(++round);
+	return (JSON.parse(/^do: (\[.*\])$/m.exec(said)?.[1] ?? "[]") as { tool: string; input: object }[])[done] ?? "Done.";
+}; };
+/** Asks the person, on every system: commands are run on a Mac only. */
+const LOOK = { tool: "open_folder", input: { path: newHome(), why: "to look" } };
+const plan = (...calls: object[]) => `do: ${JSON.stringify(calls)}`, begin = { tool: "begin_goal", input: GOAL }, give = (task: string, more: object = {}) => ({ tool: "give_task", input: { to: "Builder", title: "Page", task, ...more } });
+const goalsOf = (p: Page): readonly PageGoal[] => (p.events.findLast((e) => e.type === "goals" || e.type === "state") as { goals: readonly PageGoal[] }).goals;
+const goal = (p: Page, is: (g: PageGoal) => boolean) => until(() => goalsOf(p).find(is));
+const cardOf = (p: Page, id: number) => until(() => p.turns.get(id)?.steps.find((s) => s.card));
+
+test("the card says what a yes begins; then the Bot is there, its task is seen as such on both sides, and the goal waits", async () => {
+	const shown: string[] = [], a = await connected(does(), { reveal: (f) => { shown.push(f); } }), p = await a.page(), { id } = await a.ask("say", { text: plan(begin, give(plan(LOOK))) }), step = await cardOf(p, id);
+	assert.deepEqual(step.plan, { title: "Games", what: GOAL.what, doneWhen: GOAL.done_when, most: 24, team: [{ name: "Builder", does: "builds", fresh: true }] }); assert.equal(step.place, "Games"); assert.equal(p.events.some((e) => e.type === "bot"), false);
+	await a.ask("answer", { card: step.card!, yes: true }); const bot = await until(() => p.events.find((e) => e.type === "bot")) as Extract<Page["events"][number], { type: "bot" }>; assert.deepEqual([bot.bot.id, bot.bot.name, bot.bot.does, bot.bot.colour], ["builder", "Builder", "builds", "blue"]);
+	const wants = await goal(p, (g) => g.tasks[0]?.state === "waiting"), { line } = wants.tasks[0]!; assert.deepEqual({ ...wants.tasks[0], line: 0 }, { bot: "builder", name: "Builder", colour: "blue", id: 1, title: "Page", state: "waiting", line: 0 }); assert.equal(wants.rests, false);
+	const given = p.turns.get(line!)!; assert.equal(given.said, "Page"); assert.deepEqual([given.given!.by.name, given.given!.goal], ["Oohki", "Games"]); assert.match(given.given!.task, /^do: /, "the task as it was given, without what Oohki said around it");
+	await a.ask("answer", { bot: "builder", card: (await cardOf(p, line!)).card!, yes: false }); const g = await goal(p, (g) => g.rests); assert.deepEqual([g.used, g.most, g.tasks[0]!.state], [1, 24, "done"]); const back = [...p.turns.values()].find((t) => t.back)!; assert.deepEqual([back.said, back.back![0]!.says, back.reply], ["Page", "Done.", "Red or blue?"]);
+	assert.equal((await a.ask("showGoal", { goal: 1 })).ok, true); assert.match(shown[0]!, /goals\/1$/); assert.equal((await a.ask("showGoal", { goal: 2 })).ok, false); assert.equal((await a.ask("dismiss", { bot: "builder" })).ok, false, "it is in on something that is open"); assert.deepEqual((await a.ask("find", { text: "belongs to all" })).found, []); await a.close();
+});
+
+test("let go on, ended with its conditions, and seen so also by a page that is opened later", async () => {
+	const a = await connected(does((round) => round < 2 ? "Shall I?" : { tool: "end_goal", input: { goal: 1, checks: [{ met: false, how: "There is none." }] } })), p = await a.page(), { id } = await a.ask("say", { text: plan(begin, give("Make it.")) }); await a.ask("answer", { card: (await cardOf(p, id)).card!, yes: true });
+	await goal(p, (g) => g.rests); assert.equal((await a.ask("further", { goal: 1 })).ok, true); assert.equal((await a.ask("further", { goal: 9 })).ok, false); assert.equal((await a.ask("further", { goal: "1" as never })).status, 400); await goal(p, (g) => g.state === "missed");
+	const on = [...p.turns.values()].find((t) => t.goes)!, step = (await until(() => p.turns.get(on.id)?.steps.find((s) => s.ended))).ended!; assert.equal(on.said, "Games"); assert.deepEqual([step.state, step.title, step.doneWhen, step.checks], ["missed", "Games", GOAL.done_when, [{ met: false, how: "There is none." }]]);
+	await a.oohki.bots.quiet(); const later = await a.page(); assert.deepEqual(goalsOf(later), goalsOf(p)); assert.equal((await a.ask("dismiss", { bot: "builder" })).ok, true); await a.close();
+});
+
+test("called off, what is under way ends and the goal says so", async () => {
+	const a = await connected(does()), p = await a.page(), { id } = await a.ask("say", { text: plan(begin, give(plan(LOOK))) }); await a.ask("answer", { card: (await cardOf(p, id)).card!, yes: true }); const { tasks } = await goal(p, (g) => g.tasks[0]?.state === "waiting");
+	assert.equal((await a.ask("callOff", { goal: 1 })).ok, true); assert.equal((await a.ask("callOff", { goal: 1 })).ok, false); const g = await goal(p, (g) => g.state === "stopped"); assert.equal(g.tasks[0]!.state, "stopped"); await ended(p, tasks[0]!.line!, "stopped"); await a.oohki.bots.quiet(); assert.equal([...p.turns.values()].some((t) => t.back), false); await a.close();
+});
+
+test("work that a Bot hands to a program for its task is a part of the task", async () => {
+	const { stand, todo } = await import("../harness/stand.ts"), s = stand(), a = await connected(does(), { harnesses: [s.harness] }), p = await a.page(), folder = path.join(fs.realpathSync(a.home), "oohki/goals/1");
+	const { id } = await a.ask("say", { text: plan(begin, give(plan({ tool: "hand_over", input: { to: "claude", title: "Write it", task: todo({ write: "page.html" }, { says: "Written." }), folder } }))) }); await a.ask("answer", { card: (await cardOf(p, id)).card!, yes: true });
+	const { line } = (await goal(p, (g) => g.tasks[0]?.state === "waiting")).tasks[0]!; await a.ask("answer", { bot: "builder", card: (await cardOf(p, line!)).card!, yes: true }); await goal(p, (g) => g.rests);
+	assert.equal(fs.existsSync(path.join(folder, "page.html")), true); const of = [...p.turns.values()].filter((t) => t.given || t.work || t.back).map((t) => t.given ? "given" : t.work ? "work" : "back"); assert.deepEqual(of, ["given", "work", "back"], "the chief is told only when the program has ended and the Bot has answered"); await a.close();
+});
+
+test("Bots on one goal that reach the limit together are kept, also over a restart, and all go on when the person allows more", async (t) => {
+	const M = 1_000_000, KEY = "sk-good-key-123", look = plan(LOOK), team = [...GOAL.team, { name: "Tester", does: "tries it" }], s = await service(KEY, does()); s.says.lists = [{ id: "deepseek-flash" }]; standsFor(t, "https://api.deepseek.com", s.at);
+	let a = await app(); const { home, keys } = a; await a.ask("connect", { source: "deepseek", key: KEY, model: "deepseek-flash" }); await a.ask("limit", { day: null, month: null }); let p = await a.page();
+	s.says.used = { prompt_tokens: 8 * M, completion_tokens: 0 }; await ended(p, (await a.ask("say", { text: "one" })).id); s.says.used = { prompt_tokens: 0, completion_tokens: 0 };
+	const { id } = await a.ask("say", { text: plan({ tool: "begin_goal", input: { ...GOAL, team } }, give(look), { tool: "give_task", input: { to: "Tester", title: "Try", task: look } }) }); await a.ask("answer", { card: (await cardOf(p, id)).card!, yes: true }); await ended(p, id);
+	const { tasks } = await goal(p, (g) => g.tasks.length === 2 && g.tasks.every((x) => x.state === "waiting")); await a.ask("limit", { day: 1, month: null }); const before = s.heard.length;
+	for (const x of tasks) await a.ask("answer", { bot: x.bot, card: (await cardOf(p, x.line!)).card!, yes: false });
+	const kept = (g: PageGoal): boolean => g.tasks.every((x) => x.state === "failed" && x.problem === "spent_day"), g = await goal(p, kept); assert.deepEqual([g.state, g.rests, g.used], ["open", false, 2]); await a.oohki.bots.quiet(); assert.equal([...p.turns.values()].some((x) => x.back), false, "nobody is told that it has ended"); await a.close();
+	a = await app({ home, keys }); p = await a.page(); await goal(p, kept); await a.oohki.bots.quiet(); assert.equal(s.heard.length, before, "nothing was asked for at the limit"); assert.equal(goalsOf(p)[0]!.state, "open");
+	await a.ask("limit", { day: 100, month: null }); const on = await goal(p, (g) => g.rests); assert.deepEqual([on.state, on.tasks.map((x) => [x.state, x.problem])], ["open", [["done", undefined], ["done", undefined]]]); await a.oohki.bots.quiet(); assert.deepEqual([...p.turns.values()].filter((x) => x.back).map((x) => [x.back!.length, x.reply]), [[2, "Red or blue?"]], "the chief hears of both, once"); await a.close(); s.close();
+});
+
+test("the chief that reaches the limit with the report in hand goes on with it later; a goal stopped at the limit stays stopped", async (t) => {
+	const KEY = "sk-good-key-123", s = await service(KEY, does()); s.says.lists = [{ id: "deepseek-flash" }]; s.says.used = { prompt_tokens: 0, completion_tokens: 0 }; standsFor(t, "https://api.deepseek.com", s.at);
+	const a = await app(); await a.ask("connect", { source: "deepseek", key: KEY, model: "deepseek-flash" }); await a.ask("limit", { day: 1, month: null }); const p = await a.page(), look = plan(LOOK), no = async (g: PageGoal, n: number) => a.ask("answer", { bot: "builder", card: (await cardOf(p, g.tasks[n]!.line!)).card!, yes: false });
+	const { id } = await a.ask("say", { text: plan(begin, give(look)) }); await a.ask("answer", { card: (await cardOf(p, id)).card!, yes: true }); await ended(p, id); const first = await goal(p, (g) => g.tasks[0]?.state === "waiting");
+	s.says.used = { prompt_tokens: 8_000_000, completion_tokens: 0 }; await no(first, 0); const back = await until(() => [...p.turns.values()].find((x) => x.back && x.state === "failed")); assert.equal(back.problem!.code, "spent_day"); const g = await goal(p, (g) => g.tasks[0]!.state === "done"); assert.deepEqual([g.state, g.rests], ["open", false]);
+	s.says.used = { prompt_tokens: 0, completion_tokens: 0 }; await a.ask("limit", { day: 2, month: null }); assert.equal((await ended(p, back.id)).back![0]!.says, "Done."); await goal(p, (g) => g.rests); assert.equal([...p.turns.values()].filter((x) => x.back).length, 1);
+	const again = await a.ask("say", { text: plan(give(look, { goal: 1 })) }); await ended(p, again.id); const second = await goal(p, (g) => g.tasks[1]?.state === "waiting"); await a.ask("limit", { day: 1, month: null }); await no(second, 1); await goal(p, (g) => g.tasks[1]!.problem === "spent_day"); const before = s.heard.length;
+	assert.equal((await a.ask("callOff", { goal: 1 })).ok, true); await a.ask("limit", { day: 100, month: null }); await a.oohki.bots.quiet(); const over = await goal(p, (g) => g.state === "stopped"); assert.equal(over.tasks[1]!.state, "stopped"); assert.equal(s.heard.length, before, "nobody goes on with what was stopped"); await a.close(); s.close();
+});

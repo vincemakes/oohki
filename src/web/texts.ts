@@ -1,5 +1,5 @@
 // Everything the page says. Another language is another object of this shape.
-import type { Colour, PageRunning } from "../app/api.ts";
+import type { Colour, PageGoal, PageRunning } from "../app/api.ts";
 
 const en = {
 	lang: "en",
@@ -41,9 +41,9 @@ const en = {
 		login: "Open when you log in", loginMore: "It waits in the Dock and opens no window by itself.", loginAsks: "Your Mac has this switched off. Allow Oohki in System Settings, General, Login Items.", loginRefused: "Your Mac did not take it. You can add Oohki yourself in System Settings, General, Login Items." },
 	local: "Local", you: "You", on: "On it:", sayHi: "Say what you need",
 	/** What it waits for, in a few words. */
-	wants: { open_folder: (p) => `Wants to look into ${p}`, write_file: (p) => `Wants to write ${p}`, edit_file: (p) => `Wants to change ${p}`, run: () => "Wants to run a command", read_page: (p) => `Wants to read ${p}`, hand_over: (p) => `Wants to hand over \u201c${p}\u201d`, reach: (p) => `Wants to reach ${p}`, use_tool: (p) => `Wants to use \u201c${p}\u201d`, remember: () => "Wants to keep something", forget: () => "Wants to forget something" } as Readonly<Record<string, (place: string) => string>>,
+	wants: { open_folder: (p) => `Wants to look into ${p}`, write_file: (p) => `Wants to write ${p}`, edit_file: (p) => `Wants to change ${p}`, run: () => "Wants to run a command", read_page: (p) => `Wants to read ${p}`, hand_over: (p) => `Wants to hand over \u201c${p}\u201d`, begin_goal: (p) => `Wants to begin \u201c${p}\u201d`, hire_bot: (p) => `Suggests a new bot: ${p}`, reach: (p) => `Wants to reach ${p}`, use_tool: (p) => `Wants to use \u201c${p}\u201d`, remember: () => "Wants to keep something", forget: () => "Wants to forget something" } as Readonly<Record<string, (place: string) => string>>,
 	wantsElse: () => "Wants your yes",
-	newBot: "New bot", newBotMore: "It has its own conversation, its own memory and its own folder. It sees nothing of the others.",
+	newBot: "New bot", newBotMore: "It has its own conversation, its own memory and its own folder. Of the others it sees only what they give it to do.",
 	name: "Name", does: "What is it there for?", doesHint: "Say it in your own words", colour: "Colour", cancel: "Cancel", create: "Create",
 	colours: { ink: "Black and white", blue: "Blue", coral: "Coral", green: "Green", violet: "Violet", orange: "Orange", pink: "Pink" } as Readonly<Record<Colour, string>>,
 	ideas: [
@@ -70,6 +70,8 @@ const en = {
 		rememberWhy: "Part of it is not in your own words, or it changes or brings back something from before.",
 		forget: (name: string) => `${name} wants to forget this`,
 		forgetWhy: "It always asks before it forgets.",
+		hire: (name: string, bot: string) => `${name} suggests a new bot: ${bot}`,
+		hireWhy: "It gets its own conversation, memory and folder. You can let it go again.",
 		other: (name: string, tool: string) => `${name} wants to use “${tool}”`,
 		open: (name: string, place: string) => `${name} wants to look into ${place}`,
 		openWhy: "It can read everything in it until you close it again. To change something there it asks each time.",
@@ -85,12 +87,24 @@ const en = {
 		reach: (name: string, host: string) => `${name} wants to reach ${host}`,
 		reachWhy: "Whatever it can read could be sent there. A yes is for this line only.",
 	},
+	/** What several Bots do together. */
+	goal: {
+		title: "Goals", asks: (name: string) => `${name} puts a goal to you`,
+		means: (most: number) => `With your yes they go on by themselves until it is reached, for up to ${most} tasks. It uses your model or your plan. What needs your yes otherwise still does.`,
+		reached: "Reached when", who: "Who works on it", fresh: "New",
+		busy: (n: number) => n === 1 ? "One at work" : `${n} at work`, wants: (n: number) => n === 1 ? "one needs you" : `${n} need you`, thinks: "Thinks about what comes next", stuck: "Could not go on. See above.",
+		rests: "Waits for you. Answer here, or let it go on.", usedUp: (most: number) => `Has used its ${most} tasks. Let it go on for more.`, further: "Let it go on", atLimit: "At your limit",
+		states: { open: "Under way", done: "Reached", missed: "Ended, not reached", stopped: "You stopped it" } as Readonly<Record<PageGoal["state"], string>>,
+		more: (used: number, most: number) => `What it is about \u00b7 ${used} of ${most} tasks used`, notMet: "Not met:",
+		from: (name: string, goal: string | undefined) => `From ${name}${goal ? ` \u00b7 for \u201c${goal}\u201d` : ""}`, all: "The whole task", says: (name: string) => `What ${name} says`, goes: (title: string) => `You let \u201c${title}\u201d go on.`,
+	},
 	/** Work that is handed to another program. `by`: its name. */
 	work: {
 		asks: (name: string, by: string) => `${name} wants to hand this to ${by}`, asksElse: (name: string) => `${name} wants to hand this over`,
 		plan: "It works by itself, on your own plan with them.",
 		copy: (place: string) => `It works in a copy of ${place}, on a new branch. Your own files stay as they are, and nothing is pushed or merged.`,
 		own: (name: string) => `It works in ${name}\u2019s own folder and does not ask for each change there.`,
+		together: (place: string) => `It works in the folder of \u201c${place}\u201d and does not ask for each change there.`,
 		theirs: (place: string) => `It works in ${place} itself and asks before it changes anything.`,
 		goesOn: "It goes on with earlier work.",
 		unsaved: (n: number) => n === 1 ? "One file has changes that you have not committed. The copy is without them." : `${n} files have changes that you have not committed. The copy is without them.`,
@@ -115,7 +129,7 @@ const en = {
 	insteadOf: "Instead of", itsNote: "Its note", itsWords: "In its words:",
 	kept: "Kept", keptInstead: "Kept, instead of", forgot: "No longer kept", undo: "Undo", undone: "Undone",
 	/** What a step did; what it was to do, when it has not; and what it is doing. */
-	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Look into"], run: ["Ran", "Run", "Running"], read_page: ["Read", "Read", "Reading"], hand_over: ["Handed over", "Hand over", "Handing over"], search_web: ["Searched the web for", "Search the web for", "Searching the web for"], helper: ["Had a helper:", "Have a helper:", "Has a helper at work:"], reach: ["Reached", "Reach", "Reaching"], use_tool: ["Used", "Use", "Using"] } as Readonly<Record<string, readonly [string, string, string]>>,
+	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Look into"], run: ["Ran", "Run", "Running"], read_page: ["Read", "Read", "Reading"], hand_over: ["Handed over", "Hand over", "Handing over"], give_task: ["Gave", "Give", "Giving"], begin_goal: ["Began", "Begin", "Beginning"], end_goal: ["Ended", "End", "Ending"], hire_bot: ["New bot:", "New bot:", "New bot:"], search_web: ["Searched the web for", "Search the web for", "Searching the web for"], helper: ["Had a helper:", "Have a helper:", "Has a helper at work:"], reach: ["Reached", "Reach", "Reaching"], use_tool: ["Used", "Use", "Using"] } as Readonly<Record<string, readonly [string, string, string]>>,
 	/** Several steps in one line. */
 	many: {
 		read_file: (n) => `read ${n === 1 ? "a file" : `${n} files`}`, write_file: (n) => `wrote ${n === 1 ? "a file" : `${n} files`}`, edit_file: (n) => `changed ${n === 1 ? "a file" : `${n} files`}`,

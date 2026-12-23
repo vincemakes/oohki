@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { cardOf, until } from "../bot/scripted.ts";
+import { cardOf, gate, until } from "../bot/scripted.ts";
 import { desk, ended, give, type Desk } from "./desk.ts";
 import { git, repository } from "./stand.ts";
 
@@ -84,6 +84,11 @@ test("it is gone on with in the same session and the same copy, with a yes of it
 test("stop: it ends, says so, and what it had done is still there", async () => {
 	const d = desk({ yes: true }), repo = repository(path.join(d.person, "shop")); d.open(repo); await d.say(give({ folder: repo }, { write: "f1" }, { wait: "/never" })); const w = await running(d); await until(() => fs.existsSync(path.join(w.place, "f1"))); assert.equal(d.works.stop("other", 1), false); assert.equal(d.works.stop("nest", 1), true);
 	const end = await ended(d); assert.equal(end.state, "stopped"); assert.deepEqual(end.changed!.files, ["f1"]); assert.equal(d.works.stop("nest", 1), false); await d.close();
+});
+
+test("stopped while it is still looked at whether it can be begun, it is not begun; what the next line hands over is", async () => {
+	const looked = gate(); let looks = 0; const d = desk({ yes: true, harness: (h) => ({ ...h, trouble: async () => { if (++looks === 2) await looked.shut; return h.trouble(); } }) }), id = d.bots.say("nest", give({}, { says: "One." })); await until(() => looks === 2);
+	assert.equal(await d.bots.stop("nest", id), true); const next = d.bots.say("nest", give({}, { says: "Two." })); looked.open(); assert.equal((await ended(d)).says, "Two."); assert.equal(d.bots.turn(id)!.state, "stopped"); assert.deepEqual(d.works.all("nest").map((w) => w.line), [next]); assert.equal(d.stand.calls().length, 1); await d.close();
 });
 
 test("no key of Oohki's and no sign-in is in anything that is stored", async () => {

@@ -75,7 +75,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		},
 		older: ({ bot, before }) => oohki.page(to(bot), PAGE, number(before)),
 		find: ({ text: t }) => ({ found: oohki.find(text(t), FOUND) }),
-		hire: ({ name, does, colour }) => { const face = oohki.hire({ name: text(name), does: text(does), colour: text(colour) as Colour }); for (const l of live) l.send({ type: "bot", bot: face }); return { id: face.id }; },
+		hire: ({ name, does, colour }) => { return { id: oohki.hire({ name: text(name), does: text(does), colour: text(colour) as Colour }).id }; },
 		change: ({ id, name, does, colour }) => { const face = oohki.change({ id: to(id), name: text(name), does: text(does), colour: text(colour) as Colour }); for (const l of live) l.send({ type: "bot", bot: face }); return { ok: true }; },
 		look: async ({ bot, line, step }) => ({ look: await oohki.look(to(bot), number(line), number(step)) }),
 		allow: ({ bot, work, ask, yes }) => ({ ok: works.answer(to(bot), number(work), text(ask), sure(yes)) }),
@@ -86,6 +86,9 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			if (ok) for (const l of live) l.send({ type: "left", bot: who });
 			return { ok };
 		},
+		callOff: ({ goal }) => ({ ok: bots.team!.stop(number(goal)) }),
+		further: ({ goal }) => ({ ok: bots.team!.further(number(goal)) }),
+		showGoal: ({ goal }) => ({ ok: oohki.showGoal(number(goal)) }),
 	};
 
 	/** One open page. Changed lines are collected and sent as they are at that moment; a page that reads slowly gets fewer, not stale ones. */
@@ -102,17 +105,25 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		/** Per line what was last said about its steps in memory. One such step changes what can be undone in others. */
 		readonly #memory = new Map<number, string>();
 		readonly #holds = new Map<string, string>();
+		#goals = "";
 		constructor(res: http.ServerResponse) {
 			this.#res = res;
 			res.on("drain", () => { this.#full = false; this.#flush(); });
 			const all = oohki.all(PAGE);
 			for (const b of all) { this.#holds.set(b.id, JSON.stringify(b.holds)); for (const t of b.turns) this.#noteMemory(t); }
-			this.send({ type: "state", bots: all, model: oohki.model, money: oohki.money, sources: oohki.sources, keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined });
+			const goals = oohki.goals();
+			this.#goals = JSON.stringify(goals);
+			this.send({ type: "state", bots: all, goals, model: oohki.model, money: oohki.money, sources: oohki.sources, keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined });
 		}
 		/** Said again only when it is not what was said last. */
 		holds(bot: string): void {
 			const holds = oohki.holds(bot), now = JSON.stringify(holds);
 			if (now !== this.#holds.get(bot)) { this.#holds.set(bot, now); this.send({ type: "holds", bot, holds }); }
+		}
+		/** Whatever moves may move a goal. */
+		#aims(): void {
+			const goals = oohki.goals(), now = JSON.stringify(goals);
+			if (now !== this.#goals) { this.#goals = now; this.send({ type: "goals", goals }); }
 		}
 		#noteMemory(turn: PageTurn): boolean {
 			const now = JSON.stringify(turn.steps.flatMap((s) => s.memory ?? [])), before = this.#memory.get(turn.id) ?? "[]";
@@ -151,10 +162,11 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 				const bot = bots.botOf(id)!, found = memory.has(bot) ? bots.turn(id) : undefined, turn = found && oohki.show(bot, found);
 				if (turn && this.#noteMemory(turn)) this.send({ type: "turn", bot, turn });
 			}
+			if (changed.length || moved.length) this.#aims();
 		}
 		end(): void { if (this.#timer) clearTimeout(this.#timer); this.#res.end(); }
 	}
-	const unwatch = [bots.watch((line) => { for (const l of live) l.changed(line); }), works.watch((w) => { for (const l of live) l.works(w.bot); }), oohki.spending.watch(() => { for (const l of live) l.spent(); })];
+	const unwatch = [bots.watch((line) => { for (const l of live) l.changed(line); }), works.watch((w) => { for (const l of live) l.works(w.bot); }), oohki.watchHired((bot) => { for (const l of live) l.send({ type: "bot", bot }); }), oohki.spending.watch(() => { for (const l of live) l.spent(); })];
 
 	const answer = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
 		const own = `127.0.0.1:${(server.address() as { port: number }).port}`, hosts = [own, own.replace("127.0.0.1", "localhost")];

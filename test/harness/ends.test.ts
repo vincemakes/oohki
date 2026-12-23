@@ -24,6 +24,11 @@ test("stopped, and Oohki ends before it has: it is not taken up again", async ()
 	const d = desk({ yes: true }); await d.say(give({}, { hang: true })); await until(() => d.stand.text("beat")); d.works.stop("nest", 1); await d.close(); const again = desk({ home: d.root, yes: true }); again.start(); assert.equal((await ended(again)).state, "stopped"); assert.equal(again.stand.calls().length, 1); await again.close();
 });
 
+test("what it was for was stopped while Oohki was away: it is not taken up again", async () => {
+	const d = desk({ yes: true }); await d.say(give({}, { hang: true })); await until(() => d.stand.text("beat")); const { line, folder } = d.works.get(1)!; assert.equal(line, d.bots.turns("nest")[0]!.id); await d.close();
+	const asked: unknown[] = [], again = desk({ home: d.root, yes: true, wanted: (...of) => { asked.push(of); return false; } }); again.start(); assert.equal((await ended(again)).state, "stopped"); assert.deepEqual(asked, [[line, folder]]); assert.equal(again.stand.calls().length, 1); await again.close();
+});
+
 test("Oohki ends in order: the program ends with it, and goes on when Oohki is back", async () => {
 	const d = desk({ yes: true }), repo = repository(path.join(d.person, "shop")), go = path.join(d.home, "go"); d.open(repo); await d.say(give({ folder: repo }, { write: "f1" }, { wait: go }, { says: "The end." })); await noted(d); const { pid } = d.stand.calls()[0]!; await d.close(); await until(() => { try { process.kill(pid, 0); return false; } catch { return true; } });
 	fs.writeFileSync(go, ""); const again = desk({ home: d.root, yes: true }); again.start(); const w = await ended(again); assert.equal(w.says, "The end."); assert.equal(fs.readFileSync(path.join(w.place, "f1"), "utf8"), "x"); await again.close();

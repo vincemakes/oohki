@@ -1,4 +1,4 @@
-import { memo, StrictMode, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { memo, StrictMode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type { PageBot } from "../app/api.ts";
 import "./avatar.ts";
@@ -44,9 +44,13 @@ function App(): ReactNode {
 	useEffect(() => moved(setAt), []);
 	const other = bot && bot !== known.bots[0] ? bot.id : undefined, there = !!bot;
 	useEffect(() => { if (there) stand(other); }, [there, other]);
+	const goals = useMemo(() => other === undefined ? known.goals.filter((g) => g.state === "open") : [], [known.goals, other]);
+	// The conversation is drawn anew only when something in it is another: it is given the same function each time.
+	const goes = useRef<(id: string, line?: number) => void>(() => {}), goThere = useCallback((id: string, line?: number): void => goes.current(id, line), []);
 	if (known.link === "opening") return null;
 	if (known.link === "closed" || !bot) return <main className="shut ink"><oohki-avatar size={104} state="sleep" /><h1>{t.noToken}</h1><p>{t.noTokenMore}</p></main>;
 	const mood = moodOf(known, bot), first = !bot.turns.length, go = (id: string, line?: number): void => { setAt(line === undefined ? { bot: id } : { bot: id, line }); if (side.over) side.show(false); };
+	goes.current = go;
 	return (
 		<div className={`app ${bot.colour}`}>
 			<Side known={known} at={bot.id} full={side.shown} over={side.over} seen={seen} go={go} show={side.show} hire={() => setDialog("hire")} settings={settings} />
@@ -55,7 +59,7 @@ function App(): ReactNode {
 					<button className="pill" title={t.about(bot.name)} aria-expanded={panel.shown} onClick={() => panel.show(!panel.shown)}><Figure mood={mood} size={24} /><b>{bot.name}</b><span className={`stat ${mood}`} role="status"><i />{t[mood]}</span></button>
 					{!panel.shown && <button className="tool" aria-label={t.showPanel} title={t.showPanel} onClick={() => panel.show(true)}><Icon name="panel" /></button>}
 				</div>
-				{first ? <Hello bot={bot} chief={bot.id === known.bots[0]!.id} /> : <Talk key={bot.id} bot={bot} line={at.line} canReveal={known.canReveal} choose={choose} settings={settings} />}
+				{first ? <Hello bot={bot} chief={bot.id === known.bots[0]!.id} /> : <Talk key={bot.id} bot={bot} goals={goals} line={at.line} canReveal={known.canReveal} choose={choose} settings={settings} go={goThere} />}
 				<Composer key={`to ${bot.id}`} known={known} bot={bot} mood={mood} first={first} />
 			</main>
 			{panel.shown && <Panel key={`of ${bot.id}`} known={known} bot={bot} mood={mood} over={panel.over} go={go} choose={() => setDialog("own")} hide={() => panel.show(false)} />}
