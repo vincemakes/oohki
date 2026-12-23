@@ -1,21 +1,23 @@
-// What the tests of handing work over have in common: a stand-in for Claude Code, and a person with a repository.
+// What the tests of handing work over have in common: a stand-in for Claude Code or Codex, and a person with a repository.
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { claudeCode } from "../../src/harness/claude.ts";
-import type { Harness } from "../../src/harness/harness.ts";
+import { codex } from "../../src/harness/codex.ts";
+import type { Ask, End, Ground, Harness, Heard, Job, Run } from "../../src/harness/harness.ts";
 import { cleanEnv } from "../../scripts/check-names.ts";
 import { newHome } from "../bot/scripted.ts";
 
 export interface Call { readonly args: string[]; readonly cwd: string; readonly env: Record<string, string>; readonly pid: number }
 export interface Stand { readonly home: string; readonly harness: Harness; readonly calls: () => Call[]; readonly at: (name: string) => string; readonly text: (name: string) => string }
+export type By = "claude" | "codex";
 /** Its HOME says how it behaves and holds what it was given. */
-export function stand({ home = fs.realpathSync(newHome()), env = {} as Record<string, string> } = {}): Stand {
-	const bin = path.join(home, "bin"), program = path.join(bin, "claude"), at = (name: string) => path.join(home, name);
+export function stand({ home = fs.realpathSync(newHome()), env = {}, by = "claude" }: { home?: string; env?: Record<string, string>; by?: By } = {}): Stand {
+	const bin = path.join(home, "bin"), program = path.join(bin, by), at = (name: string) => path.join(home, name);
 	fs.mkdirSync(bin, { recursive: true });
-	fs.writeFileSync(program, `#!/bin/sh\nexec "${process.execPath}" "${path.join(import.meta.dirname, "claude.ts")}" "$@"\n`, { mode: 0o755 });
+	fs.writeFileSync(program, `#!/bin/sh\nexec "${process.execPath}" "${path.join(import.meta.dirname, `${by}.ts`)}" "$@"\n`, { mode: 0o755 });
 	const text = (name: string): string => fs.existsSync(at(name)) ? fs.readFileSync(at(name), "utf8") : "";
-	return { home, at, text, harness: claudeCode({ env: { ...process.env, ...env, HOME: home, PATH: `${bin}:${process.env["PATH"]}` } }), calls: () => text("calls.jsonl").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Call) };
+	return { home, at, text, harness: { claude: claudeCode, codex }[by]({ env: { ...process.env, ...env, HOME: home, PATH: `${bin}:${process.env["PATH"]}` } }), calls: () => text("calls.jsonl").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Call) };
 }
 /** A task the stand-in understands. */
 export const todo = (...steps: object[]): string => `Please.\ndo: ${JSON.stringify(steps)}`;
@@ -26,4 +28,11 @@ export function repository(dir: string, files: Record<string, string> = { "a.txt
 	for (const [f, content] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), content); }
 	git(dir, "add", "-A"); git(dir, "commit", "-qm", "first");
 	return fs.realpathSync(dir);
+}
+
+/** Gives it one piece of work and listens. `yes`: what the person says to what it asks. */
+export function begin(s: Stand, task: string, { ground = "copy", yes, ...more }: { ground?: Ground; yes?: (ask: Ask) => boolean } & Partial<Job> = {}): { run: Run; heard: Heard[]; end: Promise<End>; folder: string; asks: () => Ask[] } {
+	const folder = more.folder ?? fs.realpathSync(newHome()), heard: Heard[] = []; let done = (_: End): void => {}; const end = new Promise<End>((r) => { done = r; });
+	const run: Run = s.harness.start({ task, folder, ground, shut: [], fixed: [], open: [], env: {}, ...more }, (h) => { heard.push(h); if (h.type === "asks" && yes) queueMicrotask(() => run.answer(h.ask.id, yes(h.ask))); if (h.type === "end") done(h.end); });
+	return { run, heard, end, folder, asks: () => heard.flatMap((h) => h.type === "asks" ? [h.ask] : []) };
 }

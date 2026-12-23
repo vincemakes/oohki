@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { Ask, Doing, End, Ground, Harness, Job, Run, Trouble, Used } from "./harness.ts";
-import { find, guarded, masked, passedOn, printed, type Guarded } from "./process.ts";
+import { find, from, guarded, masked, passedOn, printed, text, type Guarded } from "./process.ts";
 
 const MISSING: Trouble = { code: "missing", message: "Claude Code is not installed on this computer, or Oohki cannot find it." };
 const SIGNED_OUT: Trouble = { code: "signed_out", message: "Claude Code is not signed in. The person signs in themselves: open a terminal, type claude, and follow what it says." };
@@ -16,7 +16,7 @@ export function claudeCode({ env = process.env, program }: { readonly env?: Node
 	/** It was well at this time, and need not be asked again at once. */
 	let well = 0;
 	return {
-		id: "claude", name: "Claude Code", byHand: (session) => `claude --resume ${session}`,
+		id: "claude", name: "Claude Code", byHand: (session) => `claude --resume ${session}`, brings: [".claude", ".mcp.json"],
 		trouble: async () => {
 			if (Date.now() - well < 60_000) return undefined;
 			const found = await where();
@@ -116,10 +116,6 @@ function allowed({ ground, shut, fixed }: Job): string[] {
 	const mode = { copy: ["acceptEdits"], own: ["acceptEdits", "--setting-sources", "user"], theirs: ["manual", "--setting-sources", ""] } satisfies Record<Ground, string[]>;
 	return ["--settings", JSON.stringify(settings), "--permission-mode", ...mode[ground]];
 }
-
-const text = (v: unknown): string => typeof v === "string" ? v : v === undefined ? "" : JSON.stringify(v);
-/** Within its folder, from there; else in full. */
-const from = (folder: string, p: string): string => p.startsWith(folder + path.sep) ? path.relative(folder, p) : p;
 
 function doing(tool: string, input: Readonly<Record<string, unknown>>, folder: string): Doing {
 	const file = from(folder, text(input["file_path"] ?? input["notebook_path"]));

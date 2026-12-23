@@ -15,20 +15,23 @@ export interface Job {
 	readonly shut: readonly string[];
 	/** Not to be changed: what the person has there themselves. */
 	readonly fixed: readonly string[];
+	/** To be changed too, beside its folder: where git keeps what is committed in a copy. `fixed` within it still holds. */
+	readonly open: readonly string[];
 	/** Told to it and to whatever it starts, beside what every program is told. */
 	readonly env: Readonly<Record<string, string>>;
 }
 
-/** Something it may not do without the person. `run`: a command, `loose` when it is to run outside its sandbox. `change`: a
- *  file, with what goes and what comes. `reach`: a place in the internet. `other`: a tool of its own, by name. */
+/** Something it may not do without the person. `run`: a command, `loose` when it is to run outside its sandbox,
+ *  `net` when it is to have the internet in it. `change`: a file, with what goes and what comes. `reach`: a place in the internet. `other`: a tool of its own, by name. */
 export interface Ask {
 	readonly id: string;
 	readonly kind: "run" | "change" | "reach" | "other";
 	readonly what: string;
 	readonly loose?: boolean;
+	readonly net?: boolean;
 	readonly before?: string;
 	readonly after?: string;
-	/** What it was given, when `what` is only a name. */
+	/** What it was given, when `what` does not say all. */
 	readonly input?: string;
 }
 export interface Doing { readonly kind: "run" | "change" | "read" | "reach" | "think" | "help" | "other"; readonly what: string }
@@ -63,6 +66,8 @@ export interface Run {
 export interface Harness {
 	readonly id: string;
 	readonly name: string;
+	/** What in a repository makes it run something without asking. */
+	readonly brings: readonly string[];
 	/** Why it can be given nothing just now, if so. Costs nothing. */
 	readonly trouble: () => Promise<Trouble | undefined>;
 	readonly start: (job: Job, hear: (heard: Heard) => void) => Run;
