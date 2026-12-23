@@ -36,6 +36,8 @@ understood. You are credited with the finding unless you prefer otherwise.
   ([ADR-0004](docs/adrs/0004-its-own-folder-freely-yours-when-opened.md)).
 - **An address** that the Bot made up being opened without a yes, or anything on your computer or your network being read
   as if it were the web ([ADR-0005](docs/adrs/0005-an-address-can-carry-things-away.md)).
+- **Work handed to another program** beginning without a yes, changing your own checkout or your branches, pushing, or
+  being given a key or a sign-in ([ADR-0006](docs/adrs/0006-other-programs-are-hands.md)).
 - **Text the Bot has read** leading to one of the above.
 
 ## What is out of scope
