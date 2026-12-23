@@ -1,23 +1,27 @@
 // Oohki in its own window. What runs in a terminal runs here too, in a process of its own; the window is one more page that
-// looks at it and may do nothing a page may not.
+// looks at it and may do nothing a page may not, but for what is in page.cjs.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { app, BrowserWindow, dialog, Menu, nativeTheme, Notification, powerMonitor, session, shell, utilityProcess, type MenuItemConstructorOptions, type UtilityProcess } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, powerMonitor, session, shell, utilityProcess, type MenuItemConstructorOptions, type UtilityProcess } from "electron";
 import type { PageBot } from "../app/api.ts";
 import type { Word } from "../app/main.ts";
 import { eventsOf, heard } from "../web/heard.ts";
+import type { AtLogin } from "../web/login.ts";
 import { t } from "../web/texts.ts";
 import { calls, waiting, type Call } from "./calls.ts";
 
 const home = process.env["OOHKI_HOME"] ?? path.join(os.homedir(), ".oohki"), own = path.join(home, "window"), sizeFile = path.join(own, "size.json");
-/** For tests: all of it happens, and nobody sees it. */
-const unseen = process.env["OOHKI_UNSEEN"] === "1";
+/** For tests: all of it happens, and nobody sees it. "login": as if the Mac had opened it. */
+const unseen = !!process.env["OOHKI_UNSEEN"];
 
 let beside: UtilityProcess | null = null, window: BrowserWindow | null = null, address = "", ending = false;
+/** Opened by the Mac when they logged in, and not asked for yet: it is there, and out of their way. */
+let quiet = false;
 
 /** `to`: the conversation, and the line in it. */
 function show(to?: Pick<Call, "bot" | "line">): void {
+	quiet = false;
 	if (!address) return;
 	const place = to ? `/${to.bot}${to.line === undefined ? "" : `/${to.line}`}` : "";
 	if (window) {
@@ -29,11 +33,11 @@ function show(to?: Pick<Call, "bot" | "line">): void {
 	const size = fs.existsSync(sizeFile) ? JSON.parse(fs.readFileSync(sizeFile, "utf8")) as { width: number; height: number } : { width: 1320, height: 840 };
 	const w = window = new BrowserWindow({
 		...size, minWidth: 380, minHeight: 480, show: false, title: "Oohki", titleBarStyle: "hidden", trafficLightPosition: { x: 19, y: 23 },
-		backgroundColor: nativeTheme.shouldUseDarkColors ? "#0e0e0e" : "#ffffff", webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
+		backgroundColor: nativeTheme.shouldUseDarkColors ? "#0e0e0e" : "#ffffff", webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, ...(canOpenAtLogin ? { preload: path.join(import.meta.dirname, "page.cjs") } : {}) },
 	});
 	w.once("ready-to-show", () => { if (!unseen) w.show(); });
-	w.on("close", () => { const { width, height } = w.getNormalBounds(); fs.writeFileSync(sizeFile, JSON.stringify({ width, height })); });
-	w.on("closed", () => { window = null; });
+	// From here on it is of no use to anybody: wanted while it still closes, there is a new one.
+	w.on("close", () => { const { width, height } = w.getNormalBounds(); fs.writeFileSync(sizeFile, JSON.stringify({ width, height })); window = null; });
 	w.on("focus", seen);
 	w.webContents.on("did-navigate-in-page", seen);
 	void w.loadURL(address + place).catch(() => {});
@@ -63,8 +67,8 @@ async function follow(): Promise<void> {
 		try {
 			for await (const e of eventsOf(await fetch(`${origin}/api/live`, { headers: { authorization: `Bearer ${hash.slice(1)}` } }))) {
 				const now = heard(bots ?? [], e), wait = waiting(now), ids = new Set(wait.map((c) => c.id));
-				// What was there before the first look is in the window that opens now.
-				if (bots) for (const c of calls(bots, now)) call(c);
+				// What was there before the first look is in the window that opens now, if one does.
+				for (const c of bots ? calls(bots, now) : quiet ? waiting(now) : []) call(c);
 				bots = now;
 				away((c) => c.waits && !ids.has(c.id));
 				if (count === wait.length) continue;
@@ -75,6 +79,16 @@ async function follow(): Promise<void> {
 		await new Promise((r) => setTimeout(r, 1000));
 	}
 }
+
+/** Run from its sources, it would be Electron that the Mac opens. */
+const canOpenAtLogin = unseen || process.platform === "darwin" && app.isPackaged;
+/** The answer is what the Mac says afterwards, not what it was asked for. */
+ipcMain.handle("at-login", (e, yes?: boolean): AtLogin => {
+	if (e.senderFrame?.origin !== new URL(address).origin) throw new Error("This is not Oohki's page.");
+	if (yes !== undefined) app.setLoginItemSettings({ openAtLogin: yes });
+	const { status } = app.getLoginItemSettings();
+	return status === "enabled" ? "on" : status === "requires-approval" ? "asks" : "off";
+});
 
 /** The window stays with Oohki's own page. A link in an answer opens where the person opens links. */
 app.on("web-contents-created", (_, contents) => {
@@ -103,9 +117,10 @@ function start(): void {
 	Menu.setApplicationMenu(menu());
 	session.defaultSession.setPermissionRequestHandler((_c, _what, answer) => answer(false));
 	session.defaultSession.setPermissionCheckHandler(() => false);
+	quiet = unseen ? process.env["OOHKI_UNSEEN"] === "login" : canOpenAtLogin && app.getLoginItemSettings().wasOpenedAtLogin;
 	let wrong = "";
 	const child = beside = utilityProcess.fork(path.join(import.meta.dirname, "../app/main.ts"), [], { serviceName: "Oohki", stdio: "inherit", execArgv: ["--disable-warning=ExperimentalWarning"] });
-	child.on("message", (word: Word) => { if ("at" in word) { address = word.at; show(); void follow(); } else wrong = word.wrong; });
+	child.on("message", (word: Word) => { if ("at" in word) { address = word.at; if (!quiet) show(); void follow(); } else wrong = word.wrong; });
 	child.once("exit", () => {
 		beside = null;
 		if (!ending) { if (unseen) console.log(`ended: ${wrong}`); else dialog.showErrorBox(t.desktop.ended, wrong || t.desktop.endedMore); }

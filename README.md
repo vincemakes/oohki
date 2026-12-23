@@ -23,7 +23,8 @@ npm run desktop
 On a Mac, `npm run app` makes `dist/Oohki.app`, a program to keep. It is signed for your computer only. Closing the window
 ends nothing: Oohki goes on, and a click in the Dock brings it back. When something waits for your yes or has ended and
 you are not looking at it, your Mac tells you, and the number in the Dock is how many things wait. The Mac asks once
-whether it may. What it shows, a locked screen shows too, unless you have set your Mac otherwise.
+whether it may. What it shows, a locked screen shows too, unless you have set your Mac otherwise. In Settings
+you can have Oohki open when you log in: it then waits in the Dock, without a window, until you want it.
 
 Without a window, `npm start` prints an address to open in a browser, all of it. Use one or the other: only one Oohki at a
 time works on a folder. Everything it keeps is in `~/.oohki`; keys are in your Mac's keychain.
