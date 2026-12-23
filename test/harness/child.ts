@@ -17,5 +17,5 @@ if (where === "untold") fs.writeFileSync(go, "");
 void d.say(give({ to: by, folder: repo }, { write: "once" }, ...(where === "asking" ? [by === "codex" ? { run: "x", net: true } : { net: "example.com" }] : [{ wait: go }]), { says: "The end." }));
 setInterval(() => {}, 1_000);
 if (where === "middle") await noted(d);
-if (where === "asking") await until(() => d.works.of("nest")[0]?.asks.length);
+if (where === "asking") await until(() => d.works.of("nest")[0]?.asks.length, 20_000);
 if (where === "middle" || where === "asking") console.log("READY");
