@@ -16,7 +16,8 @@
 		"desktop": "node scripts/build.ts && electron .",
 		"app": "node scripts/app.ts",
 		"check": "tsc --noEmit && tsc --noEmit -p src/web && node scripts/check-layers.ts && node scripts/check-names.ts && node scripts/check-cjk.ts",
-		"test": "node --test --test-concurrency=4 --test-timeout=60000 \"test/**/*.test.ts\""
+		"test": "node --test --test-concurrency=4 --test-timeout=60000 \"test/**/*.test.ts\"",
+		"test:quiet": "node --test --test-concurrency=4 --test-timeout=60000 \"test/*.test.ts\" \"test/{app,bot}/*.test.ts\""
 	},
 	"devDependencies": {
 		"@types/node": "^22.0.0",

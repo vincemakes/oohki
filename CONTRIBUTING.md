@@ -25,7 +25,7 @@ Types: `feat`, `fix`, `refactor` (state why behaviour is unchanged), `test`, `do
 
 - TypeScript, Node 22.18+. Node runs the sources as they are: no build step for the server side.
 - `src/bot` is the Bot layer. It uses Node, kiso and itself, never the rest of Oohki; `npm run check` enforces it.
-- `npm install` turns on a pre-push hook that runs what CI runs.
+- `npm install` turns on a pre-push hook that runs what CI runs, except the tests that open a browser or a window. CI runs those; `npm test` runs them all.
 - Use kiso through its published packages and public APIs only; never copy kiso code or reach into its internals.
 - Everything in the repository is English: code, comments, tests, docs, commit messages. The one exception is
   `README.zh.md`. A test that needs Chinese, Japanese or Korean writes it as escapes (`\u4e2d`). `npm run check` enforces it.
