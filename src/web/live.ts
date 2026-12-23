@@ -62,12 +62,15 @@ export async function ask<K extends keyof Requests>(what: K, body: Requests[K]):
 	return answer as Answers[K];
 }
 
-export async function older(): Promise<void> {
+/** `before`: called when the earlier lines are here and not yet shown. */
+export async function older(before: () => void): Promise<void> {
 	const first = known.turns[0];
 	if (!first) return;
 	const { turns, more } = await ask("older", { before: first.id });
 	// Whatever came meanwhile stays: these are all from before the first line of now.
-	if (known.turns[0]?.id === first.id) now({ turns: [...turns, ...known.turns], more });
+	if (known.turns[0]?.id !== first.id) return;
+	before();
+	now({ turns: [...turns, ...known.turns], more });
 }
 
 function hear(e: LiveEvent): void {

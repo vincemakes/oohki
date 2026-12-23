@@ -64,10 +64,11 @@ test("lines behind a card can be taken back, and Stop stops what is under way", 
 test("the end stays in view while it grows; earlier lines load above without a jump; nothing is wider than a phone", async () => {
 	const { page, a, say, end } = await set((m) => `${lastSaid(m)}: ${"word ".repeat(120)}${"x".repeat(300)}`); for (let i = 1; i <= 45; i++) a.oohki.bots.say("oohki", `line ${i}`); await a.oohki.bots.quiet(); await page.reload(); await page.getByText("line 45", { exact: true }).waitFor();
 	const gap = () => page.locator(".thread").evaluate((v) => v.scrollHeight - v.scrollTop - v.clientHeight); await say("the last"); await until(() => a.oohki.bots.turns("oohki").at(-1)!.state === "done"); await until(async () => Math.abs(await gap()) < 3);
-	for (const width of [360, 1000]) { await page.setViewportSize({ width, height: 640 }); await page.waitForTimeout(150); assert.ok(Math.abs(await gap()) < 3, `still at the end when the window is ${width} wide`); }
+	// It ends narrower than it began: what was measured before the window changed no longer holds.
+	for (const width of [1200, 360]) { await page.setViewportSize({ width, height: 640 }); await page.waitForTimeout(150); assert.ok(Math.abs(await gap()) < 3, `still at the end when the window is ${width} wide`); }
 	assert.equal(await page.getByText("line 2", { exact: true }).count(), 0); const first = page.getByText("line 7", { exact: true }); await page.locator(".thread").evaluate((v) => { v.scrollTop = 0; }); const at = (await first.boundingBox())!.y;
-	await page.getByRole("button", { name: "Show earlier" }).click(); await page.getByText("line 2", { exact: true }).waitFor({ state: "attached" }); assert.ok(Math.abs((await first.boundingBox())!.y - at) < 60);
-	await page.setViewportSize({ width: 360, height: 640 }); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".oo, .me")].every((e) => e.getBoundingClientRect().right <= innerWidth))); await end();
+	await page.getByRole("button", { name: "Show earlier" }).click(); await page.getByText("line 2", { exact: true }).waitFor({ state: "attached" }); const moved = Math.round((await first.boundingBox())!.y - at); assert.ok(Math.abs(moved) < 60, `moved ${moved} px`);
+	assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".oo, .me")].every((e) => e.getBoundingClientRect().right <= innerWidth))); await end();
 });
 
 test("a page without the token says what to do and can do nothing", async () => {

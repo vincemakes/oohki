@@ -23,7 +23,9 @@ export function Thread({ known, choose }: { readonly known: Known; readonly choo
 		sized.observe(v);
 		return () => sized.disconnect();
 	}, []);
-	const more = async (): Promise<void> => { if (!loading.current) { loading.current = true; await older().catch(() => {}); loading.current = false; } };
+	// The height of the last change is no longer right once the window or an opened step has changed it.
+	const measure = (): void => { before.current.height = view.current!.scrollHeight; };
+	const more = async (): Promise<void> => { if (!loading.current) { loading.current = true; await older(measure).catch(() => {}); loading.current = false; } };
 	return (
 		<div className="thread" ref={view} onScroll={(e) => { const v = e.currentTarget; if (sizeOf(v) === size.current) atEnd.current = v.scrollHeight - v.scrollTop - v.clientHeight < 60; }}>
 			<div className="col">
