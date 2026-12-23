@@ -32,7 +32,8 @@ const en = {
 	problemElse: "The model service answered with an error. Your line is kept.",
 	hideSide: "Show only the figures", showSide: "Show the names too", hidePanel: "Close", showPanel: "Details", about: (name: string) => `About ${name}`,
 	chief: "Chief", bots: "Bots", unread: "New", search: "Search", foundNone: "Nothing found.", toBot: (name: string) => `You, to ${name}`,
-	settings: { title: "Settings", look: "Appearance", looks: { system: "System", light: "Light", dark: "Dark" }, model: "Model", another: "Change", close: "Done" },
+	settings: { title: "Settings", look: "Appearance", looks: { system: "System", light: "Light", dark: "Dark" }, model: "Model", another: "Change", close: "Done",
+		login: "Open when you log in", loginMore: "It waits in the Dock and opens no window by itself.", loginAsks: "Your Mac has this switched off. Allow Oohki in System Settings, General, Login Items.", loginRefused: "Your Mac did not take it. You can add Oohki yourself in System Settings, General, Login Items." },
 	local: "Local", you: "You", on: "On it:", sayHi: "Say what you need",
 	/** What it waits for, in a few words. */
 	wants: { open_folder: (p) => `Wants to look into ${p}`, write_file: (p) => `Wants to write ${p}`, edit_file: (p) => `Wants to change ${p}`, run: () => "Wants to run a command", read_page: (p) => `Wants to read ${p}`, hand_over: (p) => `Wants to hand over \u201c${p}\u201d`, reach: (p) => `Wants to reach ${p}`, use_tool: (p) => `Wants to use \u201c${p}\u201d`, remember: () => "Wants to keep something", forget: () => "Wants to forget something" } as Readonly<Record<string, (place: string) => string>>,
