@@ -16,5 +16,6 @@
 		"verbatimModuleSyntax": true,
 		"skipLibCheck": true
 	},
-	"include": ["src", "scripts", "test"]
+	"include": ["src", "scripts", "test"],
+	"exclude": ["src/web", "test/web"]
 }

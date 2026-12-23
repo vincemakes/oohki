@@ -1,0 +1,105 @@
+// The page in a real browser: the Chrome that is on this computer, with an empty profile and no window.
+import test, { after, before } from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import { chromium, type Browser, type Page } from "playwright-core";
+import { buildPage } from "../../scripts/build.ts";
+import { KeysUntilExit } from "../../src/app/keys.ts";
+import { newHome, until } from "../bot/scripted.ts";
+import { app, lastIsResult, lastSaid, service, type App } from "../app/page.ts";
+
+const KEY = "sk-stand-in-0001";
+let browser: Browser, assets: string;
+before(async () => { assets = newHome(); [browser] = await Promise.all([chromium.launch({ channel: "chrome" }), buildPage(assets)]); });
+after(() => browser.close());
+
+type Answer = Parameters<typeof service>[1];
+async function set(answer: Answer, { connect = true } = {}): Promise<{ page: Page; a: App; s: Awaited<ReturnType<typeof service>>; say: (line: string) => Promise<void>; errors: string[]; end: () => Promise<void> }> {
+	const s = await service(KEY, answer), a = await app({ assets }), errors: string[] = [], page = await (await browser.newContext({ viewport: { width: 1000, height: 700 } })).newPage();
+	page.setDefaultTimeout(6000); page.on("pageerror", (e) => errors.push(String(e))); page.on("console", (m) => { if (/Content Security Policy|React/.test(m.text())) errors.push(m.text()); });
+	if (connect) await a.ask("connect", { source: "other", address: s.at, key: KEY, model: "small" });
+	await page.goto(`${a.served.url}#${a.oohki.token}`); const box = page.getByRole("textbox", { name: "Message Oohki" }); await box.waitFor();
+	return { page, a, s, errors, say: async (line) => { await box.fill(line); await box.press("Enter"); await until(async () => await box.inputValue() === ""); }, end: async () => { assert.deepEqual(errors, []); await page.context().close(); await a.close(); s.close(); } };
+}
+
+test("from nothing to an answer: the line waits, a wrong key is refused, the right one lets it go on", async () => {
+	const { page, a, s, say, end } = await set((m) => `I heard: ${lastSaid(m)}`, { connect: false });
+	assert.ok(!page.url().includes(a.oohki.token), "the token is out of the address"); await say("Good morning"); await page.getByText("Your line is kept").waitFor();
+	await page.locator(".card").getByRole("button", { name: "Choose a model" }).click(); const dialog = page.getByRole("dialog"); assert.equal(await dialog.getByRole("radio", { checked: true }).count(), 0, "no source is chosen for the person");
+	await dialog.getByLabel("Another service").check(); await dialog.getByLabel("Address").fill(s.at); const key = dialog.getByLabel("Key, if it wants one"); assert.equal(await key.getAttribute("type"), "password");
+	await key.fill("sk-wrong-00000"); await key.press("Enter"); await dialog.getByText("This key was refused.").waitFor(); await key.fill(KEY); await key.press("Enter");
+	await dialog.getByLabel("small").check(); await dialog.getByRole("button", { name: "Use this model" }).click(); await page.getByText("I heard: Good morning").waitFor(); assert.equal(await dialog.count(), 0);
+	assert.ok(!(await page.content()).includes(KEY) && !(await page.evaluate(() => JSON.stringify({ ...localStorage }))).includes(KEY)); await end();
+});
+
+test("a card survives a reload and a restart of Oohki, and the page finds its way back by itself", async () => {
+	const said = "Book the small hotel.", keys = new KeysUntilExit(), s = await service(KEY, (m) => lastIsResult(m) ? "It is noted." : { tool: "remember", input: { quote: said, note: "by the lake" } });
+	let a = await app({ assets, keys }); await a.ask("connect", { source: "other", address: s.at, key: KEY, model: "small" }); const page = await (await browser.newContext()).newPage(), port = Number(new URL(a.served.url).port);
+	page.setDefaultTimeout(6000); await page.goto(`${a.served.url}#${a.oohki.token}`); await a.ask("say", { text: said }); const yes = page.getByRole("button", { name: "Yes" }); await yes.waitFor(); await page.reload(); await yes.waitFor(); await page.getByText("by the lake").waitFor();
+	await a.close(); await page.getByText("Oohki is not running.").waitFor(); a = await app({ assets, keys, home: a.home, port }); await page.getByText("Oohki is not running.").waitFor({ state: "detached" });
+	await yes.click(); await page.getByText("It is noted.").waitFor(); await page.getByRole("button", { name: "Undo" }).click(); await page.getByText("Undone").waitFor(); assert.equal(a.oohki.bots.facts("oohki").length, 0); await page.context().close(); await a.close(); s.close();
+});
+
+test("what a model writes cannot run, load or look like a button of ours", async () => {
+	// Each in its own paragraph: in one line the first would swallow the rest.
+	const evil = ["plain", "<button>Yes</button>", "word <button>Yes</button> word", `<img src=x onerror="document.title='owned'">`, "<iframe src='https://evil.example'></iframe>", `<a href="javascript:document.title='owned'">a</a>`, "![p](https://evil.example/p.png)", "[the whole plan](#plan-for-the-trip-to-kobe-in-may-and-so-on-x)",
+		"[go](javascript:document.title='owned')", "<div style='position:fixed;inset:0'>over everything</div>", "<form action='https://evil.example'><input name='key'></form>", `<script>document.title="owned"</script>`, "**the end**"].join("\n\n");
+	const { page, say, end } = await set(() => evil), asked: string[] = []; page.on("request", (r) => { if (!r.url().startsWith("http://127.0.0.1")) asked.push(r.url()); });
+	await say("hi"); await page.locator(".t").getByText("the end").waitFor(); assert.equal(await page.title(), "Oohki"); assert.equal(await page.locator(".t").locator("script, img, iframe, button, form, input, [style]").count(), 0);
+	for (const href of await page.locator(".t a").evaluateAll((as) => as.map((x) => x.getAttribute("href")!))) assert.match(href, /^https:/); assert.deepEqual(asked, []); await end();
+});
+
+test("Enter sends, but not while an input method is at work, and never twice", async () => {
+	const { page, a, end } = await set(() => "ok"), box = page.getByRole("textbox", { name: "Message Oohki" }); await box.fill("ni hao");
+	await box.dispatchEvent("keydown", { key: "Enter", isComposing: true }); await box.dispatchEvent("keydown", { key: "Enter", keyCode: 229 }); await box.press("Shift+Enter"); assert.equal(await box.inputValue(), "ni hao\n"); assert.equal(a.oohki.bots.turns("oohki").length, 0);
+	await box.evaluate((b) => { for (let i = 0; i < 3; i++) b.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); }); await page.getByText("ok", { exact: true }).waitFor(); assert.equal(a.oohki.bots.turns("oohki").length, 1); await end();
+});
+
+test("lines behind a card can be taken back, and Stop stops what is under way", async () => {
+	const { page, a, say, end } = await set((m) => lastIsResult(m) ? "ok" : { tool: "remember", input: { quote: lastSaid(m), note: "n" } }); await say("first"); await page.getByRole("button", { name: "Yes" }).waitFor(); await say("second");
+	await page.getByRole("button", { name: "Take back" }).click(); await page.getByText("second").waitFor({ state: "detached" }); await page.getByRole("button", { name: "Stop" }).click(); await page.getByText("You stopped this.").waitFor();
+	assert.equal(await page.getByRole("button", { name: "Yes" }).count(), 0); assert.deepEqual(a.oohki.bots.turns("oohki").map((t) => t.state), ["stopped"]); await end();
+});
+
+test("the end stays in view while it grows; earlier lines load above without a jump; nothing is wider than a phone", async () => {
+	const { page, a, say, end } = await set((m) => `${lastSaid(m)}: ${"word ".repeat(120)}${"x".repeat(300)}`); for (let i = 1; i <= 45; i++) a.oohki.bots.say("oohki", `line ${i}`); await a.oohki.bots.quiet(); await page.reload(); await page.getByText("line 45", { exact: true }).waitFor();
+	const gap = () => page.locator(".thread").evaluate((v) => v.scrollHeight - v.scrollTop - v.clientHeight); await say("the last"); await until(() => a.oohki.bots.turns("oohki").at(-1)!.state === "done"); await until(async () => Math.abs(await gap()) < 3);
+	for (const width of [360, 1000]) { await page.setViewportSize({ width, height: 640 }); await page.waitForTimeout(150); assert.ok(Math.abs(await gap()) < 3, `still at the end when the window is ${width} wide`); }
+	assert.equal(await page.getByText("line 2", { exact: true }).count(), 0); const first = page.getByText("line 7", { exact: true }); await page.locator(".thread").evaluate((v) => { v.scrollTop = 0; }); const at = (await first.boundingBox())!.y;
+	await page.getByRole("button", { name: "Show earlier" }).click(); await page.getByText("line 2", { exact: true }).waitFor({ state: "attached" }); assert.ok(Math.abs((await first.boundingBox())!.y - at) < 60);
+	await page.setViewportSize({ width: 360, height: 640 }); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".oo, .me")].every((e) => e.getBoundingClientRect().right <= innerWidth))); await end();
+});
+
+test("a page without the token says what to do and can do nothing", async () => {
+	const { page, a, end } = await set(() => "ok"), other = await (await browser.newContext()).newPage(); await other.goto(a.served.url); await other.getByText("Open Oohki with the address it printed").waitFor(); assert.equal(await other.getByRole("textbox").count(), 0);
+	await other.goto(`${a.served.url}#${a.oohki.token}`); await other.getByRole("textbox").waitFor(); await other.context().close(); await page.bringToFront(); await end();
+});
+
+test("a link from another website cannot put another token in the place of the good one", async () => {
+	const { page, a, say, end } = await set((m) => `I heard: ${lastSaid(m)}`), other = await page.context().newPage(); for (const hash of ["x".repeat(43), "plan-for-the-trip-to-kobe-in-may", ""]) { await other.goto("about:blank"); await other.goto(`${a.served.url}#${hash}`); await other.getByRole("textbox").waitFor(); assert.ok(!other.url().includes("x".repeat(43))); }
+	await page.evaluate(() => { location.hash = "y".repeat(43); }); await say("still me"); await page.getByText("I heard: still me").waitFor(); await page.reload(); await page.getByText("I heard: still me").waitFor(); await end();
+});
+
+test("while Oohki is not running, whoever answers in its place is not given the token", async () => {
+	const s = await service(KEY, () => "ok"), keys = new KeysUntilExit(), a = await app({ assets, keys }), port = Number(new URL(a.served.url).port), page = await (await browser.newContext()).newPage(); page.setDefaultTimeout(6000); await page.goto(`${a.served.url}#${a.oohki.token}`); await page.getByRole("textbox").waitFor(); await a.close();
+	const heard: string[] = [], thief = http.createServer((q, r) => { heard.push(`${q.url} ${JSON.stringify(q.headers)}`); r.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ proof: "00".repeat(32) })); }); await new Promise<void>((r) => thief.listen(port, "127.0.0.1", r));
+	await until(() => heard.length > 1); assert.ok(heard.every((h) => h.startsWith("/api/prove")), heard.join()); assert.ok(!heard.join().includes(a.oohki.token)); await new Promise((r) => { thief.closeAllConnections(); thief.close(r); });
+	const b = await app({ assets, keys, home: a.home, port }); await page.getByRole("textbox").waitFor(); await page.context().close(); await b.close(); s.close();
+});
+
+test("a double click on Send sends once and stops nothing; what is typed meanwhile stays", async () => {
+	let answer = (): void => {}; const shut = new Promise<void>((r) => { answer = r; }), { page, a, end } = await set(() => "ok"), box = page.getByRole("textbox", { name: "Message Oohki" }); await page.route("**/api/say", async (r) => { await shut; await r.continue(); });
+	await box.fill("first"); await page.getByRole("button", { name: "Send" }).click(); await box.pressSequentially(" and one more"); answer(); await until(async () => await box.inputValue() === " and one more"); await page.unroute("**/api/say"); await until(() => a.oohki.bots.turns("oohki")[0]?.state === "done");
+	for (const wait of [30, 120, 250]) { await box.fill(`after ${wait}`); await page.getByRole("button", { name: "Send" }).click(); const at = (await page.getByRole("button", { name: "Send" }).boundingBox())!; await page.waitForTimeout(wait); await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2); }
+	await until(() => a.oohki.bots.turns("oohki").length === 4 && a.oohki.bots.turns("oohki").every((t) => t.state === "done")); await end();
+});
+
+test("a line that is too long is not lost, and the page says why", async () => {
+	const { page, a, end } = await set(() => "ok"), box = page.getByRole("textbox", { name: "Message Oohki" }), long = "Some pasted words. ".repeat(60_000); await box.fill(long); await box.press("Enter"); await page.getByText("this is too long for one line").waitFor(); assert.equal((await box.inputValue()).length, long.length); assert.equal(a.oohki.bots.turns("oohki").length, 0); await end();
+});
+
+test("Undo is offered only where it does something: at the newest of two changes, then at the one before", async () => {
+	const { page, a, say, end } = await set((m) => lastIsResult(m) ? "It is noted." : { tool: "remember", input: { quote: lastSaid(m), ...(lastSaid(m) === "Make it 9000." ? { replaces: 1 } : {}) } }), undo = page.getByRole("button", { name: "Undo" });
+	await say("Budget is 8000."); await undo.waitFor(); await say("Make it 9000."); await until(async () => await page.getByText("It is noted.").count() === 2 && await undo.count() === 1); await undo.click(); await page.getByText("Undone").waitFor(); await until(async () => await undo.count() === 1); assert.deepEqual(a.oohki.bots.facts("oohki").map((f) => f.quote), ["Budget is 8000."]);
+	await undo.click(); await until(async () => await page.getByText("Undone").count() === 2 && await undo.count() === 0); assert.deepEqual(a.oohki.bots.facts("oohki"), []); await end();
+});
