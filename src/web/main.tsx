@@ -52,7 +52,7 @@ function App(): ReactNode {
 					<button className="pill" title={t.about(bot.name)} aria-expanded={panel.shown} onClick={() => panel.show(!panel.shown)}><Figure mood={mood} size={24} /><b>{bot.name}</b><span className={`stat ${mood}`} role="status"><i />{t[mood]}</span></button>
 					{!panel.shown && <button className="tool" aria-label={t.showPanel} title={t.showPanel} onClick={() => panel.show(true)}><Icon name="panel" /></button>}
 				</div>
-				{first ? <Hello bot={bot} chief={bot.id === known.bots[0]!.id} /> : <Talk key={bot.id} bot={bot} line={at.line} choose={choose} />}
+				{first ? <Hello bot={bot} chief={bot.id === known.bots[0]!.id} /> : <Talk key={bot.id} bot={bot} line={at.line} canReveal={known.canReveal} choose={choose} />}
 				<Composer key={`to ${bot.id}`} known={known} bot={bot} mood={mood} first={first} />
 			</main>
 			{panel.shown && <Panel key={`of ${bot.id}`} known={known} bot={bot} mood={mood} over={panel.over} go={go} hide={() => panel.show(false)} />}

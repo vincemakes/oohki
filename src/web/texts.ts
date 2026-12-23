@@ -1,10 +1,11 @@
 // Everything the page says. Another language is another object of this shape.
-import type { Colour } from "../app/api.ts";
+import type { Colour, PageRunning } from "../app/api.ts";
 
 const en = {
 	lang: "en",
 	ready: "Ready", working: "Working", needsYou: "Needs you", noModel: "No model yet", away: "Not running",
 	today: "Today", yesterday: "Yesterday",
+	seconds: (n: number) => `${n} s`, minutes: (n: number) => `${n} min`, hours: (h: number, m: number) => `${h} h ${m} min`,
 	hello: (name: string) => `Hi, I\u2019m ${name}.`,
 	helloMore: "Say what you need. It is one conversation that goes on.", helloOther: "Say what you need.",
 	/** What it can do today, to begin with. They go into the box, not off. */
@@ -29,7 +30,7 @@ const en = {
 	settings: { title: "Settings", look: "Appearance", looks: { system: "System", light: "Light", dark: "Dark" }, model: "Model", another: "Change", close: "Done" },
 	local: "Local", you: "You", on: "On it:", sayHi: "Say what you need",
 	/** What it waits for, in a few words. */
-	wants: { open_folder: (p) => `Wants to look into ${p}`, write_file: (p) => `Wants to write ${p}`, edit_file: (p) => `Wants to change ${p}`, run: () => "Wants to run a command", read_page: (p) => `Wants to read ${p}`, remember: () => "Wants to keep something", forget: () => "Wants to forget something" } as Readonly<Record<string, (place: string) => string>>,
+	wants: { open_folder: (p) => `Wants to look into ${p}`, write_file: (p) => `Wants to write ${p}`, edit_file: (p) => `Wants to change ${p}`, run: () => "Wants to run a command", read_page: (p) => `Wants to read ${p}`, hand_over: (p) => `Wants to hand over \u201c${p}\u201d`, remember: () => "Wants to keep something", forget: () => "Wants to forget something" } as Readonly<Record<string, (place: string) => string>>,
 	wantsElse: () => "Wants your yes",
 	newBot: "New bot", newBotMore: "It has its own conversation, its own memory and its own folder. It sees nothing of the others.",
 	name: "Name", does: "What is it there for?", doesHint: "Say it in your own words", colour: "Colour", cancel: "Cancel", create: "Create",
@@ -68,10 +69,37 @@ const en = {
 		runChanges: (places: string) => `It can change and delete what is in ${places}.`,
 		runNetwork: "It can use the internet, and send there whatever it can read.",
 	},
+	/** Work that is handed to another program. `by`: its name. */
+	work: {
+		asks: (name: string, by: string) => `${name} wants to hand this to ${by}`, asksElse: (name: string) => `${name} wants to hand this over`,
+		plan: "It works by itself, on your own plan with them.",
+		copy: (place: string) => `It works in a copy of ${place}, on a new branch. Your own files stay as they are, and nothing is pushed or merged.`,
+		own: (name: string) => `It works in ${name}\u2019s own folder and does not ask for each change there.`,
+		theirs: (place: string) => `It works in ${place} itself and asks before it changes anything.`,
+		goesOn: "It goes on with earlier work.",
+		unsaved: (n: number) => n === 1 ? "One file has changes that you have not committed. The copy is without them." : `${n} files have changes that you have not committed. The copy is without them.`,
+		brings: (by: string) => `This repository has its own settings for ${by}. What they tell it to run, it runs without asking.`,
+		cannot: "As things are now, this cannot be begun.",
+		running: "Handed over", waits: "Waits for you", stopping: "Stopping\u2026", wants: (by: string) => `${by} needs your yes`,
+		doing: { run: (x) => `Running ${x}`, change: (x) => `Changing ${x}`, read: (x) => `Reading ${x}`, reach: (x) => `Looking at ${x}`, think: () => "Thinking", help: (x) => `Has a helper at work: ${x}`, other: (x) => `Using ${x}` } as Readonly<Record<PageRunning["doing"]["kind"], (what: string) => string>>,
+		forWork: (title: string) => `For \u201c${title}\u201d.`,
+		run: (by: string) => `${by} wants to run a command`, loose: "Outside its sandbox: it could do whatever you can do on this computer.",
+		change: (by: string, place: string) => `${by} wants to change ${place}`,
+		reach: (by: string, host: string) => `${by} wants to reach ${host}`, reachWhy: "Whatever it can read could be sent there.",
+		other: (by: string, tool: string) => `${by} wants to use \u201c${tool}\u201d`,
+		changed: (n: number) => n === 1 ? "One file changed" : `${n} files changed`, nothing: "No file changed", on: "on the branch",
+		kept: (commits: number, loose: number) => [commits ? `${commits} ${commits === 1 ? "commit" : "commits"}` : "Nothing is committed", ...(loose && commits ? [`${loose} ${loose === 1 ? "file" : "files"} not committed`] : [])].join(", ") + ".",
+		more: "What it says, and its files", andMore: (n: number) => `and ${n} more`, show: "Show the folder", byHand: "To go on yourself, in a terminal:",
+		used: (steps: number, tokens: number, kept: number) => `Took ${steps} ${steps === 1 ? "step" : "steps"} and ${tokens.toLocaleString("en")} tokens${kept ? `, and ${kept.toLocaleString("en")} more from its cache` : ""}, by its own count.`,
+		problem: {
+			missing: (by) => `${by} is not installed on this computer, or Oohki cannot find it.`,
+			signed_out: (by) => `${by} is not signed in. Open a terminal, start it there and sign in, then say that it can go on.`,
+		} as Readonly<Record<string, (by: string) => string>>,
+	},
 	insteadOf: "Instead of", itsNote: "Its note", itsWords: "In its words:",
 	kept: "Kept", keptInstead: "Kept, instead of", forgot: "No longer kept", undo: "Undo", undone: "Undone",
 	/** What a step did; what it was to do, when it has not; and what it is doing. */
-	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Look into"], run: ["Ran", "Run", "Running"], read_page: ["Read", "Read", "Reading"] } as Readonly<Record<string, readonly [string, string, string]>>,
+	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Look into"], run: ["Ran", "Run", "Running"], read_page: ["Read", "Read", "Reading"], hand_over: ["Handed over", "Hand over", "Handing over"] } as Readonly<Record<string, readonly [string, string, string]>>,
 	/** Several steps in one line. */
 	many: {
 		read_file: (n) => `read ${n === 1 ? "a file" : `${n} files`}`, write_file: (n) => `wrote ${n === 1 ? "a file" : `${n} files`}`, edit_file: (n) => `changed ${n === 1 ? "a file" : `${n} files`}`,

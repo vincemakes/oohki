@@ -1,12 +1,13 @@
 // What travels between the page and the server. Types, and one list both sides go by.
 import type { Problem, Step, Turn } from "../bot/index.ts";
+import type { Look, Running, Work } from "../harness/works.ts";
 
 export interface PageStep extends Step {
 	/** What this step did to memory; `undone` once the person took it back, `undoable` while nothing has changed it since. */
 	readonly memory?: { readonly added?: string; readonly removed?: string; readonly undone: boolean; readonly undoable: boolean };
 	/** The kept fact a waiting card is about. */
 	readonly concerns?: string;
-	/** The file, folder or web address it is about, as the person would write it. */
+	/** The file, folder or web address it is about, as the person would write it. Of work to hand over, what it is called. */
 	readonly place?: string;
 	/** The site that address is on. */
 	readonly site?: string;
@@ -17,7 +18,17 @@ export interface PageStep extends Step {
 	/** The folders a command would change something in. */
 	readonly changes?: readonly string[];
 }
-export type PageTurn = Omit<Turn, "steps"> & { readonly steps: readonly PageStep[] };
+/** `work`: that has ended, when this is where it was told. */
+export type PageTurn = Omit<Turn, "steps"> & { readonly steps: readonly PageStep[]; readonly work?: PageWork };
+
+/** Work that was handed to another program. `by`: its name. `folder`: as the person would write it. */
+export interface PageWork extends Pick<Work, "id" | "title" | "ground" | "folder" | "state" | "halted" | "begun" | "ended" | "says" | "problem" | "used" | "changed"> {
+	readonly by: string;
+	readonly branch?: string;
+	/** What to type to go on with it without Oohki. */
+	readonly byHand?: string;
+}
+export type PageRunning = PageWork & Pick<Running, "doing" | "asks">;
 
 /** Where models come from. `key`: whether it wants one. `address`: where it is, when the person may say. */
 export interface PageSource {
@@ -38,7 +49,7 @@ export type Colour = (typeof COLOURS)[number];
 /** Who a Bot is. `does`: what it is there for, in the person's words. */
 export interface PageFace { readonly id: string; readonly name: string; readonly does: string; readonly colour: Colour }
 /** `more`: there are turns before these. */
-export interface PageBot extends PageFace { readonly holds: PageHolds; readonly turns: readonly PageTurn[]; readonly more: boolean }
+export interface PageBot extends PageFace { readonly holds: PageHolds; readonly turns: readonly PageTurn[]; readonly more: boolean; /** Under way now. */ readonly works: readonly PageRunning[] }
 /** Where something was said. */
 export interface PageFound { readonly bot: string; readonly line: number; readonly at: number; readonly byBot: boolean; readonly text: string }
 export interface PageModel { readonly source: string; readonly model: string; readonly address?: string }
@@ -49,6 +60,7 @@ export type LiveEvent =
 	| { readonly type: "turn"; readonly bot: string; readonly turn: PageTurn }
 	| { readonly type: "gone"; readonly id: number }
 	| { readonly type: "holds"; readonly bot: string; readonly holds: PageHolds }
+	| { readonly type: "works"; readonly bot: string; readonly works: readonly PageRunning[] }
 	/** A new Bot, or one that is another now. */
 	| { readonly type: "bot"; readonly bot: PageFace }
 	| { readonly type: "left"; readonly bot: string }
@@ -74,6 +86,14 @@ export interface Requests {
 	"find": { readonly text: string };
 	"hire": Omit<PageFace, "id">;
 	"change": PageFace;
+	/** What a waiting card to hand work over would mean: `line` and `step` say which. */
+	"look": To & { readonly line: number; readonly step: number };
+	/** Answer what a program asks for in its work, */
+	"allow": To & { readonly work: number; readonly ask: string; readonly yes: boolean };
+	/** stop that work, */
+	"halt": To & { readonly work: number };
+	/** or show the folder it is done in. */
+	"show": To & { readonly work: number };
 	/** Let a Bot go. Not the chief, and not while it is at work. */
 	"dismiss": { readonly bot: string };
 }
@@ -92,6 +112,10 @@ export interface Answers {
 	"find": { readonly found: readonly PageFound[] };
 	"hire": { readonly id: string };
 	"change": { readonly ok: boolean };
+	"look": { readonly look: Look | null };
+	"allow": { readonly ok: boolean };
+	"halt": { readonly ok: boolean };
+	"show": { readonly ok: boolean };
 	"dismiss": { readonly ok: boolean };
 }
 export interface Refusal { readonly error: Problem }

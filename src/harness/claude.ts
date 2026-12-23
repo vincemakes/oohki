@@ -16,7 +16,7 @@ export function claudeCode({ env = process.env, program }: { readonly env?: Node
 	/** It was well at this time, and need not be asked again at once. */
 	let well = 0;
 	return {
-		id: "claude", name: "Claude Code",
+		id: "claude", name: "Claude Code", byHand: (session) => `claude --resume ${session}`,
 		trouble: async () => {
 			if (Date.now() - well < 60_000) return undefined;
 			const found = await where();

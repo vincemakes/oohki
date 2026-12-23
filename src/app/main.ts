@@ -18,7 +18,7 @@ try {
 	const on = (port: number) => serve({ oohki, assets: path.join(import.meta.dirname, "../../dist/web"), port });
 	// Always the same address, so that an open page finds its way back. Any other will do when that one is not free.
 	const served = await on(Number(wanted ?? PORT)).catch((e: unknown) => { if (wanted === undefined && isTaken(e)) return on(0); throw e; });
-	oohki.bots.start();
+	oohki.start();
 	// Behind the #, the token stays in the browser: it is in no request line and no log.
 	const at = `${served.url}#${oohki.token}`;
 	if (window) window.postMessage({ at }); else console.log(`Oohki is at ${at}`);
@@ -27,7 +27,7 @@ try {
 		if (ending) process.exit(1);
 		ending = true;
 		await served.close();
-		await oohki.bots.close();
+		await oohki.close();
 		process.exit(0);
 	};
 	process.on("SIGINT", end);

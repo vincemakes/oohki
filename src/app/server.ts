@@ -32,20 +32,21 @@ class Refused extends Error {
 const text = (v: unknown): string => { if (typeof v !== "string") throw new Refused(400, "bad_request", "text expected"); return v; };
 const maybe = (v: unknown): string | undefined => v === undefined || v === null || v === "" ? undefined : text(v);
 const number = (v: unknown): number => { if (typeof v !== "number" || !Number.isSafeInteger(v)) throw new Refused(400, "bad_request", "a number expected"); return v; };
+const sure = (v: unknown): boolean => { if (typeof v !== "boolean") throw new Refused(400, "bad_request", "yes or no expected"); return v; };
 
 type Handlers = { readonly [K in keyof Requests]: (body: { readonly [F in keyof Requests[K]]: unknown }) => Answers[K] | Promise<Answers[K]> };
 
 export interface Served { readonly url: string; readonly close: () => Promise<void> }
 
 export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki; readonly assets: string; readonly port?: number }): Promise<Served> {
-	const { bots } = oohki, digest = (s: string) => createHash("sha256").update(s).digest(), expected = digest(`Bearer ${oohki.token}`);
+	const { bots, works } = oohki, digest = (s: string) => createHash("sha256").update(s).digest(), expected = digest(`Bearer ${oohki.token}`);
 	const live = new Set<Live>();
 	const isBot = (id: string): boolean => bots.list().some((b) => b.id === id);
 	const to = (v: unknown): string => { const id = maybe(v) ?? oohki.bot; if (!isBot(id)) throw new Refused(404, "no_bot", "There is no such Bot."); return id; };
 
 	const handlers: Handlers = {
 		say: ({ bot, text: t }) => { const line = text(t); if (!line.trim()) throw new Refused(400, "bad_request", "nothing in this line"); return { id: bots.say(to(bot), line) }; },
-		answer: async ({ bot, card, yes }) => { if (typeof yes !== "boolean") throw new Refused(400, "bad_request", "yes or no expected"); return { ok: await bots.answer(to(bot), text(card), yes) }; },
+		answer: async ({ bot, card, yes }) => ({ ok: await bots.answer(to(bot), text(card), sure(yes)) }),
 		stop: async ({ bot, line }) => ({ ok: await bots.stop(to(bot), number(line)) }),
 		drop: ({ line }) => ({ ok: bots.drop(number(line)) }),
 		retry: ({ bot }) => { bots.retry(to(bot)); return { ok: true }; },
@@ -62,8 +63,12 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		find: ({ text: t }) => ({ found: oohki.find(text(t), FOUND) }),
 		hire: ({ name, does, colour }) => { const face = oohki.hire({ name: text(name), does: text(does), colour: text(colour) as Colour }); for (const l of live) l.send({ type: "bot", bot: face }); return { id: face.id }; },
 		change: ({ id, name, does, colour }) => { const face = oohki.change({ id: to(id), name: text(name), does: text(does), colour: text(colour) as Colour }); for (const l of live) l.send({ type: "bot", bot: face }); return { ok: true }; },
+		look: async ({ bot, line, step }) => ({ look: await oohki.look(to(bot), number(line), number(step)) }),
+		allow: ({ bot, work, ask, yes }) => ({ ok: works.answer(to(bot), number(work), text(ask), sure(yes)) }),
+		halt: ({ bot, work }) => ({ ok: works.stop(to(bot), number(work)) }),
+		show: ({ bot, work }) => ({ ok: oohki.showWork(to(bot), number(work)) }),
 		dismiss: ({ bot }) => {
-			const who = to(text(bot)), ok = who !== oohki.bot && bots.dismiss(who);
+			const who = to(text(bot)), ok = who !== oohki.bot && !works.of(who).length && bots.dismiss(who);
 			if (ok) for (const l of live) l.send({ type: "left", bot: who });
 			return { ok };
 		},
@@ -73,6 +78,8 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 	class Live {
 		readonly #res: http.ServerResponse;
 		readonly #dirty = new Set<number>();
+		/** Whose handed over work has moved. */
+		readonly #moved = new Set<string>();
 		#timer: NodeJS.Timeout | null = null;
 		#full = false;
 		/** Per line what was last said about its steps in memory. One such step changes what can be undone in others. */
@@ -98,12 +105,16 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		send(event: LiveEvent): void { if (!this.#res.writableEnded && !this.#res.write(`data: ${JSON.stringify(event)}\n\n`)) this.#full = true; }
 		changed(line: number): void {
 			this.#dirty.add(line);
-			this.#timer ??= setTimeout(() => { this.#timer = null; this.#flush(); }, EVERY_MS);
+			this.#soon();
 		}
+		works(bot: string): void { this.#moved.add(bot); this.#soon(); }
+		#soon(): void { this.#timer ??= setTimeout(() => { this.#timer = null; this.#flush(); }, EVERY_MS); }
 		#flush(): void {
 			if (this.#full || this.#res.writableEnded) return;
-			const changed = [...this.#dirty];
+			const changed = [...this.#dirty], moved = [...this.#moved].filter(isBot);
 			this.#dirty.clear();
+			this.#moved.clear();
+			for (const bot of moved) this.send({ type: "works", bot, works: oohki.running(bot) });
 			/** Whose memory is another now, and who holds something else. */
 			const memory = new Set<string>(), holds = new Set<string>();
 			for (const id of changed) {
@@ -122,7 +133,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		}
 		end(): void { if (this.#timer) clearTimeout(this.#timer); this.#res.end(); }
 	}
-	const unwatch = bots.watch((line) => { for (const l of live) l.changed(line); });
+	const unwatch = [bots.watch((line) => { for (const l of live) l.changed(line); }), works.watch((w) => { for (const l of live) l.works(w.bot); })];
 
 	const answer = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
 		const own = `127.0.0.1:${(server.address() as { port: number }).port}`, hosts = [own, own.replace("127.0.0.1", "localhost")];
@@ -181,6 +192,6 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 	await new Promise<void>((ok, failed) => { server.once("error", failed); server.listen(port, "127.0.0.1", ok); });
 	return {
 		url: `http://127.0.0.1:${(server.address() as { port: number }).port}/`,
-		close: async () => { unwatch(); for (const l of live) l.end(); server.closeAllConnections(); await new Promise((r) => server.close(r)); },
+		close: async () => { for (const u of unwatch) u(); for (const l of live) l.end(); server.closeAllConnections(); await new Promise((r) => server.close(r)); },
 	};
 }

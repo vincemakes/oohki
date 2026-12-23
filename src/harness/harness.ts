@@ -66,4 +66,6 @@ export interface Harness {
 	/** Why it can be given nothing just now, if so. Costs nothing. */
 	readonly trouble: () => Promise<Trouble | undefined>;
 	readonly start: (job: Job, hear: (heard: Heard) => void) => Run;
+	/** What the person types in a terminal, in the folder of the work, to go on with it themselves. */
+	readonly byHand: (session: string) => string;
 }
