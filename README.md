@@ -8,12 +8,12 @@ it starts again, it catches up and continues.
 
 > Status: early. A chief and as many Bots beside it as you want, each with its own conversation, memory and folder; a
 > window to talk to them; and hands: files, commands, web pages, and your own Claude Code or Codex for longer work.
-> They do not hand work to each other yet, cannot search the web, and there is no schedule. It has not been used with a
-> real model for long.
+> They do not hand work to each other yet, search the web only when they run on Claude Code, and there is no schedule.
+> It has not been used with a real model for long.
 
 ## Try it
 
-Node 22.18 or later, and a key for a model or a model on your own computer.
+Node 22.18 or later, and something to run on: a key for a model, a model on your own computer, or your own Claude Code.
 
 ```bash
 npm install
@@ -34,6 +34,11 @@ If you have [Claude Code](https://code.claude.com) or [Codex](https://developers
 a Bot can hand it a longer piece of work, after your yes: open a folder to the Bot and say what is to be done, and by
 whom. A git repository is copied and gets a branch of its own, so your files stay as they are; nothing is pushed or
 merged. It works on your own plan. You can go on talking meanwhile, and you are told what came of it.
+
+A Bot, the chief too, can also run on your own Claude Code instead of a model with a key: choose it for all, or for one Bot
+under "Name and look". It is the program as you installed it, signed in by you; Oohki does not see your sign-in. The Bot
+keeps its role, its memory and its cards. It counts against your plan, and when that has reached its limit the Bot stops
+and says so.
 
 ## Route
 

@@ -38,6 +38,8 @@ understood. You are credited with the finding unless you prefer otherwise.
   as if it were the web ([ADR-0005](docs/adrs/0005-an-address-can-carry-things-away.md)).
 - **Work handed to another program** beginning without a yes, changing your own checkout or your branches, pushing, or
   being given a key or a sign-in ([ADR-0006](docs/adrs/0006-other-programs-are-hands.md)).
+- **A Bot that runs on Claude Code** getting further, or asking less, than one that runs on a model with a key
+  ([ADR-0007](docs/adrs/0007-a-bot-may-run-on-claude-code.md)).
 - **Text the Bot has read** leading to one of the above.
 
 ## What is out of scope
