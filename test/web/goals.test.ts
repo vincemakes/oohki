@@ -9,7 +9,7 @@ type Said = { role: string; content: unknown }[];
 const done = (m: Said): number => m.slice(m.findLastIndex((x) => x.role === "user")).filter((x) => x.role === "tool").length;
 const GOAL = { title: "Small games", what: "A site with small games that people like to play.", done_when: ["There is a page with one game", "Somebody else has played it"], team: [{ name: "Builder", does: "Builds small games." }, { name: "Player", does: "Plays them and says what is wrong." }] };
 /** On every system: commands are run on a Mac only. */
-const ASKS = { tool: "open_folder", input: { path: newHome(), why: "to see others" } };
+const ASKS = { tool: "read_file", input: { path: newHome() } };
 const give = (to: string, title: string, task: string) => ({ tool: "give_task", input: { to, title, task } });
 
 test("from the card to the end: the yes, who is on what, a question to the person, going on, and what was reached", async () => {

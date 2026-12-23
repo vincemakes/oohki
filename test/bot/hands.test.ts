@@ -8,7 +8,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import type { BotsOptions, Step } from "../../src/bot/index.ts";
-import { does, newHome, until, worker, type Call, type Worker } from "./scripted.ts";
+import { cardOf, does, newHome, until, worker, type Call, type Worker } from "./scripted.ts";
 
 const MAC = { skip: process.platform === "darwin" ? false : "commands run on a Mac only" };
 const SECRET = "the tax number is 4711";
@@ -21,7 +21,7 @@ function set2(options: Partial<BotsOptions> = {}): Worker & { person: string; ow
 	return { ...s, person, own: s.bots.filesOf("nest"), at: (...p) => path.join(person, ...p) };
 }
 const read = (p: string): Call => ({ tool: "read_file", input: { path: p } }), write = (p: string, content: string): Call => ({ tool: "write_file", input: { path: p, content } }), edit = (p: string, oldText: string, newText: string): Call => ({ tool: "edit_file", input: { path: p, edits: [{ oldText, newText }] } });
-const open = (p: string): Call => ({ tool: "open_folder", input: { path: p, why: "to sort the bills" } }), run = (command: string, more: Record<string, unknown> = {}): Call => ({ tool: "run", input: { command, ...more } });
+const open = read, run = (command: string, more: Record<string, unknown> = {}): Call => ({ tool: "run", input: { command, ...more } });
 const states = (r: { steps: readonly Step[] }) => r.steps.map((x) => x.state);
 
 test("in its own folder it writes, reads, changes and lists without asking, by either way of naming a file", async () => {
@@ -31,24 +31,48 @@ test("in its own folder it writes, reads, changes and lists without asking, by e
 	assert.ok(!JSON.stringify(s.log.at(-1)!.request).includes("rev:"), "no bookkeeping is sent to the model"); await s.bots.close();
 });
 
-test("the person's folders are closed: nothing is read or written, nobody is bothered, and it is told how to ask", async () => {
+test("the person's folders are closed: what it wants to read there is put to them, and nothing else happens in one", async () => {
 	const s = set2(); fs.symlinkSync(s.at("Documents"), path.join(s.own, "way"));
-	const r = await does(s, [read(s.at("Documents/tax.txt")), read("~/Documents"), read("way/tax.txt"), read("../../../oohki.sqlite"), write("~/Documents/new.txt", "x"), write("way/new.txt", "x"), edit("~/Documents/tax.txt", "4711", "0")]);
-	assert.deepEqual(states(r), Array(7).fill("failed")); assert.ok(!JSON.stringify(s.log).includes("4711 "), "nothing got out"); assert.ok(!r.results.join().includes(SECRET)); assert.match(r.results[0]!, /open_folder/);
+	const r = await does(s, [read(s.at("Documents/tax.txt")), read("~/Documents"), read("way/tax.txt"), read("../../../oohki.sqlite"), write("~/Documents/new.txt", "x"), write("way/new.txt", "x"), edit("~/Documents/tax.txt", "4711", "0")], false, false, false);
+	assert.deepEqual(states(r), ["refused", "refused", "refused", "failed", "failed", "failed", "failed"]); assert.ok(!JSON.stringify(s.log).includes("4711 "), "nothing got out"); assert.ok(!r.results.join().includes(SECRET)); assert.match(r.results[4]!, /read_file/, "it is told how to ask"); assert.deepEqual(s.bots.opened("nest"), []);
 	assert.deepEqual(fs.readdirSync(s.at("Documents")), ["tax.txt"]); assert.equal(fs.readFileSync(s.at("Documents/tax.txt"), "utf8"), SECRET); await s.bots.close();
 });
 
-test("opening a folder is always the person's to say; it lasts, over a restart too, until they close it", async () => {
-	const s = set2(), first = await does(s, [open("~/Downloads"), read("~/Downloads/bill.txt")], false); assert.deepEqual(states(first), ["refused", "failed"]); assert.deepEqual(s.bots.opened("nest"), []);
-	const second = await does(s, [open("~/Downloads"), read("~/Downloads/bill.txt"), read("~/Downloads"), open("~/Downloads/"), read("~/Documents/tax.txt")], true);
-	assert.deepEqual(states(second), ["done", "done", "done", "done", "failed"]); assert.match(second.results[1]!, /12 euro/); assert.match(second.results[2]!, /bill\.txt/); assert.deepEqual(s.bots.opened("nest"), [s.at("Downloads")]); await s.bots.close();
+test("reading in a closed folder asks to open that folder; it lasts, over a restart too, until they close it", async () => {
+	const s = set2(), first = await does(s, [read("~/Downloads/bill.txt")], false); assert.deepEqual(states(first), ["refused"]); assert.deepEqual(s.bots.opened("nest"), []);
+	const second = await does(s, [read("~/Downloads/bill.txt"), read("~/Downloads"), read("~/Downloads/"), read("~/Downloads/none.txt"), read("~/Documents/tax.txt")], true, false);
+	assert.deepEqual(states(second), ["done", "done", "done", "failed", "refused"]); assert.match(second.results[0]!, /12 euro/, "the yes is for this very call too"); assert.match(second.results[1]!, /bill\.txt/); assert.deepEqual(s.bots.opened("nest"), [s.at("Downloads")]); assert.equal(second.steps[0]!.agreed, true); assert.equal(second.steps[1]!.agreed, undefined); await s.bots.close();
 	const again = set2({ home: s.home, person: s.person }); assert.deepEqual(states(await does(again, [read("~/Downloads/bill.txt")])), ["done"]);
-	assert.equal(again.bots.closeFolder("nest", s.at("Downloads")), true); assert.equal(again.bots.closeFolder("nest", s.at("Downloads")), false); assert.deepEqual(states(await does(again, [read("~/Downloads/bill.txt")])), ["failed"]); await again.bots.close();
+	assert.equal(again.bots.closeFolder("nest", s.at("Downloads")), true); assert.equal(again.bots.closeFolder("nest", s.at("Downloads")), false); assert.deepEqual(states(await does(again, [read("~/Downloads/bill.txt")], false)), ["refused"]); await again.bots.close();
+});
+
+test("a card that waited while Oohki was gone still opens the folder it names", async () => {
+	const s = set2(), plan = [read("~/Downloads/bill.txt")]; s.plans.set("wait", plan); const id = s.bots.say("nest", "wait"); await cardOf(s.bots); await s.bots.close();
+	const again = set2({ home: s.home, person: s.person }); again.plans.set("wait", plan); again.bots.start(); await again.bots.answer("nest", await cardOf(again.bots), true); await again.bots.quiet();
+	const step = again.bots.turn(id)!.steps[0]!; assert.equal(step.state, "done"); assert.match(step.result!, /12 euro/); assert.deepEqual(again.bots.opened("nest"), [s.at("Downloads")]); await again.bots.close();
+});
+
+/** Reads all of these in one answer, and is done with the next. */
+const atOnce = (...files: string[]): BotsOptions["connect"] => { let n = 0; return () => ({ model: "scripted", windowTokens: 1_000_000, adapter: { async *stream() {
+	if (n++) { yield { seq: 0, type: "text_start" }; yield { seq: 0, type: "text_delta", text: "ok" }; yield { seq: 0, type: "text_end" }; yield { seq: 0, type: "stop", reason: "end_turn" }; return; }
+	for (const [i, p] of files.entries()) { yield { seq: 0, type: "tool_call_start", callId: `c-${i}`, name: "read_file" }; yield { seq: 0, type: "tool_call_end", callId: `c-${i}`, name: "read_file", input: { path: p } }; }
+	yield { seq: 0, type: "stop", reason: "tool_use" };
+} } }); };
+
+test("several files of one closed folder at once: one card, not one for each", async () => {
+	const s = set2({ connect: atOnce("~/Downloads/bill.txt", "~/Downloads", "~/Downloads/bill.txt") }), id = s.bots.say("nest", "go"); await s.bots.answer("nest", await cardOf(s.bots), true); await s.bots.quiet();
+	assert.deepEqual(states(s.bots.turn(id)!), ["done", "done", "done"]); await s.bots.close();
+});
+
+test("a folder that they close before the read got to it stays closed", async () => {
+	const s = set2(); await does(s, [open("~/Downloads")], true); await s.bots.close();
+	const again = set2({ home: s.home, person: s.person, connect: atOnce("~/Documents/tax.txt", "~/Downloads/bill.txt") }), id = again.bots.say("nest", "go"), card = await cardOf(again.bots); again.bots.closeFolder("nest", s.at("Downloads")); await again.bots.answer("nest", card, false); await again.bots.quiet();
+	const { steps } = again.bots.turn(id)!; assert.deepEqual(steps.map((x) => x.state), ["refused", "failed"]); assert.match(steps[1]!.result!, /is shut to you/); assert.deepEqual(again.bots.opened("nest"), []); await again.bots.close();
 });
 
 test("some places are never opened, and no card asks for them", async () => {
 	const s = set2(); fs.symlinkSync(s.at(".ssh"), s.at("Downloads/keys"));
-	const r = await does(s, ["~", "/", path.dirname(s.person), "~/.ssh", "~/Library", "~/Library/Mail", "~/Downloads/keys", s.home, path.join(s.home, "bots"), "~/nowhere", "~/Downloads/bill.txt", ...(MAC.skip ? [] : ["~/library", s.at("LIBRARY").toUpperCase(), `/System/Volumes/Data${s.at("Library")}`])].map(open));
+	const r = await does(s, ["~", "/", path.dirname(s.person), "~/.ssh", "~/Library", "~/Library/Mail", "~/Downloads/keys", s.home, path.join(s.home, "bots"), "~/nowhere", "~/loose.txt", ...(MAC.skip ? [] : ["~/library", s.at("LIBRARY").toUpperCase(), `/System/Volumes/Data${s.at("Library")}`])].map(open));
 	assert.deepEqual(states(r), Array(MAC.skip ? 11 : 14).fill("failed")); assert.deepEqual(s.bots.opened("nest"), []); await s.bots.close();
 });
 
@@ -70,7 +94,7 @@ test("a file it has not read, or that changed since, is not written over", async
 test("what it is told: where its folder is, what is open, and commands only where they can be held", async () => {
 	const s = set2(); await does(s, [open("~/Downloads")], true); s.clock.now += 86_400_000; await does(s, []);
 	const { system, request } = s.log.at(-1)!, tools = (request.tools ?? []).map((t) => t.name).sort(); assert.ok(system.includes(s.own)); assert.ok(system.includes("~/Downloads"));
-	assert.deepEqual(tools, ["edit_file", "forget", "open_folder", "read_file", "read_page", "recall", "remember", ...(MAC.skip ? [] : ["run"]), "write_file"]);
+	assert.deepEqual(tools, ["edit_file", "forget", "read_file", "read_page", "recall", "remember", ...(MAC.skip ? [] : ["run"]), "write_file"]);
 	assert.ok(JSON.stringify(request.tools).length < 7_500, `${JSON.stringify(request.tools).length} characters of tools`); await s.bots.close();
 });
 
@@ -119,7 +143,7 @@ test("a command cannot put something else in the place of a folder that Oohki it
 	await does(s, [open("~/Downloads")], true);
 	await does(s, [run(`mv ${s.own} $TMPDIR/old; rmdir ${s.own}; ln -s ~ ${s.own}`), run(`mv ${scratch} old; ln -s ~/Documents ${scratch}`), run("d=$TMPDIR; cd /; rmdir $d; ln -s ~/Documents $d"), run("mkdir $TMPDIR/d; rmdir $TMPDIR/d; ln -s ~/Documents $TMPDIR/d"), run(`for f in certificates.pem bin/mktemp; do rm ${scratch}/$f; ln -s ~/Documents/tax.txt ${scratch}/$f; done`), run("mv ~/Downloads here; ln -s ~/Documents ~/Downloads", { changes: ["~/Downloads"] }), run("echo hi")], true);
 	assert.deepEqual(docs(), ["tax.txt", "tmp"]); assert.equal(fs.readFileSync(s.at("Documents/tax.txt"), "utf8"), SECRET); assert.deepEqual(fs.readdirSync(s.at("Documents/tmp")), ["keep"]); for (const d of [s.own, scratch, s.at("Downloads")]) assert.ok(fs.lstatSync(d).isDirectory(), `${d} is still itself`); await s.bots.close();
-	const again = set2({ home: s.home, person: s.person }); assert.equal(again.own, s.own); assert.deepEqual(states(await does(again, [read("~/Documents/tax.txt"), read("Documents/tax.txt")])), ["failed", "failed"]); await again.bots.close();
+	const again = set2({ home: s.home, person: s.person }); assert.equal(again.own, s.own); assert.deepEqual(states(await does(again, [read("~/Documents/tax.txt"), read("Documents/tax.txt")], false)), ["refused", "failed"]); await again.bots.close();
 });
 
 test("if its own folder leads somewhere else, it does not start", () => {

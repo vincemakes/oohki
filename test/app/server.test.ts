@@ -114,7 +114,7 @@ test("what is kept is changed, taken back and wanted again from the page; every 
 
 test("the page is told what is kept and what is open: at first, and whenever it is another", async () => {
 	const person = fs.realpathSync(newHome()), dir = path.join(person, "Bills"), said = "I never fly at night."; fs.mkdirSync(dir);
-	const a = await connected((m) => lastIsResult(m) ? "ok" : lastSaid(m) === said ? { tool: "remember", input: { quote: said } } : { tool: "open_folder", input: { path: dir, why: "x" } }, { person }), p = await a.page(), now = () => p.events.findLast((e) => e.type === "holds")?.holds; assert.deepEqual(p.state().bots[0]!.holds, { kept: [], open: [], sites: [] });
+	const a = await connected((m) => lastIsResult(m) ? "ok" : lastSaid(m) === said ? { tool: "remember", input: { quote: said } } : { tool: "read_file", input: { path: dir } }, { person }), p = await a.page(), now = () => p.events.findLast((e) => e.type === "holds")?.holds; assert.deepEqual(p.state().bots[0]!.holds, { kept: [], open: [], sites: [] });
 	const { id } = await a.ask("say", { text: said }); await until(() => now()?.kept.length); assert.deepEqual(now(), { kept: [{ n: 1, quote: said }], open: [], sites: [] });
 	const two = await a.ask("say", { text: "look" }), card = await until(() => p.turns.get(two.id)?.steps.find((s) => s.card)); await a.ask("answer", { card: card.card!, yes: true }); await until(() => now()?.open.length); assert.deepEqual(now()!.open, ["~/Bills"]); await ended(p, two.id);
 	const again = await a.page(); assert.deepEqual(again.state().bots[0]!.holds, now()); assert.equal((await a.ask("close", { folder: "~/Bills" })).ok, true); await until(() => now()?.open.length === 0);
@@ -123,11 +123,11 @@ test("the page is told what is kept and what is open: at first, and whenever it 
 
 test("a step names its file as the person would; an opened folder can be closed again, and the page is told", async () => {
 	const shown: string[] = [], person = fs.realpathSync(newHome()), dir = path.join(person, "Bills"); fs.mkdirSync(dir); fs.writeFileSync(path.join(dir, "a.txt"), "12");
-	const calls = [{ tool: "open_folder", input: { path: dir, why: "to add them up" } }, { tool: "read_file", input: { path: path.join(dir, "a.txt") } }, { tool: "write_file", input: { path: "sum.txt", content: "12" } }]; let n = 0;
+	const calls = [{ tool: "read_file", input: { path: dir } }, { tool: "read_file", input: { path: path.join(dir, "a.txt") } }, { tool: "write_file", input: { path: "sum.txt", content: "12" } }]; let n = 0;
 	const a = await connected(() => calls[n++] ?? "ok", { person, reveal: (p) => { shown.push(p); } }), p = await a.page(), { id } = await a.ask("say", { text: "add up" });
-	const card = await until(() => p.turns.get(id)?.steps.find((s) => s.card)); assert.equal(card.place, "~/Bills"); await a.ask("answer", { card: card.card!, yes: true }); const done = await ended(p, id);
-	assert.deepEqual(done.steps.map((s) => s.place), ["~/Bills", "~/Bills/a.txt", "sum.txt"]); assert.deepEqual(done.steps.map((s) => s.open), [true, undefined, undefined]);
-	assert.equal((await a.ask("close", { line: id, folder: "~/Bills" })).ok, true); await until(() => p.turns.get(id)!.steps[0]!.open === false); assert.deepEqual(a.oohki.bots.opened("oohki"), []); assert.equal((await a.ask("close", { line: id, folder: "~/Bills" })).ok, false);
+	const card = await until(() => p.turns.get(id)?.steps.find((s) => s.card)); assert.deepEqual([card.place, card.folder], ["~/Bills", "~/Bills"]); await a.ask("answer", { card: card.card!, yes: true }); const done = await ended(p, id);
+	assert.deepEqual(done.steps.map((s) => s.place), ["~/Bills", "~/Bills/a.txt", "sum.txt"]); assert.deepEqual(done.steps.map((s) => s.folder), ["~/Bills", undefined, undefined], "where they said yes to it");
+	assert.equal((await a.ask("close", { line: id, folder: "~/Bills" })).ok, true); await until(() => p.events.findLast((e) => e.type === "holds")?.holds.open.length === 0); assert.deepEqual(a.oohki.bots.opened("oohki"), []); assert.equal((await a.ask("close", { line: id, folder: "~/Bills" })).ok, false);
 	assert.equal((await a.ask("files", {})).ok, true); assert.deepEqual(shown, [a.oohki.bots.filesOf("oohki")]); await a.close();
 });
 

@@ -63,7 +63,7 @@ test("the window stays with its own page: links go outside, and the page is give
 /** Everything an app's notifications are asked, kept where a test can see it. */
 type Seen = { click: () => void; closed: number; focused: boolean };
 test("nobody looks: the person is called, the icon counts what waits, and a click leads to that conversation", async (test) => {
-	const [one, two] = [newHome(), newHome()], opened = await open(), { app, page, said } = opened, ask = asker(opened), s = await service(null, (m) => lastIsResult(m) ? "It is open." : /look/.test(lastSaid(m)) ? { tool: "open_folder", input: { path: /again/.test(lastSaid(m)) ? two : one, why: "to look" } } : "Hello."); test.after(() => s.close());
+	const [one, two] = [newHome(), newHome()], opened = await open(), { app, page, said } = opened, ask = asker(opened), s = await service(null, (m) => lastIsResult(m) ? "It is open." : /look/.test(lastSaid(m)) ? { tool: "read_file", input: { path: /again/.test(lastSaid(m)) ? two : one } } : "Hello."); test.after(() => s.close());
 	const pill = page.locator(".pill"), heard = (text: string) => until(() => said().includes(text), 20_000);
 	await app.evaluate(({ Notification, BrowserWindow }) => {
 		const seen = Object.assign(globalThis, { closed: 0, focused: false }) as unknown as Seen, { on, close } = Notification.prototype as unknown as Record<"on" | "close", (...x: unknown[]) => unknown>;
@@ -91,7 +91,7 @@ test("opening at login: off until the person switches it on, and what the Mac sa
 });
 
 test("opened by the Mac at login it stays out of the way: no window, but what waits is called for, and the Dock brings the window", async (test) => {
-	const things = newHome(), first = await open(), s = await service(null, (m) => lastIsResult(m) ? "It is open." : { tool: "open_folder", input: { path: things, why: "to look" } }); test.after(() => s.close());
+	const things = newHome(), first = await open(), s = await service(null, (m) => lastIsResult(m) ? "It is open." : { tool: "read_file", input: { path: things } }); test.after(() => s.close());
 	const ask = asker(first); await ask("connect", { source: "other", address: s.at, model: "small" }); await ask("say", { text: "look at my things" }); await until(() => first.said().includes("waits: 1"), 20_000); await first.app.close();
 	const { app, said } = await launch(first.home, "login"); await until(() => /call: Oohki: Wants to look into /.test(said()) && said().includes("waits: 1"), 20_000); assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), 0);
 	const window = app.waitForEvent("window"); await app.evaluate(({ app: a }) => { a.emit("activate"); }); await (await window).getByRole("button", { name: "Yes", exact: true }).waitFor(); await app.close();

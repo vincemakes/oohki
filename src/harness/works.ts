@@ -232,7 +232,7 @@ export class Works {
 			if (!fs.existsSync(before.place)) return `The folder of work ${continues} is gone.`;
 		}
 		const given = before?.folder ?? folder, at = reach(bot, given);
-		if (!at) return `${given} is not in your folder and not in an opened one. Ask with open_folder.`;
+		if (!at) return `${given} is shut to you. Read in it, or use open_folder if you have that: the person is asked to open it.`;
 		if (fs.existsSync(at.full) ? !fs.statSync(at.full).isDirectory() : !at.own) return `${given} is not a folder.`;
 		if (at.own) {
 			// A Bot does here as it likes. The program would take these for the person's own and run what they say.
@@ -244,7 +244,7 @@ export class Works {
 		try { repo = await repositoryOf(at.full); } catch (e) { return `Git cannot read this repository: ${(e as Error).message}.`; }
 		if (!repo) return { harness, ground: "theirs", folder: at.full };
 		const whole = reach(bot, repo.top);
-		if (!whole || whole.own) return `${given} is part of the repository ${repo.top}, which is copied as a whole. Ask for that folder with open_folder.`;
+		if (!whole || whole.own) return `${given} is part of the repository ${repo.top}, which is copied as a whole, and that is shut to you. Read in it, or use open_folder if you have that: the person is asked to open it.`;
 		if (!repo.head) return `There is no commit yet in ${repo.top}, so it cannot be copied. The person makes the first one.`;
 		return { harness, ground: "copy", folder: at.full, top: repo.top, head: repo.head };
 	}

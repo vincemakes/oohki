@@ -188,7 +188,7 @@ export class Bots {
 		this.#reach.set(bot.id, reach);
 		const web = webTools({ dir, said: () => this.#lines.of(bot.id).map((l) => theirs(l).text), hosts: this.#options.hosts });
 		this.#sites.set(bot.id, web.sites);
-		this.#hands.set(bot.id, [...handTools(reach, path.join(fs.realpathSync(this.#home), "scratch", bot.id)), ...web.tools]);
+		this.#hands.set(bot.id, [...handTools(reach, path.join(fs.realpathSync(this.#home), "scratch", bot.id), (session, call) => this.agreed(session, call)), ...web.tools]);
 		return bot;
 	}
 
@@ -236,10 +236,19 @@ export class Bots {
 		const open = line?.session ? (await this.#service.pendingApprovals(line.session)).find((c) => inStretch(line.session!, c.decisionId) === card) : undefined;
 		if (!line?.session || !open) return false;
 		const { needsResume, verdict } = await this.#service.approve(line.session, open.decisionId, yes, yes ? undefined : "The person said no.");
-		if (verdict === "approved") this.#toolsOf(this.#bot(botId)).find((b) => b.tool.name === open.name)?.agreed?.(open.input as Readonly<Record<string, unknown>>);
+		if (verdict === "approved") {
+			this.#toolsOf(this.#bot(botId)).find((b) => b.tool.name === open.name)?.agreed?.(open.input as Input);
+			for (const c of await this.#service.pendingApprovals(line.session)) await this.#covered(botId, line.session, c);
+		}
 		if (needsResume) this.#wake(botId);
 		this.#changed(line.id);
 		return verdict === (yes ? "approved" : "denied");
+	}
+
+	/** Several files of one folder, asked for at once: kiso puts one card after the other, and the first yes was for all of them. */
+	async #covered(botId: string, session: string, card: { readonly name: string; readonly input: unknown; readonly callId: string; readonly decisionId: string }): Promise<void> {
+		const tool = this.#toolsOf(this.#bot(botId)).find((b) => b.tool.name === card.name);
+		if (tool?.agreed && await tool.asks?.(card.input as Input, session, card.callId) === false) await this.#service.approve(session, card.decisionId, true);
 	}
 
 	/** Stop the line the Bot is on, and only that one: the lines behind it are done next. */
@@ -378,8 +387,8 @@ export class Bots {
 		return by === undefined ? undefined : { full: r.full(given), by, own: r.mine().includes(by) };
 	}
 	placeOf(botId: string): Place { const r = this.#reachOf(botId); return { own: r.own, shared: () => r.mine().slice(1), shut: r.shut, opened: () => r.opened(), reaches: (p) => r.root(p) !== undefined, agreed: (session, call) => this.agreed(session, call) }; }
-	/** A path as the Bot gave it, and as the person would write it. */
-	place(botId: string, given: string): { readonly full: string; readonly shown: string } { const r = this.#reachOf(botId); return { full: r.full(given), shown: r.shown(given) }; }
+	/** A path as the Bot gave it, and as the person would write it; and the folder it is in, or is. */
+	place(botId: string, given: string): { readonly full: string; readonly shown: string; readonly folder: string } { const r = this.#reachOf(botId); return { full: r.full(given), shown: r.shown(given), folder: r.shown(r.folder(given)) }; }
 
 	/** Told the number of every line that changed. Returns how to stop being told. */
 	watch(watcher: (line: number) => void): () => void {
@@ -441,7 +450,7 @@ export class Bots {
 		if (!outcome || outcome.kind === "error" || (outcome.kind === "aborted" && stored.problem?.code === SWITCHED.code)) {
 			const unfinished = this.#service.openRun(session) !== null;
 			if (unfinished) await this.#settleUnknown(session, line.bot);
-			const unfollow = await this.#service.subscribe(session, mine().at(-1)?.seq ?? after, () => { this.#trying.delete(session); this.#changed(line.id); });
+			const unfollow = await this.#service.subscribe(session, mine().at(-1)?.seq ?? after, (e) => { this.#trying.delete(session); this.#changed(line.id); if (e.type === "permission_requested") void this.#covered(line.bot, session, e).catch(() => { /* the card stays */ }); });
 			try {
 				const run = unfinished ? await this.#service.resume(session)
 					: outcome ? await this.#service.run(session, this.#timed(session, GO_ON), { source: "system" })
@@ -515,7 +524,7 @@ export class Bots {
 			if (before === undefined) this.#openedWith.delete(session); else this.#openedWith.set(session, before);
 			throw e;
 		}
-		const { windowTokens, program, trouble, ...connection } = made, given = this.#toolsOf(bot), tools = program?.tools(given) ?? given;
+		const { windowTokens, program, trouble, ...connection } = made, given = this.#toolsOf(bot), tools = program?.tools(given) ?? given.filter((t) => !t.forProgram);
 		if (program) this.#programs.set(session, program); else this.#programs.delete(session);
 		if (trouble) this.#troubles.set(session, trouble); else this.#troubles.delete(session);
 		const byName = new Map(tools.map((t) => [t.tool.name, t]));
@@ -524,7 +533,7 @@ export class Bots {
 			// The model does not answer and is asked again, for up to three minutes. That is not in the log, so it is told from here.
 			hooks: { onRetry: async ({ code }) => { this.#trying.set(session, code); const line = this.#lines.next(bot.id); if (line) this.#changed(line.id); } },
 			// Nobody can say whether it has to be asked for: then it is.
-			approvals: [{ decide: async ({ name, input }, { callId }) => { let asks: boolean | undefined = true; try { asks = await byName.get(name)?.asks?.(input as Readonly<Record<string, unknown>>, session, callId!); } catch { /* asked */ } return { action: asks === false ? "allow" : "ask" }; } }],
+			approvals: [{ decide: async ({ name, input }, { callId }) => { let asks: boolean | undefined = true; try { asks = await byName.get(name)?.asks?.(input as Input, session, callId!); } catch { /* asked */ } return { action: asks === false ? "allow" : "ask" }; } }],
 		};
 		return createAgent({
 			...connection, store: this.#store, systemPrompt: stretch.prompt, tools: tools.map((t) => t.tool), toolTable: "off", extensions: [asking],
@@ -574,6 +583,8 @@ export class Bots {
 
 	#changed(line: number): void { for (const w of this.#watchers) w(line); }
 }
+
+type Input = Readonly<Record<string, unknown>>;
 
 /** What the person has said in this line. What Oohki said is nobody's sentence to keep or to repeat as theirs. */
 const theirs = (line: Line): Line => line.news === null ? line : { ...line, text: "" };

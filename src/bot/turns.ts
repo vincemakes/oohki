@@ -15,6 +15,8 @@ export interface Step {
 	/** What to answer with, while `waiting`. This and `execution` name the stretch too: kiso counts both anew in every session. */
 	readonly card?: string;
 	readonly execution?: string;
+	/** The person said yes to it. */
+	readonly agreed?: true;
 	/** What the Bot said on its way to this step. */
 	readonly before?: string;
 }
@@ -68,7 +70,7 @@ export function readTurn(line: Line, events: readonly Event[]): Turn {
 				break;
 			}
 			case "permission_requested": { const s = steps.get(e.callId); if (s) { s.state = "waiting"; s.card = full(e.decisionId); } break; }
-			case "permission_decided": { const s = list.find((x) => x.card === full(e.decisionId)); if (s) { s.state = e.decision === "approved" ? "running" : "refused"; delete s.card; } break; }
+			case "permission_decided": { const s = list.find((x) => x.card === full(e.decisionId)); if (s) { s.state = e.decision === "approved" ? "running" : "refused"; if (e.decision === "approved") s.agreed = true; delete s.card; } break; }
 			case "permission_expired": { const s = list.find((x) => x.card === full(e.decisionId)); if (s) { s.state = "stopped"; delete s.card; } break; }
 			case "tool_execution_started": { const s = steps.get(e.callId); if (s) s.execution = full(e.executionId); break; }
 			case "tool_execution_resolved": { const s = steps.get(e.callId); if (s) s.state = e.resolution === "abandoned" ? "unknown" : "done"; break; }

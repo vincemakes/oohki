@@ -16,7 +16,7 @@ const does = (after: (round: number) => string | { tool: string; input: object }
 	return (JSON.parse(/^do: (\[.*\])$/m.exec(said)?.[1] ?? "[]") as { tool: string; input: object }[])[done] ?? "Done.";
 }; };
 /** Asks the person, on every system: commands are run on a Mac only. */
-const LOOK = { tool: "open_folder", input: { path: newHome(), why: "to look" } };
+const LOOK = { tool: "read_file", input: { path: newHome() } };
 const plan = (...calls: object[]) => `do: ${JSON.stringify(calls)}`, begin = { tool: "begin_goal", input: GOAL }, give = (task: string, more: object = {}) => ({ tool: "give_task", input: { to: "Builder", title: "Page", task, ...more } });
 const goalsOf = (p: Page): readonly PageGoal[] => (p.events.findLast((e) => e.type === "goals" || e.type === "state") as { goals: readonly PageGoal[] }).goals;
 const goal = (p: Page, is: (g: PageGoal) => boolean) => until(() => goalsOf(p).find(is));

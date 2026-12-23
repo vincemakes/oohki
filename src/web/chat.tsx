@@ -123,7 +123,7 @@ const SAYS_MORE = new Set(["spent_day", "spent_month", "limit", "ended", "other"
 /** From so many steps in a row that went well and ask for nothing, one line says them all. */
 const MANY = 3;
 const QUIET = new Set(["read_file", "write_file", "edit_file", "run", "read_page", "recall", "search_web"]);
-const isQuiet = (s: PageStep): boolean => s.state === "done" && QUIET.has(s.tool);
+const isQuiet = (s: PageStep): boolean => s.state === "done" && QUIET.has(s.tool) && !s.folder;
 /** Steps that can stand in one line. What was said on the way begins a new one: it belongs before what followed. */
 function together(steps: readonly PageStep[]): PageStep[][] {
 	const all: PageStep[][] = [];
@@ -151,7 +151,7 @@ function OneStep({ step, last, line, bot, name, holds, canReveal }: { readonly s
 	if (step.ended) return <GoalEnd end={step.ended} canReveal={canReveal} />;
 	if (card && tool === "hand_over") return <HandOver step={step} line={line} bot={bot} name={name} />;
 	if (card) {
-		const place = plain(step.place ?? ""), lines = str(input["content"] ?? input["command"]).split("\n").length, [title, why] = tool === "open_folder" ? [t.asks.open(name, place), t.asks.openWhy] : tool === "write_file" ? [(step.replaces ? t.asks.replace : t.asks.write)(name, place), ""] : tool === "edit_file" ? [t.asks.change(name, place), ""]
+		const place = plain(step.place ?? ""), lines = str(input["content"] ?? input["command"]).split("\n").length, [title, why] = step.folder ? [t.asks.open(name, plain(step.folder)), t.asks.openWhy] : tool === "write_file" ? [(step.replaces ? t.asks.replace : t.asks.write)(name, place), ""] : tool === "edit_file" ? [t.asks.change(name, place), ""]
 			: tool === "read_page" ? [t.asks.read(name, step.site ?? place), t.asks.readWhy]
 			: tool === "run" ? [t.asks.run(name), [step.changes ? t.asks.runChanges(plain(step.changes.join(", "))) : "", input["network"] === true ? t.asks.runNetwork : "", input["loose"] === true ? t.asks.runLoose : ""].filter(Boolean).join(" ")]
 			: tool === "reach" ? [t.asks.reach(name, place), t.asks.reachWhy]
@@ -164,7 +164,7 @@ function OneStep({ step, last, line, bot, name, holds, canReveal }: { readonly s
 					{tool === "remember" && <><q>{str(input["quote"])}</q>{str(input["note"]) && <p><small>{t.itsNote}</small> {str(input["note"])}</p>}</>}
 					{step.concerns && <p>{tool === "remember" && <small>{t.insteadOf} </small>}<q>{step.concerns}</q></p>}
 					{str(input["why"]) && t.did[tool] && <p><small>{t.itsWords}</small> {str(input["why"])}</p>}
-					{!inMemory && tool !== "open_folder" && <What tool={tool} input={input} />}
+					{step.folder ? step.place !== step.folder && <pre>{place}</pre> : !inMemory && <What tool={tool} input={input} />}
 					{lines > SEEN && <p><small>{t.lines(lines)}</small></p>}
 				</div>
 				<footer><Do acc what={() => ask("answer", { bot, card, yes: true })}>{t.yes}</Do><Do what={() => ask("answer", { bot, card, yes: false })}>{t.no}</Do></footer>
@@ -184,9 +184,11 @@ function OneStep({ step, last, line, bot, name, holds, canReveal }: { readonly s
 	const word = did && (tool === "hand_over" || tool === "begin_goal" || tool === "end_goal") ? `${did} \u201c${plain(step.place ?? "")}\u201d` : did ? `${did} ${step.place !== undefined ? plain(step.place) : str(input["command"]).split("\n")[0]}` : tool === "recall" ? `${t.lookedFor} “${str(input["query"])}”` : tool === "remember" && state === "failed" ? t.notKept : tool === "remember" ? t.kept : tool === "forget" ? t.forgot : `${t.used} ${tool}`;
 	const end = state === "refused" ? t.refused : state === "stopped" ? t.cut : state === "unknown" ? t.unknown : state === "failed" ? t.failed : "";
 	const said = `${inMemory && end && state !== "failed" ? `${tool === "remember" ? t.notKept : tool}: “${str(input["quote"])}”` : word}${end && !(inMemory && state === "failed") ? `. ${end}` : ""}`;
-	if (tool === "open_folder" && state === "done") return <div className="step">{icon}<span>{said}</span>{holds.open.includes(step.place!) ? <Do what={() => ask("close", { bot, line, folder: step.place! })}>{t.closeAgain}</Do> : <em>{t.closed}</em>}</div>;
+	const opened = step.folder && <div className="step"><Icon name="folder" /><span>{t.did["open_folder"]![0]} {plain(step.folder)}</span>{holds.open.includes(step.folder) ? <Do what={() => ask("close", { bot, line, folder: step.folder! })}>{t.closeAgain}</Do> : <em>{t.closed}</em>}</div>;
+	if (tool === "open_folder" && opened) return opened;
 	const read = tool === "read_page", all = step.result || !inMemory && tool !== "recall"
 		? <details className={`step ${state}`}><summary>{icon}<span>{said}</span></summary>{!inMemory && tool !== "recall" && tool !== "read_file" && !(read && step.result) && <What tool={tool} input={input} />}{step.result && <pre>{step.result}</pre>}</details>
 		: <div className={`step ${state}`}>{icon}<span>{said}</span></div>;
+	if (opened) return <>{opened}{all}</>;
 	return read && last && holds.sites.includes(step.site!) ? <div className="beside">{all}<Do what={() => ask("close", { bot, line, site: step.site! })}>{t.closeAgain}</Do></div> : all;
 }

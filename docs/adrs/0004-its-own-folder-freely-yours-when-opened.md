@@ -12,8 +12,9 @@ nothing hands the computer over.
 ## Decision
 
 1. **Three rules a person can remember.** In its own folder a Bot does as it likes. Into one of the person's folders it
-   looks once they have opened it, until they close it. To change something there, or to use the internet, it asks each
-   time, with the change or the command on the card.
+   looks once they have opened it, until they close it. Reading in a shut one is the question itself: the card names the
+   folder, and after a yes the same call goes on. To change something there, or to use the internet, it asks each time,
+   with the change or the command on the card.
 2. **What would be refused anyway is not asked.** The home folder as a whole, `~/Library`, everything there that begins
    with a dot, and Oohki's own folder are never opened. Folders are told apart by where they really are on the disk, not
    by how the name is written.

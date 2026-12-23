@@ -154,7 +154,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 				if (bot === undefined || !isBot(bot)) continue;
 				const found = bots.turn(id), turn = found && oohki.show(bot, found);
 				if (turn ? this.#noteMemory(turn) : this.#memory.delete(id)) memory.add(bot);
-				if (turn?.steps.some((s) => s.open)) holds.add(bot);
+				if (turn?.steps.some((s) => s.agreed)) holds.add(bot);
 				this.send(turn ? { type: "turn", bot, turn } : { type: "gone", id });
 			}
 			for (const bot of new Set([...memory, ...holds])) this.holds(bot);

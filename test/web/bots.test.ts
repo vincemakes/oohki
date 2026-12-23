@@ -9,7 +9,7 @@ import { set } from "./browser.ts";
 
 test("beside the conversation: what it does, what it may, what it remembers; it can be put away, and stays away", async () => {
 	const person = fs.realpathSync(newHome()), dir = path.join(person, "Bills"); fs.mkdirSync(dir);
-	const { page, say, a, end } = await set((m) => lastIsResult(m) ? "Noted." : lastSaid(m) === "Look." ? { tool: "open_folder", input: { path: dir, why: "x" } } : { tool: "remember", input: { quote: lastSaid(m) } }, { app: { person } }), panel = page.getByRole("complementary", { name: "About Oohki" }), tab = (name: string) => panel.getByRole("tab", { name }).click();
+	const { page, say, a, end } = await set((m) => lastIsResult(m) ? "Noted." : lastSaid(m) === "Look." ? { tool: "read_file", input: { path: dir } } : { tool: "remember", input: { quote: lastSaid(m) } }, { app: { person } }), panel = page.getByRole("complementary", { name: "About Oohki" }), tab = (name: string) => panel.getByRole("tab", { name }).click();
 	await page.getByRole("button", { name: "Remember that I like short answers" }).click(); assert.equal(await page.getByRole("textbox", { name: "Message Oohki" }).inputValue(), "Remember that I like short answers"); assert.equal(a.oohki.bots.turns("oohki").length, 0, "an example is only put into the box");
 	assert.equal(await panel.count(), 0, "no room for it in a small window"); await page.setViewportSize({ width: 1300, height: 800 }); await tab("What it remembers"); await panel.getByText("Nothing yet.").waitFor();
 	await say("I like short answers."); await panel.getByText("I like short answers.").waitFor(); await page.getByRole("button", { name: "Undo" }).click(); await panel.getByText("Nothing yet.").waitFor();

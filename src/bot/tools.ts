@@ -11,6 +11,8 @@ export interface BotTool {
 	readonly asks?: (input: Readonly<Record<string, unknown>>, session: string, call: string) => boolean | Promise<boolean>;
 	/** Told of a yes, for one that holds longer than this call. The call itself may already be under way. */
 	readonly agreed?: (input: Readonly<Record<string, unknown>>) => void;
+	/** Only for a program in the model's place: its own tools do not ask this. */
+	readonly forProgram?: true;
 }
 
 export interface Desk {
