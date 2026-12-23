@@ -5,6 +5,7 @@ import { chromium, type Browser, type Page } from "playwright-core";
 import { buildPage } from "../../scripts/build.ts";
 import { newHome, until } from "../bot/scripted.ts";
 import { app, service, type App } from "../app/page.ts";
+import { painted } from "./painted.ts";
 
 export const KEY = "sk-stand-in-0001";
 export let browser: Browser, assets: string;
@@ -20,6 +21,6 @@ export async function set(answer: Answer, { connect = true, app: more = {} as Pa
 	const close = async (): Promise<void> => { left.delete(close); await page.context().close(); await a.close(); s.close(); };
 	left.add(close);
 	if (connect) await a.ask("connect", { source: "other", address: s.at, key: KEY, model: "small" });
-	await page.goto(`${a.served.url}#${a.oohki.token}`); const box = page.getByRole("textbox", { name: "Message Oohki" }); await box.waitFor();
+	await page.goto(`${a.served.url}#${a.oohki.token}`); const box = page.getByRole("textbox", { name: "Message Oohki" }); await box.waitFor(); await painted(page);
 	return { page, a, s, errors, say: async (line) => { await box.fill(line); await box.press("Enter"); await until(async () => await box.inputValue() === ""); }, end: async () => { assert.deepEqual(errors, []); await close(); } };
 }

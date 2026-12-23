@@ -1,20 +1,25 @@
 // The window, with the real Electron. Nobody sees it, and it has a home of its own.
-import test, { before } from "node:test";
+import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { _electron, type ElectronApplication, type Page } from "playwright-core";
 import { buildPage } from "../../scripts/build.ts";
 import { newHome, until } from "../bot/scripted.ts";
+import { painted } from "../web/painted.ts";
 
 const root = path.resolve(import.meta.dirname, "../.."), program = path.join(root, "node_modules/electron/dist", process.platform === "darwin" ? "Electron.app/Contents/MacOS/Electron" : "electron");
 before(() => buildPage(path.join(root, "dist/web")));
+/** Closed here when a test failed before its end: a window left open would hold the file until its time is up. */
+const left = new Set<ElectronApplication>();
+after(async () => { await Promise.all([...left].map((app) => app.close())); });
 
 async function open(home = newHome()): Promise<{ app: ElectronApplication; page: Page; home: string; said: () => string }> {
 	let said = "";
 	const app = await _electron.launch({ executablePath: program, args: [root, ...(process.env["CI"] ? ["--no-sandbox"] : [])], env: { ...process.env as Record<string, string>, OOHKI_HOME: home, OOHKI_UNSEEN: "1", OOHKI_PORT: "0" }, timeout: 20_000 });
+	left.add(app); app.on("close", () => left.delete(app));
 	for (const from of [app.process().stdout!, app.process().stderr!]) from.on("data", (d) => { said += d; });
-	const page = await app.firstWindow(); page.setDefaultTimeout(8000); await page.getByRole("textbox", { name: "Message Oohki" }).waitFor();
+	const page = await app.firstWindow(); page.setDefaultTimeout(8000); await page.getByRole("textbox", { name: "Message Oohki" }).waitFor(); await painted(page);
 	return { app, page, home, said: () => said };
 }
 const isAlive = (pid: number): boolean => { try { process.kill(pid, 0); return true; } catch { return false; } };
