@@ -80,7 +80,7 @@ test("without a model a line waits with the reason, and goes on when one is conn
 
 test("a long conversation opens with its end; the rest comes when asked for", async () => {
 	const a = await app(); for (let i = 1; i <= 95; i++) a.oohki.bots.say("oohki", `line ${i}`);
-	const p = await open(a.served.url, a.oohki.token), first = p.state(); assert.deepEqual([first.turns.length, first.more, first.turns.at(-1)!.said], [40, true, "line 95"]);
+	const p = await open(a.served.url, a.oohki.token), first = p.state().bots[0]!; assert.deepEqual([first.turns.length, first.more, first.turns.at(-1)!.said], [40, true, "line 95"]);
 	const b = await a.ask("older", { before: first.turns[0]!.id }), c = await a.ask("older", { before: b.turns[0]!.id }); assert.deepEqual([b.turns.length, b.more, c.turns.length, c.more, c.turns[0]!.said], [40, true, 15, false, "line 1"]); await a.close();
 });
 
@@ -102,6 +102,15 @@ test("what a change in memory makes of older steps is seen at once: only what is
 	const pause = () => new Promise((r) => setTimeout(r, 200)); await pause(); const heard = p.events.length; await pause(); assert.equal(p.events.length, heard, "it settles"); await a.close();
 });
 
+test("the page is told what is kept and what is open: at first, and whenever it is another", async () => {
+	const person = fs.realpathSync(newHome()), dir = path.join(person, "Bills"), said = "I never fly at night."; fs.mkdirSync(dir);
+	const a = await connected((m) => lastIsResult(m) ? "ok" : lastSaid(m) === said ? { tool: "remember", input: { quote: said } } : { tool: "open_folder", input: { path: dir, why: "x" } }, { person }), p = await a.page(), now = () => p.events.findLast((e) => e.type === "holds")?.holds; assert.deepEqual(p.state().bots[0]!.holds, { kept: [], open: [] });
+	const { id } = await a.ask("say", { text: said }); await until(() => now()?.kept.length); assert.deepEqual(now(), { kept: [{ n: 1, quote: said }], open: [] });
+	const two = await a.ask("say", { text: "look" }), card = await until(() => p.turns.get(two.id)?.steps.find((s) => s.card)); await a.ask("answer", { card: card.card!, yes: true }); await until(() => now()?.open.length); assert.deepEqual(now()!.open, ["~/Bills"]); await ended(p, two.id);
+	const again = await a.page(); assert.deepEqual(again.state().bots[0]!.holds, now()); assert.equal((await a.ask("close", { folder: "~/Bills" })).ok, true); await until(() => now()?.open.length === 0);
+	await a.ask("undo", { line: id, execution: p.turns.get(id)!.steps[0]!.execution! }); await until(() => now()?.kept.length === 0); assert.equal(p.events.filter((e) => e.type === "holds").length, 4, "said once for each change"); await a.close();
+});
+
 test("a step names its file as the person would; an opened folder can be closed again, and the page is told", async () => {
 	const shown: string[] = [], person = fs.realpathSync(newHome()), dir = path.join(person, "Bills"); fs.mkdirSync(dir); fs.writeFileSync(path.join(dir, "a.txt"), "12");
 	const calls = [{ tool: "open_folder", input: { path: dir, why: "to add them up" } }, { tool: "read_file", input: { path: path.join(dir, "a.txt") } }, { tool: "write_file", input: { path: "sum.txt", content: "12" } }]; let n = 0;
@@ -110,4 +119,29 @@ test("a step names its file as the person would; an opened folder can be closed 
 	assert.deepEqual(done.steps.map((s) => s.place), ["~/Bills", "~/Bills/a.txt", "sum.txt"]); assert.deepEqual(done.steps.map((s) => s.open), [true, undefined, undefined]);
 	assert.equal((await a.ask("close", { line: id, folder: "~/Bills" })).ok, true); await until(() => p.turns.get(id)!.steps[0]!.open === false); assert.deepEqual(a.oohki.bots.opened("oohki"), []); assert.equal((await a.ask("close", { line: id, folder: "~/Bills" })).ok, false);
 	assert.equal((await a.ask("files", {})).ok, true); assert.deepEqual(shown, [a.oohki.bots.filesOf("oohki")]); await a.close();
+});
+
+test("several Bots: each has its own conversation, memory and folder, and one that is let go is put aside and not deleted", async () => {
+	const a = await connected((m) => lastIsResult(m) ? "ok" : lastSaid(m).startsWith("Keep") ? { tool: "remember", input: { quote: lastSaid(m) } } : `I heard: ${lastSaid(m)}`), p = await a.page(), bots = () => a.oohki.faces().map((b) => b.id);
+	assert.deepEqual(p.state().bots.map(({ id, name, colour }) => [id, name, colour]), [["oohki", "Oohki", "ink"]]);
+	const { id } = await a.ask("hire", { name: " Ledger ", does: "Never guesses a number.", colour: "green" }), twin = await a.ask("hire", { name: "Ledger", does: "", colour: "blue" }); assert.deepEqual([id, twin.id, bots()], ["ledger", "ledger-2", ["oohki", "ledger", "ledger-2"]]);
+	assert.deepEqual(await until(() => p.events.find((e) => e.type === "bot")), { type: "bot", bot: { id, name: "Ledger", does: "Never guesses a number.", colour: "green" } }); assert.match(a.oohki.bots.list().find((b) => b.id === id)!.role, /Never guesses a number\./);
+	const one = await a.ask("say", { bot: id, text: "Keep this for me." }); await ended(p, one.id); assert.deepEqual(p.events.findLast((e) => e.type === "holds"), { type: "holds", bot: id, holds: { kept: [{ n: 1, quote: "Keep this for me." }], open: [] } });
+	assert.equal(p.events.findLast((e) => e.type === "turn")!.bot, id); assert.equal(a.oohki.bots.turns("oohki").length, 0); assert.deepEqual(a.oohki.bots.facts("oohki"), []); assert.notEqual(a.oohki.bots.filesOf(id), a.oohki.bots.filesOf("oohki"));
+	assert.equal((await a.ask("change", { id, name: "Bookkeeper", does: "Bills.", colour: "pink" })).ok, true); const again = (await a.page()).state().bots.find((b) => b.id === id)!; assert.deepEqual([again.name, again.does, again.colour, again.turns.length], ["Bookkeeper", "Bills.", "pink", 1]);
+	assert.equal((await a.ask("dismiss", { bot: "oohki" })).ok, false, "the chief stays"); assert.equal((await a.ask("dismiss", { bot: id })).ok, true); await until(() => p.events.some((e) => e.type === "left" && e.bot === id)); assert.deepEqual(bots(), ["oohki", "ledger-2"]);
+	assert.ok(fs.existsSync(path.join(a.home, "oohki/dismissed", id, "bot.json"))); assert.equal((await a.ask("say", { bot: id, text: "hi" })).status, 404); assert.equal((await a.ask("hire", { name: "Ledger", does: "", colour: "green" })).id, "ledger-3", "an id is never given twice"); await a.close();
+	const b = await app({ home: a.home, keys: a.keys }); assert.deepEqual(b.oohki.faces().map((f) => [f.id, f.colour]), [["oohki", "ink"], ["ledger-2", "blue"], ["ledger-3", "green"]]); await b.close();
+});
+
+test("a Bot that is at work or waits for the person is not let go; what cannot be a Bot is refused", async () => {
+	const a = await connected((m) => lastIsResult(m) ? "ok" : { tool: "remember", input: { quote: lastSaid(m), note: "n" } }), p = await a.page(), { id } = await a.ask("hire", { name: "Reader", does: "", colour: "violet" });
+	const line = (await a.ask("say", { bot: id, text: "one" })).id, card = await until(() => p.turns.get(line)?.steps.find((s) => s.card)); assert.equal((await a.ask("dismiss", { bot: id })).ok, false); assert.equal((await a.ask("answer", { card: card.card!, yes: true })).ok, false, "a card is answered to the Bot that asks"); await a.ask("answer", { bot: id, card: card.card!, yes: false }); await ended(p, line); assert.equal((await a.ask("dismiss", { bot: id })).ok, true);
+	for (const body of [{ name: " ", does: "", colour: "blue" }, { name: "A", does: "", colour: "yellow" }, { name: 5, does: "", colour: "blue" }]) assert.equal((await a.ask("hire", body as never)).status, 400); assert.equal((await a.ask("change", { id: "nobody", name: "A", does: "", colour: "blue" })).status, 404); assert.equal(a.oohki.faces().length, 1); await a.close();
+});
+
+test("what was said is found in every conversation, the newest first, as one line without marks", async () => {
+	const a = await connected(() => "Two things:\n\n- **Hotel:** the small one by the harbour, three nights"), p = await a.page(), { id } = await a.ask("hire", { name: "Reader", does: "", colour: "violet" });
+	const one = await a.ask("say", { text: "Which HOTEL was it?" }); await ended(p, one.id); const two = await a.ask("say", { bot: id, text: "And the food?" }); await ended(p, two.id);
+	const { found } = await a.ask("find", { text: " hotel " }); assert.deepEqual(found.map((f) => [f.bot, f.line, f.byBot]), [[id, two.id, true], ["oohki", one.id, false], ["oohki", one.id, true]]); assert.equal(found[0]!.text, "Two things: - Hotel: the small one by the harbour, three nights"); assert.deepEqual((await a.ask("find", { text: "  " })).found, []); await a.close();
 });

@@ -1,28 +1,13 @@
-// The page in a real browser: the Chrome that is on this computer, with an empty profile and no window.
-import test, { after, before } from "node:test";
+// The conversation in a real browser.
+import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import { chromium, type Browser, type Page } from "playwright-core";
-import { buildPage } from "../../scripts/build.ts";
 import { KeysUntilExit } from "../../src/app/keys.ts";
 import { newHome, until } from "../bot/scripted.ts";
-import { app, lastIsResult, lastSaid, service, type App } from "../app/page.ts";
-
-const KEY = "sk-stand-in-0001";
-let browser: Browser, assets: string;
-before(async () => { assets = newHome(); [browser] = await Promise.all([chromium.launch({ channel: "chrome" }), buildPage(assets)]); });
-after(() => browser.close());
-
-type Answer = Parameters<typeof service>[1];
-async function set(answer: Answer, { connect = true, app: more = {} as Parameters<typeof app>[0] } = {}): Promise<{ page: Page; a: App; s: Awaited<ReturnType<typeof service>>; say: (line: string) => Promise<void>; errors: string[]; end: () => Promise<void> }> {
-	const s = await service(KEY, answer), a = await app({ assets, ...more }), errors: string[] = [], page = await (await browser.newContext({ viewport: { width: 1000, height: 700 } })).newPage();
-	page.setDefaultTimeout(6000); page.on("pageerror", (e) => errors.push(String(e))); page.on("console", (m) => { if (/Content Security Policy|React/.test(m.text())) errors.push(m.text()); });
-	if (connect) await a.ask("connect", { source: "other", address: s.at, key: KEY, model: "small" });
-	await page.goto(`${a.served.url}#${a.oohki.token}`); const box = page.getByRole("textbox", { name: "Message Oohki" }); await box.waitFor();
-	return { page, a, s, errors, say: async (line) => { await box.fill(line); await box.press("Enter"); await until(async () => await box.inputValue() === ""); }, end: async () => { assert.deepEqual(errors, []); await page.context().close(); await a.close(); s.close(); } };
-}
+import { app, lastIsResult, lastSaid, service } from "../app/page.ts";
+import { assets, browser, KEY, set } from "./browser.ts";
 
 test("from nothing to an answer: the line waits, a wrong key is refused, the right one lets it go on", async () => {
 	const { page, a, s, say, end } = await set((m) => `I heard: ${lastSaid(m)}`, { connect: false });
@@ -123,5 +108,13 @@ test("a card says in plain words what would happen; what was opened can be close
 	await card.getByText("Oohki wants to change ~/Bills/a.txt").waitFor(); assert.match(await card.innerText(), /12 euro[^]*13 euro/); await answer("Yes"); await card.getByText("Oohki wants to write ~/Bills/sum.txt").waitFor(); assert.match(await card.innerText(), /13 in all/); await answer("No");
 	if (process.platform === "darwin") { await card.getByText("Oohki wants to run a command").waitFor(); const said = await card.innerText(); assert.match(said, /delete what is in ~\/Bills/); assert.match(said, /internet/); assert.match(said, /it is a copy/); assert.match(said, /rm a\.txt/); await answer("No"); }
 	await page.getByText("All done.").waitFor(); await page.getByText("Read ~/Bills/a.txt").waitFor(); await page.getByText("Changed ~/Bills/a.txt").waitFor(); await page.getByText("Write ~/Bills/sum.txt. You said no").waitFor(); assert.equal(fs.readFileSync(path.join(dir, "a.txt"), "utf8"), "13 euro");
-	await page.getByRole("button", { name: "Close it again" }).click(); await page.getByText("Closed again").waitFor(); assert.deepEqual(a.oohki.bots.opened("oohki"), []); await page.getByRole("button", { name: "Its files" }).click(); await until(() => shown.length); assert.deepEqual(shown, [a.oohki.bots.filesOf("oohki")]); await end();
+	await page.getByRole("button", { name: "Close it again" }).click(); await page.getByText("Closed again").waitFor(); assert.deepEqual(a.oohki.bots.opened("oohki"), []); await page.getByRole("button", { name: "Details" }).click(); await page.getByRole("button", { name: /Open its folder/ }).click(); await until(() => shown.length); assert.deepEqual(shown, [a.oohki.bots.filesOf("oohki")]); await end();
+});
+
+test("many steps that went well are one line; one that did not is never hidden in it", async () => {
+	const person = fs.realpathSync(newHome()), dir = path.join(person, "Bills"); fs.mkdirSync(dir); for (const f of ["a", "b", "c"]) fs.writeFileSync(path.join(dir, `${f}.txt`), f);
+	const read = (f: string) => ({ tool: "read_file", input: { path: `${dir}/${f}.txt` } }), calls = [{ tool: "open_folder", input: { path: dir, why: "x" } }, read("a"), read("b"), read("b"), read("c"), read("gone"), read("a"), read("c")]; let n = 0;
+	const { page, say, end } = await set(() => calls[n++] ?? "All read.", { app: { person } }); await say("Read my bills"); await page.getByRole("button", { name: "Yes", exact: true }).click(); await page.getByText("All read.").waitFor();
+	const one = page.getByText("Read 3 files", { exact: true }); assert.equal(await one.count(), 1); await page.getByText("Read ~/Bills/gone.txt. Did not work").waitFor(); assert.equal(await page.getByText("Read ~/Bills/b.txt").first().isVisible(), false);
+	await one.click(); assert.equal(await page.getByText("Read ~/Bills/b.txt").first().isVisible(), true); await end();
 });
