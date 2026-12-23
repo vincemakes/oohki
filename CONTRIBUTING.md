@@ -27,7 +27,8 @@ Types: `feat`, `fix`, `refactor` (state why behaviour is unchanged), `test`, `do
 - `src/bot` is the Bot layer. It uses Node, kiso and itself, never the rest of Oohki; `npm run check` enforces it.
 - `npm install` turns on a pre-push hook that runs what CI runs.
 - Use kiso through its published packages and public APIs only; never copy kiso code or reach into its internals.
-- Prose in the repository (code comments, docs, ADRs) is English.
+- Everything in the repository is English: code, comments, tests, docs, commit messages. The one exception is
+  `README.zh.md`. A test that needs Chinese, Japanese or Korean writes it as escapes (`\u4e2d`). `npm run check` enforces it.
 
 ## License
 
