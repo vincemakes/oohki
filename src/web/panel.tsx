@@ -56,13 +56,15 @@ function Work({ known, bot, chief, go }: { readonly known: Known; readonly bot: 
 }
 
 function Access({ bot, asking, go }: { readonly bot: PageBot; readonly asking: readonly PageTurn[]; readonly go: Go }): ReactNode {
-	const { open } = bot.holds;
+	const { open, sites } = bot.holds;
+	const row = (icon: IconName, name: string, more: string, close: () => Promise<unknown>): ReactNode => <div key={name} className="item"><span className="ic"><Icon name={icon} /></span><span className="what"><b title={name}>{plain(name)}</b><small>{more}</small></span><button className="btn" aria-label={t.closeIt(name)} onClick={() => void close().catch(() => {})}>{t.close}</button></div>;
 	return (
 		<>
 			{asking.length > 0 && <><Head end={asking.length}>{t.waitsForYou}</Head>{asking.map((x) => <Item key={x.id} icon={<Icon name="hand" />} title={wants(x)} more={plain(x.said)} does={() => go(bot.id, x.id)} />)}</>}
 			<Head>{t.opened}</Head>
-			{open.map((folder) => <div key={folder} className="item"><span className="ic"><Icon name="folder" /></span><span className="what"><b title={folder}>{plain(folder)}</b><small>{t.openedMore}</small></span><button className="btn" aria-label={t.closeFolder(folder)} onClick={() => void ask("close", { bot: bot.id, folder }).catch(() => {})}>{t.close}</button></div>)}
+			{open.map((folder) => row("folder", folder, t.openedMore, () => ask("close", { bot: bot.id, folder })))}
 			<p>{open.length ? t.openedHow : t.openedNone}</p>
+			{sites.length > 0 && <><Head>{t.sites}</Head>{sites.map((site) => row("web", site, t.sitesMore, () => ask("close", { bot: bot.id, site })))}<p>{t.sitesHow}</p></>}
 		</>
 	);
 }

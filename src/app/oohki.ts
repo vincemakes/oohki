@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { Bots, NoModelError, writeWhole, type BotsOptions, type Connection, type Turn } from "../bot/index.ts";
+import { Bots, NoModelError, siteOf, writeWhole, type BotsOptions, type Connection, type Turn } from "../bot/index.ts";
 import { COLOURS, type Colour, type PageBot, type PageFace, type PageFound, type PageHolds, type PageModel, type PageStep, type PageTurn } from "./api.ts";
 import type { Keys } from "./keys.ts";
 import { connection, listModels, ModelError, placeOf } from "./models.ts";
@@ -29,7 +29,7 @@ export class Oohki {
 	readonly reveal: ((folder: string) => void) | undefined;
 	#settings: Settings;
 
-	constructor({ home, keys, reveal = process.platform === "darwin" ? (folder) => { spawn("/usr/bin/open", [folder], { stdio: "ignore" }); } : undefined, ...rest }: { readonly home: string; readonly keys: Keys; readonly reveal?: ((folder: string) => void) | undefined } & Pick<BotsOptions, "now" | "pauseMs" | "person">) {
+	constructor({ home, keys, reveal = process.platform === "darwin" ? (folder) => { spawn("/usr/bin/open", [folder], { stdio: "ignore" }); } : undefined, ...rest }: { readonly home: string; readonly keys: Keys; readonly reveal?: ((folder: string) => void) | undefined } & Pick<BotsOptions, "now" | "pauseMs" | "person" | "hosts">) {
 		this.reveal = reveal;
 		fs.mkdirSync(home, { recursive: true, mode: 0o700 });
 		this.#keys = keys;
@@ -87,7 +87,7 @@ export class Oohki {
 	}
 
 	holds(bot: string): PageHolds {
-		return { kept: this.bots.facts(bot).map(({ n, quote, note }) => ({ n, quote, ...(note ? { note } : {}) })), open: this.bots.opened(bot).map((d) => this.bots.place(bot, d).shown) };
+		return { kept: this.bots.facts(bot).map(({ n, quote, note }) => ({ n, quote, ...(note ? { note } : {}) })), open: this.bots.opened(bot).map((d) => this.bots.place(bot, d).shown), sites: this.bots.sites(bot) };
 	}
 
 	async #connect(): Promise<Connection> {
@@ -121,6 +121,10 @@ export class Oohki {
 
 	/** What a step would touch, in the person's words for it. */
 	#places(bot: string, { tool, input, state }: Turn["steps"][number]): Partial<PageStep> {
+		if (tool === "read_page" && typeof input["url"] === "string") {
+			const site = siteOf(input["url"]);
+			return { place: input["url"].replace(/^https?:\/\//i, ""), ...(site ? { site, ...(this.bots.sites(bot).includes(site) ? { open: true } : {}) } : {}) };
+		}
 		const changes = tool === "run" && Array.isArray(input["changes"]) ? input["changes"].map((p) => this.bots.place(bot, String(p)).shown) : [];
 		if (changes.length) return { changes };
 		if (!PLACED.has(tool) || typeof input["path"] !== "string") return {};

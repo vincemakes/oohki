@@ -98,7 +98,8 @@ pre del { color:var(--mute); } pre ins { text-decoration:none; font-weight:600; 
 .btn { height:32px; padding:0 14px; border-radius:999px; border:1px solid var(--line); background:transparent; font-size:13px; font-weight:500; white-space:nowrap; flex:none; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
 .btn:hover { border-color:var(--mute); } .btn:disabled { opacity:.45; }
 .btn.acc { background:var(--pc); color:var(--on); border-color:var(--pc); } .btn.acc:hover { filter:brightness(1.06); }
-.step .btn, .sys .btn, .item .btn { height:24px; margin:-2px 0; padding:0 10px; font-size:12px; }
+.beside { display:flex; align-items:flex-start; gap:10px; max-width:100%; } .beside .step { min-width:0; }
+.step .btn, .sys .btn, .item .btn, .beside .btn { height:24px; margin:-2px 0; padding:0 10px; font-size:12px; }
 
 .composer { width:100%; max-width:796px; margin:0 auto; padding:0 28px; flex:none; position:relative; }
 .peeker { position:absolute; right:56px; bottom:100%; line-height:0; pointer-events:none; }
