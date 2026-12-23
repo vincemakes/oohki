@@ -143,7 +143,7 @@ export class Bots {
 		const dir = path.join(this.#home, "bots", bot.id), reach = new Reach({ dir, oohki: this.#home, person: this.#options.person ?? os.homedir() });
 		this.#memory.set(bot.id, new Memory(dir));
 		this.#reach.set(bot.id, reach);
-		const web = webTools({ dir, said: () => this.#lines.of(bot.id).map((l) => l.text), hosts: this.#options.hosts });
+		const web = webTools({ dir, said: () => this.#lines.of(bot.id).map((l) => theirs(l).text), hosts: this.#options.hosts });
 		this.#sites.set(bot.id, web.sites);
 		this.#hands.set(bot.id, [...handTools(reach, path.join(fs.realpathSync(this.#home), "scratch", bot.id)), ...web.tools]);
 		return bot;
@@ -173,6 +173,14 @@ export class Bots {
 		return id;
 	}
 
+	/** Something happened that the Bot has to hear of. `news`: a name for it; told again under the same one, it is not said twice. */
+	tell(botId: string, news: string, text: string): void {
+		const line = this.#lines.addNews(this.#bot(botId).id, news, text, this.#now());
+		if (!line) return;
+		this.#changed(line.id);
+		this.#wake(botId);
+	}
+
 	/** Answer the card the Bot waits for. False: that card is not open any more. */
 	async answer(botId: string, card: string, yes: boolean): Promise<boolean> {
 		const line = this.#lines.next(this.#bot(botId).id);
@@ -197,7 +205,7 @@ export class Bots {
 	/** Take back a line that has not begun or could not go on. */
 	drop(lineId: number): boolean {
 		const line = this.#lines.get(lineId);
-		if (!line || !(line.state === "queued" || line.state === "failed")) return false;
+		if (!line || line.news !== null || !(line.state === "queued" || line.state === "failed")) return false;
 		if (this.#busy.has(line.bot) && this.#lines.next(line.bot)?.id === lineId) return false;
 		// What was kept because of it goes with it, the last change first.
 		for (const s of this.#turn(line).steps.toReversed()) if (s.execution) this.undoMemory(s.execution);
@@ -338,7 +346,7 @@ export class Bots {
 			try {
 				const run = unfinished ? await this.#service.resume(session)
 					: outcome ? await this.#service.run(session, GO_ON, { source: "system" })
-					: await this.#service.run(session, line.text);
+					: await this.#service.run(session, line.text, line.news === null ? {} : { source: "system" });
 				this.#changed(line.id);
 				if (this.#stops.has(line.id)) await this.#service.abort(session, { force: true });
 				await run.done;
@@ -370,7 +378,7 @@ export class Bots {
 		for (const f of memory.removed()) if (f.line !== undefined && !facts.some((h) => h.line === f.line && h.quote === f.quote)) takenBack.set(f.line, [...takenBack.get(f.line) ?? [], f.quote]);
 		return writePrompt({
 			name: bot.name, role: bot.role, facts, takenBack, files: this.filesOf(bot.id), opened: this.opened(bot.id).map((d) => this.place(bot.id, d).shown),
-			last: this.turns(bot.id, { before: line.id, limit: LAST_TURNS }), lines: this.#lines.of(bot.id, { before: line.id }),
+			last: this.turns(bot.id, { before: line.id, limit: LAST_TURNS }), lines: this.#lines.of(bot.id, { before: line.id }).map(theirs),
 			now: this.#now(), timeZone: this.#zone,
 		});
 	}
@@ -418,7 +426,7 @@ export class Bots {
 	#toolsOf(bot: Bot): BotTool[] {
 		return [...standardTools({
 			memory: this.#memoryOf(bot.id),
-			lines: () => this.#lines.of(bot.id).filter((l) => l.id <= (this.#lines.next(bot.id)?.id ?? 0)),
+			lines: () => this.#lines.of(bot.id).filter((l) => l.id <= (this.#lines.next(bot.id)?.id ?? 0)).map(theirs),
 			passages: () => this.#passages(bot.id),
 			today: () => day(this.#now(), this.#zone),
 			nextFact: () => this.#lines.number(`fact of ${bot.id}`),
@@ -432,7 +440,7 @@ export class Bots {
 		const now = this.#lines.next(bot)?.id;
 		return this.turns(bot, now === undefined ? {} : { before: now }).flatMap((t) => {
 			const when = day(t.at, this.#zone);
-			return [{ from: `they, ${when}`, text: t.said }, ...t.steps.flatMap((s) => s.before ? [{ from: `you, ${when}`, text: s.before }] : []), ...(t.reply ? [{ from: `you, ${when}`, text: t.reply }] : [])];
+			return [{ from: `${t.news === undefined ? "they" : "Oohki"}, ${when}`, text: t.said }, ...t.steps.flatMap((s) => s.before ? [{ from: `you, ${when}`, text: s.before }] : []), ...(t.reply ? [{ from: `you, ${when}`, text: t.reply }] : [])];
 		});
 	}
 
@@ -454,6 +462,9 @@ export class Bots {
 
 	#changed(line: number): void { for (const w of this.#watchers) w(line); }
 }
+
+/** What the person has said in this line. What Oohki said is nobody's sentence to keep or to repeat as theirs. */
+const theirs = (line: Line): Line => line.news === null ? line : { ...line, text: "" };
 
 function problemOf(e: unknown): Problem {
 	if (e instanceof NoModelError) return { code: "no_model", message: e.message };
