@@ -32,6 +32,8 @@ understood. You are credited with the finding unless you prefer otherwise.
 - **What a model writes** running as code in the page, or making the page load something from elsewhere.
 - **A Bot acting without the yes it needs**: a step that should have asked and did not, or a no that did not hold
   after a restart.
+- **A command getting out of its box**, or a file being read or changed outside the Bot's own folder and what you opened
+  ([ADR-0004](docs/adrs/0004-its-own-folder-freely-yours-when-opened.md)).
 - **Text the Bot has read** leading to one of the above.
 
 ## What is out of scope
