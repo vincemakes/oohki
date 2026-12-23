@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import http from "node:http";
+import path from "node:path";
 import { KeysUntilExit } from "../../src/app/keys.ts";
-import { until } from "../bot/scripted.ts";
+import { newHome, until } from "../bot/scripted.ts";
 import { app, connected, ended, lastIsResult, lastSaid, open, service } from "./page.ts";
 
 /** fetch does not let a caller lie about Host. */
@@ -98,4 +100,14 @@ test("what a change in memory makes of older steps is seen at once: only what is
 	const one = (await a.ask("say", { text: A })).id; await until(() => undoable(one)); const two = (await a.ask("say", { text: B })).id; await ended(p, two); await until(() => undoable(two) && undoable(one) === false);
 	assert.equal((await a.ask("undo", { line: one, execution: p.turns.get(one)!.steps[0]!.execution! })).ok, false); assert.equal((await a.ask("undo", { line: two, execution: p.turns.get(two)!.steps[0]!.execution! })).ok, true); await until(() => undoable(one)); assert.deepEqual(a.oohki.bots.facts("oohki").map((f) => f.quote), [A]);
 	const pause = () => new Promise((r) => setTimeout(r, 200)); await pause(); const heard = p.events.length; await pause(); assert.equal(p.events.length, heard, "it settles"); await a.close();
+});
+
+test("a step names its file as the person would; an opened folder can be closed again, and the page is told", async () => {
+	const shown: string[] = [], person = fs.realpathSync(newHome()), dir = path.join(person, "Bills"); fs.mkdirSync(dir); fs.writeFileSync(path.join(dir, "a.txt"), "12");
+	const calls = [{ tool: "open_folder", input: { path: dir, why: "to add them up" } }, { tool: "read_file", input: { path: path.join(dir, "a.txt") } }, { tool: "write_file", input: { path: "sum.txt", content: "12" } }]; let n = 0;
+	const a = await connected(() => calls[n++] ?? "ok", { person, reveal: (p) => { shown.push(p); } }), p = await a.page(), { id } = await a.ask("say", { text: "add up" });
+	const card = await until(() => p.turns.get(id)?.steps.find((s) => s.card)); assert.equal(card.place, "~/Bills"); await a.ask("answer", { card: card.card!, yes: true }); const done = await ended(p, id);
+	assert.deepEqual(done.steps.map((s) => s.place), ["~/Bills", "~/Bills/a.txt", "sum.txt"]); assert.deepEqual(done.steps.map((s) => s.open), [true, undefined, undefined]);
+	assert.equal((await a.ask("close", { line: id, folder: "~/Bills" })).ok, true); await until(() => p.turns.get(id)!.steps[0]!.open === false); assert.deepEqual(a.oohki.bots.opened("oohki"), []); assert.equal((await a.ask("close", { line: id, folder: "~/Bills" })).ok, false);
+	assert.equal((await a.ask("files", {})).ok, true); assert.deepEqual(shown, [a.oohki.bots.filesOf("oohki")]); await a.close();
 });

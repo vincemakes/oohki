@@ -94,19 +94,35 @@ function Do({ what, acc, children }: { readonly what: () => Promise<unknown>; re
 	return <button className={acc ? "btn acc" : "btn"} disabled={off} onClick={() => { setOff(true); void what().catch(() => {}).finally(() => setOff(false)); }}>{children}</button>;
 }
 
-const str = (v: unknown): string => typeof v === "string" ? v : v === undefined ? "" : JSON.stringify(v);
+/** Marks one does not see, and that can make a text read as another: shown as what they are. */
+const plain = (s: string): string => s.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+const str = (v: unknown): string => typeof v === "string" ? plain(v) : v === undefined ? "" : JSON.stringify(v);
+
+/** How many lines are seen without scrolling. */
+const SEEN = 12;
+
+/** What a tool was given, as far as one wants to read it. */
+function What({ tool, input }: { readonly tool: string; readonly input: PageStep["input"] }): ReactNode {
+	const edits = tool === "edit_file" && Array.isArray(input["edits"]) ? input["edits"] as { oldText?: unknown; newText?: unknown }[] : undefined;
+	if (edits) return edits.map((e, i) => <pre key={i}><del>{str(e?.oldText)}</del>{"\n"}<ins>{str(e?.newText)}</ins></pre>);
+	return <pre>{tool === "write_file" ? str(input["content"]) : tool === "run" ? str(input["command"]) : JSON.stringify(input, null, 2)}</pre>;
+}
 
 function OneStep({ step, line, name }: { readonly step: PageStep; readonly line: number; readonly name: string }): ReactNode {
 	const { tool, input, state, card, memory } = step, inMemory = tool === "remember" || tool === "forget";
 	if (card) {
-		const [title, why] = tool === "remember" ? [t.asks.remember(name), t.asks.rememberWhy] : tool === "forget" ? [t.asks.forget(name), t.asks.forgetWhy] : [t.asks.other(name, tool), ""];
+		const place = plain(step.place ?? ""), lines = str(input["content"] ?? input["command"]).split("\n").length, [title, why] = tool === "open_folder" ? [t.asks.open(name, place), t.asks.openWhy] : tool === "write_file" ? [(step.replaces ? t.asks.replace : t.asks.write)(name, place), ""] : tool === "edit_file" ? [t.asks.change(name, place), ""]
+			: tool === "run" ? [t.asks.run(name), [step.changes ? t.asks.runChanges(plain(step.changes.join(", "))) : "", input["network"] === true ? t.asks.runNetwork : ""].filter(Boolean).join(" ")]
+			: tool === "remember" ? [t.asks.remember(name), t.asks.rememberWhy] : tool === "forget" ? [t.asks.forget(name), t.asks.forgetWhy] : [t.asks.other(name, tool), ""];
 		return (
 			<div className="card">
 				<header><b>{title}{why && <small>{why}</small>}</b><span className="tag out">{t.needsYou}</span></header>
 				<div className="body">
 					{tool === "remember" && <><q>{str(input["quote"])}</q>{str(input["note"]) && <p><small>{t.itsNote}</small> {str(input["note"])}</p>}</>}
 					{step.concerns && <p>{tool === "remember" && <small>{t.insteadOf} </small>}<q>{step.concerns}</q></p>}
-					{!inMemory && <pre>{JSON.stringify(input, null, 2)}</pre>}
+					{str(input["why"]) && t.did[tool] && <p><small>{t.itsWords}</small> {str(input["why"])}</p>}
+					{!inMemory && tool !== "open_folder" && <What tool={tool} input={input} />}
+					{lines > SEEN && <p><small>{t.lines(lines)}</small></p>}
 				</div>
 				<footer><Do acc what={() => ask("answer", { card, yes: true })}>{t.yes}</Do><Do what={() => ask("answer", { card, yes: false })}>{t.no}</Do></footer>
 			</div>
@@ -121,10 +137,12 @@ function OneStep({ step, line, name }: { readonly step: PageStep; readonly line:
 			</div>
 		);
 	}
-	const word = tool === "recall" ? `${t.lookedFor} “${str(input["query"])}”` : tool === "remember" && state === "failed" ? t.notKept : tool === "remember" ? t.kept : tool === "forget" ? t.forgot : `${t.used} ${tool}`;
+	const did = t.did[tool]?.[state === "done" ? 0 : 1];
+	const word = did ? `${did} ${step.place !== undefined ? plain(step.place) : str(input["command"]).split("\n")[0]}` : tool === "recall" ? `${t.lookedFor} “${str(input["query"])}”` : tool === "remember" && state === "failed" ? t.notKept : tool === "remember" ? t.kept : tool === "forget" ? t.forgot : `${t.used} ${tool}`;
 	const end = state === "refused" ? t.refused : state === "stopped" ? t.cut : state === "unknown" ? t.unknown : state === "failed" ? t.failed : "";
 	const said = `${inMemory && end && state !== "failed" ? `${tool === "remember" ? t.notKept : tool}: “${str(input["quote"])}”` : word}${end && !(inMemory && state === "failed") ? `. ${end}` : ""}`;
+	if (tool === "open_folder" && state === "done") return <div className="step"><span>{said}</span>{step.open ? <Do what={() => ask("close", { line, folder: step.place! })}>{t.closeAgain}</Do> : <em>{t.closed}</em>}</div>;
 	return step.result || !inMemory && tool !== "recall"
-		? <details className="step"><summary>{said}</summary>{!inMemory && tool !== "recall" && <pre>{JSON.stringify(input, null, 2)}</pre>}{step.result && <pre>{step.result}</pre>}</details>
+		? <details className="step"><summary>{said}</summary>{!inMemory && tool !== "recall" && tool !== "read_file" && <What tool={tool} input={input} />}{step.result && <pre>{step.result}</pre>}</details>
 		: <div className="step"><span>{said}</span></div>;
 }

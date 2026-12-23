@@ -8,6 +8,7 @@ export interface Known {
 	readonly model: PageModel | null;
 	readonly sources: readonly PageSource[];
 	readonly keysLast: boolean;
+	readonly canReveal: boolean;
 	readonly turns: readonly PageTurn[];
 	readonly more: boolean;
 }
@@ -43,7 +44,7 @@ async function findToken(): Promise<string> {
 	return kept && await isKnown(kept) ? kept : "";
 }
 
-let known: Known = { link: "opening", name: "Oohki", model: null, sources: [], keysLast: true, turns: [], more: false };
+let known: Known = { link: "opening", name: "Oohki", model: null, sources: [], keysLast: true, canReveal: false, turns: [], more: false };
 const watchers = new Set<() => void>();
 const now = (change: Partial<Known>): void => { known = { ...known, ...change }; for (const w of watchers) w(); };
 export const look = (): Known => known;

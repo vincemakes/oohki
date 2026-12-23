@@ -1,7 +1,9 @@
 // The page in a real browser: the Chrome that is on this computer, with an empty profile and no window.
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import http from "node:http";
+import path from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { buildPage } from "../../scripts/build.ts";
 import { KeysUntilExit } from "../../src/app/keys.ts";
@@ -14,8 +16,8 @@ before(async () => { assets = newHome(); [browser] = await Promise.all([chromium
 after(() => browser.close());
 
 type Answer = Parameters<typeof service>[1];
-async function set(answer: Answer, { connect = true } = {}): Promise<{ page: Page; a: App; s: Awaited<ReturnType<typeof service>>; say: (line: string) => Promise<void>; errors: string[]; end: () => Promise<void> }> {
-	const s = await service(KEY, answer), a = await app({ assets }), errors: string[] = [], page = await (await browser.newContext({ viewport: { width: 1000, height: 700 } })).newPage();
+async function set(answer: Answer, { connect = true, app: more = {} as Parameters<typeof app>[0] } = {}): Promise<{ page: Page; a: App; s: Awaited<ReturnType<typeof service>>; say: (line: string) => Promise<void>; errors: string[]; end: () => Promise<void> }> {
+	const s = await service(KEY, answer), a = await app({ assets, ...more }), errors: string[] = [], page = await (await browser.newContext({ viewport: { width: 1000, height: 700 } })).newPage();
 	page.setDefaultTimeout(6000); page.on("pageerror", (e) => errors.push(String(e))); page.on("console", (m) => { if (/Content Security Policy|React/.test(m.text())) errors.push(m.text()); });
 	if (connect) await a.ask("connect", { source: "other", address: s.at, key: KEY, model: "small" });
 	await page.goto(`${a.served.url}#${a.oohki.token}`); const box = page.getByRole("textbox", { name: "Message Oohki" }); await box.waitFor();
@@ -103,4 +105,23 @@ test("Undo is offered only where it does something: at the newest of two changes
 	const { page, a, say, end } = await set((m) => lastIsResult(m) ? "It is noted." : { tool: "remember", input: { quote: lastSaid(m), ...(lastSaid(m) === "Make it 9000." ? { replaces: 1 } : {}) } }), undo = page.getByRole("button", { name: "Undo" });
 	await say("Budget is 8000."); await undo.waitFor(); await say("Make it 9000."); await until(async () => await page.getByText("It is noted.").count() === 2 && await undo.count() === 1); await undo.click(); await page.getByText("Undone").waitFor(); await until(async () => await undo.count() === 1); assert.deepEqual(a.oohki.bots.facts("oohki").map((f) => f.quote), ["Budget is 8000."]);
 	await undo.click(); await until(async () => await page.getByText("Undone").count() === 2 && await undo.count() === 0); assert.deepEqual(a.oohki.bots.facts("oohki"), []); await end();
+});
+
+test("a card shows what a text would hide: marks that turn the reading order, and lines far below", async () => {
+	const person = fs.realpathSync(newHome()), dir = path.join(person, "Bills"); fs.mkdirSync(dir); fs.writeFileSync(path.join(dir, "a.txt"), "old"); let n = 0;
+	const calls = [{ tool: "open_folder", input: { path: dir, why: "x" } }, { tool: "read_file", input: { path: `${dir}/a.txt` } }, { tool: "write_file", input: { path: `${dir}/a.txt`, content: `echo "\u202emoc.elpmaxe\u202c" \u0007${"\n".repeat(90)}the end` } }];
+	const { page, say, end } = await set(() => calls[n++] ?? "ok", { app: { person } }), card = page.locator(".card"); await say("hello"); await card.getByRole("button", { name: "Yes", exact: true }).click(); await card.getByText("Oohki wants to replace ~/Bills/a.txt").waitFor();
+	const said = await card.innerText(); assert.ok(said.includes("\\u202emoc.elpmaxe\\u202c"), said.slice(0, 200)); assert.ok(said.includes("\\u0007")); assert.ok(await card.locator("pre").evaluate((e) => e.scrollHeight <= e.clientHeight + 1) || await card.getByText("91 lines").count() === 1, "it says that there is more than one sees");
+	await card.getByRole("button", { name: "No", exact: true }).click(); await page.getByText("You said no").waitFor(); await end();
+});
+
+test("a card says in plain words what would happen; what was opened can be closed; its files are one click away", async () => {
+	const person = fs.realpathSync(newHome()), dir = path.join(person, "Bills"), shown: string[] = []; fs.mkdirSync(dir); fs.writeFileSync(path.join(dir, "a.txt"), "12 euro");
+	const calls = [{ tool: "open_folder", input: { path: dir, why: "to add them up" } }, { tool: "read_file", input: { path: `${dir}/a.txt` } }, { tool: "edit_file", input: { path: `${dir}/a.txt`, edits: [{ oldText: "12 euro", newText: "13 euro" }] } }, { tool: "write_file", input: { path: `${dir}/sum.txt`, content: "13 in all" } }, ...(process.platform === "darwin" ? [{ tool: "run", input: { command: "rm a.txt", changes: [dir], network: true, why: "it is a copy" } }] : [])]; let n = 0;
+	const { page, a, say, end } = await set(() => calls[n++] ?? "All done.", { app: { person, reveal: (p) => { shown.push(p); } } }), card = page.locator(".card"), answer = (name: string) => card.getByRole("button", { name, exact: true }).click(); await say("Add up my bills");
+	await card.getByText("Oohki wants to look into ~/Bills").waitFor(); assert.match(await card.innerText(), /to add them up/); assert.match(await card.innerText(), /until you close it/); await answer("Yes");
+	await card.getByText("Oohki wants to change ~/Bills/a.txt").waitFor(); assert.match(await card.innerText(), /12 euro[^]*13 euro/); await answer("Yes"); await card.getByText("Oohki wants to write ~/Bills/sum.txt").waitFor(); assert.match(await card.innerText(), /13 in all/); await answer("No");
+	if (process.platform === "darwin") { await card.getByText("Oohki wants to run a command").waitFor(); const said = await card.innerText(); assert.match(said, /delete what is in ~\/Bills/); assert.match(said, /internet/); assert.match(said, /it is a copy/); assert.match(said, /rm a\.txt/); await answer("No"); }
+	await page.getByText("All done.").waitFor(); await page.getByText("Read ~/Bills/a.txt").waitFor(); await page.getByText("Changed ~/Bills/a.txt").waitFor(); await page.getByText("Write ~/Bills/sum.txt. You said no").waitFor(); assert.equal(fs.readFileSync(path.join(dir, "a.txt"), "utf8"), "13 euro");
+	await page.getByRole("button", { name: "Close it again" }).click(); await page.getByText("Closed again").waitFor(); assert.deepEqual(a.oohki.bots.opened("oohki"), []); await page.getByRole("button", { name: "Its files" }).click(); await until(() => shown.length); assert.deepEqual(shown, [a.oohki.bots.filesOf("oohki")]); await end();
 });
