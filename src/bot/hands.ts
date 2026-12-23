@@ -1,0 +1,154 @@
+// A Bot's hands: files and commands. In its own folder it does as it likes. The person's folders are shut until they open
+// one, and then it may look; to change something there, or to use the internet, it has a yes each time.
+import fs from "node:fs";
+import path from "node:path";
+import { defineTool, type Tool, type ToolContext, type ToolResult } from "@vincemakes/kiso-core";
+import { diskPath, editFileTool, readFileTool, writeFileTool, type WorkspaceToolsOptions } from "@vincemakes/kiso-tools-node";
+import { canBox, runBoxed } from "./box.ts";
+import { writeWhole } from "./files.ts";
+import type { BotTool } from "./tools.ts";
+
+const yes = (content: string): ToolResult => ({ content, isError: false });
+const no = (content: string): ToolResult => ({ content, isError: true, errorKind: "precondition" });
+const within = (dir: string, p: string): boolean => p === dir || p.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
+
+/** Which folders a Bot can reach. */
+export class Reach {
+	readonly own: string;
+	readonly person: string;
+	readonly #oohki: string;
+	readonly #file: string;
+
+	constructor({ dir, oohki, person }: { readonly dir: string; readonly oohki: string; readonly person: string }) {
+		fs.mkdirSync(path.join(dir, "files"), { recursive: true });
+		const files = path.join(fs.realpathSync.native(dir), "files");
+		this.own = fs.realpathSync.native(files);
+		if (this.own !== files) throw new Error(`${files} leads to ${this.own}. A Bot's own folder has to be a real one: it may do there as it likes.`);
+		this.person = fs.realpathSync.native(person);
+		this.#oohki = fs.realpathSync.native(oohki);
+		this.#file = path.join(dir, "opened.json");
+	}
+
+	opened(): string[] { return fs.existsSync(this.#file) ? JSON.parse(fs.readFileSync(this.#file, "utf8")) as string[] : []; }
+	#keep(opened: readonly string[]): void { writeWhole(this.#file, `${JSON.stringify(opened, null, "\t")}\n`); }
+	open(p: string): void { this.#keep([...this.opened(), this.full(p)]); }
+	close(p: string): boolean {
+		const opened = this.opened(), left = opened.filter((d) => d !== p && this.shown(d) !== p);
+		if (left.length < opened.length) this.#keep(left);
+		return left.length < opened.length;
+	}
+
+	/** Where a name leads once every link is followed, spelled as the disk spells it: to a Mac, ~/library is ~/Library. */
+	full(p: string): string { return diskPath(path.resolve(this.own, p.replace(/^~(?=\/|$)/, this.person))).replace(/^\/System\/Volumes\/Data(?=\/)/, ""); }
+	/** The folder that makes it reachable, if one does. */
+	root(p: string): string | undefined { const full = this.full(p); return [this.own, ...this.opened()].find((d) => within(d, full)); }
+	/** As the person would write it. */
+	shown(p: string): string {
+		const full = this.full(p);
+		return within(this.own, full) ? path.relative(this.own, full) || "." : within(this.person, full) ? path.join("~", path.relative(this.person, full)) : full;
+	}
+	/** Shut whatever is opened. */
+	get shut(): string[] { return [this.person, this.#oohki]; }
+
+	/** Why this can never be opened. */
+	never(p: string): string | undefined {
+		const full = this.full(p);
+		if (!fs.existsSync(full) || !fs.statSync(full).isDirectory()) return "There is no such folder.";
+		if (within(full, this.person) || within(full, this.#oohki) || within(this.#oohki, full)) return "This is never opened as a whole. Ask for the one folder in it that you need.";
+		if (within(this.person, full) && /^(Library|\..*)$/.test(path.relative(this.person, full).split(path.sep)[0]!)) return "This holds settings, mail and keys. It is never opened.";
+		return undefined;
+	}
+}
+
+const LISTED = 200;
+function list(dir: string): string {
+	const all = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.name !== ".DS_Store").sort((a, b) => a.name.localeCompare(b.name));
+	const lines = all.slice(0, LISTED).map((e) => e.isDirectory() ? `${e.name}/` : e.isFile() ? `${e.name}  ${fs.statSync(path.join(dir, e.name)).size} bytes` : e.name);
+	return [...lines, ...(all.length > LISTED ? [`${all.length - LISTED} more left out`] : []), ...(all.length ? [] : ["It is empty."])].join("\n");
+}
+
+/** As far as its beginning tells. A picture read as text costs much and says nothing. */
+function isText(full: string): boolean {
+	if (!fs.statSync(full).isFile()) return false;
+	const file = fs.openSync(full, "r"), start = Buffer.alloc(4_096);
+	try { return !start.subarray(0, fs.readSync(file, start, 0, start.length, 0)).includes(0); } finally { fs.closeSync(file); }
+}
+
+const string = (description: string) => ({ type: "string", description });
+const PATH = string("In your folder, or the full path of something in an opened one.");
+
+/** `scratch`: see `runBoxed`. */
+export function handTools(reach: Reach, scratch: string): BotTool[] {
+	/** Which version of a file the model has seen, by stretch and file. What it has not seen it cannot write over. */
+	const seen = new Map<string, string>(), key = (session: string | undefined, full: string): string => `${session} ${full}`;
+	const observedRevision = (session: string | undefined, full: string): string | undefined => seen.get(key(session, full));
+	const shutOff = (p: string): ToolResult => no(`${p} is not in your folder and not in an opened one. Ask with open_folder.`);
+
+	/** kiso's own tool, let loose on the one folder that the path is in. */
+	const inFolder = (make: (o: WorkspaceToolsOptions) => Tool<any>, description: string): Tool<any> => {
+		const model = make({ workspaceRoot: reach.own, observedRevision }), { path: _, ...properties } = (model.parameters as { properties: Record<string, unknown> }).properties;
+		return {
+			...model, description, parameters: { ...model.parameters, properties: { path: PATH, ...properties } },
+			execute: async (input: { path: string }, ctx: ToolContext) => {
+				const full = reach.full(input.path), root = reach.root(input.path);
+				if (!root) return shutOff(input.path);
+				if (model.name === "read_file" && fs.existsSync(full)) {
+					if (fs.statSync(full).isDirectory()) return yes(list(full));
+					if (!isText(full)) return no("It is not text. A command may get something out of it.");
+				}
+				const result = await make({ workspaceRoot: root, observedRevision }).execute({ ...input, path: path.relative(root, full) }, ctx);
+				const [, text, revision] = /^([^]*?)\n?\[?(rev:\w+)\]?\s*$/.exec(String(result.content)) ?? [];
+				if (revision === undefined) return result;
+				if (!result.isError) seen.set(key(ctx.sessionId, full), revision);
+				return { ...result, content: text! };
+			},
+		};
+	};
+	/** Theirs, and it would happen. What is refused anyway is not worth a card. */
+	const theirs = ({ path: p }: Readonly<Record<string, unknown>>, session: string): boolean => {
+		const root = reach.root(String(p)), full = reach.full(String(p));
+		return root !== undefined && root !== reach.own && (!fs.existsSync(full) || observedRevision(session, full) !== undefined);
+	};
+
+	const openFolder = defineTool<{ path: string; why: string }>({
+		name: "open_folder",
+		description: "Ask the person to open one of their folders to you, for reading. They get a card. It stays open until they close it.",
+		parameters: { type: "object", required: ["path", "why"], additionalProperties: false, properties: { path: string("Its full path, or from ~."), why: string("What for, in a few words of their language.") } },
+		idempotent: true,
+		execute: async ({ path: p }) => {
+			const never = reach.never(p);
+			if (never) return no(never);
+			if (!reach.root(p)) reach.open(p);
+			return yes(`${reach.full(p)} is open for reading.`);
+		},
+	});
+
+	type Run = { command: string; changes?: string[]; network?: boolean; why?: string; seconds?: number };
+	const run = defineTool<Run>({
+		name: "run",
+		description: "Run a shell command in your folder. It reads there and in opened folders, and writes in yours only, without the internet. Naming changes or network puts it to the person first.",
+		parameters: {
+			type: "object", required: ["command"], additionalProperties: false,
+			properties: {
+				command: string("For /bin/sh on macOS."), changes: { type: "array", items: { type: "string" }, description: "Opened folders it changes something in." }, network: { type: "boolean", description: "It needs the internet." },
+				why: string("With changes or network: what for, in a few words of their language."), seconds: { type: "integer", minimum: 1, maximum: 600, description: "How long it may take. 60 if left out." },
+			},
+		},
+		execute: async ({ command, changes = [], network = false, seconds = 60 }, ctx) => {
+			const shut = changes.find((p) => !reach.root(p));
+			if (shut !== undefined) return shutOff(shut);
+			const { output, end, loose } = await runBoxed(command, { own: [reach.own], look: reach.opened(), change: changes.map((p) => reach.full(p)), shut: reach.shut, network, person: reach.person, scratch, seconds, signal: ctx.signal });
+			if (end === 0) return yes(output || "Done. It printed nothing.");
+			const why = end === "time" ? `Stopped: it took longer than ${seconds} second${seconds === 1 ? "" : "s"}.` : end === "stopped" ? "Stopped." : end === "broken" ? "It was cut off." : `exit ${end}`, rest = loose ? "Something it started may still be running, held to what this command was allowed." : "";
+			return { content: [why, rest, output].filter(Boolean).join("\n"), isError: true };
+		},
+	});
+
+	return [
+		{ tool: inFolder(readFileTool, "Read a file, or see what is in a folder. Of a long file, the first 200 lines and how to go on."), asks: () => false },
+		{ tool: inFolder(writeFileTool, "Write a whole file. One that is there already must have been read before."), asks: theirs },
+		{ tool: inFolder(editFileTool, "Change parts of a file you have read: exact replacements, in order, all or none."), asks: theirs },
+		{ tool: openFolder, asks: ({ path: p }) => !reach.never(String(p)) && !reach.root(String(p)) },
+		...(canBox ? [{ tool: run, asks: ({ changes, network }: Readonly<Record<string, unknown>>) => { const named = Array.isArray(changes) ? changes.map(String) : []; return named.every((p) => reach.root(p)) && (network === true || named.length > 0); } }] : []),
+	];
+}

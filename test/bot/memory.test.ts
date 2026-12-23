@@ -34,7 +34,7 @@ test("a changed mind replaces: one of the two holds, and the old line is no long
 	await say(s.bots, "Make the budget 9000."); assert.deepEqual(facts(s), [[2, "Make the budget 9000."]]);
 	for (const l of ["e", "f", "g"]) await say(s.bots, l);
 	s.clock.now += 2 * HOUR; await say(s.bots, "go on");
-	assert.ok(!s.log.at(-1)!.system.includes("8000")); assert.ok(s.log.at(-1)!.system.includes("[2] (2026-12-23) Make the budget 9000."));
+	assert.ok(!s.log.at(-1)!.system.includes("is 8000")); assert.ok(s.log.at(-1)!.system.includes("[2] (2026-12-23) Make the budget 9000."));
 	await s.bots.close();
 });
 

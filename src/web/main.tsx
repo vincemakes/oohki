@@ -23,7 +23,7 @@ function App(): ReactNode {
 		<main className="main">
 			<header className="top">
 				<div className="pill" role="status"><oohki-avatar size={28} state={FACE[mood]} /><b>{known.name}</b><span className={`stat ${mood}`}><i />{t[mood]}</span></div>
-				<div className="right"><button className="btn" onClick={choose}>{known.model?.model ?? t.chooseModel}</button></div>
+				<div className="right">{known.canReveal && <button className="btn" onClick={() => void ask("files", {}).catch(() => {})}>{t.itsFiles}</button>}<button className="btn" onClick={choose}>{known.model?.model ?? t.chooseModel}</button></div>
 			</header>
 			<Thread known={known} choose={choose} />
 			<Composer known={known} mood={mood} />

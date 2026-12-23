@@ -42,3 +42,9 @@ test("between keeping a fact and saying so: it is kept once", async () => {
 	assert.equal(s.bots.facts("nest").length, 1); assert.deepEqual(seen(s).map((x) => x[1]), ["done", "done"]);
 	const step = s.bots.turns("nest")[0]!.steps[0]!; assert.equal(step.state, "done", "the page does not say that it was not kept"); assert.match(step.result!, /Kept as \[1\]/); assert.equal(s.bots.undoMemory(step.execution!), true); assert.equal(s.bots.facts("nest").length, 0); await s.bots.close();
 });
+
+test("while a command runs: it does not go on without Oohki", { skip: process.platform === "darwin" ? false : "commands run on a Mac only" }, async () => {
+	const home = await killedWhile("command"), beat = path.join(home, "bots/nest/files/beat"), size = () => fs.statSync(beat).size; await new Promise((r) => setTimeout(r, 2_500));
+	const then = size(); await new Promise((r) => setTimeout(r, 400)); assert.equal(size(), then, "it is still running");
+	const s = after(home, () => "I will look first."); await s.bots.quiet(); assert.match(s.log[0]!.results[0]!, /not known whether it happened/); await s.bots.close();
+});

@@ -6,8 +6,8 @@ Oohki runs on your own computer. While the computer is on, it keeps working on w
 commitments, wakes for a reason, and finishes with evidence instead of a claim. When the computer is off, it sleeps; when
 it starts again, it catches up and continues.
 
-> Status: early. One Bot, one conversation, its memory, and a page to talk to it. It has no hands yet: no files, no web, no
-> schedule. It has not been used with a real model for long.
+> Status: early. One Bot, one conversation, its memory, a page to talk to it, and hands: files and commands. No web pages
+> and no schedule yet. It has not been used with a real model for long.
 
 ## Try it
 
@@ -19,6 +19,10 @@ npm start
 ```
 
 Open the address it prints, all of it. Everything Oohki keeps is in `~/.oohki`; keys are in your Mac's keychain.
+
+The Bot works freely in a folder of its own. It looks into one of yours once you have opened it, and asks each time
+before it changes something there or uses the internet. Its commands run in macOS's sandbox; on other systems it has none
+yet.
 
 ## Route
 

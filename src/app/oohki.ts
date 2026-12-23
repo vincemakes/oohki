@@ -1,6 +1,7 @@
 // Oohki itself: its one Bot for now, the model it uses, and what the page is shown.
 import fs from "node:fs";
 import path from "node:path";
+import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { Bots, NoModelError, writeWhole, type BotsOptions, type Connection, type Turn } from "../bot/index.ts";
 import type { PageModel, PageStep, PageTurn } from "./api.ts";
@@ -19,9 +20,12 @@ export class Oohki {
 	readonly #file: string;
 	readonly #keys: Keys;
 	readonly keysLast: boolean;
+	/** Shows a folder to the person. */
+	readonly reveal: ((folder: string) => void) | undefined;
 	#settings: Settings;
 
-	constructor({ home, keys, ...rest }: { readonly home: string; readonly keys: Keys } & Pick<BotsOptions, "now" | "pauseMs">) {
+	constructor({ home, keys, reveal = process.platform === "darwin" ? (folder) => { spawn("/usr/bin/open", [folder], { stdio: "ignore" }); } : undefined, ...rest }: { readonly home: string; readonly keys: Keys; readonly reveal?: ((folder: string) => void) | undefined } & Pick<BotsOptions, "now" | "pauseMs" | "person">) {
+		this.reveal = reveal;
 		fs.mkdirSync(home, { recursive: true, mode: 0o700 });
 		this.#keys = keys;
 		this.keysLast = keys.last;
@@ -72,17 +76,29 @@ export class Oohki {
 		return { turns: turns.slice(-limit).map((t) => this.show(t)), more: turns.length > limit };
 	}
 
+	/** What a step would touch, in the person's words for it. */
+	#places({ tool, input, state }: Turn["steps"][number]): Partial<PageStep> {
+		const changes = tool === "run" && Array.isArray(input["changes"]) ? input["changes"].map((p) => this.bots.place(this.bot, String(p)).shown) : [];
+		if (changes.length) return { changes };
+		if (!PLACED.has(tool) || typeof input["path"] !== "string") return {};
+		const { full, shown } = this.bots.place(this.bot, input["path"]);
+		return { place: shown, ...(tool === "open_folder" && state === "done" ? { open: this.bots.opened(this.bot).includes(full) } : {}), ...(tool === "write_file" && state === "waiting" && fs.existsSync(full) ? { replaces: true } : {}) };
+	}
+
 	show(turn: Turn): PageTurn {
 		return { ...turn, steps: turn.steps.map((step): PageStep => {
 			const change = step.execution ? this.bots.memoryChange(step.execution) : undefined;
 			const about = step.state === "waiting" ? this.bots.fact(this.bot, Number(step.input["fact"] ?? step.input["replaces"]))?.quote : undefined;
 			return {
-				...step, ...(about ? { concerns: about } : {}),
+				...step, ...(about ? { concerns: about } : {}), ...this.#places(step),
 				...(change && step.state === "done" ? { memory: { undone: change.undone, undoable: change.undoable, ...(change.added ? { added: change.added.quote + (change.added.note ? ` (${change.added.note})` : "") } : {}), ...(change.removed ? { removed: change.removed.quote } : {}) } } : {}),
 			};
 		}) };
 	}
 }
+
+/** The tools that are about one file or folder. */
+const PLACED = new Set(["read_file", "write_file", "edit_file", "open_folder"]);
 
 /** A key as it was meant: people paste line ends and quotes along. */
 function clean(key: string | undefined): string | undefined {

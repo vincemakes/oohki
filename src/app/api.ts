@@ -6,6 +6,14 @@ export interface PageStep extends Step {
 	readonly memory?: { readonly added?: string; readonly removed?: string; readonly undone: boolean; readonly undoable: boolean };
 	/** The kept fact a waiting card is about. */
 	readonly concerns?: string;
+	/** The file or folder it is about, as the person would write it. */
+	readonly place?: string;
+	/** A folder this step asked for: whether it is open now. */
+	readonly open?: boolean;
+	/** A waiting card would write over a file that is there. */
+	readonly replaces?: boolean;
+	/** The folders a command would change something in. */
+	readonly changes?: readonly string[];
 }
 export type PageTurn = Omit<Turn, "steps"> & { readonly steps: readonly PageStep[] };
 
@@ -19,7 +27,7 @@ export interface PageSource {
 export interface PageModel { readonly source: string; readonly model: string; readonly address?: string }
 
 export type LiveEvent =
-	| { readonly type: "state"; readonly name: string; readonly model: PageModel | null; readonly sources: readonly PageSource[]; /** Whether a key stays when Oohki ends. */ readonly keysLast: boolean; readonly turns: readonly PageTurn[]; readonly more: boolean }
+	| { readonly type: "state"; readonly name: string; readonly model: PageModel | null; readonly sources: readonly PageSource[]; /** Whether a key stays when Oohki ends. */ readonly keysLast: boolean; /** Whether the Bot's folder can be shown on this computer. */ readonly canReveal: boolean; readonly turns: readonly PageTurn[]; readonly more: boolean }
 	| { readonly type: "turn"; readonly turn: PageTurn }
 	| { readonly type: "gone"; readonly id: number }
 	| { readonly type: "model"; readonly model: PageModel };
@@ -31,6 +39,10 @@ export interface Requests {
 	"drop": { readonly line: number };
 	"retry": Record<string, never>;
 	"undo": { readonly line: number; readonly execution: string };
+	/** Close a folder that was opened to the Bot. `line`: where it was opened. */
+	"close": { readonly line: number; readonly folder: string };
+	/** Show the Bot's own folder. */
+	"files": Record<string, never>;
 	/** Which models a key opens. Nothing is kept yet. An absent key means the one already kept for this place. */
 	"models": { readonly source: string; readonly address?: string; readonly key?: string };
 	"connect": { readonly source: string; readonly address?: string; readonly key?: string; readonly model: string };
@@ -43,6 +55,8 @@ export interface Answers {
 	"drop": { readonly ok: boolean };
 	"retry": { readonly ok: boolean };
 	"undo": { readonly ok: boolean };
+	"close": { readonly ok: boolean };
+	"files": { readonly ok: boolean };
 	"models": { readonly models: readonly string[] };
 	"connect": { readonly ok: boolean };
 	"older": { readonly turns: readonly PageTurn[]; readonly more: boolean };

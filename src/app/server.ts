@@ -47,6 +47,8 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		drop: ({ line }) => ({ ok: bots.drop(number(line)) }),
 		retry: () => { bots.retry(bot); return { ok: true }; },
 		undo: ({ line, execution }) => { const ok = bots.undoMemory(text(execution)); for (const l of live) l.changed(number(line)); return { ok }; },
+		close: ({ line, folder }) => { const ok = bots.closeFolder(bot, text(folder)); for (const l of live) l.changed(number(line)); return { ok }; },
+		files: () => { oohki.reveal?.(bots.filesOf(bot)); return { ok: oohki.reveal !== undefined }; },
 		models: async ({ source, address, key }) => ({ models: await oohki.models(text(source), maybe(address), maybe(key)) }),
 		connect: async ({ source, address, key, model }) => {
 			await oohki.connect(text(source), maybe(address), maybe(key), text(model));
@@ -69,7 +71,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			res.on("drain", () => { this.#full = false; this.#flush(); });
 			const page = oohki.page(PAGE);
 			for (const t of page.turns) this.#noteMemory(t);
-			this.send({ type: "state", name: oohki.name, model: oohki.model, sources: pageSources(), keysLast: oohki.keysLast, ...page });
+			this.send({ type: "state", name: oohki.name, model: oohki.model, sources: pageSources(), keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined, ...page });
 		}
 		#noteMemory(turn: PageTurn): boolean {
 			const now = JSON.stringify(turn.steps.flatMap((s) => s.memory ?? [])), before = this.#memory.get(turn.id) ?? "[]";

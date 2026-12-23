@@ -1,10 +1,12 @@
 // The Bot layer: who does the lines, when a new stretch of the conversation begins, and what the page may ask.
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { projectMessages, type Event } from "@vincemakes/kiso-core";
 import { createAgent, estimateTokens, SessionStore, type AgentDefinition, type KisoExtension } from "@vincemakes/kiso-runtime";
 import { createSessionService, type SessionService } from "@vincemakes/kiso-server";
 import { writeWhole } from "./files.ts";
+import { handTools, Reach } from "./hands.ts";
 import { Lines, type Line, type Problem } from "./lines.ts";
 import { Memory, showFact, type Fact } from "./memory.ts";
 import { day, LAST_TURNS, writePrompt } from "./prompt.ts";
@@ -27,7 +29,9 @@ export interface BotsOptions {
 	readonly home: string;
 	/** Asked when a stretch is opened. Throw a `NoModelError` when there is nothing to connect to yet. */
 	readonly connect: (bot: Bot) => Connection | Promise<Connection>;
-	/** More tools than the standard three. */
+	/** The person's home folder, when it is not the one of this account. */
+	readonly person?: string;
+	/** More tools than every Bot has. */
 	readonly tools?: (bot: Bot) => readonly BotTool[];
 	readonly now?: () => number;
 	readonly timeZone?: string;
@@ -63,6 +67,8 @@ export class Bots {
 	readonly #service: SessionService;
 	readonly #bots = new Map<string, Bot>();
 	readonly #memory = new Map<string, Memory>();
+	readonly #reach = new Map<string, Reach>();
+	readonly #hands = new Map<string, readonly BotTool[]>();
 	/** Bots at work now. */
 	readonly #busy = new Map<string, Promise<void>>();
 	readonly #watchers = new Set<(line: number) => void>();
@@ -107,7 +113,10 @@ export class Bots {
 
 	#take(bot: Bot): Bot {
 		this.#bots.set(bot.id, bot);
-		this.#memory.set(bot.id, new Memory(path.join(this.#home, "bots", bot.id)));
+		const dir = path.join(this.#home, "bots", bot.id), reach = new Reach({ dir, oohki: this.#home, person: this.#options.person ?? os.homedir() });
+		this.#memory.set(bot.id, new Memory(dir));
+		this.#reach.set(bot.id, reach);
+		this.#hands.set(bot.id, handTools(reach, path.join(fs.realpathSync(this.#home), "scratch", bot.id)));
 		return bot;
 	}
 
@@ -228,6 +237,14 @@ export class Bots {
 		return true;
 	}
 
+	/** The Bot's own folder. */
+	filesOf(botId: string): string { return this.#reachOf(botId).own; }
+	/** The person's folders it may look into. */
+	opened(botId: string): string[] { return this.#reachOf(botId).opened(); }
+	closeFolder(botId: string, folder: string): boolean { return this.#reachOf(botId).close(folder); }
+	/** A path as the Bot gave it, and as the person would write it. */
+	place(botId: string, given: string): { readonly full: string; readonly shown: string } { const r = this.#reachOf(botId); return { full: r.full(given), shown: r.shown(given) }; }
+
 	/** Told the number of every line that changed. Returns how to stop being told. */
 	watch(watcher: (line: number) => void): () => void {
 		this.#watchers.add(watcher);
@@ -318,7 +335,7 @@ export class Bots {
 		const bot = this.#bot(line.bot), memory = this.#memoryOf(bot.id), facts = memory.facts(), takenBack = new Map<number, string[]>();
 		for (const f of memory.removed()) if (f.line !== undefined && !facts.some((h) => h.line === f.line && h.quote === f.quote)) takenBack.set(f.line, [...takenBack.get(f.line) ?? [], f.quote]);
 		return writePrompt({
-			name: bot.name, role: bot.role, facts, takenBack,
+			name: bot.name, role: bot.role, facts, takenBack, files: this.filesOf(bot.id), opened: this.opened(bot.id).map((d) => this.place(bot.id, d).shown),
 			last: this.turns(bot.id, { before: line.id, limit: LAST_TURNS }), lines: this.#lines.of(bot.id, { before: line.id }),
 			now: this.#now(), timeZone: this.#zone,
 		});
@@ -355,7 +372,7 @@ export class Bots {
 			name: "oohki-asking",
 			// The model does not answer and is asked again, for up to three minutes. That is not in the log, so it is told from here.
 			hooks: { onRetry: async ({ code }) => { this.#trying.set(session, code); const line = this.#lines.next(bot.id); if (line) this.#changed(line.id); } },
-			approvals: [{ decide: ({ name, input }) => ({ action: byName.get(name)?.asks?.(input as Readonly<Record<string, unknown>>) === false ? "allow" : "ask" }) }],
+			approvals: [{ decide: ({ name, input }) => ({ action: byName.get(name)?.asks?.(input as Readonly<Record<string, unknown>>, session) === false ? "allow" : "ask" }) }],
 		};
 		return createAgent({
 			...connection, store: this.#store, systemPrompt: stretch.prompt, tools: tools.map((t) => t.tool), toolTable: "off", extensions: [asking],
@@ -373,7 +390,7 @@ export class Bots {
 			nextFact: () => this.#lines.number(`fact of ${bot.id}`),
 			noted: (execution) => this.#lines.change(execution),
 			noteChange: (execution, added, removed) => this.#lines.noteChange({ execution, bot: bot.id, added, removed }),
-		}), ...(this.#options.tools?.(bot) ?? [])];
+		}), ...this.#hands.get(bot.id)!, ...(this.#options.tools?.(bot) ?? [])];
 	}
 
 	/** Everything said before the line being answered. */
@@ -386,6 +403,7 @@ export class Bots {
 	}
 
 	#memoryOf(bot: string): Memory { return this.#memory.get(this.#bot(bot).id)!; }
+	#reachOf(bot: string): Reach { return this.#reach.get(this.#bot(bot).id)!; }
 
 	/** `logs`: what one reading of many lines has loaded so far, so that a stretch's file is read once and not once per line. */
 	#turn(line: Line, logs = new Map<string, readonly Event[]>()): Turn {
