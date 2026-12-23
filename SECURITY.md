@@ -1,0 +1,41 @@
+# Security policy
+
+Oohki keeps what you tell it, holds the key to your model, and serves a page on your own computer. Its safety comes
+from who may talk to that server, where the key is kept, and what a Bot may do without asking you. A way around any
+of those is a security issue.
+
+## Supported versions
+
+There is no release yet. Fixes land on `main`; use its newest commit.
+
+## Reporting a vulnerability
+
+Please do **not** open a public issue for a vulnerability.
+
+- Use GitHub's private reporting: **Security → Report a vulnerability** on https://github.com/vincemakes/oohki.
+- If that is unavailable to you, open an issue titled `security contact request` with no details, and the maintainer
+  will provide a private channel.
+
+Include the commit (`git log -1 --format=%h`), the system and browser, what you did, and what you observed. The
+smallest way to make it happen again is the most useful thing you can send. Do not send your `~/.oohki` folder: it
+holds your conversations and the token that opens your page.
+
+You will get an acknowledgement within a few days, and a fix or a reasoned response as soon as the issue is
+understood. You are credited with the finding unless you prefer otherwise.
+
+## What is in scope
+
+- **The server** answering another website, another device, or a program that does not have the token
+  ([ADR-0003](docs/adrs/0003-the-page-is-a-stranger-until-it-shows-the-token.md)).
+- **The token or a model key** reaching a file, a log, a command line, an answer, or an address it was not meant
+  for.
+- **What a model writes** running as code in the page, or making the page load something from elsewhere.
+- **A Bot acting without the yes it needs**: a step that should have asked and did not, or a no that did not hold
+  after a restart.
+- **Text the Bot has read** leading to one of the above.
+
+## What is out of scope
+
+- What a model answers, and what its provider does with what it is sent.
+- A program that already runs as you on your computer: it can read what you can read.
+- An Oohki whose server was made reachable from other devices by a change of the code or by a tunnel.
