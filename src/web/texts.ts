@@ -1,10 +1,14 @@
 // Everything the page says. Another language is another object of this shape.
+import type { Colour } from "../app/api.ts";
+
 const en = {
 	lang: "en",
 	ready: "Ready", working: "Working", needsYou: "Needs you", noModel: "No model yet", away: "Not running",
 	today: "Today", yesterday: "Yesterday",
-	hello: (name: string) => `This is ${name}. Say what you need.`,
-	helloMore: "It is one conversation that goes on. What you want kept, it keeps, and you see it when it does.",
+	hello: (name: string) => `Hi, I\u2019m ${name}.`,
+	helloMore: "Say what you need. It is one conversation that goes on.", helloOther: "Say what you need.",
+	/** What it can do today, to begin with. They go into the box, not off. */
+	starts: ["Have a look at a folder of mine and tell me what is in it", "Remember that I like short answers", "Write a packing list for a weekend at the sea and save it"],
 	older: "Show earlier",
 	placeholder: (name: string) => `Message ${name}`, send: "Send",
 	queued: "Waits for the lines before it", takeBack: "Take back",
@@ -20,6 +24,31 @@ const en = {
 		overloaded: "The model service is overloaded.",
 	} as Readonly<Record<string, string>>,
 	problemElse: "The model service answered with an error. Your line is kept.",
+	hideSide: "Show only the figures", showSide: "Show the names too", hidePanel: "Close", showPanel: "Details", about: (name: string) => `About ${name}`,
+	chief: "Chief", bots: "Bots", unread: "New", search: "Search", foundNone: "Nothing found.", toBot: (name: string) => `You, to ${name}`,
+	settings: { title: "Settings", look: "Appearance", looks: { system: "System", light: "Light", dark: "Dark" }, model: "Model", another: "Change", close: "Done" },
+	local: "Local", you: "You", on: "On it:", sayHi: "Say what you need",
+	/** What it waits for, in a few words. */
+	wants: { open_folder: (p) => `Wants to look into ${p}`, write_file: (p) => `Wants to write ${p}`, edit_file: (p) => `Wants to change ${p}`, run: () => "Wants to run a command", remember: () => "Wants to keep something", forget: () => "Wants to forget something" } as Readonly<Record<string, (place: string) => string>>,
+	wantsElse: () => "Wants your yes",
+	newBot: "New bot", newBotMore: "It has its own conversation, its own memory and its own folder. It sees nothing of the others.",
+	name: "Name", does: "What is it there for?", doesHint: "Say it in your own words", colour: "Colour", cancel: "Cancel", create: "Create",
+	colours: { ink: "Black and white", blue: "Blue", coral: "Coral", green: "Green", violet: "Violet", orange: "Orange", pink: "Pink" } as Readonly<Record<Colour, string>>,
+	ideas: [
+		{ name: "Writer", colour: "coral", does: "Drafts and edits what I write. Plain words, short sentences." },
+		{ name: "Builder", colour: "blue", does: "Works on my code. Small changes, and it runs the tests." },
+		{ name: "Reader", colour: "violet", does: "Reads long things for me and says what matters in them." },
+		{ name: "Ledger", colour: "green", does: "Looks after bills, receipts and sums. Never guesses a number." },
+	] as readonly { readonly name: string; readonly colour: Colour; readonly does: string }[],
+	tabs: { work: "What it does", access: "What it may do", memory: "What it remembers", look: "Name and look" },
+	chiefDoes: "Your chief", doesNothing: "Does what you ask",
+	lately: "Lately", latelyNone: "Nothing yet.",
+	states: { queued: "Waits its turn", working: "Working on it", waiting: "Needs you", failed: "Did not work", done: "Done", stopped: "Stopped", limit: "Not finished" },
+	itsFiles: "Its files", itsFolder: "Open its folder", itsFolderMore: "What it makes for you is in there",
+	waitsForYou: "Waits for you",
+	opened: "Folders it may read", openedMore: "Reads, and asks before it changes anything", openedHow: "Close one and it can no longer look inside.", openedNone: "None. It asks when it needs one, and you say yes or no.", close: "Close", closeFolder: (folder: string) => `Close ${folder}`,
+	keeps: (name: string) => `${name} remembers`, keepsHow: "These are your own words. To change or drop one, just say so.", keepsNone: "Nothing yet. Tell it something worth keeping, and it is kept here in your own words.",
+	letGo: "Let go", letGoSure: (name: string) => `Let ${name} go? Its conversation and its files are put aside, not deleted.`, letGoBusy: "It is at work. Stop it first.",
 	yes: "Yes", no: "No",
 	asks: {
 		remember: (name: string) => `${name} wants to keep this`,
@@ -38,15 +67,21 @@ const en = {
 	},
 	insteadOf: "Instead of", itsNote: "Its note", itsWords: "In its words:",
 	kept: "Kept", keptInstead: "Kept, instead of", forgot: "No longer kept", undo: "Undo", undone: "Undone",
-	/** What a step did; and what it was to do, when it has not. */
-	did: { read_file: ["Read", "Read"], write_file: ["Wrote", "Write"], edit_file: ["Changed", "Change"], open_folder: ["May look into", "Look into"], run: ["Ran", "Run"] } as Readonly<Record<string, readonly [string, string]>>,
+	/** What a step did; what it was to do, when it has not; and what it is doing. */
+	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Look into"], run: ["Ran", "Run", "Running"] } as Readonly<Record<string, readonly [string, string, string]>>,
+	/** Several steps in one line. */
+	many: {
+		read_file: (n) => `read ${n === 1 ? "a file" : `${n} files`}`, write_file: (n) => `wrote ${n === 1 ? "a file" : `${n} files`}`, edit_file: (n) => `changed ${n === 1 ? "a file" : `${n} files`}`,
+		run: (n) => `ran ${n === 1 ? "a command" : `${n} commands`}`, recall: () => "looked back",
+	} as Readonly<Record<string, (n: number) => string>>,
 	lines: (n: number) => `${n} lines. Scroll to see them all.`,
-	closeAgain: "Close it again", closed: "Closed again", itsFiles: "Its files",
+	closeAgain: "Close it again", closed: "Closed again",
 	lookedFor: "Looked back for", notKept: "Not kept", used: "Used",
 	refused: "You said no", cut: "Not done: it was stopped", unknown: "Nobody knows whether this happened: Oohki went down in the middle of it. Please check.", failed: "Did not work",
 	gone: "Oohki is not running. This page comes back by itself when it is.",
 	notSent: "Not sent. Your line is still here.", tooLong: "Not sent: this is too long for one line. It is still here.",
 	noToken: "Open Oohki with the address it printed when it started.", noTokenMore: "It ends with a long code. Only a page that was opened with it may talk to Oohki.",
+	desktop: { view: "View", ended: "Oohki has ended", endedMore: "Something went wrong. Open it again: whatever it was doing goes on from where it was." },
 	model: {
 		title: "Choose a model", why: "Oohki has no model of its own. You bring one, and pay its service directly.",
 		where: "Where it comes from", address: "Address", key: "Key", keyOptional: "Key, if it wants one", keyHint: "Leave empty to use the one you gave before",

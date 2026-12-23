@@ -6,8 +6,9 @@ Oohki runs on your own computer. While the computer is on, it keeps working on w
 commitments, wakes for a reason, and finishes with evidence instead of a claim. When the computer is off, it sleeps; when
 it starts again, it catches up and continues.
 
-> Status: early. One Bot, one conversation, its memory, a page to talk to it, and hands: files and commands. No web pages
-> and no schedule yet. It has not been used with a real model for long.
+> Status: early. A chief and as many Bots beside it as you want, each with its own conversation, memory and folder; a
+> window to talk to them; and hands: files and commands. They do not hand work to each other yet, and there are no web
+> pages and no schedule. It has not been used with a real model for long.
 
 ## Try it
 
@@ -15,10 +16,14 @@ Node 22.18 or later, and a key for a model or a model on your own computer.
 
 ```bash
 npm install
-npm start
+npm run desktop
 ```
 
-Open the address it prints, all of it. Everything Oohki keeps is in `~/.oohki`; keys are in your Mac's keychain.
+On a Mac, `npm run app` makes `dist/Oohki.app`, a program to keep. It is signed for your computer only. Closing the window
+ends nothing: Oohki goes on, and a click in the Dock brings it back.
+
+Without a window, `npm start` prints an address to open in a browser, all of it. Use one or the other: only one Oohki at a
+time works on a folder. Everything it keeps is in `~/.oohki`; keys are in your Mac's keychain.
 
 The Bot works freely in a folder of its own. It looks into one of yours once you have opened it, and asks each time
 before it changes something there or uses the internet. Its commands run in macOS's sandbox; on other systems it has none
@@ -42,8 +47,9 @@ Node 22.18 or later.
 
 ```bash
 npm install
-npm run check   # types, layers, private names, language
-npm test        # needs Chrome for the tests of the page
+npx install-electron   # once, for the tests of the window
+npm run check          # types, layers, private names, language
+npm test               # needs Chrome for the tests of the page
 ```
 
 ## Contributing

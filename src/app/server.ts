@@ -4,11 +4,12 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import type { Answers, LiveEvent, PageTurn, Requests } from "./api.ts";
+import type { Answers, Colour, LiveEvent, PageTurn, Requests } from "./api.ts";
 import { ModelError, pageSources } from "./models.ts";
-import type { Oohki } from "./oohki.ts";
+import { NotABotError, type Oohki } from "./oohki.ts";
 
 const PAGE = 40;
+const FOUND = 30;
 const BODY = 1 << 20;
 /** The page is told of a line at most this often, however fast the model writes. */
 const EVERY_MS = 40;
@@ -37,25 +38,35 @@ type Handlers = { readonly [K in keyof Requests]: (body: { readonly [F in keyof 
 export interface Served { readonly url: string; readonly close: () => Promise<void> }
 
 export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki; readonly assets: string; readonly port?: number }): Promise<Served> {
-	const { bots, bot } = oohki, digest = (s: string) => createHash("sha256").update(s).digest(), expected = digest(`Bearer ${oohki.token}`);
+	const { bots } = oohki, digest = (s: string) => createHash("sha256").update(s).digest(), expected = digest(`Bearer ${oohki.token}`);
 	const live = new Set<Live>();
+	const isBot = (id: string): boolean => bots.list().some((b) => b.id === id);
+	const to = (v: unknown): string => { const id = maybe(v) ?? oohki.bot; if (!isBot(id)) throw new Refused(404, "no_bot", "There is no such Bot."); return id; };
 
 	const handlers: Handlers = {
-		say: ({ text: t }) => { const line = text(t); if (!line.trim()) throw new Refused(400, "bad_request", "nothing in this line"); return { id: bots.say(bot, line) }; },
-		answer: async ({ card, yes }) => { if (typeof yes !== "boolean") throw new Refused(400, "bad_request", "yes or no expected"); return { ok: await bots.answer(bot, text(card), yes) }; },
-		stop: async ({ line }) => ({ ok: await bots.stop(bot, number(line)) }),
+		say: ({ bot, text: t }) => { const line = text(t); if (!line.trim()) throw new Refused(400, "bad_request", "nothing in this line"); return { id: bots.say(to(bot), line) }; },
+		answer: async ({ bot, card, yes }) => { if (typeof yes !== "boolean") throw new Refused(400, "bad_request", "yes or no expected"); return { ok: await bots.answer(to(bot), text(card), yes) }; },
+		stop: async ({ bot, line }) => ({ ok: await bots.stop(to(bot), number(line)) }),
 		drop: ({ line }) => ({ ok: bots.drop(number(line)) }),
-		retry: () => { bots.retry(bot); return { ok: true }; },
+		retry: ({ bot }) => { bots.retry(to(bot)); return { ok: true }; },
 		undo: ({ line, execution }) => { const ok = bots.undoMemory(text(execution)); for (const l of live) l.changed(number(line)); return { ok }; },
-		close: ({ line, folder }) => { const ok = bots.closeFolder(bot, text(folder)); for (const l of live) l.changed(number(line)); return { ok }; },
-		files: () => { oohki.reveal?.(bots.filesOf(bot)); return { ok: oohki.reveal !== undefined }; },
+		close: ({ bot, line, folder }) => { const who = to(bot), ok = bots.closeFolder(who, text(folder)); for (const l of live) { if (line !== undefined) l.changed(number(line)); l.holds(who); } return { ok }; },
+		files: ({ bot }) => { oohki.reveal?.(bots.filesOf(to(bot))); return { ok: oohki.reveal !== undefined }; },
 		models: async ({ source, address, key }) => ({ models: await oohki.models(text(source), maybe(address), maybe(key)) }),
 		connect: async ({ source, address, key, model }) => {
 			await oohki.connect(text(source), maybe(address), maybe(key), text(model));
 			for (const l of live) l.send({ type: "model", model: oohki.model! });
 			return { ok: true };
 		},
-		older: ({ before }) => oohki.page(PAGE, number(before)),
+		older: ({ bot, before }) => oohki.page(to(bot), PAGE, number(before)),
+		find: ({ text: t }) => ({ found: oohki.find(text(t), FOUND) }),
+		hire: ({ name, does, colour }) => { const face = oohki.hire({ name: text(name), does: text(does), colour: text(colour) as Colour }); for (const l of live) l.send({ type: "bot", bot: face }); return { id: face.id }; },
+		change: ({ id, name, does, colour }) => { const face = oohki.change({ id: to(id), name: text(name), does: text(does), colour: text(colour) as Colour }); for (const l of live) l.send({ type: "bot", bot: face }); return { ok: true }; },
+		dismiss: ({ bot }) => {
+			const who = to(text(bot)), ok = who !== oohki.bot && bots.dismiss(who);
+			if (ok) for (const l of live) l.send({ type: "left", bot: who });
+			return { ok };
+		},
 	};
 
 	/** One open page. Changed lines are collected and sent as they are at that moment; a page that reads slowly gets fewer, not stale ones. */
@@ -66,12 +77,18 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		#full = false;
 		/** Per line what was last said about its steps in memory. One such step changes what can be undone in others. */
 		readonly #memory = new Map<number, string>();
+		readonly #holds = new Map<string, string>();
 		constructor(res: http.ServerResponse) {
 			this.#res = res;
 			res.on("drain", () => { this.#full = false; this.#flush(); });
-			const page = oohki.page(PAGE);
-			for (const t of page.turns) this.#noteMemory(t);
-			this.send({ type: "state", name: oohki.name, model: oohki.model, sources: pageSources(), keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined, ...page });
+			const all = oohki.all(PAGE);
+			for (const b of all) { this.#holds.set(b.id, JSON.stringify(b.holds)); for (const t of b.turns) this.#noteMemory(t); }
+			this.send({ type: "state", bots: all, model: oohki.model, sources: pageSources(), keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined });
+		}
+		/** Said again only when it is not what was said last. */
+		holds(bot: string): void {
+			const holds = oohki.holds(bot), now = JSON.stringify(holds);
+			if (now !== this.#holds.get(bot)) { this.#holds.set(bot, now); this.send({ type: "holds", bot, holds }); }
 		}
 		#noteMemory(turn: PageTurn): boolean {
 			const now = JSON.stringify(turn.steps.flatMap((s) => s.memory ?? [])), before = this.#memory.get(turn.id) ?? "[]";
@@ -80,7 +97,6 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		}
 		send(event: LiveEvent): void { if (!this.#res.writableEnded && !this.#res.write(`data: ${JSON.stringify(event)}\n\n`)) this.#full = true; }
 		changed(line: number): void {
-			if (bots.botOf(line) !== bot) return;
 			this.#dirty.add(line);
 			this.#timer ??= setTimeout(() => { this.#timer = null; this.#flush(); }, EVERY_MS);
 		}
@@ -88,15 +104,20 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			if (this.#full || this.#res.writableEnded) return;
 			const changed = [...this.#dirty];
 			this.#dirty.clear();
-			let memory = false;
+			/** Whose memory is another now, and who holds something else. */
+			const memory = new Set<string>(), holds = new Set<string>();
 			for (const id of changed) {
-				const found = bots.turn(id), turn = found && oohki.show(found);
-				if (turn ? this.#noteMemory(turn) : this.#memory.delete(id)) memory = true;
-				this.send(turn ? { type: "turn", turn } : { type: "gone", id });
+				const bot = bots.botOf(id);
+				if (bot === undefined || !isBot(bot)) continue;
+				const found = bots.turn(id), turn = found && oohki.show(bot, found);
+				if (turn ? this.#noteMemory(turn) : this.#memory.delete(id)) memory.add(bot);
+				if (turn?.steps.some((s) => s.open)) holds.add(bot);
+				this.send(turn ? { type: "turn", bot, turn } : { type: "gone", id });
 			}
-			if (memory) for (const id of this.#memory.keys()) {
-				const found = bots.turn(id), turn = found && oohki.show(found);
-				if (turn && this.#noteMemory(turn)) this.send({ type: "turn", turn });
+			for (const bot of new Set([...memory, ...holds])) this.holds(bot);
+			for (const id of memory.size ? this.#memory.keys() : []) {
+				const bot = bots.botOf(id)!, found = memory.has(bot) ? bots.turn(id) : undefined, turn = found && oohki.show(bot, found);
+				if (turn && this.#noteMemory(turn)) this.send({ type: "turn", bot, turn });
 			}
 		}
 		end(): void { if (this.#timer) clearTimeout(this.#timer); this.#res.end(); }
@@ -149,7 +170,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 
 	const server = http.createServer((req, res) => {
 		answer(req, res).catch((e: unknown) => {
-			const { status, code } = e instanceof Refused ? e : e instanceof ModelError ? { status: 422, code: e.code } : { status: 500, code: "internal" };
+			const { status, code } = e instanceof Refused ? e : e instanceof ModelError ? { status: 422, code: e.code } : e instanceof NotABotError ? { status: 400, code: "bad_request" } : { status: 500, code: "internal" };
 			if (status === 500) console.error(e);
 			if (res.headersSent) { res.end(); return; }
 			// What is left of a refused upload is not read.

@@ -1,16 +1,15 @@
 // The page's side of the server: what it knows, and what it asks for.
-import type { Answers, LiveEvent, PageModel, PageSource, PageTurn, Refusal, Requests } from "../app/api.ts";
+import type { Answers, LiveEvent, PageBot, PageModel, PageSource, Refusal, Requests } from "../app/api.ts";
 
 export interface Known {
 	/** `closed`: this page has no token, or not the right one. */
 	readonly link: "opening" | "open" | "lost" | "closed";
-	readonly name: string;
+	/** The chief first. */
+	readonly bots: readonly PageBot[];
 	readonly model: PageModel | null;
 	readonly sources: readonly PageSource[];
 	readonly keysLast: boolean;
 	readonly canReveal: boolean;
-	readonly turns: readonly PageTurn[];
-	readonly more: boolean;
 }
 
 const KEPT = "oohki-token";
@@ -44,7 +43,7 @@ async function findToken(): Promise<string> {
 	return kept && await isKnown(kept) ? kept : "";
 }
 
-let known: Known = { link: "opening", name: "Oohki", model: null, sources: [], keysLast: true, canReveal: false, turns: [], more: false };
+let known: Known = { link: "opening", bots: [], model: null, sources: [], keysLast: true, canReveal: false };
 const watchers = new Set<() => void>();
 const now = (change: Partial<Known>): void => { known = { ...known, ...change }; for (const w of watchers) w(); };
 export const look = (): Known => known;
@@ -63,33 +62,50 @@ export async function ask<K extends keyof Requests>(what: K, body: Requests[K]):
 	return answer as Answers[K];
 }
 
+/** One Bot is another now. */
+const change = (id: string, to: (bot: PageBot) => Partial<PageBot>): void => now({ bots: known.bots.map((b) => b.id === id ? { ...b, ...to(b) } : b) });
+const botOf = (id: string): PageBot | undefined => known.bots.find((b) => b.id === id);
+
 /** `before`: called when the earlier lines are here and not yet shown. */
-export async function older(before: () => void): Promise<void> {
-	const first = known.turns[0];
+export async function older(bot: string, before: () => void = () => {}): Promise<void> {
+	const first = botOf(bot)?.turns[0];
 	if (!first) return;
-	const { turns, more } = await ask("older", { before: first.id });
+	const { turns, more } = await ask("older", { bot, before: first.id });
 	// Whatever came meanwhile stays: these are all from before the first line of now.
-	if (known.turns[0]?.id !== first.id) return;
+	if (botOf(bot)?.turns[0]?.id !== first.id) return;
 	before();
-	now({ turns: [...turns, ...known.turns], more });
+	change(bot, (b) => ({ turns: [...turns, ...b.turns], more }));
+}
+
+/** Load as far back as this line. */
+export async function reach(bot: string, line: number): Promise<void> {
+	for (let b = botOf(bot); b?.more && line < (b.turns[0]?.id ?? 0); b = botOf(bot)) await older(bot);
 }
 
 function hear(e: LiveEvent): void {
 	switch (e.type) {
 		case "state": {
-			const { type: _, turns, more, ...rest } = e, from = turns[0]?.id;
-			// After a break, what had been looked up from before is kept, as long as nothing is missing in between.
-			const before = from !== undefined && known.turns.some((x) => x.id === from) ? known.turns.filter((x) => x.id < from) : [];
-			now({ ...rest, link: "open", turns: [...before, ...turns], more: before.length ? known.more : more });
+			const { type: _, bots, ...rest } = e;
+			now({ ...rest, link: "open", bots: bots.map((b) => {
+				const had = botOf(b.id), from = b.turns[0]?.id;
+				// After a break, what had been looked up from before is kept, as long as nothing is missing in between.
+				const before = had && from !== undefined && had.turns.some((x) => x.id === from) ? had.turns.filter((x) => x.id < from) : [];
+				return before.length ? { ...b, turns: [...before, ...b.turns], more: had!.more } : b;
+			}) });
 			break;
 		}
-		case "turn": {
-			const { turn } = e, at = known.turns.findIndex((x) => x.id === turn.id);
-			if (at >= 0) now({ turns: known.turns.with(at, turn) });
-			else if (turn.id > (known.turns.at(-1)?.id ?? -1)) now({ turns: [...known.turns, turn] });
+		case "turn": change(e.bot, ({ turns }) => {
+			const { turn } = e, at = turns.findIndex((x) => x.id === turn.id);
+			return at >= 0 ? { turns: turns.with(at, turn) } : turn.id > (turns.at(-1)?.id ?? -1) ? { turns: [...turns, turn] } : {};
+		}); break;
+		case "gone": now({ bots: known.bots.map((b) => b.turns.some((x) => x.id === e.id) ? { ...b, turns: b.turns.filter((x) => x.id !== e.id) } : b) }); break;
+		case "holds": change(e.bot, () => ({ holds: e.holds })); break;
+		case "bot": {
+			const [chief, ...others] = botOf(e.bot.id) ? known.bots.map((b) => b.id === e.bot.id ? { ...b, ...e.bot } : b) : [...known.bots, { ...e.bot, holds: { kept: [], open: [] }, turns: [], more: false }];
+			now({ bots: [chief!, ...others.sort((a, b) => a.name.localeCompare(b.name))] });
 			break;
 		}
-		case "gone": now({ turns: known.turns.filter((x) => x.id !== e.id) }); break;
+		case "left": now({ bots: known.bots.filter((b) => b.id !== e.bot) }); break;
 		case "model": now({ model: e.model }); break;
 	}
 }

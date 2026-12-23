@@ -96,3 +96,9 @@ test("recall shows the part of a long line that was asked for, and what was said
 	await say(s.bots, `${"We walked and talked about nothing much. ".repeat(60)}The door code is 4711.`); await say(s.bots, "door code"); assert.match(s.log.at(-1)!.results[0]!, /door code is 4711/); assert.ok(s.log.at(-1)!.results[0]!.length < 1_500);
 	await say(s.bots, "Get bread."); await say(s.bots, "bakery hours"); assert.match(s.log.at(-1)!.results[0]!, /you, .*Komugi is open till six/); await s.bots.close();
 });
+
+test("a Bot that is given another name and role answers the next line as who it is then, and is still that one after a restart", async () => {
+	const { bots, log, home } = set(() => "ok"); await say(bots, "one"); bots.change("nest", { name: "Scout", role: "You find things." }); await say(bots, "two");
+	assert.equal(systems(log).length, 2); assert.match(log.at(-1)!.system, /^You are Scout\. You find things\./); assert.match(log.at(-1)!.system, /They: one/); await bots.close();
+	const again = set(() => "ok", { home }); assert.deepEqual(again.bots.list().map((b) => b.name), ["Scout"]); await again.bots.close();
+});

@@ -17,5 +17,5 @@
 		"skipLibCheck": true
 	},
 	"include": ["src", "scripts", "test"],
-	"exclude": ["src/web", "test/web"]
+	"exclude": ["src/web", "test/web", "test/desktop"]
 }

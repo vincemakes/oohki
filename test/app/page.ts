@@ -42,7 +42,7 @@ export async function open(url: string, token: string): Promise<Page> {
 			const parts = (rest + chunk).split("\n\n"); rest = parts.pop()!;
 			for (const p of parts) {
 				const e = JSON.parse(p.slice(6)) as LiveEvent; events.push(e);
-				if (e.type === "state") { turns.clear(); for (const t of e.turns) turns.set(t.id, t); }
+				if (e.type === "state") { turns.clear(); for (const t of e.bots.flatMap((b) => b.turns)) turns.set(t.id, t); }
 				if (e.type === "turn") turns.set(e.turn.id, e.turn);
 				if (e.type === "gone") turns.delete(e.id);
 			}

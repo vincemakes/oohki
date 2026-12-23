@@ -1,0 +1,99 @@
+// Beside the conversation: who the Bot is, what it does, what it may, what it remembers, and how it looks.
+import { useState, type ReactNode } from "react";
+import type { PageBot, PageFace, PageTurn } from "../app/api.ts";
+import { Do } from "./chat.tsx";
+import { Swatches } from "./hire.tsx";
+import { Icon, type IconName } from "./icons.tsx";
+import { ask, type Known } from "./live.ts";
+import { moodOf, news, wants, when, type Mood } from "./mood.ts";
+import { plain } from "./plain.ts";
+import { Figure } from "./side.tsx";
+import { t } from "./texts.ts";
+
+type Go = (bot: string, line?: number) => void;
+const TABS = { work: "list", access: "shield", memory: "book", look: "look" } as const satisfies Record<string, IconName>;
+type Tab = keyof typeof TABS;
+/** How many lines of its work are listed. */
+const FEW = 12;
+
+export function Panel({ known, bot, mood, over, go, hide }: { readonly known: Known; readonly bot: PageBot; readonly mood: Mood; readonly over: boolean; readonly go: Go; readonly hide: () => void }): ReactNode {
+	const [tab, setTab] = useState<Tab>("work"), chief = bot.id === known.bots[0]!.id, asking = bot.turns.filter((x) => x.state === "waiting");
+	return (
+		<aside className={`panel ${over ? "over" : ""}`} aria-label={t.about(bot.name)}>
+			<div className="band"><button className="tool" aria-label={t.hidePanel} title={t.hidePanel} onClick={hide}><Icon name="close" /></button></div>
+			<div className="who">
+				<div className="tile"><Figure mood={mood} size={86} /></div>
+				<h2>{bot.name}</h2><p>{chief ? t.chiefDoes : bot.does || t.doesNothing}</p>
+				<span className={`stat ${mood}`}><i />{t[mood]}</span>
+			</div>
+			<div className="tabs" role="tablist">
+				{(Object.keys(TABS) as Tab[]).map((k) => <button key={k} role="tab" aria-selected={k === tab} aria-label={t.tabs[k]} title={t.tabs[k]} onClick={() => setTab(k)}><Icon name={TABS[k]} />{k === "access" && asking.length > 0 && <em>{asking.length}</em>}</button>)}
+			</div>
+			<div className="inside" role="tabpanel" aria-label={t.tabs[tab]}>
+				{tab === "work" ? <Work known={known} bot={bot} chief={chief} go={go} /> : tab === "access" ? <Access bot={bot} asking={asking} go={go} /> : tab === "memory" ? <Memory bot={bot} /> : <Look bot={bot} chief={chief} />}
+			</div>
+		</aside>
+	);
+}
+
+const Head = ({ children, end }: { readonly children: string; readonly end?: string | number }): ReactNode => <h3>{children}{end !== undefined && <small>{end}</small>}</h3>;
+const Item = ({ icon, title, more, does }: { readonly icon: ReactNode; readonly title: string; readonly more: string; readonly does?: () => void }): ReactNode => {
+	const inside = <><span className="ic">{icon}</span><span className="what"><b>{title}</b><small>{more}</small></span></>;
+	return does ? <button className="item" onClick={does}>{inside}</button> : <div className="item">{inside}</div>;
+};
+
+const STATE: Readonly<Record<PageTurn["state"], IconName>> = { queued: "clock", working: "play", waiting: "hand", failed: "wrong", done: "check", stopped: "stopped", limit: "stopped" };
+function Work({ known, bot, chief, go }: { readonly known: Known; readonly bot: PageBot; readonly chief: boolean; readonly go: Go }): ReactNode {
+	const lines = bot.turns.slice(-FEW).reverse(), others = known.bots.slice(1);
+	return (
+		<>
+			<Head>{t.lately}</Head>
+			{lines.length ? lines.map((x) => <Item key={x.id} icon={<Icon name={STATE[x.state]} />} title={plain(x.said)} more={x.state === "waiting" ? wants(x) : `${t.states[x.state]} · ${when(x.at)}`} does={() => go(bot.id, x.id)} />) : <p>{t.latelyNone}</p>}
+			{known.canReveal && <><Head>{t.itsFiles}</Head><Item icon={<Icon name="folder" />} title={t.itsFolder} more={t.itsFolderMore} does={() => void ask("files", { bot: bot.id }).catch(() => {})} /></>}
+			{chief && others.length > 0 && <><Head end={others.length}>{t.bots}</Head>{others.map((b) => <div key={b.id} className={b.colour}><Item icon={<Figure mood={moodOf(known, b)} size={28} />} title={b.name} more={news(b)} does={() => go(b.id)} /></div>)}</>}
+		</>
+	);
+}
+
+function Access({ bot, asking, go }: { readonly bot: PageBot; readonly asking: readonly PageTurn[]; readonly go: Go }): ReactNode {
+	const { open } = bot.holds;
+	return (
+		<>
+			{asking.length > 0 && <><Head end={asking.length}>{t.waitsForYou}</Head>{asking.map((x) => <Item key={x.id} icon={<Icon name="hand" />} title={wants(x)} more={plain(x.said)} does={() => go(bot.id, x.id)} />)}</>}
+			<Head>{t.opened}</Head>
+			{open.map((folder) => <div key={folder} className="item"><span className="ic"><Icon name="folder" /></span><span className="what"><b title={folder}>{plain(folder)}</b><small>{t.openedMore}</small></span><button className="btn" aria-label={t.closeFolder(folder)} onClick={() => void ask("close", { bot: bot.id, folder }).catch(() => {})}>{t.close}</button></div>)}
+			<p>{open.length ? t.openedHow : t.openedNone}</p>
+		</>
+	);
+}
+
+function Memory({ bot }: { readonly bot: PageBot }): ReactNode {
+	const kept = bot.holds.kept.toReversed();
+	return (
+		<>
+			<Head {...(kept.length ? { end: kept.length } : {})}>{t.keeps(bot.name)}</Head>
+			{kept.map((f) => <div key={f.n} className="kept"><q>{plain(f.quote)}</q>{f.note && <small>{plain(f.note)}</small>}</div>)}
+			<p>{kept.length ? t.keepsHow : t.keepsNone}</p>
+		</>
+	);
+}
+
+function Look({ bot, chief }: { readonly bot: PageBot; readonly chief: boolean }): ReactNode {
+	const [name, setName] = useState(bot.name), [does, setDoes] = useState(bot.does), [sure, setSure] = useState(false), [busy, setBusy] = useState(false);
+	const save = (change: Partial<PageFace>): void => {
+		const now = { id: bot.id, name: name.trim() || bot.name, does, colour: bot.colour, ...change };
+		setName(now.name);
+		if (now.name !== bot.name || now.does !== bot.does || now.colour !== bot.colour) void ask("change", now).catch(() => {});
+	};
+	const enter = (e: React.KeyboardEvent<HTMLElement>): void => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.blur(); } };
+	return (
+		<>
+			<Head>{t.colour}</Head><Swatches colour={bot.colour} pick={(colour) => save({ colour })} />
+			<label className="field">{t.name}<input value={name} maxLength={30} onChange={(e) => setName(e.target.value)} onBlur={() => save({})} onKeyDown={enter} /></label>
+			{!chief && <label className="field">{t.does}<textarea rows={3} value={does} maxLength={400} placeholder={t.doesHint} onChange={(e) => setDoes(e.target.value)} onBlur={() => save({})} onKeyDown={enter} /></label>}
+			{!chief && (sure
+				? <div className="sure"><p>{t.letGoSure(bot.name)}</p><Do what={async () => { setBusy(!(await ask("dismiss", { bot: bot.id })).ok); }}>{t.letGo}</Do><button className="btn" onClick={() => setSure(false)}>{t.cancel}</button>{busy && <p>{t.letGoBusy}</p>}</div>
+				: <button className="btn" onClick={() => setSure(true)}>{t.letGo}</button>)}
+		</>
+	);
+}
