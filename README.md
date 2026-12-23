@@ -3,8 +3,8 @@
 An open-source, local-first personal agent built on [kiso](https://github.com/vincemakes/kiso).
 
 Oohki runs on your own computer. While the computer is on, it keeps working on what you handed it: it remembers its
-commitments, wakes for a reason, and finishes with evidence instead of a claim. When the computer is off, it sleeps; when
-it starts again, it catches up and continues.
+commitments, wakes for a reason, and says plainly what it did and what it did not. When the computer is off, it
+sleeps; when it starts again, it catches up and continues.
 
 > Status: early. A chief and as many Bots beside it as you want, each with its own conversation, memory and folder; a
 > window to talk to them; and hands: files, commands, web pages, and your own Claude Code or Codex for longer work.
