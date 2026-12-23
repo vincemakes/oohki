@@ -1,0 +1,89 @@
+// The places a model can come from. None is preferred, and none is chosen for the person.
+import type { Adapter } from "@vincemakes/kiso-core";
+import { createAnthropicProvider } from "@vincemakes/kiso-provider-anthropic";
+import { createOpenAICompatProvider } from "@vincemakes/kiso-provider-openai";
+import { createOpenAIResponsesProvider } from "@vincemakes/kiso-provider-openai-responses";
+import { resolveContinuationScope } from "@vincemakes/kiso-runtime";
+import type { Connection } from "../bot/index.ts";
+import type { PageSource } from "./api.ts";
+
+interface Source extends PageSource {
+	readonly provider: "anthropic" | "openai-compat" | "openai-responses";
+	readonly at: string;
+	/** Its list of models, below `at`. */
+	readonly list: string;
+	/** What a model takes in when neither its list nor kiso says. */
+	readonly window: number;
+}
+
+const SOURCES: readonly Source[] = [
+	{ id: "anthropic", label: "Anthropic", provider: "anthropic", at: "https://api.anthropic.com", list: "/v1/models?limit=1000", key: "needed", window: 200_000 },
+	{ id: "openai", label: "OpenAI", provider: "openai-responses", at: "https://api.openai.com/v1", list: "/models", key: "needed", window: 128_000 },
+	{ id: "deepseek", label: "DeepSeek", provider: "openai-compat", at: "https://api.deepseek.com", list: "/models", key: "needed", window: 64_000 },
+	{ id: "openrouter", label: "OpenRouter", provider: "openai-compat", at: "https://openrouter.ai/api/v1", list: "/models", key: "needed", window: 64_000 },
+	{ id: "local", label: "On this computer (Ollama, LM Studio…)", provider: "openai-compat", at: "http://127.0.0.1:11434/v1", list: "/models", key: "optional", address: "http://127.0.0.1:11434/v1", window: 32_000 },
+	{ id: "other", label: "Another service that speaks OpenAI's API", provider: "openai-compat", at: "", list: "/models", key: "optional", address: "", window: 64_000 },
+];
+
+export const pageSources = (): PageSource[] => SOURCES.map(({ id, label, key, address }) => ({ id, label, key, ...(address === undefined ? {} : { address }) }));
+
+export class ModelError extends Error {
+	readonly code: string;
+	constructor(code: string, message: string) { super(message); this.name = "ModelError"; this.code = code; }
+}
+
+export interface Place { readonly source: Source; readonly at: string; /** Names its key in the keychain: a key is for one place only. */ readonly account: string }
+
+const PRIVATE = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+|[a-z0-9-]+\.local)$/i;
+
+export function placeOf(id: string, address?: string): Place {
+	const source = SOURCES.find((s) => s.id === id);
+	if (!source) throw new ModelError("no_source", "Choose where the model comes from.");
+	if (source.address === undefined) return { source, at: source.at, account: source.id };
+	let url: URL;
+	try { url = new URL((address ?? source.at).trim()); } catch { throw new ModelError("bad_address", "That is not a web address."); }
+	if (url.username || url.password || url.search || url.hash) throw new ModelError("bad_address", "Give the address alone, without a name, a key or a question mark.");
+	if (url.protocol !== "https:" && !(url.protocol === "http:" && PRIVATE.test(url.hostname)))
+		throw new ModelError("bad_address", "Outside your own network the address must start with https://, or anyone on the way can read along.");
+	const at = url.href.replace(/\/+$/, "");
+	return { source, at, account: `${source.id} ${at}` };
+}
+
+export interface Listed { readonly id: string; readonly window?: number }
+
+/** Asks the place which models there are. It costs nothing, and it shows whether the key is good. */
+export async function listModels({ source, at }: Place, key: string | undefined): Promise<Listed[]> {
+	if (source.key === "needed" && !key) throw new ModelError("no_key", "Paste a key first.");
+	const headers: Record<string, string> = !key ? {} : source.provider === "anthropic" ? { "x-api-key": key, "anthropic-version": "2023-06-01" } : { authorization: `Bearer ${key}` };
+	let answer: Response;
+	// A redirect could carry the key to somewhere else.
+	try { answer = await fetch(at + source.list, { headers, redirect: "error", signal: AbortSignal.timeout(15_000) }); } catch { throw new ModelError("unreachable", `Nothing answers at ${at}.`); }
+	if (answer.status === 401 || answer.status === 403) throw new ModelError("auth", "This key was refused.");
+	if (!answer.ok) throw new ModelError("unreachable", `${at} answered with error ${answer.status}.`);
+	const body = await answer.json().catch(() => null) as { data?: unknown } | null;
+	if (!Array.isArray(body?.data)) throw new ModelError("unreachable", `${at} does not give a list of models.`);
+	return body.data.flatMap((m: Record<string, unknown>) => {
+		const window = [m["max_input_tokens"], m["context_length"]].find((w): w is number => typeof w === "number" && w > 0);
+		return typeof m?.["id"] === "string" ? [{ id: m["id"], ...(window ? { window } : {}) }] : [];
+	});
+}
+
+export function connection({ source, at }: Place, model: string, key: string | undefined, window: number | undefined): Connection {
+	const { provider } = source, scope = resolveContinuationScope(provider, model, at);
+	// The adapters insist on a key; a service on this computer that wants none is sent this word.
+	const config = { baseUrl: at, apiKey: key ?? "none", ...(scope && provider !== "anthropic" ? { scope } : {}) };
+	const adapter = provider === "anthropic" ? createAnthropicProvider({ ...config, promptCaching: true }) : provider === "openai-responses" ? createOpenAIResponsesProvider(config) : createOpenAICompatProvider(config);
+	return { model, provider, baseUrl: at, windowTokens: window ?? source.window, adapter: key ? withoutKey(adapter, key) : adapter };
+}
+
+/** Some services repeat the key in what they say about an error, and errors are written to the log and shown. */
+function withoutKey(adapter: Adapter, key: string): Adapter {
+	const clean = (e: unknown, deep = 0): unknown => {
+		if (typeof e === "string") return e.replaceAll(key, "[the key]");
+		if (typeof e !== "object" || e === null || deep > 4) return e;
+		// Errors keep their message where a copy would not find it, so they are cleaned in place.
+		for (const k of Object.getOwnPropertyNames(e)) { const v = (e as Record<string, unknown>)[k]; if (typeof v === "string" ? v.includes(key) : typeof v === "object") try { (e as Record<string, unknown>)[k] = clean(v, deep + 1); } catch { /* fixed */ } }
+		return e;
+	};
+	return { async *stream(options) { try { yield* adapter.stream(options); } catch (e) { throw clean(e); } } };
+}

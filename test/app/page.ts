@@ -1,0 +1,77 @@
+// A page without a browser: what the real one sends and hears.
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import type { Answers, LiveEvent, PageTurn, Requests } from "../../src/app/api.ts";
+import { KeysUntilExit, type Keys } from "../../src/app/keys.ts";
+import { Oohki } from "../../src/app/oohki.ts";
+import { serve, type Served } from "../../src/app/server.ts";
+import { newHome, until } from "../bot/scripted.ts";
+
+/** A model service that speaks OpenAI's API and wants one key. Everything it hears is kept. */
+export async function service(key: string, answer: (messages: { role: string; content: unknown }[]) => string | { tool: string; input: object }) {
+	let refused = false; const heard: { url: string; key: string | undefined }[] = [];
+	const server = http.createServer(async (req, res) => {
+		heard.push({ url: req.url!, key: req.headers.authorization });
+		let body = ""; for await (const c of req) body += c;
+		if (refused || req.headers.authorization !== `Bearer ${key}`) { res.writeHead(401, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: `Incorrect API key provided: ${String(req.headers.authorization).slice(7)}.` } })); return; }
+		if (req.url!.endsWith("/models")) { res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ data: [{ id: "small" }, { id: "large", context_length: 50_000 }] })); return; }
+		const does = answer(JSON.parse(body).messages), send = (delta: object, finish: string | null = null) => res.write(`data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", model: "small", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`);
+		res.writeHead(200, { "content-type": "text/event-stream" });
+		if (typeof does === "string") { send({ role: "assistant", content: does }); send({}, "stop"); }
+		else { send({ role: "assistant", tool_calls: [{ index: 0, id: `c${heard.length}`, type: "function", function: { name: does.tool, arguments: JSON.stringify(does.input) } }] }); send({}, "tool_calls"); }
+		res.end("data: [DONE]\n\n");
+	});
+	await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+	return { at: `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`, heard, refuse: () => { refused = true; }, close: () => { server.closeAllConnections(); server.close(); } };
+}
+
+export interface Page {
+	readonly turns: Map<number, PageTurn>;
+	readonly events: LiveEvent[];
+	readonly state: () => Extract<LiveEvent, { type: "state" }>;
+	readonly close: () => void;
+}
+export async function open(url: string, token: string): Promise<Page> {
+	const turns = new Map<number, PageTurn>(), events: LiveEvent[] = [], stop = new AbortController();
+	const res = await fetch(`${url}api/live`, { headers: { authorization: `Bearer ${token}` }, signal: stop.signal });
+	if (!res.ok) throw new Error(`live: ${res.status}`);
+	void (async () => {
+		let rest = "";
+		for await (const chunk of res.body!.pipeThrough(new TextDecoderStream())) {
+			const parts = (rest + chunk).split("\n\n"); rest = parts.pop()!;
+			for (const p of parts) {
+				const e = JSON.parse(p.slice(6)) as LiveEvent; events.push(e);
+				if (e.type === "state") { turns.clear(); for (const t of e.turns) turns.set(t.id, t); }
+				if (e.type === "turn") turns.set(e.turn.id, e.turn);
+				if (e.type === "gone") turns.delete(e.id);
+			}
+		}
+	})().catch(() => {});
+	await until(() => events.length);
+	return { turns, events, state: () => events.findLast((e) => e.type === "state")!, close: () => stop.abort() };
+}
+
+export interface App { oohki: Oohki; served: Served; home: string; keys: Keys; ask: <K extends keyof Requests>(name: K, body: Requests[K]) => Promise<Answers[K] & { status: number; error?: { code: string; message: string } }>; page: () => Promise<Page>; close: () => Promise<void> }
+/** `assets`: a built page, for a real browser. Without it the files hold only their names. */
+export async function app({ home = newHome(), keys = new KeysUntilExit() as Keys, assets = "", port = 0 } = {}): Promise<App> {
+	if (!assets) { assets = path.join(home, "assets"); fs.mkdirSync(assets, { recursive: true }); for (const f of ["index.html", "app.js", "app.css"]) fs.writeFileSync(path.join(assets, f), `the ${f}`); }
+	const oohki = new Oohki({ home: path.join(home, "oohki"), keys }), served = await serve({ oohki, assets, port });
+	oohki.bots.start();
+	const ask: App["ask"] = async (name, body) => {
+		const res = await fetch(`${served.url}api/${name}`, { method: "POST", headers: { authorization: `Bearer ${oohki.token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+		return { status: res.status, ...await res.json() as object } as never;
+	};
+	return { oohki, served, home, keys, ask, page: () => open(served.url, oohki.token), close: async () => { await served.close(); await oohki.bots.close(); } };
+}
+
+/** Connected to a stand-in service. */
+export async function connected(answer: Parameters<typeof service>[1], options: Parameters<typeof app>[0] = {}) {
+	const s = await service("sk-good-key-123", answer), a = await app(options);
+	const c = await a.ask("connect", { source: "other", address: s.at, key: "sk-good-key-123", model: "small" });
+	if (!c.ok) throw new Error(JSON.stringify(c));
+	return { ...a, service: s, close: async () => { await a.close(); s.close(); } };
+}
+export const ended = (p: Page, id: number, state: PageTurn["state"] = "done"): Promise<PageTurn> => until(() => { const t = p.turns.get(id); return t?.state === state ? t : undefined; });
+export const lastSaid = (messages: { role: string; content: unknown }[]): string => { const c = messages.findLast((m) => m.role === "user")!.content; return typeof c === "string" ? c : (c as { text?: string }[]).map((b) => b.text ?? "").join(""); };
+export const lastIsResult = (messages: { role: string }[]): boolean => messages.at(-1)!.role === "tool";
