@@ -6,7 +6,7 @@ Oohki runs on your own computer. While the computer is on, it keeps working on w
 commitments, wakes for a reason, and finishes with evidence instead of a claim. When the computer is off, it sleeps; when
 it starts again, it catches up and continues.
 
-> Status: day 0. Nothing here runs yet. The first milestone is a local pre-alpha on kiso's published packages.
+> Status: just started. Nothing here is ready to use yet.
 
 ## Route
 
@@ -16,8 +16,19 @@ it starts again, it catches up and continues.
 
 ## Built on kiso
 
-Oohki uses kiso's runtime packages (`@vincemakes/kiso-runtime`, later `@vincemakes/kiso-actor`) through their public APIs
-only. Agent execution, durable event logs and memory correctness live in kiso; Oohki owns the personal-agent product.
+Oohki uses kiso's published packages (`@vincemakes/kiso-*`) through their public APIs only. The agent loop, tools,
+approvals and the durable event log live in kiso. Oohki owns what makes a Bot: one conversation that goes on, what it
+remembers, and the work it has been given.
+
+## Develop
+
+Node 22.18 or later.
+
+```bash
+npm install
+npm run check   # types, layers
+npm test
+```
 
 ## Contributing
 
