@@ -4,4 +4,5 @@ export type { Fact } from "./memory.ts";
 export type { BotTool } from "./tools.ts";
 export { textIn, type Step, type Turn } from "./turns.ts";
 export { writeWhole } from "./files.ts";
+export { day } from "./prompt.ts";
 export { siteOf } from "./web.ts";

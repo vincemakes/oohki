@@ -56,11 +56,19 @@ export interface PageWho extends PageFace { readonly model: PageModel | null }
 export interface PageBot extends PageWho { readonly holds: PageHolds; readonly turns: readonly PageTurn[]; readonly more: boolean; /** Under way now. */ readonly works: readonly PageRunning[] }
 /** Where something was said. */
 export interface PageFound { readonly bot: string; readonly line: number; readonly at: number; readonly byBot: boolean; readonly text: string }
+/** The most that may be spent, in US dollars. Null: no limit. */
+export interface Limits { readonly day: number | null; readonly month: number | null }
+/** The highest limit that can be set. */
+export const MOST_DOLLARS = 100_000;
+/** Dollars for a million tokens of a model whose price is not known. A dear one costs this, so a limit rather comes too early than too late. */
+export const GUESS = { read: 5, written: 25 };
+/** `guessed`: the models in use whose price is not known. They are counted as `GUESS` says. */
+export interface PageMoney { readonly today: number; readonly month: number; readonly limits: Limits; readonly guessed: readonly string[] }
 export interface PageModel { readonly source: string; readonly model: string; readonly address?: string }
 
 export type LiveEvent =
 	/** `bots`: the chief first. */
-	| { readonly type: "state"; readonly bots: readonly PageBot[]; readonly model: PageModel | null; readonly sources: readonly PageSource[]; /** Whether a key stays when Oohki ends. */ readonly keysLast: boolean; /** Whether the Bot's folder can be shown on this computer. */ readonly canReveal: boolean }
+	| { readonly type: "state"; readonly bots: readonly PageBot[]; readonly model: PageModel | null; readonly money: PageMoney; readonly sources: readonly PageSource[]; /** Whether a key stays when Oohki ends. */ readonly keysLast: boolean; /** Whether the Bot's folder can be shown on this computer. */ readonly canReveal: boolean }
 	| { readonly type: "turn"; readonly bot: string; readonly turn: PageTurn }
 	| { readonly type: "gone"; readonly id: number }
 	| { readonly type: "holds"; readonly bot: string; readonly holds: PageHolds }
@@ -68,7 +76,9 @@ export type LiveEvent =
 	/** A new Bot, or one that is another now. */
 	| { readonly type: "bot"; readonly bot: PageWho }
 	| { readonly type: "left"; readonly bot: string }
-	| { readonly type: "model"; readonly model: PageModel };
+	| { readonly type: "model"; readonly model: PageModel }
+	/** Something was spent, or the limit is another. */
+	| { readonly type: "money"; readonly money: PageMoney };
 
 /** `bot`: whom it is for. Nobody named is the chief. */
 interface To { readonly bot?: string }
@@ -95,6 +105,7 @@ export interface Requests {
 	"connect": To & { readonly source: string; readonly address?: string; readonly key?: string; readonly model: string };
 	/** This Bot uses what the others use again. */
 	"share": { readonly bot: string };
+	"limit": Limits;
 	"older": To & { readonly before: number };
 	"find": { readonly text: string };
 	"hire": Omit<PageFace, "id">;
@@ -125,6 +136,7 @@ export interface Answers {
 	"models": { readonly models: readonly string[] };
 	"connect": { readonly ok: boolean };
 	"share": { readonly ok: boolean };
+	"limit": { readonly ok: boolean };
 	"older": { readonly turns: readonly PageTurn[]; readonly more: boolean };
 	"find": { readonly found: readonly PageFound[] };
 	"hire": { readonly id: string };

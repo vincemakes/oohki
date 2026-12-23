@@ -34,7 +34,7 @@ function App(): ReactNode {
 	const known = useSyncExternalStore(watch, look), side = useBeside("oohki-side-hidden", noRoomForSide), panel = useBeside("oohki-panel-hidden", noRoomForPanel);
 	const [at, setAt] = useState<Place>(start), [dialog, setDialog] = useState<"settings" | "model" | "own" | "hire" | null>(null);
 	const bot = known.bots.find((b) => b.id === at.bot) ?? known.bots[0], seen = useSeen(bot);
-	const own = !!bot?.model, choose = useCallback((): void => setDialog(own ? "own" : "model"), [own]), away = (): void => { if (side.over) side.show(false); if (panel.over) panel.show(false); };
+	const own = !!bot?.model, choose = useCallback((): void => setDialog(own ? "own" : "model"), [own]), settings = useCallback((): void => setDialog("settings"), []), away = (): void => { if (side.over) side.show(false); if (panel.over) panel.show(false); };
 	// At the document: the button that was pressed may be gone, and with it the place where the keys go.
 	useEffect(() => {
 		const key = (e: KeyboardEvent): void => { if (e.key === "Escape" && !dialog) away(); };
@@ -49,13 +49,13 @@ function App(): ReactNode {
 	const mood = moodOf(known, bot), first = !bot.turns.length, go = (id: string, line?: number): void => { setAt(line === undefined ? { bot: id } : { bot: id, line }); if (side.over) side.show(false); };
 	return (
 		<div className={`app ${bot.colour}`}>
-			<Side known={known} at={bot.id} full={side.shown} over={side.over} seen={seen} go={go} show={side.show} hire={() => setDialog("hire")} settings={() => setDialog("settings")} />
+			<Side known={known} at={bot.id} full={side.shown} over={side.over} seen={seen} go={go} show={side.show} hire={() => setDialog("hire")} settings={settings} />
 			<main className="main">
 				<div className="band">
 					<button className="pill" title={t.about(bot.name)} aria-expanded={panel.shown} onClick={() => panel.show(!panel.shown)}><Figure mood={mood} size={24} /><b>{bot.name}</b><span className={`stat ${mood}`} role="status"><i />{t[mood]}</span></button>
 					{!panel.shown && <button className="tool" aria-label={t.showPanel} title={t.showPanel} onClick={() => panel.show(true)}><Icon name="panel" /></button>}
 				</div>
-				{first ? <Hello bot={bot} chief={bot.id === known.bots[0]!.id} /> : <Talk key={bot.id} bot={bot} line={at.line} canReveal={known.canReveal} choose={choose} />}
+				{first ? <Hello bot={bot} chief={bot.id === known.bots[0]!.id} /> : <Talk key={bot.id} bot={bot} line={at.line} canReveal={known.canReveal} choose={choose} settings={settings} />}
 				<Composer key={`to ${bot.id}`} known={known} bot={bot} mood={mood} first={first} />
 			</main>
 			{panel.shown && <Panel key={`of ${bot.id}`} known={known} bot={bot} mood={mood} over={panel.over} go={go} choose={() => setDialog("own")} hide={() => panel.show(false)} />}

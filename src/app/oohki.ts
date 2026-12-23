@@ -9,17 +9,23 @@ import { claudeBot, MODELS, type ClaudeBot } from "../harness/claude-bot.ts";
 import { codex } from "../harness/codex.ts";
 import type { Harness } from "../harness/harness.ts";
 import { Works, type Look as Before, type Work } from "../harness/works.ts";
-import { COLOURS, type Colour, type PageBot, type PageFace, type PageFound, type PageHolds, type PageModel, type PageRunning, type PageSource, type PageStep, type PageTurn, type PageWho, type PageWork } from "./api.ts";
+import { COLOURS, type Colour, type PageBot, type PageFace, type PageFound, type PageHolds, type Limits, type PageModel, type PageMoney, type PageRunning, type PageSource, type PageStep, type PageTurn, type PageWho, type PageWork } from "./api.ts";
 import type { Keys } from "./keys.ts";
-import { CLAUDE, connection, listModels, ModelError, pageSources, placeOf } from "./models.ts";
+import { CLAUDE, connection, isFree, listModels, ModelError, pageSources, placeOf } from "./models.ts";
+import { isPriced, type Price } from "./prices.ts";
+import { LIMITS, Spending } from "./spending.ts";
 
 const CHIEF = { id: "oohki", name: "Oohki", role: "You are the person's own assistant and you run on their computer. Be brief, warm and exact." };
 
 /** What the page shows of a Bot and the Bot itself has no use for. */
 type Look = Pick<PageFace, "does" | "colour">;
-type Chosen = PageModel & { readonly window?: number };
+/** `price`: as the service gave it when the model was chosen. */
+type Chosen = PageModel & { readonly window?: number; readonly price?: Price };
 /** `models`: of the Bots that have one of their own. */
-interface Settings { model?: Chosen; models?: Readonly<Record<string, Chosen>>; looks?: Readonly<Record<string, Look>> }
+interface Settings { limits?: Limits; model?: Chosen; models?: Readonly<Record<string, Chosen>>; looks?: Readonly<Record<string, Look>> }
+
+/** So many lines back a line that waits is looked for. */
+const PENDING = 200;
 
 export class NotABotError extends Error {}
 
@@ -27,6 +33,7 @@ export class Oohki {
 	readonly bots: Bots;
 	/** What the Bots have handed to other programs. */
 	readonly works: Works;
+	readonly spending: Spending;
 	readonly #harnesses: readonly Harness[];
 	readonly #claude: ClaudeBot | null;
 	/** The chief: whom a line is for when nobody is named. */
@@ -47,6 +54,7 @@ export class Oohki {
 		this.keysLast = keys.last;
 		this.#file = path.join(home, "settings.json");
 		this.#settings = fs.existsSync(this.#file) ? JSON.parse(fs.readFileSync(this.#file, "utf8")) as Settings : {};
+		this.spending = new Spending(path.join(home, "spending.sqlite"), { limits: this.#settings.limits ?? LIMITS, now: rest.now });
 		this.#harnesses = harnesses;
 		this.#claude = claude;
 		this.bots = new Bots({ home, ...rest, connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => harnesses.length ? [this.works.tool(bot.id)] : [] });
@@ -60,7 +68,7 @@ export class Oohki {
 	/** Take up what was left when Oohki last ended. */
 	start(): void { this.bots.start(); this.works.start(); }
 	/** The works first: a Bot that is closed cannot be told of their end. */
-	async close(): Promise<void> { await this.works.close(); await this.bots.close(); }
+	async close(): Promise<void> { await this.works.close(); await this.bots.close(); this.spending.close(); }
 
 	#keep(settings: Settings): void { this.#settings = settings; writeWhole(this.#file, `${JSON.stringify(settings, null, "\t")}\n`); }
 
@@ -123,7 +131,8 @@ export class Oohki {
 		const place = placeOf(chosen.source, chosen.address), key = await this.#keys.get(place.account);
 		if (!key && place.source.key === "needed") throw new NoModelError("The key for this model is not in the keychain.");
 		// Not the stretch's own name: that has the Bot's in it.
-		return connection(place, chosen.model, key, chosen.window, createHmac("sha256", this.token).update(stretch.id).digest("hex").slice(0, 32));
+		const made = connection(place, chosen.model, key, chosen.window, createHmac("sha256", this.token).update(stretch.id).digest("hex").slice(0, 32));
+		return isFree(place) ? made : { ...made, ...this.spending.before({ bot, model: chosen.model, provider: place.source.provider, listed: chosen.price }, made.adapter!) };
 	}
 
 	async models(source: string, address: string | undefined, key: string | undefined): Promise<string[]> {
@@ -148,7 +157,7 @@ export class Oohki {
 		const listed = (await listModels(place, given ?? await this.#keys.get(place.account))).find((m) => m.id === id);
 		if (!listed) throw new ModelError("no_model", `There is no model "${id}" there.`);
 		if (given) await this.#keys.set(place.account, given);
-		this.#choose({ source, model: id, ...(place.source.address === undefined ? {} : { address: place.at }), ...(listed.window ? { window: listed.window } : {}) }, bot);
+		this.#choose({ source, model: id, ...(place.source.address === undefined ? {} : { address: place.at }), ...(listed.window ? { window: listed.window } : {}), ...(listed.price ? { price: listed.price } : {}) }, bot);
 	}
 
 	/** Undefined for a Bot: what the others use. */
@@ -159,6 +168,17 @@ export class Oohki {
 		this.bots.reconnected([...before].flatMap(([id, was]) => { const now = this.#chosen(id)?.source; return was !== now && (was === CLAUDE.id || now === CLAUDE.id) ? [id] : []; }));
 	}
 	share(bot: string): void { this.#choose(undefined, bot); }
+
+	get money(): PageMoney {
+		const used = this.bots.list().flatMap((b) => this.#chosen(b.id) ?? []).filter((c) => c.source !== CLAUDE.id && !c.price && !isPriced(c.model) && !isFree(placeOf(c.source, c.address)));
+		return { ...this.spending.sum, limits: this.spending.limits, guessed: [...new Set(used.map((c) => c.model))] };
+	}
+	/** What had stopped at the limit goes on when there is room again. */
+	limit(limits: Limits): void {
+		this.#keep({ ...this.#settings, limits });
+		this.spending.limits = limits;
+		if (!this.spending.over) for (const { id } of this.bots.list()) if (this.bots.turns(id, { limit: PENDING }).some((t) => t.state === "failed" && t.problem?.code.startsWith("spent_"))) this.bots.retry(id);
+	}
 
 	/** Newest `limit` turns, or those before a line. */
 	page(bot: string, limit: number, before?: number): { turns: PageTurn[]; more: boolean } {

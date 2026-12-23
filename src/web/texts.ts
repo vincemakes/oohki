@@ -16,9 +16,11 @@ const en = {
 	stop: "Stop", stopped: "You stopped this.",
 	limit: "It ended before it was finished. Say “go on” to continue.",
 	trying: "No answer from the model. Trying again…",
-	tryAgain: "Try again", chooseModel: "Choose a model",
+	tryAgain: "Try again", changeLimit: "Change the limit", chooseModel: "Choose a model",
 	problem: {
 		no_model: "No model is connected yet. Your line is kept and goes on as soon as there is one.",
+		spent_day: "Your limit for today is reached. Your line is kept.",
+		spent_month: "Your limit for this month is reached. Your line is kept.",
 		quota: "The model service says this account has no credit left.",
 		network: "The model service could not be reached.",
 		rate_limit: "The model service asks for a longer pause.",
@@ -33,6 +35,9 @@ const en = {
 	hideSide: "Show only the figures", showSide: "Show the names too", hidePanel: "Close", showPanel: "Details", about: (name: string) => `About ${name}`,
 	chief: "Chief", bots: "Bots", unread: "New", search: "Search", foundNone: "Nothing found.", toBot: (name: string) => `You, to ${name}`,
 	settings: { title: "Settings", look: "Appearance", looks: { system: "System", light: "Light", dark: "Dark" }, model: "Model", another: "Change", close: "Done",
+		mostInDay: "Most in a day", mostInMonth: "Most in a month", today: (sum: string) => `${sum} so far today`, month: (sum: string) => `${sum} so far this month`, noLimit: "No limit", underACent: "Less than $0.01",
+		money: "At a limit no model is asked for more, and your line is kept. Leave a field empty for no limit. This is counted with the prices the services list, so your bill can differ. Claude Code and Codex use your own plan and are not counted.",
+		guessed: (models: string, read: number, written: number) => `The price of ${models} is not known here. A million tokens are counted as $${read} when read and $${written} when written.`,
 		login: "Open when you log in", loginMore: "It waits in the Dock and opens no window by itself.", loginAsks: "Your Mac has this switched off. Allow Oohki in System Settings, General, Login Items.", loginRefused: "Your Mac did not take it. You can add Oohki yourself in System Settings, General, Login Items." },
 	local: "Local", you: "You", on: "On it:", sayHi: "Say what you need",
 	/** What it waits for, in a few words. */

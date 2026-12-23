@@ -46,6 +46,11 @@ under "Name and look". It is the program as you installed it, signed in by you; 
 keeps its role, its memory and its cards. It counts against your plan, and when that has reached its limit the Bot stops
 and says so.
 
+Models with a key cost money. In the settings you say how much may be spent in a day and in a month, for all Bots together;
+at first that is $5 and $50. Oohki looks at it before every request, and at the limit your line waits until you allow more.
+It counts with the prices the services list, so your bill can differ a little, and what is under way when the limit is
+reached is still finished. Claude Code and Codex use your own plan and are not counted.
+
 ## Route
 
 1. **Oohki Local** (first): runs on your machine and proves the agent itself is useful.

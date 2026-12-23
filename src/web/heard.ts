@@ -34,6 +34,6 @@ export function heard(bots: readonly PageBot[], e: LiveEvent): readonly PageBot[
 			return [chief!, ...others.sort((a, b) => a.name.localeCompare(b.name))];
 		}
 		case "left": return bots.filter((b) => b.id !== e.bot);
-		case "model": return bots;
+		case "model": case "money": return bots;
 	}
 }
