@@ -38,7 +38,7 @@ cannot simply be used as an address (0006, point 9). But the program can be run 
 ## Consequences
 
 - All of 0006, point 9, holds here too, and so do its open questions on terms. A Bot on a plan answers one person's lines; a
-  timetable or many Bots at once would be another kind of use, to be looked at when Oohki has them.
+  timetable would be another kind of use, to be looked at when Oohki has one. Several Bots on one goal: see 0008.
 - Claude Code keeps its own record of these conversations where it keeps all of them. Letting a Bot go does not remove it.
 - It brings its own long instructions, so a short line costs more of a plan than it would cost with a plain model.
 - It searches the web by itself, without a card: what it looks for goes to its maker, as the whole conversation does.

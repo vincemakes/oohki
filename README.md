@@ -8,8 +8,8 @@ it starts again, it catches up and continues.
 
 > Status: early. A chief and as many Bots beside it as you want, each with its own conversation, memory and folder; a
 > window to talk to them; and hands: files, commands, web pages, and your own Claude Code or Codex for longer work.
-> They do not hand work to each other yet, search the web only when they run on Claude Code, and there is no schedule.
-> It has not been used with a real model for long.
+> They can work on a goal of yours together. They search the web only when they run on Claude Code, and there is no
+> schedule. It has not been used with a real model for long.
 
 ## Try it
 
@@ -45,6 +45,11 @@ A Bot, the chief too, can also run on your own Claude Code instead of a model wi
 under "Name and look". It is the program as you installed it, signed in by you; Oohki does not see your sign-in. The Bot
 keeps its role, its memory and its cards. It counts against your plan, and when that has reached its limit the Bot stops
 and says so.
+
+For something larger, tell the chief what you want to reach. It puts a goal to you: how one can tell that it is reached,
+and which Bots work on it. After your yes they give each other tasks, tell each other what came of them, and go on by
+themselves, for up to 24 tasks; then it waits for you. You see who is on what, and can stop it at any time. What needs
+your yes otherwise still does. Several Bots use more of your model or your plan than one.
 
 Models with a key cost money. In the settings you say how much may be spent in a day and in a month, for all Bots together;
 at first that is $5 and $50. Oohki looks at it before every request, and at the limit your line waits until you allow more.

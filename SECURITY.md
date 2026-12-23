@@ -40,6 +40,9 @@ understood. You are credited with the finding unless you prefer otherwise.
   being given a key or a sign-in ([ADR-0006](docs/adrs/0006-other-programs-are-hands.md)).
 - **A Bot that runs on Claude Code** getting further, or asking less, than one that runs on a model with a key
   ([ADR-0007](docs/adrs/0007-a-bot-may-run-on-claude-code.md)).
+- **Bots that work together** doing more than was agreed to: a goal begun without a yes, more tasks than its bound, a task
+  from another Bot taken for your word, or a Bot getting at another's folder or memory
+  ([ADR-0008](docs/adrs/0008-bots-work-on-a-goal-together.md)).
 - **Text the Bot has read** leading to one of the above.
 
 ## What is out of scope
