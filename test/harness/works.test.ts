@@ -61,7 +61,7 @@ test("in a folder of theirs without git every change is asked for; what changed 
 
 test("only where the Bot may look, and what cannot be is not put to the person", async () => {
 	const d = desk({ yes: false }), repo = repository(path.join(d.person, "shop")), out = async (more: object) => { const t = await d.say(give(more, { write: "x" })); assert.equal(t.steps[0]!.state, "failed"); return t.steps[0]!.result!; };
-	assert.match(await out({ folder: repo }), /open_folder/); assert.match(await out({ folder: "~/nowhere" }), /open_folder/); assert.match(await out({ to: "nobody" }), /There is no "nobody"/); assert.match(await out({ continues: 7 }), /There is no work 7/); fs.writeFileSync(d.stand.at("signed-out"), ""); assert.match(await out({}), /not signed in/); assert.equal(d.stand.calls().length, 0); await d.close();
+	assert.match(await out({ folder: repo }), /open_folder/); assert.match(await out({ folder: "~/nowhere" }), /open_folder/); assert.match(await out({ to: "nobody" }), /\/to must be equal to one of the allowed values/); assert.match(await out({ continues: 7 }), /There is no work 7/); fs.writeFileSync(d.stand.at("signed-out"), ""); assert.match(await out({}), /not signed in/); assert.equal(d.stand.calls().length, 0); await d.close();
 });
 
 test("what could not be put to them is not begun either, when it could be a moment later", async () => {

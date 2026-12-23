@@ -171,7 +171,7 @@ export class Works {
 	// ---- handing over ---------------------------------------------------------
 
 	tool(bot: string): BotTool {
-		const names = this.#options.harnesses.map((h) => `${h.id}: ${h.name}`).join(", ");
+		const { harnesses } = this.#options, names = harnesses.map((h) => `${h.id}: ${h.name}`).join(", ");
 		return {
 			tool: defineTool<Input>({
 				name: "hand_over",
@@ -179,7 +179,7 @@ export class Works {
 				parameters: {
 					type: "object", required: ["to", "title", "task"], additionalProperties: false,
 					properties: {
-						to: string(`${names}.`), title: string("A few words of the person's language."), task: string("Everything it has to know: it does not see this conversation. What is to come of it, and how to tell that it is right."),
+						to: { ...string(`${names}.`), enum: harnesses.map((h) => h.id) }, title: string("A few words of the person's language."), task: string("Everything it has to know: it does not see this conversation. What is to come of it, and how to tell that it is right."),
 						folder: string("In your folder, or an opened one. Yours if left out."), continues: { type: "integer", description: "Number of an ended work to go on with, in the same place." },
 					},
 				},
