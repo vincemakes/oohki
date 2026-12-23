@@ -23,6 +23,8 @@ export interface Turn {
 	readonly id: number;
 	readonly at: number;
 	readonly said: string;
+	/** Set when Oohki said it and not the person: the name of what happened. */
+	readonly news?: string;
 	/** `queued`: waits for the lines before it. `waiting`: waits for the person. `stopped`: by the person. `limit`: ended before it was finished. */
 	readonly state: "queued" | "working" | "waiting" | "failed" | "done" | "stopped" | "limit";
 	readonly steps: readonly Step[];
@@ -87,5 +89,5 @@ export function readTurn(line: Line, events: readonly Event[]): Turn {
 	const state: Turn["state"] = line.state === "queued" || line.state === "failed" ? line.state
 		: line.state === "working" ? (list.some((s) => s.state === "waiting") ? "waiting" : "working")
 		: outcome?.kind === "aborted" ? "stopped" : outcome?.kind === "completed" ? "done" : "limit";
-	return { id: line.id, at: line.at, said: line.text, state, steps: list, reply: text.trim(), ...(line.problem ? { problem: line.problem } : {}) };
+	return { id: line.id, at: line.at, said: line.text, ...(line.news === null ? {} : { news: line.news }), state, steps: list, reply: text.trim(), ...(line.problem ? { problem: line.problem } : {}) };
 }

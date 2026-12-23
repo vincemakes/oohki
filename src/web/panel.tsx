@@ -1,6 +1,6 @@
 // Beside the conversation: who the Bot is, what it does, what it may, what it remembers, and how it looks.
 import { useState, type ReactNode } from "react";
-import type { PageBot, PageFace, PageTurn } from "../app/api.ts";
+import type { PageBot, PageFace, PageTurn, PageWork } from "../app/api.ts";
 import { Do } from "./chat.tsx";
 import { Swatches } from "./hire.tsx";
 import { Icon, type IconName } from "./icons.tsx";
@@ -17,7 +17,7 @@ type Tab = keyof typeof TABS;
 const FEW = 12;
 
 export function Panel({ known, bot, mood, over, go, hide }: { readonly known: Known; readonly bot: PageBot; readonly mood: Mood; readonly over: boolean; readonly go: Go; readonly hide: () => void }): ReactNode {
-	const [tab, setTab] = useState<Tab>("work"), chief = bot.id === known.bots[0]!.id, asking = bot.turns.filter((x) => x.state === "waiting");
+	const [tab, setTab] = useState<Tab>("work"), chief = bot.id === known.bots[0]!.id, asking = bot.turns.filter((x) => x.state === "waiting"), stuck = bot.works.filter((w) => w.asks.length);
 	return (
 		<aside className={`panel ${over ? "over" : ""}`} aria-label={t.about(bot.name)}>
 			<div className="band"><button className="tool" aria-label={t.hidePanel} title={t.hidePanel} onClick={hide}><Icon name="close" /></button></div>
@@ -27,10 +27,10 @@ export function Panel({ known, bot, mood, over, go, hide }: { readonly known: Kn
 				<span className={`stat ${mood}`}><i />{t[mood]}</span>
 			</div>
 			<div className="tabs" role="tablist">
-				{(Object.keys(TABS) as Tab[]).map((k) => <button key={k} role="tab" aria-selected={k === tab} aria-label={t.tabs[k]} title={t.tabs[k]} onClick={() => setTab(k)}><Icon name={TABS[k]} />{k === "access" && asking.length > 0 && <em>{asking.length}</em>}</button>)}
+				{(Object.keys(TABS) as Tab[]).map((k) => <button key={k} role="tab" aria-selected={k === tab} aria-label={t.tabs[k]} title={t.tabs[k]} onClick={() => setTab(k)}><Icon name={TABS[k]} />{k === "access" && asking.length + stuck.length > 0 && <em>{asking.length + stuck.length}</em>}</button>)}
 			</div>
 			<div className="inside" role="tabpanel" aria-label={t.tabs[tab]}>
-				{tab === "work" ? <Work known={known} bot={bot} chief={chief} go={go} /> : tab === "access" ? <Access bot={bot} asking={asking} go={go} /> : tab === "memory" ? <Memory bot={bot} /> : <Look bot={bot} chief={chief} />}
+				{tab === "work" ? <Work known={known} bot={bot} chief={chief} go={go} /> : tab === "access" ? <Access bot={bot} asking={asking} stuck={stuck} go={go} /> : tab === "memory" ? <Memory bot={bot} /> : <Look bot={bot} chief={chief} />}
 			</div>
 		</aside>
 	);
@@ -47,6 +47,7 @@ function Work({ known, bot, chief, go }: { readonly known: Known; readonly bot: 
 	const lines = bot.turns.slice(-FEW).reverse(), others = known.bots.slice(1);
 	return (
 		<>
+			{bot.works.length > 0 && <><Head end={bot.works.length}>{t.work.running}</Head>{bot.works.map((w) => <Item key={w.id} icon={<Icon name={w.asks.length ? "hand" : "give"} />} title={plain(w.title)} more={`${w.by} · ${w.asks.length ? t.work.waits : t.work.doing[w.doing.kind](plain(w.doing.what))}`} />)}</>}
 			<Head>{t.lately}</Head>
 			{lines.length ? lines.map((x) => <Item key={x.id} icon={<Icon name={STATE[x.state]} />} title={plain(x.said)} more={x.state === "waiting" ? wants(x) : `${t.states[x.state]} · ${when(x.at)}`} does={() => go(bot.id, x.id)} />) : <p>{t.latelyNone}</p>}
 			{known.canReveal && <><Head>{t.itsFiles}</Head><Item icon={<Icon name="folder" />} title={t.itsFolder} more={t.itsFolderMore} does={() => void ask("files", { bot: bot.id }).catch(() => {})} /></>}
@@ -55,12 +56,12 @@ function Work({ known, bot, chief, go }: { readonly known: Known; readonly bot: 
 	);
 }
 
-function Access({ bot, asking, go }: { readonly bot: PageBot; readonly asking: readonly PageTurn[]; readonly go: Go }): ReactNode {
+function Access({ bot, asking, stuck, go }: { readonly bot: PageBot; readonly asking: readonly PageTurn[]; readonly stuck: readonly PageWork[]; readonly go: Go }): ReactNode {
 	const { open, sites } = bot.holds;
 	const row = (icon: IconName, name: string, more: string, close: () => Promise<unknown>): ReactNode => <div key={name} className="item"><span className="ic"><Icon name={icon} /></span><span className="what"><b title={name}>{plain(name)}</b><small>{more}</small></span><button className="btn" aria-label={t.closeIt(name)} onClick={() => void close().catch(() => {})}>{t.close}</button></div>;
 	return (
 		<>
-			{asking.length > 0 && <><Head end={asking.length}>{t.waitsForYou}</Head>{asking.map((x) => <Item key={x.id} icon={<Icon name="hand" />} title={wants(x)} more={plain(x.said)} does={() => go(bot.id, x.id)} />)}</>}
+			{asking.length + stuck.length > 0 && <><Head end={asking.length + stuck.length}>{t.waitsForYou}</Head>{stuck.map((w) => <Item key={`work ${w.id}`} icon={<Icon name="hand" />} title={t.work.wants(w.by)} more={plain(w.title)} />)}{asking.map((x) => <Item key={x.id} icon={<Icon name="hand" />} title={wants(x)} more={plain(x.said)} does={() => go(bot.id, x.id)} />)}</>}
 			<Head>{t.opened}</Head>
 			{open.map((folder) => row("folder", folder, t.openedMore, () => ask("close", { bot: bot.id, folder })))}
 			<p>{open.length ? t.openedHow : t.openedNone}</p>

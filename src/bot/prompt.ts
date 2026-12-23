@@ -58,6 +58,6 @@ export function writePrompt({ name, role, files, opened, facts, last, lines, tak
 		`It is ${time} (${timeZone}).`,
 		...(known.length ? [`What you keep about them (number, day, their words):\n${known.join("\n")}${known.length < facts.length ? `\n(${facts.length - known.length} older ones: use recall)` : ""}`] : []),
 		...(own.length ? [`What they said earlier, word for word:\n${own.join("\n")}`] : []),
-		...(last.length ? [`Just before this:\n${last.map((t) => `They: ${cut(holding(t.id, t.said), LAST.said)}\nYou: ${t.reply ? cut(t.reply, LAST.reply) : `(no answer: ${t.state})`}`).join("\n")}`] : []),
+		...(last.length ? [`Just before this:\n${last.map((t) => `${t.news === undefined ? "They" : "Oohki told you"}: ${cut(holding(t.id, t.said), LAST.said)}\nYou: ${t.reply ? cut(t.reply, LAST.reply) : `(no answer: ${t.state})`}`).join("\n")}`] : []),
 	].join("\n\n");
 }

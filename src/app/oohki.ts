@@ -4,7 +4,10 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { Bots, NoModelError, siteOf, writeWhole, type BotsOptions, type Connection, type Turn } from "../bot/index.ts";
-import { COLOURS, type Colour, type PageBot, type PageFace, type PageFound, type PageHolds, type PageModel, type PageStep, type PageTurn } from "./api.ts";
+import { claudeCode } from "../harness/claude.ts";
+import type { Harness } from "../harness/harness.ts";
+import { Works, type Look as Before, type Work } from "../harness/works.ts";
+import { COLOURS, type Colour, type PageBot, type PageFace, type PageFound, type PageHolds, type PageModel, type PageRunning, type PageStep, type PageTurn, type PageWork } from "./api.ts";
 import type { Keys } from "./keys.ts";
 import { connection, listModels, ModelError, placeOf } from "./models.ts";
 
@@ -18,6 +21,9 @@ export class NotABotError extends Error {}
 
 export class Oohki {
 	readonly bots: Bots;
+	/** What the Bots have handed to other programs. */
+	readonly works: Works;
+	readonly #harnesses: readonly Harness[];
 	/** The chief: whom a line is for when nobody is named. */
 	readonly bot = CHIEF.id;
 	/** Opens the page's requests. In a file only this user can read, so that an open page survives a restart. */
@@ -29,19 +35,26 @@ export class Oohki {
 	readonly reveal: ((folder: string) => void) | undefined;
 	#settings: Settings;
 
-	constructor({ home, keys, reveal = process.platform === "darwin" ? (folder) => { spawn("/usr/bin/open", [folder], { stdio: "ignore" }); } : undefined, ...rest }: { readonly home: string; readonly keys: Keys; readonly reveal?: ((folder: string) => void) | undefined } & Pick<BotsOptions, "now" | "pauseMs" | "person" | "hosts">) {
+	constructor({ home, keys, reveal = process.platform === "darwin" ? (folder) => { spawn("/usr/bin/open", [folder], { stdio: "ignore" }); } : undefined, harnesses = [claudeCode()], ...rest }: { readonly home: string; readonly keys: Keys; /** The programs a Bot can hand work to. */ readonly harnesses?: readonly Harness[]; readonly reveal?: ((folder: string) => void) | undefined } & Pick<BotsOptions, "now" | "pauseMs" | "person" | "hosts">) {
 		this.reveal = reveal;
 		fs.mkdirSync(home, { recursive: true, mode: 0o700 });
 		this.#keys = keys;
 		this.keysLast = keys.last;
 		this.#file = path.join(home, "settings.json");
 		this.#settings = fs.existsSync(this.#file) ? JSON.parse(fs.readFileSync(this.#file, "utf8")) as Settings : {};
-		this.bots = new Bots({ home, ...rest, connect: () => this.#connect() });
+		this.#harnesses = harnesses;
+		this.bots = new Bots({ home, ...rest, connect: () => this.#connect(), tools: (bot) => harnesses.length ? [this.works.tool(bot.id)] : [] });
+		this.works = new Works({ home, harnesses, reach: (bot, folder) => this.bots.reaches(bot, folder), agreed: (session, call) => this.bots.agreed(session, call), tell: (bot, news, text) => this.bots.tell(bot, news, text) });
 		if (!this.bots.list().some((b) => b.id === CHIEF.id)) this.bots.create(CHIEF);
 		const token = path.join(home, "page-token");
 		if (!fs.existsSync(token)) writeWhole(token, randomBytes(32).toString("base64url"), 0o600);
 		this.token = fs.readFileSync(token, "utf8").trim();
 	}
+
+	/** Take up what was left when Oohki last ended. */
+	start(): void { this.bots.start(); this.works.start(); }
+	/** The works first: a Bot that is closed cannot be told of their end. */
+	async close(): Promise<void> { await this.works.close(); await this.bots.close(); }
 
 	#keep(settings: Settings): void { this.#settings = settings; writeWhole(this.#file, `${JSON.stringify(settings, null, "\t")}\n`); }
 
@@ -50,7 +63,7 @@ export class Oohki {
 		return this.bots.list().map(({ id, name }): PageFace => ({ id, name, does: "", colour: id === this.bot ? "ink" : "blue", ...this.#settings.looks?.[id] })).sort((a, b) => Number(b.id === this.bot) - Number(a.id === this.bot) || a.name.localeCompare(b.name));
 	}
 
-	all(limit: number): PageBot[] { return this.faces().map((f) => ({ ...f, holds: this.holds(f.id), ...this.page(f.id, limit) })); }
+	all(limit: number): PageBot[] { return this.faces().map((f) => ({ ...f, holds: this.holds(f.id), works: this.running(f.id), ...this.page(f.id, limit) })); }
 
 	hire(face: Omit<PageFace, "id">): PageFace {
 		const { name, does, colour } = seemly(face), plain = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30) || "bot";
@@ -73,7 +86,7 @@ export class Oohki {
 	find(text: string, most: number): PageFound[] {
 		const wanted = text.trim().toLowerCase();
 		if (!wanted) return [];
-		return this.bots.list().flatMap(({ id }) => this.bots.turns(id).flatMap((t) => ([[t.said, false], [t.reply, true]] as const).flatMap(([text, byBot]): PageFound[] => {
+		return this.bots.list().flatMap(({ id }) => this.bots.turns(id).flatMap((t) => ([[t.news === undefined ? t.said : "", false], [t.reply, true]] as const).flatMap(([text, byBot]): PageFound[] => {
 			// One line, without the marks of a list or a heading: it is read in a row of the list.
 			const said = text.replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim(), at = said.toLowerCase().indexOf(wanted), from = at < 24 ? 0 : said.lastIndexOf(" ", at - 12) + 1;
 			return at < 0 ? [] : [{ bot: id, line: t.id, at: t.at, byBot, text: `${from ? "\u2026" : ""}${said.slice(from, at + 120)}` }];
@@ -119,12 +132,34 @@ export class Oohki {
 		return { turns: turns.slice(-limit).map((t) => this.show(bot, t)), more: turns.length > limit };
 	}
 
+	#work(w: Work): PageWork {
+		const { id, title, ground, state, halted, begun, ended, says, problem, used, changed } = w, harness = this.#harnesses.find((h) => h.id === w.by);
+		return {
+			id, title, ground, state, begun, by: harness?.name ?? w.by, folder: this.bots.place(w.bot, w.folder).shown, ...(halted ? { halted } : {}), ...(ended === undefined ? {} : { ended }), ...(says ? { says } : {}), ...(problem ? { problem } : {}), ...(used ? { used } : {}), ...(changed ? { changed } : {}),
+			...(w.copy ? { branch: w.copy.branch } : {}), ...(harness && w.session ? { byHand: `cd '${w.place.replaceAll("'", "'\\''")}' && ${harness.byHand(w.session)}` } : {}),
+		};
+	}
+	running(bot: string): PageRunning[] { return this.works.of(bot).map((w) => ({ ...this.#work(w), doing: w.doing, asks: w.asks })); }
+	/** What a waiting card to hand work over would mean. Null when it could not be begun. */
+	async look(bot: string, line: number, step: number): Promise<Before | null> {
+		const card = this.bots.botOf(line) === bot ? this.bots.turn(line)?.steps.find((s) => s.id === step && s.card && s.tool === "hand_over") : undefined, look = card && await this.works.look(bot, card.input);
+		return look ? { ...look, place: this.bots.place(bot, look.place).shown } : null;
+	}
+	/** Show the person where a work is done. */
+	showWork(bot: string, id: number): boolean {
+		const w = this.works.get(id);
+		if (!this.reveal || w?.bot !== bot || !fs.existsSync(w.place)) return false;
+		this.reveal(w.place);
+		return true;
+	}
+
 	/** What a step would touch, in the person's words for it. */
 	#places(bot: string, { tool, input, state }: Turn["steps"][number]): Partial<PageStep> {
 		if (tool === "read_page" && typeof input["url"] === "string") {
 			const site = siteOf(input["url"]);
 			return { place: input["url"].replace(/^https?:\/\//i, ""), ...(site ? { site, ...(this.bots.sites(bot).includes(site) ? { open: true } : {}) } : {}) };
 		}
+		if (tool === "hand_over") return { place: String(input["title"] ?? "") };
 		const changes = tool === "run" && Array.isArray(input["changes"]) ? input["changes"].map((p) => this.bots.place(bot, String(p)).shown) : [];
 		if (changes.length) return { changes };
 		if (!PLACED.has(tool) || typeof input["path"] !== "string") return {};
@@ -133,7 +168,9 @@ export class Oohki {
 	}
 
 	show(bot: string, turn: Turn): PageTurn {
-		return { ...turn, steps: turn.steps.map((step): PageStep => {
+		const told = turn.news === undefined ? undefined : this.works.get(Number(/^work (\d+)$/.exec(turn.news)?.[1]));
+		// What the Bot is told is written for a Bot. The person sees the work itself.
+		return { ...turn, ...(told ? { said: told.title, work: this.#work(told) } : {}), steps: turn.steps.map((step): PageStep => {
 			const change = step.execution ? this.bots.memoryChange(step.execution) : undefined;
 			const about = step.state === "waiting" ? this.bots.fact(bot, Number(step.input["fact"] ?? step.input["replaces"]))?.quote : undefined;
 			return {

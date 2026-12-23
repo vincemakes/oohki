@@ -100,8 +100,9 @@ function hear(e: LiveEvent): void {
 		}); break;
 		case "gone": now({ bots: known.bots.map((b) => b.turns.some((x) => x.id === e.id) ? { ...b, turns: b.turns.filter((x) => x.id !== e.id) } : b) }); break;
 		case "holds": change(e.bot, () => ({ holds: e.holds })); break;
+		case "works": change(e.bot, () => ({ works: e.works })); break;
 		case "bot": {
-			const [chief, ...others] = botOf(e.bot.id) ? known.bots.map((b) => b.id === e.bot.id ? { ...b, ...e.bot } : b) : [...known.bots, { ...e.bot, holds: { kept: [], open: [], sites: [] }, turns: [], more: false }];
+			const [chief, ...others] = botOf(e.bot.id) ? known.bots.map((b) => b.id === e.bot.id ? { ...b, ...e.bot } : b) : [...known.bots, { ...e.bot, holds: { kept: [], open: [], sites: [] }, turns: [], more: false, works: [] }];
 			now({ bots: [chief!, ...others.sort((a, b) => a.name.localeCompare(b.name))] });
 			break;
 		}

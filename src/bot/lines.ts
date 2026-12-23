@@ -23,6 +23,8 @@ export interface Line {
 	readonly upto: number | null;
 	readonly endedAt: number | null;
 	readonly problem: Problem | null;
+	/** Set when Oohki says this and not the person: the name of what happened. */
+	readonly news: string | null;
 }
 
 /** One stretch of a Bot's conversation: a kiso session, and exactly what it was told at its start. */
@@ -51,7 +53,7 @@ type Row = Record<string, string | number | null>;
 const lineOf = (r: Row): Line => ({
 	id: r["id"] as number, bot: r["bot"] as string, text: r["text"] as string, state: r["state"] as LineState, at: r["at"] as number,
 	session: r["session"] as string | null, after: r["after"] as number | null, upto: r["upto"] as number | null,
-	endedAt: r["ended_at"] as number | null, problem: r["problem"] === null ? null : JSON.parse(r["problem"] as string) as Problem,
+	endedAt: r["ended_at"] as number | null, problem: r["problem"] === null ? null : JSON.parse(r["problem"] as string) as Problem, news: r["news"] as string | null,
 });
 const stretchOf = (r: Row): Stretch => ({ id: r["id"] as string, bot: r["bot"] as string, prompt: r["prompt"] as string, at: r["at"] as number, knew: r["knew"] as string | null, closed: r["closed"] === 1 });
 const changeOf = (r: Row): MemoryChange => ({ execution: r["execution"] as string, bot: r["bot"] as string, added: r["added"] as number | null, removed: r["removed"] as number | null, undone: r["undone"] === 1 });
@@ -77,12 +79,15 @@ export class Lines {
 					UNIQUE (bot, n)) STRICT;
 				CREATE TABLE IF NOT EXISTS line (
 					id INTEGER PRIMARY KEY AUTOINCREMENT, bot TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'queued', at INTEGER NOT NULL,
-					session TEXT REFERENCES stretch (id), after INTEGER, upto INTEGER, ended_at INTEGER, problem TEXT) STRICT;
+					session TEXT REFERENCES stretch (id), after INTEGER, upto INTEGER, ended_at INTEGER, problem TEXT, news TEXT) STRICT;
 				CREATE INDEX IF NOT EXISTS line_of_bot ON line (bot, id);
 				CREATE TABLE IF NOT EXISTS memory_change (
 					execution TEXT PRIMARY KEY, bot TEXT NOT NULL, added INTEGER, removed INTEGER, undone INTEGER NOT NULL DEFAULT 0) STRICT;
 				CREATE TABLE IF NOT EXISTS counter (name TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT;
 				COMMIT;`);
+			// From before anything but the person could say a line.
+			if (!(this.#db.prepare("PRAGMA table_info(line)").all() as Row[]).some((c) => c["name"] === "news")) this.#db.exec("ALTER TABLE line ADD COLUMN news TEXT");
+			this.#db.exec("CREATE UNIQUE INDEX IF NOT EXISTS news_of_bot ON line (bot, news)");
 		} catch (e) {
 			this.#db.close();
 			if (/locked|busy/i.test(String(e))) throw new AlreadyRunningError();
@@ -92,6 +97,12 @@ export class Lines {
 
 	add(bot: string, text: string, at: number): Line {
 		return lineOf(this.#db.prepare("INSERT INTO line (bot, text, at) VALUES (?, ?, ?) RETURNING *").get(bot, text, at) as Row);
+	}
+
+	/** Undefined when it was told under this name before. */
+	addNews(bot: string, news: string, text: string, at: number): Line | undefined {
+		const r = this.#db.prepare("INSERT INTO line (bot, text, at, news) VALUES (?, ?, ?, ?) ON CONFLICT (bot, news) DO NOTHING RETURNING *").get(bot, text, at, news) as Row | undefined;
+		return r && lineOf(r);
 	}
 
 	get(id: number): Line | undefined {

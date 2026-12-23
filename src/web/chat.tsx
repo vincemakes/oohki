@@ -6,21 +6,22 @@ import { ask, older, reach } from "./live.ts";
 import { when } from "./mood.ts";
 import { plain } from "./plain.ts";
 import { t } from "./texts.ts";
+import { Ended, HandOver, UnderWay } from "./work.tsx";
 
 const HOUR = 3_600_000;
 
 const sizeOf = (v: HTMLElement): string => `${v.clientWidth} ${v.clientHeight}`;
 
 /** `line`: one that is looked for. */
-export function Thread({ bot, line, choose }: { readonly bot: PageBot; readonly line: number | undefined; readonly choose: () => void }): ReactNode {
-	const { id, turns } = bot, view = useRef<HTMLDivElement>(null), atEnd = useRef(true), before = useRef({ first: turns[0]?.id, last: turns.at(-1)?.id, height: 0 }), loading = useRef(false), size = useRef("");
+export function Thread({ bot, line, canReveal, choose }: { readonly bot: PageBot; readonly line: number | undefined; readonly canReveal: boolean; readonly choose: () => void }): ReactNode {
+	const { id, turns, works } = bot, view = useRef<HTMLDivElement>(null), atEnd = useRef(true), before = useRef({ first: turns[0]?.id, last: turns.at(-1)?.id, height: 0 }), loading = useRef(false), size = useRef("");
 	// The end stays in view while it grows, unless the person has scrolled away from it; what is loaded above moves nothing.
 	useLayoutEffect(() => {
 		const v = view.current!, was = before.current, first = turns[0]?.id, last = turns.at(-1)?.id;
 		if (first !== undefined && was.first !== undefined && first < was.first) v.scrollTop += v.scrollHeight - was.height;
 		else if (atEnd.current || last !== was.last) v.scrollTop = v.scrollHeight;
 		before.current = { first, last, height: v.scrollHeight };
-	}, [turns]);
+	}, [turns, works]);
 	// Also when the window or the box below changes its size. What scrolls because of that was not scrolled by the person.
 	useEffect(() => {
 		const v = view.current!, sized = new ResizeObserver(() => { size.current = sizeOf(v); if (atEnd.current) v.scrollTop = v.scrollHeight; });
@@ -44,20 +45,21 @@ export function Thread({ bot, line, choose }: { readonly bot: PageBot; readonly 
 				{bot.more && <button className="btn older" onClick={() => void more()}>{t.older}</button>}
 				{turns.map((turn, i) => {
 					const last = turns[i - 1];
-					return <Fragment key={turn.id}>{(!last || turn.at - last.at > HOUR) && <div className="when">{when(turn.at)}</div>}<OneTurn turn={turn} found={turn.id === line} bot={id} name={bot.name} holds={bot.holds} choose={choose} /></Fragment>;
+					return <Fragment key={turn.id}>{(!last || turn.at - last.at > HOUR) && <div className="when">{when(turn.at)}</div>}<OneTurn turn={turn} found={turn.id === line} bot={id} name={bot.name} holds={bot.holds} canReveal={canReveal} choose={choose} /></Fragment>;
 				})}
+				{works.map((w) => <UnderWay key={`work ${w.id}`} bot={bot} work={w} />)}
 			</div>
 		</div>
 	);
 }
 
-const OneTurn = memo(function OneTurn({ turn, found, bot, name, holds, choose }: { readonly turn: PageTurn; readonly found: boolean; readonly bot: string; readonly name: string; readonly holds: PageHolds; readonly choose: () => void }): ReactNode {
+const OneTurn = memo(function OneTurn({ turn, found, bot, name, holds, canReveal, choose }: { readonly turn: PageTurn; readonly found: boolean; readonly bot: string; readonly name: string; readonly holds: PageHolds; readonly canReveal: boolean; readonly choose: () => void }): ReactNode {
 	const { state, steps, reply, problem } = turn, line = turn.id, busy = state === "working" || state === "waiting";
 	const one = (s: PageStep): ReactNode => <OneStep key={s.id} step={s} last={s === steps.findLast((x) => x.site === s.site)} line={line} bot={bot} name={name} holds={holds} />;
 	return (
 		<>
-			<div id={`line-${line}`} className={found ? "me found" : "me"}>{turn.said}</div>
-			{state === "queued" && <div className="sys mine">{t.queued}<Do what={() => ask("drop", { line })}>{t.takeBack}</Do></div>}
+			{turn.work ? <div id={`line-${line}`}><Ended bot={bot} work={turn.work} canReveal={canReveal} /></div> : <div id={`line-${line}`} className={found ? "me found" : "me"}>{turn.said}</div>}
+			{state === "queued" && !turn.work && <div className="sys mine">{t.queued}<Do what={() => ask("drop", { line })}>{t.takeBack}</Do></div>}
 			{(busy || steps.length > 0 || reply || problem) && (
 				<div className="oo"><oohki-avatar size={26} state={state === "working" ? "working" : state === "waiting" ? "ask" : "idle"} /><div className="stack">
 					{together(steps).map((some) => <Fragment key={some[0]!.id}>{some[0]!.before && <Said>{some[0]!.before}</Said>}{some.length < MANY
@@ -69,7 +71,7 @@ const OneTurn = memo(function OneTurn({ turn, found, bot, name, holds, choose }:
 							<div className="card"><header><b>{t.problem[problem.code] ?? t.problemElse}{!t.problem[problem.code] && <small>{problem.message}</small>}</b></header>
 								<footer>
 									{problem.code === "no_model" ? <button className="btn acc" onClick={choose}>{t.chooseModel}</button> : <><Do acc what={() => ask("retry", { bot })}>{t.tryAgain}</Do><button className="btn" onClick={choose}>{t.chooseModel}</button></>}
-									<Do what={() => ask("drop", { line })}>{t.takeBack}</Do>
+									{!turn.work && <Do what={() => ask("drop", { line })}>{t.takeBack}</Do>}
 								</footer>
 							</div>
 						)}
@@ -83,7 +85,7 @@ const OneTurn = memo(function OneTurn({ turn, found, bot, name, holds, choose }:
 
 /** What a Bot writes is text with marks. Never markup that runs, no link into this page, and a picture is a link: loading it would
  *  tell its server. */
-const Said = memo(({ children }: { readonly children: string }) => (
+export const Said = memo(({ children }: { readonly children: string }) => (
 	<div className="t"><Markdown options={{
 		disableParsingRawHTML: true, forceBlock: true,
 		overrides: {
@@ -93,18 +95,18 @@ const Said = memo(({ children }: { readonly children: string }) => (
 	}}>{children}</Markdown></div>
 ));
 
-/** A button for something the server does. It cannot be pressed twice; what comes of it is seen in the conversation. */
-export function Do({ what, acc, children }: { readonly what: () => Promise<unknown>; readonly acc?: boolean; readonly children: string }): ReactNode {
+/** A button for something the server does. It cannot be pressed twice; what comes of it is seen in the conversation. `off`: not yet. */
+export function Do({ what, acc, off: not = false, children }: { readonly what: () => Promise<unknown>; readonly acc?: boolean; readonly off?: boolean; readonly children: string }): ReactNode {
 	const [off, setOff] = useState(false);
-	return <button className={acc ? "btn acc" : "btn"} disabled={off} onClick={() => { setOff(true); void what().catch(() => {}).finally(() => setOff(false)); }}>{children}</button>;
+	return <button className={acc ? "btn acc" : "btn"} disabled={off || not} onClick={() => { setOff(true); void what().catch(() => {}).finally(() => setOff(false)); }}>{children}</button>;
 }
 
 const str = (v: unknown): string => typeof v === "string" ? plain(v) : v === undefined ? "" : JSON.stringify(v);
 
 /** How many lines are seen without scrolling. */
-const SEEN = 12;
+export const SEEN = 12;
 
-const ICON: Readonly<Record<string, IconName>> = { read_file: "file", write_file: "change", edit_file: "change", open_folder: "folder", run: "run", read_page: "web", recall: "back", remember: "keep", forget: "keep" };
+const ICON: Readonly<Record<string, IconName>> = { read_file: "file", write_file: "change", edit_file: "change", open_folder: "folder", run: "run", read_page: "web", recall: "back", remember: "keep", forget: "keep", hand_over: "give" };
 
 /** From so many steps in a row that went well and ask for nothing, one line says them all. */
 const MANY = 3;
@@ -127,12 +129,13 @@ function inShort(steps: readonly PageStep[]): string {
 function What({ tool, input }: { readonly tool: string; readonly input: PageStep["input"] }): ReactNode {
 	const edits = tool === "edit_file" && Array.isArray(input["edits"]) ? input["edits"] as { oldText?: unknown; newText?: unknown }[] : undefined;
 	if (edits) return edits.map((e, i) => <pre key={i}><del>{str(e?.oldText)}</del>{"\n"}<ins>{str(e?.newText)}</ins></pre>);
-	return <pre>{tool === "write_file" ? str(input["content"]) : tool === "run" ? str(input["command"]) : tool === "read_page" ? str(input["url"]) : JSON.stringify(input, null, 2)}</pre>;
+	return <pre>{tool === "write_file" ? str(input["content"]) : tool === "run" ? str(input["command"]) : tool === "read_page" ? str(input["url"]) : tool === "hand_over" ? str(input["task"]) : JSON.stringify(input, null, 2)}</pre>;
 }
 
 /** `last`: no later step of its line is about the same site. */
 function OneStep({ step, last, line, bot, name, holds }: { readonly step: PageStep; readonly last: boolean; readonly line: number; readonly bot: string; readonly name: string; readonly holds: PageHolds }): ReactNode {
 	const { tool, input, state, card, memory } = step, inMemory = tool === "remember" || tool === "forget";
+	if (card && tool === "hand_over") return <HandOver step={step} line={line} bot={bot} name={name} />;
 	if (card) {
 		const place = plain(step.place ?? ""), lines = str(input["content"] ?? input["command"]).split("\n").length, [title, why] = tool === "open_folder" ? [t.asks.open(name, place), t.asks.openWhy] : tool === "write_file" ? [(step.replaces ? t.asks.replace : t.asks.write)(name, place), ""] : tool === "edit_file" ? [t.asks.change(name, place), ""]
 			: tool === "read_page" ? [t.asks.read(name, step.site ?? place), t.asks.readWhy]
@@ -162,7 +165,7 @@ function OneStep({ step, last, line, bot, name, holds }: { readonly step: PageSt
 		);
 	}
 	const did = t.did[tool]?.[state === "done" ? 0 : state === "running" ? 2 : 1], icon = <Icon name={ICON[tool] ?? "more"} />;
-	const word = did ? `${did} ${step.place !== undefined ? plain(step.place) : str(input["command"]).split("\n")[0]}` : tool === "recall" ? `${t.lookedFor} “${str(input["query"])}”` : tool === "remember" && state === "failed" ? t.notKept : tool === "remember" ? t.kept : tool === "forget" ? t.forgot : `${t.used} ${tool}`;
+	const word = did && tool === "hand_over" ? `${did} \u201c${plain(step.place ?? "")}\u201d` : did ? `${did} ${step.place !== undefined ? plain(step.place) : str(input["command"]).split("\n")[0]}` : tool === "recall" ? `${t.lookedFor} “${str(input["query"])}”` : tool === "remember" && state === "failed" ? t.notKept : tool === "remember" ? t.kept : tool === "forget" ? t.forgot : `${t.used} ${tool}`;
 	const end = state === "refused" ? t.refused : state === "stopped" ? t.cut : state === "unknown" ? t.unknown : state === "failed" ? t.failed : "";
 	const said = `${inMemory && end && state !== "failed" ? `${tool === "remember" ? t.notKept : tool}: “${str(input["quote"])}”` : word}${end && !(inMemory && state === "failed") ? `. ${end}` : ""}`;
 	if (tool === "open_folder" && state === "done") return <div className="step">{icon}<span>{said}</span>{holds.open.includes(step.place!) ? <Do what={() => ask("close", { bot, line, folder: step.place! })}>{t.closeAgain}</Do> : <em>{t.closed}</em>}</div>;

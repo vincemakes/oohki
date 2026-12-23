@@ -143,7 +143,7 @@ export class Bots {
 		const dir = path.join(this.#home, "bots", bot.id), reach = new Reach({ dir, oohki: this.#home, person: this.#options.person ?? os.homedir() });
 		this.#memory.set(bot.id, new Memory(dir));
 		this.#reach.set(bot.id, reach);
-		const web = webTools({ dir, said: () => this.#lines.of(bot.id).map((l) => l.text), hosts: this.#options.hosts });
+		const web = webTools({ dir, said: () => this.#lines.of(bot.id).map((l) => theirs(l).text), hosts: this.#options.hosts });
 		this.#sites.set(bot.id, web.sites);
 		this.#hands.set(bot.id, [...handTools(reach, path.join(fs.realpathSync(this.#home), "scratch", bot.id)), ...web.tools]);
 		return bot;
@@ -173,6 +173,14 @@ export class Bots {
 		return id;
 	}
 
+	/** Something happened that the Bot has to hear of. `news`: a name for it; told again under the same one, it is not said twice. */
+	tell(botId: string, news: string, text: string): void {
+		const line = this.#lines.addNews(this.#bot(botId).id, news, text, this.#now());
+		if (!line) return;
+		this.#changed(line.id);
+		this.#wake(botId);
+	}
+
 	/** Answer the card the Bot waits for. False: that card is not open any more. */
 	async answer(botId: string, card: string, yes: boolean): Promise<boolean> {
 		const line = this.#lines.next(this.#bot(botId).id);
@@ -197,7 +205,7 @@ export class Bots {
 	/** Take back a line that has not begun or could not go on. */
 	drop(lineId: number): boolean {
 		const line = this.#lines.get(lineId);
-		if (!line || !(line.state === "queued" || line.state === "failed")) return false;
+		if (!line || line.news !== null || !(line.state === "queued" || line.state === "failed")) return false;
 		if (this.#busy.has(line.bot) && this.#lines.next(line.bot)?.id === lineId) return false;
 		// What was kept because of it goes with it, the last change first.
 		for (const s of this.#turn(line).steps.toReversed()) if (s.execution) this.undoMemory(s.execution);
@@ -276,6 +284,16 @@ export class Bots {
 	sites(botId: string): string[] { return this.#sites.get(this.#bot(botId).id)!.all(); }
 	closeSite(botId: string, site: string): boolean { return this.#sites.get(this.#bot(botId).id)!.remove(site); }
 
+	/** Whether the person has said yes to this very call. The log says so, also after a crash. */
+	agreed(session: string, call: string): boolean {
+		const events = this.#service.events(session), from = events.findLastIndex((e) => e.type === "tool_call_end" && e.callId === call), asked = events.slice(from + 1).find((e) => e.type === "permission_requested" && e.callId === call);
+		return from >= 0 && asked?.type === "permission_requested" && events.some((e) => e.type === "permission_decided" && e.decisionId === asked.decisionId && e.decision === "approved");
+	}
+	/** Where a path leads, and the folder that makes it reachable for this Bot: its own, or one that is opened to it. */
+	reaches(botId: string, given: string): { readonly full: string; readonly by: string; readonly own: boolean } | undefined {
+		const r = this.#reachOf(botId), by = r.root(given);
+		return by === undefined ? undefined : { full: r.full(given), by, own: by === r.own };
+	}
 	/** A path as the Bot gave it, and as the person would write it. */
 	place(botId: string, given: string): { readonly full: string; readonly shown: string } { const r = this.#reachOf(botId); return { full: r.full(given), shown: r.shown(given) }; }
 
@@ -338,7 +356,7 @@ export class Bots {
 			try {
 				const run = unfinished ? await this.#service.resume(session)
 					: outcome ? await this.#service.run(session, GO_ON, { source: "system" })
-					: await this.#service.run(session, line.text);
+					: await this.#service.run(session, line.text, line.news === null ? {} : { source: "system" });
 				this.#changed(line.id);
 				if (this.#stops.has(line.id)) await this.#service.abort(session, { force: true });
 				await run.done;
@@ -370,7 +388,7 @@ export class Bots {
 		for (const f of memory.removed()) if (f.line !== undefined && !facts.some((h) => h.line === f.line && h.quote === f.quote)) takenBack.set(f.line, [...takenBack.get(f.line) ?? [], f.quote]);
 		return writePrompt({
 			name: bot.name, role: bot.role, facts, takenBack, files: this.filesOf(bot.id), opened: this.opened(bot.id).map((d) => this.place(bot.id, d).shown),
-			last: this.turns(bot.id, { before: line.id, limit: LAST_TURNS }), lines: this.#lines.of(bot.id, { before: line.id }),
+			last: this.turns(bot.id, { before: line.id, limit: LAST_TURNS }), lines: this.#lines.of(bot.id, { before: line.id }).map(theirs),
 			now: this.#now(), timeZone: this.#zone,
 		});
 	}
@@ -406,7 +424,8 @@ export class Bots {
 			name: "oohki-asking",
 			// The model does not answer and is asked again, for up to three minutes. That is not in the log, so it is told from here.
 			hooks: { onRetry: async ({ code }) => { this.#trying.set(session, code); const line = this.#lines.next(bot.id); if (line) this.#changed(line.id); } },
-			approvals: [{ decide: ({ name, input }) => ({ action: byName.get(name)?.asks?.(input as Readonly<Record<string, unknown>>, session) === false ? "allow" : "ask" }) }],
+			// Nobody can say whether it has to be asked for: then it is.
+			approvals: [{ decide: async ({ name, input }) => { let asks: boolean | undefined = true; try { asks = await byName.get(name)?.asks?.(input as Readonly<Record<string, unknown>>, session); } catch { /* asked */ } return { action: asks === false ? "allow" : "ask" }; } }],
 		};
 		return createAgent({
 			...connection, store: this.#store, systemPrompt: stretch.prompt, tools: tools.map((t) => t.tool), toolTable: "off", extensions: [asking],
@@ -418,7 +437,7 @@ export class Bots {
 	#toolsOf(bot: Bot): BotTool[] {
 		return [...standardTools({
 			memory: this.#memoryOf(bot.id),
-			lines: () => this.#lines.of(bot.id).filter((l) => l.id <= (this.#lines.next(bot.id)?.id ?? 0)),
+			lines: () => this.#lines.of(bot.id).filter((l) => l.id <= (this.#lines.next(bot.id)?.id ?? 0)).map(theirs),
 			passages: () => this.#passages(bot.id),
 			today: () => day(this.#now(), this.#zone),
 			nextFact: () => this.#lines.number(`fact of ${bot.id}`),
@@ -432,7 +451,7 @@ export class Bots {
 		const now = this.#lines.next(bot)?.id;
 		return this.turns(bot, now === undefined ? {} : { before: now }).flatMap((t) => {
 			const when = day(t.at, this.#zone);
-			return [{ from: `they, ${when}`, text: t.said }, ...t.steps.flatMap((s) => s.before ? [{ from: `you, ${when}`, text: s.before }] : []), ...(t.reply ? [{ from: `you, ${when}`, text: t.reply }] : [])];
+			return [{ from: `${t.news === undefined ? "they" : "Oohki"}, ${when}`, text: t.said }, ...t.steps.flatMap((s) => s.before ? [{ from: `you, ${when}`, text: s.before }] : []), ...(t.reply ? [{ from: `you, ${when}`, text: t.reply }] : [])];
 		});
 	}
 
@@ -454,6 +473,9 @@ export class Bots {
 
 	#changed(line: number): void { for (const w of this.#watchers) w(line); }
 }
+
+/** What the person has said in this line. What Oohki said is nobody's sentence to keep or to repeat as theirs. */
+const theirs = (line: Line): Line => line.news === null ? line : { ...line, text: "" };
 
 function problemOf(e: unknown): Problem {
 	if (e instanceof NoModelError) return { code: "no_model", message: e.message };

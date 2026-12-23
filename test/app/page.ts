@@ -9,14 +9,14 @@ import { serve, type Served } from "../../src/app/server.ts";
 import { newHome, until } from "../bot/scripted.ts";
 
 /** A model service that speaks OpenAI's API and wants one key. Everything it hears is kept. */
-export async function service(key: string, answer: (messages: { role: string; content: unknown }[]) => string | { tool: string; input: object }) {
+export async function service(key: string, answer: (messages: { role: string; content: unknown }[], tools: string) => string | { tool: string; input: object }) {
 	let refused = false; const heard: { url: string; key: string | undefined }[] = [];
 	const server = http.createServer(async (req, res) => {
 		heard.push({ url: req.url!, key: req.headers.authorization });
 		let body = ""; for await (const c of req) body += c;
 		if (refused || req.headers.authorization !== `Bearer ${key}`) { res.writeHead(401, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: `Incorrect API key provided: ${String(req.headers.authorization).slice(7)}.` } })); return; }
 		if (req.url!.endsWith("/models")) { res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ data: [{ id: "small" }, { id: "large", context_length: 50_000 }] })); return; }
-		const does = answer(JSON.parse(body).messages), send = (delta: object, finish: string | null = null) => res.write(`data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", model: "small", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`);
+		const given = JSON.parse(body), does = answer(given.messages, JSON.stringify(given.tools ?? [])), send = (delta: object, finish: string | null = null) => res.write(`data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", model: "small", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`);
 		res.writeHead(200, { "content-type": "text/event-stream" });
 		if (typeof does === "string") { send({ role: "assistant", content: does }); send({}, "stop"); }
 		else { send({ role: "assistant", tool_calls: [{ index: 0, id: `c${heard.length}`, type: "function", function: { name: does.tool, arguments: JSON.stringify(does.input) } }] }); send({}, "tool_calls"); }
@@ -53,16 +53,17 @@ export async function open(url: string, token: string): Promise<Page> {
 }
 
 export interface App { oohki: Oohki; served: Served; home: string; keys: Keys; ask: <K extends keyof Requests>(name: K, body: Requests[K]) => Promise<Answers[K] & { status: number; error?: { code: string; message: string } }>; page: () => Promise<Page>; close: () => Promise<void> }
-/** `assets`: a built page, for a real browser. Without it the files hold only their names. */
-export async function app({ home = newHome(), keys = new KeysUntilExit(), assets = "", port = 0, ...more }: { home?: string; keys?: Keys; assets?: string; port?: number } & Pick<ConstructorParameters<typeof Oohki>[0], "person" | "reveal" | "hosts"> = {}): Promise<App> {
+/** No program to hand work to, unless a test brings a stand-in: the one on this computer is the owner's.
+ *  `assets`: a built page, for a real browser. Without it the files hold only their names. */
+export async function app({ home = newHome(), keys = new KeysUntilExit(), assets = "", port = 0, ...more }: { home?: string; keys?: Keys; assets?: string; port?: number } & Pick<ConstructorParameters<typeof Oohki>[0], "person" | "reveal" | "hosts" | "harnesses"> = {}): Promise<App> {
 	if (!assets) { assets = path.join(home, "assets"); fs.mkdirSync(assets, { recursive: true }); for (const f of ["index.html", "app.js", "app.css"]) fs.writeFileSync(path.join(assets, f), `the ${f}`); }
-	const oohki = new Oohki({ home: path.join(home, "oohki"), keys, ...more }), served = await serve({ oohki, assets, port });
-	oohki.bots.start();
+	const oohki = new Oohki({ home: path.join(home, "oohki"), keys, harnesses: [], ...more }), served = await serve({ oohki, assets, port });
+	oohki.start();
 	const ask: App["ask"] = async (name, body) => {
 		const res = await fetch(`${served.url}api/${name}`, { method: "POST", headers: { authorization: `Bearer ${oohki.token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
 		return { status: res.status, ...await res.json() as object } as never;
 	};
-	return { oohki, served, home, keys, ask, page: () => open(served.url, oohki.token), close: async () => { await served.close(); await oohki.bots.close(); } };
+	return { oohki, served, home, keys, ask, page: () => open(served.url, oohki.token), close: async () => { await served.close(); await oohki.close(); } };
 }
 
 /** Connected to a stand-in service. */
