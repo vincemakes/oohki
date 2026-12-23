@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Adapter, Message, ToolResult } from "@vincemakes/kiso-core";
-import { textIn, type BotTool, type Place, type Problem, type Program } from "../bot/index.ts";
+import { siteOf, textIn, type BotTool, type Place, type Problem, type Program } from "../bot/index.ts";
 import { claudeCode, endOf, MISSING, tidy, troubleIn } from "./claude.ts";
 import type { Trouble } from "./harness.ts";
 import { find, guarded, passedOn, text, type Guarded } from "./process.ts";
@@ -25,16 +25,18 @@ export interface ClaudeBot {
 }
 
 /** What stands in for a Bot's hands: Claude Code has its own. */
-const HANDS = new Set(["read_file", "write_file", "edit_file", "run"]);
+const HANDS = new Set(["read_file", "write_file", "edit_file", "run", "read_page"]);
 /** Its steps as the page knows them. */
 const STEPS = [...HANDS, "search_web", "helper", "reach", "use_tool"];
-/** What needs somebody at a terminal, goes on after the answer, or leaves this conversation. `WebFetch`: Oohki's `read_page` asks by
- *  the rules the person knows, and does not go to what is in their own network. */
-const NOT_HERE = ["AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "EnterWorktree", "ExitWorktree", "CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "ListAgents", "SendMessage", "Workflow", "ReportFindings", "WebFetch"];
+/** Nothing is different after these, also when they fail. */
+const LOOKS = new Set(["read_file", "read_page", "search_web"]);
+/** What needs somebody at a terminal, goes on after the answer, or leaves this conversation. */
+const NOT_HERE = ["AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "EnterWorktree", "ExitWorktree", "CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "ListAgents", "SendMessage", "Workflow", "ReportFindings"];
 
-const TOLD = `Oohki's tools are the ones that begin with mcp__oohki__. Their folders are shut to your own tools and commands too, until mcp__oohki__open_folder has opened one. Web pages you read with mcp__oohki__read_page. What you keep about them goes through mcp__oohki__remember. If you need to know something from them, ask it in your answer and end there: they answer with their next line. Nothing you start goes on after your answer.`;
+const TOLD = `Oohki's tools are the ones that begin with mcp__oohki__. Their folders are shut to your own tools and commands too, until mcp__oohki__open_folder has opened one. What you keep about them goes through mcp__oohki__remember. If you need to know something from them, ask it in your answer and end there: they answer with their next line. Nothing you start goes on after your answer.`;
 const NOT_DONE = "Oohki went down before this was done. Look at what is there before you do it again.";
 const ASIDE = "It goes on. What it asked for on its way is the next step.";
+const NO_WEB = "This address is not opened: only the web is read, not this computer or the network it is in, and no address with a password in it.";
 const SAID_NO = "The person said no.";
 /** Milliseconds. It asks as soon as it has said what it will do. */
 const SOON = 200;
@@ -50,6 +52,7 @@ function stepOf(tool: string, input: Input): { readonly step: string; readonly i
 		case "Write": return { step: "write_file", input: { path: file, content: text(input["content"]) } };
 		case "Edit": return { step: "edit_file", input: { path: file, edits: [{ oldText: text(input["old_string"]), newText: text(input["new_string"]) }] } };
 		case "NotebookEdit": return { step: "edit_file", input: { path: file, edits: [{ oldText: "", newText: text(input["new_source"]) }] } };
+		case "WebFetch": return { step: "read_page", input: { url: text(input["url"]), why: text(input["prompt"]) } };
 		case "WebSearch": return { step: "search_web", input: { query: text(input["query"]) } };
 		case "Task": case "Agent": return { step: "helper", input: { title: text(input["description"]), task: text(input["prompt"]) } };
 		case "SandboxNetworkAccess": return { step: "reach", input: { host: text(input["host"]) } };
@@ -153,6 +156,7 @@ class Talk implements Adapter, Program {
 	}
 
 	tools(given: readonly BotTool[]): BotTool[] {
+		const page = given.find((t) => t.tool.name === "read_page");
 		this.#offered = given.filter((t) => !HANDS.has(t.tool.name));
 		return [...this.#offered.map((t): BotTool => ({
 			...t,
@@ -161,8 +165,10 @@ class Talk implements Adapter, Program {
 			tool: { ...t.tool, execute: async (input: any, ctx) => { const c = this.#calls.get(ctx.callId!); return c?.done ?? (c?.left ? { content: ASIDE, isError: false } : t.tool.execute(input, ctx)); } },
 		})), ...STEPS.map((name): BotTool => ({
 			// What it need not ask for is under way at once. Written down as such, or after a crash nobody would know that it may have happened.
-			asks: async (_, __, call) => { const c = this.#calls.get(call), fate = await Promise.race([this.#fate(call), new Promise<"begun">((r) => { setTimeout(r, SOON, "begun").unref(); })]); if (c && fate !== "asks") c.begun = true; return fate === "asks"; },
-			tool: { name, description: "Claude Code's own.", parameters: { type: "object", properties: {} }, execute: (input: Input, ctx) => this.#step(name, input, ctx.sessionId!, ctx.callId!, ctx.signal) },
+			asks: async (input, session, call) => { const c = this.#calls.get(call), fate = await Promise.race([this.#fate(call), new Promise<"begun">((r) => { setTimeout(r, SOON, "begun").unref(); })]); if (c && fate !== "asks") c.begun = true;
+				// It asks for nearly every site. Which of them are for the person to say is the same for all Bots.
+				return fate === "asks" && (name !== "read_page" || (await page?.asks?.(input, session, call) ?? true)); },
+			tool: { name, description: "Claude Code's own.", parameters: { type: "object", properties: {} }, ...(LOOKS.has(name) ? { idempotent: true } : {}), execute: (input: Input, ctx) => this.#step(name, input, ctx.sessionId!, ctx.callId!, ctx.signal) },
 		}))];
 	}
 
@@ -365,6 +371,7 @@ class Talk implements Adapter, Program {
 	#verdict(tool: string, input: Input): true | string | undefined {
 		const file = input["file_path"] ?? input["notebook_path"] ?? input["path"], { reaches } = this.#with.place;
 		if (file !== undefined && !reaches(text(file))) return `${text(file)} is not in your folder and not in an opened one. Ask with mcp__oohki__open_folder.`;
+		if (tool === "WebFetch" && siteOf(text(input["url"])) === undefined) return NO_WEB;
 		if (tool === "Read" || tool === "WebSearch" || (tool === "SandboxNetworkAccess" && this.#hosts.has(text(input["host"])))) return true;
 		return NOT_HERE.includes(tool) ? "This cannot be done here. Ask them in your answer: they answer with their next line." : undefined;
 	}
