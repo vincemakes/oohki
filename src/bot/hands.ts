@@ -1,5 +1,5 @@
-// A Bot's hands: files and commands. In its own folder it does as it likes. The person's folders are shut until they open
-// one, and then it may look; to change something there, or to use the internet, it has a yes each time.
+// A Bot's hands: files and commands. In its own folder, and in that of a goal it is in on, it does as it likes. The person's
+// folders are shut until they open one, and then it may look; to change something there, or to use the internet, it has a yes each time.
 import fs from "node:fs";
 import path from "node:path";
 import { defineTool, type Tool, type ToolContext, type ToolResult } from "@vincemakes/kiso-core";
@@ -10,7 +10,10 @@ import type { BotTool } from "./tools.ts";
 
 const yes = (content: string): ToolResult => ({ content, isError: false });
 const no = (content: string): ToolResult => ({ content, isError: true, errorKind: "precondition" });
-const within = (dir: string, p: string): boolean => p === dir || p.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
+export const within = (dir: string, p: string): boolean => p === dir || p.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
+
+/** A folder that a Bot has together with others, and what the person calls it. */
+export interface Shared { readonly dir: string; readonly name: string }
 
 /** Which folders a Bot can reach. */
 export class Reach {
@@ -18,8 +21,9 @@ export class Reach {
 	readonly person: string;
 	readonly #oohki: string;
 	readonly #opened: KeptList;
+	readonly #shared: () => readonly Shared[];
 
-	constructor({ dir, oohki, person }: { readonly dir: string; readonly oohki: string; readonly person: string }) {
+	constructor({ dir, oohki, person, shared = () => [] }: { readonly dir: string; readonly oohki: string; readonly person: string; readonly shared?: () => readonly Shared[] }) {
 		fs.mkdirSync(path.join(dir, "files"), { recursive: true });
 		const files = path.join(fs.realpathSync.native(dir), "files");
 		this.own = fs.realpathSync.native(files);
@@ -27,8 +31,11 @@ export class Reach {
 		this.person = fs.realpathSync.native(person);
 		this.#oohki = fs.realpathSync.native(oohki);
 		this.#opened = new KeptList(path.join(dir, "opened.json"));
+		this.#shared = shared;
 	}
 
+	/** Where it works as it likes: its own folder first. */
+	mine(): string[] { return [this.own, ...this.#shared().map((s) => s.dir)]; }
 	opened(): string[] { return this.#opened.all(); }
 	open(p: string): void { this.#opened.add(this.full(p)); }
 	/** `p`: as it is kept, or as it is shown. */
@@ -37,11 +44,11 @@ export class Reach {
 	/** Where a name leads once every link is followed, spelled as the disk spells it: to a Mac, ~/library is ~/Library. */
 	full(p: string): string { return diskPath(path.resolve(this.own, p.replace(/^~(?=\/|$)/, this.person))).replace(/^\/System\/Volumes\/Data(?=\/)/, ""); }
 	/** The folder that makes it reachable, if one does. */
-	root(p: string): string | undefined { const full = this.full(p); return [this.own, ...this.opened()].find((d) => within(d, full)); }
+	root(p: string): string | undefined { const full = this.full(p); return [...this.mine(), ...this.opened()].find((d) => within(d, full)); }
 	/** As the person would write it. */
 	shown(p: string): string {
-		const full = this.full(p);
-		return within(this.own, full) ? path.relative(this.own, full) || "." : within(this.person, full) ? path.join("~", path.relative(this.person, full)) : full;
+		const full = this.full(p), shared = this.#shared().find((s) => within(s.dir, full));
+		return shared ? path.join(shared.name, path.relative(shared.dir, full)) : within(this.own, full) ? path.relative(this.own, full) || "." : within(this.person, full) ? path.join("~", path.relative(this.person, full)) : full;
 	}
 	/** Shut whatever is opened. */
 	get shut(): string[] { return [this.person, this.#oohki]; }
@@ -103,7 +110,7 @@ export function handTools(reach: Reach, scratch: string): BotTool[] {
 	/** Theirs, and it would happen. What is refused anyway is not worth a card. */
 	const theirs = ({ path: p }: Readonly<Record<string, unknown>>, session: string): boolean => {
 		const root = reach.root(String(p)), full = reach.full(String(p));
-		return root !== undefined && root !== reach.own && (!fs.existsSync(full) || observedRevision(session, full) !== undefined);
+		return root !== undefined && !reach.mine().includes(root) && (!fs.existsSync(full) || observedRevision(session, full) !== undefined);
 	};
 
 	const openFolder = defineTool<{ path: string; why: string }>({
@@ -133,7 +140,7 @@ export function handTools(reach: Reach, scratch: string): BotTool[] {
 		execute: async ({ command, changes = [], network = false, seconds = 60 }, ctx) => {
 			const shut = changes.find((p) => !reach.root(p));
 			if (shut !== undefined) return shutOff(shut);
-			const { output, end, loose } = await runBoxed(command, { own: [reach.own], look: reach.opened(), change: changes.map((p) => reach.full(p)), shut: reach.shut, network, person: reach.person, scratch, seconds, signal: ctx.signal });
+			const { output, end, loose } = await runBoxed(command, { own: reach.mine(), look: reach.opened(), change: changes.map((p) => reach.full(p)), shut: reach.shut, network, person: reach.person, scratch, seconds, signal: ctx.signal });
 			if (end === 0) return yes(output || "Done. It printed nothing.");
 			const why = end === "time" ? `Stopped: it took longer than ${seconds} second${seconds === 1 ? "" : "s"}.` : end === "stopped" ? "Stopped." : end === "broken" ? "It was cut off." : `exit ${end}`, rest = loose ? "Something it started may still be running, held to what this command was allowed." : "";
 			return { content: [why, rest, output].filter(Boolean).join("\n"), isError: true };

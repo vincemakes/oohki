@@ -1,0 +1,28 @@
+// Bots that work together, to be killed. Prints READY when they stand where the test wants them dead.
+import { DatabaseSync } from "node:sqlite";
+import { until } from "./scripted.ts";
+import { begin, crew, give, plan, WAIT } from "./team.ts";
+
+const [, , home, where] = process.argv as [string, string, string, string];
+const dead = (): never => { console.log("READY"); for (;;) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1_000); };
+/** Dies right after this was written down, before anybody could say so. */
+const after: Readonly<Record<string, RegExp>> = { begun: /^INSERT INTO goal/, given: /^COMMIT/, ended: /^UPDATE task SET state/, stopped: /^COMMIT/, dropped: /^UPDATE line SET state = 'dropped'/ };
+/** It counts only once this is on its way. */
+const from: Readonly<Record<string, RegExp>> = { given: /^INSERT INTO task/, stopped: /^UPDATE goal SET state/ };
+if (after[where]) {
+	let armed = !from[where]; const { exec, prepare } = DatabaseSync.prototype;
+	DatabaseSync.prototype.exec = function (sql) { exec.call(this, sql); if (armed && after[where]!.test(sql)) dead(); };
+	DatabaseSync.prototype.prepare = function (sql) {
+		const s = prepare.call(this, sql); if (from[where]?.test(sql)) armed = true;
+		return !after[where]!.test(sql) ? s : new Proxy(s, { get: (of, name) => { const f = Reflect.get(of, name) as (...a: unknown[]) => unknown; return typeof f !== "function" ? f : (...a: unknown[]) => { f.apply(of, a); return dead(); }; } });
+	};
+}
+const c = crew({ home });
+c.bots.say("chief", plan([begin({ team: [{ name: "Builder" }, { name: "Tester", does: "tries" }] }), give("Builder", plan([], "Built.")), give("Tester", plan(["working", "stopped", "dropped"].includes(where) ? [WAIT] : [], "Tried.")), ...(where === "dropped" ? [{ tool: "refuse", input: {} }] : [])]));
+await c.yes();
+setInterval(() => {}, 1_000);
+if (where === "stopped" || where === "dropped") {
+	const chief = await until(() => c.bots.list().length > 3 && c.bots.turns("tester")[0]?.steps[0]?.execution && c.bots.turns("builder")[0]?.state === "done" && ["done", "failed"].includes(c.bots.turns("chief")[0]!.state) ? c.bots.turns("chief")[0] : undefined);
+	if (where === "stopped") c.bots.team!.stop(1); else c.bots.drop(chief.id);
+}
+if (where === "working") { await until(() => c.bots.list().length > 3 && c.bots.turns("tester")[0]?.steps[0]?.execution && c.bots.turns("builder")[0]?.state === "done"); dead(); }

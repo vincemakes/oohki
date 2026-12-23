@@ -12,6 +12,7 @@ import { Lines, type Line, type Problem, type Stretch } from "./lines.ts";
 import { Memory, showFact, type Fact } from "./memory.ts";
 import { day, LAST_TURNS, writePrompt } from "./prompt.ts";
 import type { Passage } from "./recall.ts";
+import { Team, type TeamOptions } from "./team.ts";
 import { standardTools, type BotTool } from "./tools.ts";
 import { inStretch, outcomeOf, readTurn, textIn, type Turn } from "./turns.ts";
 import { webTools, type FetchOptions } from "./web.ts";
@@ -43,6 +44,8 @@ export interface Program {
 export interface Place {
 	/** The Bot's own folder. */
 	readonly own: string;
+	/** Those it has together with others, and works in as in its own. */
+	readonly shared: () => readonly string[];
 	/** Shut, but for its own folder and what is opened: where the person's things and Oohki's are. */
 	readonly shut: readonly string[];
 	readonly opened: () => readonly string[];
@@ -63,6 +66,8 @@ export interface BotsOptions {
 	readonly hosts?: FetchOptions["hosts"];
 	/** More tools than every Bot has. */
 	readonly tools?: (bot: Bot) => readonly BotTool[];
+	/** How they work together. Without it each works for the person only. */
+	readonly team?: TeamOptions;
 	readonly now?: () => number;
 	readonly timeZone?: string;
 	/** A new stretch begins after this long without a line, */
@@ -98,6 +103,7 @@ export class Bots {
 	readonly #store: SessionStore;
 	readonly #service: SessionService;
 	readonly #bots = new Map<string, Bot>();
+	readonly team: Team | undefined;
 	readonly #memory = new Map<string, Memory>();
 	readonly #reach = new Map<string, Reach>();
 	readonly #sites = new Map<string, KeptList>();
@@ -128,6 +134,10 @@ export class Bots {
 		this.#lines = new Lines(path.join(this.#home, "oohki.sqlite"));
 		this.#store = new SessionStore(path.join(this.#home, "sessions"));
 		this.#service = createSessionService({ store: this.#store, open: (id) => this.#open(id) });
+		this.team = options.team && new Team(options.team, {
+			home: this.#home, lines: this.#lines, now: this.#now, bots: () => this.list(), turn: (line) => this.#turn(line), changed: (line) => this.#changed(line), agreed: (session, call) => this.agreed(session, call),
+			came: (line) => { this.#changed(line.id); this.#wake(line.bot); }, end: (line) => this.#end(line), isFile: (bot, given) => { const at = this.reaches(bot, given); return !!at && fs.existsSync(at.full) && fs.statSync(at.full).isFile(); },
+		});
 		for (const id of fs.readdirSync(path.join(this.#home, "bots")).filter(isId)) {
 			const file = path.join(this.#home, "bots", id, "bot.json");
 			if (fs.existsSync(file)) this.#take({ ...JSON.parse(fs.readFileSync(file, "utf8")) as Omit<Bot, "id">, id });
@@ -156,10 +166,10 @@ export class Bots {
 		return bot;
 	}
 
-	/** Let a Bot go. False while it is at work. Its folder is put aside and not deleted, and its id is not given to another: the
-	 *  lines said to it are still stored under it. */
+	/** Let a Bot go. False while it is at work, or others wait for it or it for them. Its folder is put aside and not deleted,
+	 *  and its id is not given to another: the lines said to it are still stored under it. */
 	dismiss(id: string): boolean {
-		if (this.#busy.has(this.#bot(id).id)) return false;
+		if (this.#busy.has(this.#bot(id).id) || this.team?.needs(id)) return false;
 		fs.mkdirSync(path.join(this.#home, "dismissed"), { recursive: true });
 		fs.renameSync(path.join(this.#home, "bots", id), path.join(this.#home, "dismissed", id));
 		for (const map of [this.#bots, this.#memory, this.#reach, this.#hands, this.#sites]) map.delete(id);
@@ -171,7 +181,7 @@ export class Bots {
 
 	#take(bot: Bot): Bot {
 		this.#bots.set(bot.id, bot);
-		const dir = path.join(this.#home, "bots", bot.id), reach = new Reach({ dir, oohki: this.#home, person: this.#options.person ?? os.homedir() });
+		const dir = path.join(this.#home, "bots", bot.id), reach = new Reach({ dir, oohki: this.#home, person: this.#options.person ?? os.homedir(), shared: () => this.team?.shared(bot.id) ?? [] });
 		this.#memory.set(bot.id, new Memory(dir));
 		this.#reach.set(bot.id, reach);
 		const web = webTools({ dir, said: () => this.#lines.of(bot.id).map((l) => theirs(l).text), hosts: this.#options.hosts });
@@ -189,7 +199,7 @@ export class Bots {
 	// ---- what the person does -------------------------------------------------
 
 	/** Take up what was left when Oohki last ended. */
-	start(): void { for (const id of this.#bots.keys()) this.#wake(id); }
+	start(): void { this.team?.settle(); for (const id of this.#bots.keys()) this.#wake(id); }
 
 	/** The line is on disk when this returns; it is done when its turn comes. */
 	say(botId: string, text: string): number {
@@ -204,9 +214,15 @@ export class Bots {
 		return id;
 	}
 
-	/** Something happened that the Bot has to hear of. `news`: a name for it; told again under the same one, it is not said twice. */
-	tell(botId: string, news: string, text: string): void {
-		const line = this.#lines.addNews(this.#bot(botId).id, news, text, this.#now());
+	/** The line a Bot is on. */
+	lineOf(botId: string): number | undefined { return this.#lines.next(this.#bot(botId).id)?.id; }
+
+	/** Something happened that the Bot has to hear of. `news`: a name for it; told again under the same one, it is not said twice.
+	 *  `of`: the line it came from. What that belonged to, this belongs to; and when that is over, nobody has to hear of it. */
+	tell(botId: string, news: string, text: string, of?: number): void {
+		const from = of === undefined ? undefined : this.#lines.get(of);
+		if (from && this.team?.over(from)) return;
+		const line = this.#lines.addNews(this.#bot(botId).id, news, text, this.#now(), from && { ...from.from, root: from.from.root ?? from.id });
 		if (!line) return;
 		this.#changed(line.id);
 		this.#wake(botId);
@@ -236,16 +252,32 @@ export class Bots {
 	/** Take back a line that has not begun or could not go on. */
 	drop(lineId: number): boolean {
 		const line = this.#lines.get(lineId);
-		if (!line || line.news !== null || !(line.state === "queued" || line.state === "failed")) return false;
+		// What Oohki told did happen. A task can be taken back like a line of the person's own.
+		if (!line || (line.news !== null && !/^task \d+$/.test(line.news)) || !(line.state === "queued" || line.state === "failed")) return false;
 		if (this.#busy.has(line.bot) && this.#lines.next(line.bot)?.id === lineId) return false;
+		this.#takeBack(line);
+		this.team?.forget(lineId);
+		this.team?.settle();
+		return true;
+	}
+	/** A line that nobody wants the end of any more. */
+	#end(line: Line): void {
+		if (this.#busy.has(line.bot) && this.#lines.next(line.bot)?.id === line.id) void this.stop(line.bot, line.id).catch(() => {}); else { this.#leave(line.id); this.#wake(line.bot); }
+	}
+	/** It ends without a run. What was done of it stays to be seen; if it had not begun, there is nothing to see. */
+	#leave(lineId: number): void {
+		const { bot, session, after } = this.#lines.get(lineId)!;
+		if (session) { this.#lines.leave(lineId, this.#service.events(session).at(-1)?.seq ?? after!, this.#now()); this.#lines.closeStretch(bot); } else this.#lines.drop(lineId);
+		this.#changed(lineId);
+	}
+	#takeBack(line: Line): void {
 		// What was kept because of it goes with it, the last change first.
 		for (const s of this.#turn(line).steps.toReversed()) if (s.execution) this.undoMemory(s.execution);
-		this.#lines.drop(lineId);
+		this.#lines.drop(line.id);
 		// Its beginning is in this stretch's log; the next line must not be answered as if it had been said.
 		if (line.session) this.#lines.closeStretch(line.bot);
-		this.#changed(lineId);
+		this.#changed(line.id);
 		this.#wake(line.bot);
-		return true;
 	}
 
 	/** Try again what could not go on. */
@@ -338,12 +370,12 @@ export class Bots {
 		const events = this.#service.events(session), from = events.findLastIndex((e) => e.type === "tool_call_end" && e.callId === call), asked = events.slice(from + 1).find((e) => e.type === "permission_requested" && e.callId === call);
 		return from >= 0 && asked?.type === "permission_requested" && events.some((e) => e.type === "permission_decided" && e.decisionId === asked.decisionId && e.decision === "approved");
 	}
-	/** Where a path leads, and the folder that makes it reachable for this Bot: its own, or one that is opened to it. */
+	/** Where a path leads, and the folder that makes it reachable for this Bot: one it works in as it likes, or one that is opened to it. */
 	reaches(botId: string, given: string): { readonly full: string; readonly by: string; readonly own: boolean } | undefined {
 		const r = this.#reachOf(botId), by = r.root(given);
-		return by === undefined ? undefined : { full: r.full(given), by, own: by === r.own };
+		return by === undefined ? undefined : { full: r.full(given), by, own: r.mine().includes(by) };
 	}
-	placeOf(botId: string): Place { const r = this.#reachOf(botId); return { own: r.own, shut: r.shut, opened: () => r.opened(), reaches: (p) => r.root(p) !== undefined, agreed: (session, call) => this.agreed(session, call) }; }
+	placeOf(botId: string): Place { const r = this.#reachOf(botId); return { own: r.own, shared: () => r.mine().slice(1), shut: r.shut, opened: () => r.opened(), reaches: (p) => r.root(p) !== undefined, agreed: (session, call) => this.agreed(session, call) }; }
 	/** A path as the Bot gave it, and as the person would write it. */
 	place(botId: string, given: string): { readonly full: string; readonly shown: string } { const r = this.#reachOf(botId); return { full: r.full(given), shown: r.shown(given) }; }
 
@@ -383,11 +415,15 @@ export class Bots {
 			if (!line) break;
 			let problem: Problem | null = null;
 			const connection = this.#connection;
-			try { problem = await this.#do(line); } catch (e) { problem = problemOf(e); }
+			// It may have been stopped while nobody was at it, or while it could not go on.
+			if (!this.team?.over(line)) try { problem = await this.#do(line); } catch (e) { problem = problemOf(e); }
 			if (this.#closing) break;
 			this.#stops.delete(line.id);
+			const now = this.#lines.get(line.id)!;
+			if ((now.state === "queued" || now.state === "working" || now.state === "failed") && this.team?.over(now)) { this.#leave(line.id); problem = null; }
 			if (problem) this.#lines.fail(line.id, problem);
 			this.#changed(line.id);
+			this.team?.settle();
 			// What failed with the connection of before is tried with the new one, not left lying.
 			if (problem && connection === this.#connection) break;
 		}
@@ -440,7 +476,7 @@ export class Bots {
 		return writePrompt({
 			name: bot.name, role: bot.role, facts, takenBack, files: this.filesOf(bot.id), opened: this.opened(bot.id).map((d) => this.place(bot.id, d).shown),
 			last: this.turns(bot.id, { before: line.id, limit: LAST_TURNS }), lines: this.#lines.of(bot.id, { before: line.id }).map(theirs),
-			now: this.#now(), timeZone: this.#zone,
+			team: this.team?.told(bot.id), now: this.#now(), timeZone: this.#zone,
 		});
 	}
 
@@ -498,7 +534,7 @@ export class Bots {
 			nextFact: () => this.#lines.number(`fact of ${bot.id}`),
 			noted: (execution) => this.#lines.change(execution),
 			noteChange: (execution, added, removed) => this.#lines.noteChange({ execution, bot: bot.id, added, removed }),
-		}), ...this.#hands.get(bot.id)!, ...(this.#options.tools?.(bot) ?? [])];
+		}), ...this.#hands.get(bot.id)!, ...(this.team?.tools(bot.id) ?? []), ...(this.#options.tools?.(bot) ?? [])];
 	}
 
 	/** Everything said before the line being answered. */
@@ -521,7 +557,7 @@ export class Bots {
 		// kiso numbers a session's events from 0 without gaps: the number is the place.
 		const events = line.session ? logs.get(line.session)!.slice(line.after! + 1, line.upto === null ? undefined : line.upto + 1) : [];
 		const turn = readTurn(line, events);
-		if (line.state === "done") this.#ended.set(line.id, turn);
+		if (line.state === "done" || line.state === "stopped") this.#ended.set(line.id, turn);
 		const trying = turn.state === "working" ? this.#trying.get(line.session!) : undefined;
 		return trying ? { ...turn, trying } : turn;
 	}
