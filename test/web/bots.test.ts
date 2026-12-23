@@ -33,6 +33,13 @@ test("a Bot can be given another name and look, and be let go after asking twice
 	await panel.getByRole("button", { name: "Let go" }).click(); assert.equal(a.oohki.faces().length, 2); await panel.getByText("put aside, not deleted").waitFor(); await panel.getByRole("button", { name: "Let go" }).click(); await page.getByRole("textbox", { name: "Message Oohki" }).waitFor(); assert.equal(a.oohki.faces().length, 1); await end();
 });
 
+test("the address says whose conversation it is, and leads to one, down to the line; the token never stays in it", async () => {
+	const { page, a, end } = await set((m) => `I heard: ${lastSaid(m)}`), { id } = await a.ask("hire", { name: "Ledger", does: "", colour: "green" }), pill = page.locator(".pill"), first = new URL(page.url()).hash; assert.equal(first, "");
+	const { id: line } = await a.ask("say", { bot: id, text: "the first of many" }); for (let n = 0; n < 45; n++) await a.ask("say", { bot: id, text: `line ${n}` }); await page.getByRole("button", { name: /^Ledger/ }).click(); await until(() => new URL(page.url()).hash === "#/ledger");
+	await page.reload(); await pill.getByText("Ledger").waitFor(); await page.goto(`${a.served.url}#/oohki`); await pill.getByText("Oohki").waitFor(); await until(() => new URL(page.url()).hash === "");
+	await page.goto(`${a.served.url}#${a.oohki.token}/${id}/${line}`); await pill.getByText("Ledger").waitFor(); await page.locator(".thread").getByText("the first of many", { exact: true }).waitFor(); await until(() => page.url().endsWith("#/ledger")); await page.goto(`${a.served.url}#/nobody`); await pill.getByText("Oohki").waitFor(); await end();
+});
+
 test("search leads to the line, however far back; light and dark can be chosen and stay", async () => {
 	const { page, a, end } = await set((m) => `I heard: ${lastSaid(m)}`); for (let i = 1; i <= 95; i++) a.oohki.bots.say("oohki", i === 3 ? "the small harbour hotel" : `line ${i}`); await a.oohki.bots.quiet(); await a.ask("hire", { name: "Reader", does: "", colour: "violet" }); await page.getByRole("complementary", { name: "Bots" }).getByRole("button", { name: /^Reader/ }).click();
 	await page.getByRole("searchbox", { name: "Search" }).fill("harbour"); await page.getByRole("button", { name: /You, to Oohki/ }).click(); const line = page.locator(".me").getByText("the small harbour hotel"); await line.waitFor(); await until(() => line.evaluate((e) => { const { top, bottom } = e.getBoundingClientRect(); return top > 0 && bottom < innerHeight; }));

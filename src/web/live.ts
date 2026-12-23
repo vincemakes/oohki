@@ -16,12 +16,24 @@ export interface Known {
 const KEPT = "oohki-token";
 /** What stood behind the # and is not tried yet. Any page can link here with anything there, so it replaces nothing untried. */
 let offered = "";
+/** Whose conversation is on the screen, and which of its lines was looked for. */
+export interface Place { readonly bot: string; readonly line?: number }
+let asked: Place = { bot: "" };
+const movers = new Set<(to: Place) => void>();
+/** The address may say where to go, behind the token or without one: #/bot or #/bot/line. */
 const takeOffer = (): void => {
 	if (!location.hash) return;
-	if (/^#[\w-]{43}$/.test(location.hash)) offered = location.hash.slice(1);
+	const [, given, bot, line] = /^#([\w-]{43})?(?:\/([\w-]+)(?:\/(\d+))?)?$/.exec(location.hash) ?? [];
+	if (given) offered = given;
+	if (bot) { asked = line === undefined ? { bot } : { bot, line: Number(line) }; for (const m of movers) m(asked); }
 	// Taken out of the address at once: addresses get copied and shown.
-	history.replaceState(null, "", location.pathname);
+	history.replaceState(null, "", bot ? `#/${bot}` : location.pathname);
 };
+/** Where the address led when the page was opened. */
+export const start = (): Place => asked;
+export const moved = (m: (to: Place) => void): (() => void) => { movers.add(m); return () => { movers.delete(m); }; };
+/** `bot`: undefined for the chief, whose address is the plain one. */
+export const stand = (bot: string | undefined): void => history.replaceState(null, "", bot === undefined ? location.pathname : `#/${bot}`);
 takeOffer();
 // Pasting the address into a page that is already open does not load it again.
 addEventListener("hashchange", takeOffer);
