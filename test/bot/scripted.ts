@@ -63,6 +63,14 @@ export async function until<T>(look: () => T | Promise<T>, ms = 5_000): Promise<
 	throw new Error(`waited ${ms} ms for: ${look}`);
 }
 
+/** Milliseconds of work in this, not of waiting: other tests run at the same time, and browsers beside them. */
+export function workIn(what: () => void): number {
+	const began = process.cpuUsage();
+	what();
+	const { user, system } = process.cpuUsage(began);
+	return Math.round((user + system) / 1000);
+}
+
 /** Say it and wait for its end. */
 export async function say(bots: Bots, text: string) {
 	const id = bots.say("nest", text);
