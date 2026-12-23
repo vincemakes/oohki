@@ -8,7 +8,7 @@ import { around, search, type Passage } from "./recall.ts";
 export interface BotTool {
 	readonly tool: Tool<any>;
 	/** Whether THIS call waits for the person's yes. Absent: always. */
-	readonly asks?: (input: Readonly<Record<string, unknown>>) => boolean;
+	readonly asks?: (input: Readonly<Record<string, unknown>>, session: string) => boolean;
 }
 
 export interface Desk {

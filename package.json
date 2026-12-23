@@ -32,6 +32,7 @@
 		"@vincemakes/kiso-provider-openai": "0.62.0",
 		"@vincemakes/kiso-provider-openai-responses": "0.62.0",
 		"@vincemakes/kiso-runtime": "0.62.0",
-		"@vincemakes/kiso-server": "0.62.0"
+		"@vincemakes/kiso-server": "0.62.0",
+		"@vincemakes/kiso-tools-node": "0.62.0"
 	}
 }

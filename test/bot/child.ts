@@ -8,6 +8,7 @@ const slow = { tool: { name: "book", description: "", parameters: { type: "objec
 const { bots, log } = set(async ({ line, step }) => {
 	if (where === "talking") await new Promise(() => {});
 	if (where === "step") return { tool: "book", input: {} };
+	if (where === "command") return { tool: "run", input: { command: "while :; do date >> beat; sleep 0.1; done" } };
 	return step ? "ok" : { tool: "remember", input: { quote: line, note: "n" } };
 }, { home, tools: () => [slow] });
 if (where === "memory") {
@@ -20,5 +21,6 @@ setInterval(() => {}, 1_000);
 if (where === "talking") await until(() => log.length);
 if (where === "card" || where === "memory") { const card = await cardOf(bots); if (where === "memory") await bots.answer("nest", card, true); }
 if (where === "step") await until(() => fs.existsSync(path.join(home, "booked")));
+if (where === "command") await until(() => fs.existsSync(path.join(bots.filesOf("nest"), "beat")));
 // The memory case says so itself, from inside the step.
 if (where !== "memory") console.log("READY");
