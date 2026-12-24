@@ -141,7 +141,8 @@ test("a command ends when its time is up, when it is stopped, and leaves nothing
 	const s = set2(), beat = (f: string) => `while :; do date >> ${f}; sleep 0.1; done`, size = (f: string) => fs.existsSync(path.join(s.own, f)) ? fs.statSync(path.join(s.own, f)).size : 0, still = async (f: string) => { const a = size(f); assert.ok(a > 0, `${f} ran`); await new Promise((r) => setTimeout(r, 400)); assert.equal(size(f), a, `${f} is still running`); };
 	const slow = await does(s, [run(beat("a"), { seconds: 1 })]); assert.deepEqual(states(slow), ["failed"]); assert.match(slow.results[0]!, /1 second/); await still("a");
 	const began = Date.now(), left = await does(s, [run(`(${beat("b")}) >/dev/null 2>&1 & sleep 0.3; echo began`)]); assert.deepEqual(states(left), ["done"]); assert.equal(left.results[0], "began"); assert.ok(Date.now() - began < 5_000); await still("b");
-	s.plans.set("long", [run(beat("c"))]); const id = s.bots.say("nest", "long"); await until(() => size("c")); await s.bots.stop("nest", id); await s.bots.quiet(); assert.equal(s.bots.turn(id)!.state, "stopped"); await still("c"); await s.bots.close();
+	s.plans.set("long", [run(beat("c"))]); const id = s.bots.say("nest", "long"); await until(() => size("c")); await s.bots.stop("nest", id); await s.bots.quiet(); const turn = s.bots.turn(id)!; assert.equal(turn.state, "stopped"); assert.deepEqual(turn.steps.map((x) => x.state), ["stopped"], "the person ended it: that is not a command that failed"); await still("c");
+	assert.deepEqual(states(await does(s, [run("echo Stopped.; exit 1")])), ["failed"], "whatever it prints itself"); await s.bots.close();
 });
 
 test("a command cannot put something else in the place of a folder that Oohki itself works in", MAC, async () => {

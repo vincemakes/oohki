@@ -8,8 +8,8 @@ export interface Step {
 	readonly id: number;
 	readonly tool: string;
 	readonly input: Readonly<Record<string, unknown>>;
-	/** `refused`: the person said no. `stopped`: never done, the run ended first. `unknown`: Oohki went down in the middle of
-	 *  it and cannot tell whether it happened. */
+	/** `refused`: the person said no. `stopped`: not done, or not to its end: the run ended first. `unknown`: Oohki went down in
+	 *  the middle of it and cannot tell whether it happened. */
 	readonly state: "running" | "waiting" | "done" | "failed" | "refused" | "stopped" | "unknown";
 	readonly result?: string;
 	/** What to answer with, while `waiting`. This and `execution` name the stretch too: kiso counts both anew in every session. */
@@ -38,6 +38,9 @@ export interface Turn {
 
 export const textIn = (content: unknown): string => typeof content === "string" ? content
 	: Array.isArray(content) ? content.map((b: { text?: string }) => b.text ?? "").join("") : "";
+
+/** What a tool answers with when it is cut off by a stop. */
+export const CUT_OFF = "Stopped.";
 
 export const inStretch = (session: string, id: string): string => `${session}/${id}`;
 
@@ -79,7 +82,7 @@ export function readTurn(line: Line, events: readonly Event[]): Turn {
 				if (!s) break;
 				s.result = textIn(e.content);
 				if (s.state === "waiting") { s.state = "stopped"; delete s.card; }
-				else if (s.state === "running") s.state = e.isError ? "failed" : "done";
+				else if (s.state === "running") s.state = !e.isError ? "done" : s.result.split("\n")[0] === CUT_OFF ? "stopped" : "failed";
 				break;
 			}
 			case "terminal": outcome = e.outcome; break;
