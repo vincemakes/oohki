@@ -8,7 +8,7 @@ import { newHome, until } from "../bot/scripted.ts";
 import { connected, lastIsResult, lastSaid } from "./page.ts";
 
 const turn = (id: number, state: PageTurn["state"], more: Partial<PageTurn> = {}): PageTurn => ({ id, at: 0, said: "Do it", state, steps: [], reply: "", ...more } as PageTurn);
-const bot = (turns: readonly PageTurn[], works: readonly PageRunning[] = [], id = "ledger", name = "Ledger"): PageBot => ({ id, name, does: "", colour: "blue", model: null, holds: { kept: [], open: [], sites: [], times: [] }, turns, more: false, works } as PageBot);
+const bot = (turns: readonly PageTurn[], works: readonly PageRunning[] = [], id = "ledger", name = "Ledger"): PageBot => ({ id, name, job: "", does: "", colour: "blue", model: null, holds: { kept: [], open: [], sites: [], times: [] }, turns, more: false, works } as PageBot);
 const work = (state: PageWork["state"], more: Partial<PageWork> = {}): PageWork => ({ id: 3, title: "snake", by: "Claude Code", ground: "copy", folder: "~/snake", state, begun: 0, ...more });
 const card = (tool: string, more = {}): Partial<PageTurn> => ({ steps: [{ id: 1, tool, input: {}, state: "waiting", card: "card-1", ...more }] as unknown as PageTurn["steps"] });
 const bodies = (before: PageTurn, after: PageTurn): string[] => calls([bot([before])], [bot([after])]).map((c) => c.body);

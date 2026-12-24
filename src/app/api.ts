@@ -54,7 +54,7 @@ export interface PageTask extends PageHand { readonly id: number; readonly title
 /** A repository on GitHub. `isPrivate`: as GitHub said when the card was made. */
 export interface PageRepo { readonly name: string; readonly isPrivate?: boolean }
 /** `fresh`: the yes makes this Bot, in this colour. `model`: what one that is there has of its own. */
-export interface PagePlan { readonly title: string; readonly what: string; readonly doneWhen: readonly string[]; readonly most: number; /** With a time they are not counted. */ readonly hours: number | null; readonly sites: readonly string[]; readonly repos: readonly PageRepo[]; /** To read in. */ readonly folders: readonly string[]; readonly team: readonly { readonly name: string; readonly does: string; readonly colour: string; readonly fresh: boolean; readonly model?: PageModel }[] }
+export interface PagePlan { readonly title: string; readonly what: string; readonly doneWhen: readonly string[]; readonly most: number; /** With a time they are not counted. */ readonly hours: number | null; readonly sites: readonly string[]; readonly repos: readonly PageRepo[]; /** To read in. */ readonly folders: readonly string[]; readonly team: readonly { readonly name: string; readonly job: string; readonly does: string; readonly colour: string; readonly fresh: boolean; readonly model?: PageModel }[] }
 export interface PageEnd { readonly id: number; readonly title: string; readonly state: Goal["state"]; readonly doneWhen: readonly string[]; readonly checks: readonly Check[]; readonly names?: readonly PageNamed[] }
 /** What several Bots work on. `rests`: nothing goes on for it until the person says something. `used`: tasks so far, of `most`, or as many as it takes `until` then. */
 export interface PageGoal extends Pick<Goal, "id" | "title" | "what" | "doneWhen" | "state" | "line" | "at" | "most" | "until"> { readonly rests: boolean; readonly used: number; /** Who is in on it, without the chief. */ readonly team: readonly string[]; readonly tasks: readonly PageTask[]; readonly endedAt?: number }
@@ -102,8 +102,8 @@ export const LONGEST = 500;
 /** The colours a Bot can have. `ink` is black on white, and white on black. */
 export const COLOURS = ["ink", "blue", "coral", "green", "violet", "orange", "pink"] as const;
 export type Colour = (typeof COLOURS)[number];
-/** Who a Bot is. `does`: what it is there for, in the person's words. */
-export interface PageFace { readonly id: string; readonly name: string; readonly does: string; readonly colour: Colour }
+/** Who a Bot is. `name`: what it is called, which the person can change. `job`: what it was made as, in a word, and that stays. `does`: what it is there for, in the person's words. */
+export interface PageFace { readonly id: string; readonly name: string; readonly job: string; readonly does: string; readonly colour: Colour }
 /** `model`: of its own. Null: the one all the others use. */
 export interface PageWho extends PageFace { readonly model: PageModel | null }
 /** `more`: there are turns before these. */
@@ -212,8 +212,10 @@ export interface Requests {
 	"showSkills": Readonly<Record<never, never>>;
 	"older": To & { readonly before: number };
 	"find": { readonly text: string };
-	"hire": Omit<PageFace, "id">;
-	"change": PageFace;
+	/** Without a name it is called by its job, and the other way round. */
+	"hire": Omit<PageFace, "id" | "job"> & { readonly job?: string };
+	/** An empty name: by its job again. */
+	"change": Omit<PageFace, "job">;
 	/** What a waiting card to hand work over would mean: `line` and `step` say which. */
 	"look": To & { readonly line: number; readonly step: number };
 	/** Answer what a program asks for in its work, */

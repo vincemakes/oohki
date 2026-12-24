@@ -37,6 +37,8 @@ export interface TeamOptions {
 	readonly hire: (who: { readonly name: string; readonly does: string }) => Bot;
 	/** What a Bot is there for. */
 	readonly does: (bot: string) => string;
+	/** What it was made as. The person may call it something else since. */
+	readonly job?: (bot: string) => string;
 	/** Whether something that was begun in this line goes on elsewhere, and will be told of. */
 	readonly awaits?: (line: number) => boolean;
 	/** Whether all of that waits for the person's yes. */
@@ -109,10 +111,13 @@ export class Team {
 	constructor(options: TeamOptions, hub: Hub) { this.#with = options; this.#hub = hub; this.#goals = path.join(fs.realpathSync(hub.home), "goals"); }
 
 	/** By its name; and by the one it was made with, unless another has that now. */
-	#find(name: unknown): Bot | undefined { const called = one(name, 60).replace(/^@/, "").toLowerCase(), bots = this.#hub.bots(); return bots.find((b) => b.name.toLowerCase() === called) ?? bots.find((b) => b.id === called); }
+	/** By what it is called, or else by its job. */
+	find(name: unknown): Bot | undefined { const called = one(name, 60).replace(/^@/, "").toLowerCase(), bots = this.#hub.bots(); return bots.find((b) => b.name.toLowerCase() === called) ?? bots.find((b) => this.#with.job?.(b.id).toLowerCase() === called) ?? bots.find((b) => b.id === called); }
 	#name(id: string): string { return this.#hub.bots().find((b) => b.id === id)?.name ?? id; }
 	#who(id: string): string { return id === this.#with.chief ? `${this.#name(id)}, the chief` : this.#name(id); }
-	#others(bot: string): string { return this.#hub.bots().filter((b) => b.id !== bot).map((b) => `${this.#who(b.id)}${b.id === this.#with.chief ? "" : ` (${short(this.#with.does(b.id) || "does what is asked", 120)})`}`).join("; "); }
+	/** Its job, when it is not called by that. */
+	#job({ id, name }: Bot): string { const job = this.#with.job?.(id) ?? name; return job === name ? "" : `${job}: `; }
+	#others(bot: string): string { return this.#hub.bots().filter((b) => b.id !== bot).map((b) => `${this.#who(b.id)}${b.id === this.#with.chief ? "" : ` (${this.#job(b)}${short(this.#with.does(b.id) || "does what is asked", 120)})`}`).join("; "); }
 
 	// ---- goals ------------------------------------------------------------------
 
@@ -185,7 +190,7 @@ export class Team {
 		if (shut !== undefined) return shut;
 		if (wants.length > MOST_FOLDERS) return `Name ${MOST_FOLDERS} folders at most.`;
 		if (!named.length || named.length > MOST_BOTS) return `Say who works on it: one to ${MOST_BOTS} Bots.`;
-		const bots = named.map((w) => { const bot = this.#find(w?.name), does = one(w?.does, 400); return bot ? { name: bot.name, does: this.#with.does(bot.id), bot: bot.id } : { name: one(w?.name, 30), does }; });
+		const bots = named.map((w) => { const bot = this.find(w?.name), does = one(w?.does, 400); return bot ? { name: bot.name, does: this.#with.does(bot.id), bot: bot.id } : { name: one(w?.name, 30), does }; });
 		const strange = bots.find((b) => !b.bot && (!b.name || !b.does));
 		if (strange) return `There is no Bot "${strange.name}" yet. To have one made, say what it is there for.`;
 		if (bots.some((b) => b.bot === this.#with.chief)) return "You lead it, so you are not one of those who do it.";
@@ -267,7 +272,7 @@ export class Team {
 		const { lines, now, came } = this.#hub, step = inStretch(ctx.sessionId!, ctx.executionId!), old = instead === undefined ? undefined : lines.task(Number(instead)), given = (t: Task): ToolResult => yes(`${old ? `Task ${old.id} is taken back from ${this.#name(old.bot)}. ` : ""}Given to ${this.#name(t.bot)} as task ${t.id}. You are told when it has ended; until then there is nothing to wait for.`);
 		const had = lines.taskAt(step);
 		if (had) return given(had);
-		const line = lines.next(bot), who = this.#find(to), what = String(task ?? "").trim(), called = one(title, 80);
+		const line = lines.next(bot), who = this.find(to), what = String(task ?? "").trim(), called = one(title, 80);
 		if (!line) return no("There is no line to give it from.");
 		if (!who) return no(`There is no Bot "${one(to, 60)}". There are: ${this.#others(bot) || "none yet"}.`);
 		if (who.id === bot) return no("That is you. Do it, or give it to another.");
@@ -307,7 +312,7 @@ export class Team {
 					properties: {
 						title: string("A few words of the person's language."), what: string("What they want, with every condition they set, in their words."),
 						done_when: { type: "array", items: { type: "string" }, description: `Up to ${MOST_CONDITIONS} conditions, each one that can be checked.` },
-						team: { type: "array", items: { type: "object", required: ["name"], additionalProperties: false, properties: { name: string("Of a Bot there is, or a new one."), does: string("Of a new one: what it is there for, also after this goal.") } }, description: "As few as it takes, without you. One of them checks and does not only make." },
+						team: { type: "array", items: { type: "object", required: ["name"], additionalProperties: false, properties: { name: string("Of a Bot there is, or a new one: its job, in a word if it can be."), does: string("Of a new one: what it is there for, also after this goal.") } }, description: "As few as it takes, without you. One of them checks and does not only make." },
 						hours: number("Only when they gave a time for it: how long you all go on without them. Then there is no limit to the tasks."),
 						sites: { type: "array", items: { type: "string" }, description: "What is read or loaded from again and again, such as registry.npmjs.org. After the yes these are not asked for." },
 						folders: { type: "array", items: { type: "string" }, description: "Folders of theirs, from ~ or /, that you all have to read in for it. After the yes these are open to all of you until it ends: do not ask for them one by one before." },
@@ -371,12 +376,12 @@ export class Team {
 	}
 
 	#hire(): BotTool {
-		const known = (name: unknown): Bot | undefined => this.#find(name);
+		const known = (name: unknown): Bot | undefined => this.find(name);
 		return {
 			tool: defineTool<Wanted & { why?: string }>({
 				name: "hire_bot",
 				description: "Suggest another Bot to the person, when a kind of work comes again and again or a goal lacks somebody. They get a card.",
-				parameters: { type: "object", required: ["name", "does"], additionalProperties: false, properties: { name: string("One word if it can be."), does: string("What it is there for, in the person's language."), why: string("Why now, in a few words.") } },
+				parameters: { type: "object", required: ["name", "does"], additionalProperties: false, properties: { name: string("Its job, in one word if it can be."), does: string("What it is there for, in the person's language."), why: string("Why now, in a few words.") } },
 				idempotent: true,
 				execute: async ({ name, does }, ctx) => {
 					const had = known(name);

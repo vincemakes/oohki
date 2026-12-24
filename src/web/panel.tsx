@@ -3,7 +3,7 @@ import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { LONGEST, type PageBot, type PageFace, type PageHolds, type PageTurn, type PageWork } from "../app/api.ts";
 import { Do, isSpent } from "./chat.tsx";
 import { standing } from "./goal.tsx";
-import { Swatches } from "./hire.tsx";
+import { Job, Swatches } from "./hire.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { ask, RefusedError, type Known } from "./live.ts";
 import { Made } from "./made.tsx";
@@ -32,7 +32,7 @@ export function Panel({ known, bot, mood, over, go, choose, hide }: { readonly k
 			<div className="band"><button className="tool" aria-label={t.hidePanel} title={t.hidePanel} onClick={hide}><Icon name="close" /></button></div>
 			<div className="who">
 				<div className="tile"><Figure mood={mood} size={86} /></div>
-				<h2>{bot.name}</h2><p>{chief ? t.chiefDoes : bot.does || t.doesNothing}</p>
+				<h2>{bot.name}</h2>{!chief && <Job of={bot} />}<p>{chief ? t.chiefDoes : bot.does || t.doesNothing}</p>
 				<span className={`stat ${mood}`} title={justNow(mood, bot)}><i /><span>{justNow(mood, bot)}</span></span>
 			</div>
 			<div className="tabs" role="tablist">
@@ -136,19 +136,20 @@ function Kept({ bot, fact: { n, quote, note }, drop }: { readonly bot: string; r
 }
 
 function Look({ known, bot, chief, choose }: { readonly known: Known; readonly bot: PageBot; readonly chief: boolean; readonly choose: () => void }): ReactNode {
-	const [name, setName] = useState(bot.name), [does, setDoes] = useState(bot.does), [sure, setSure] = useState(false), [busy, setBusy] = useState(false), [wrong, setWrong] = useState("");
+	const called = bot.name === bot.job ? "" : bot.name, [name, setName] = useState(called), [does, setDoes] = useState(bot.does), [sure, setSure] = useState(false), [busy, setBusy] = useState(false), [wrong, setWrong] = useState("");
 	const save = (change: Partial<PageFace>): void => {
-		const now = { id: bot.id, name: name.trim() || bot.name, does, colour: bot.colour, ...change };
-		setName(now.name); setWrong("");
+		const now = { id: bot.id, name: name.trim() || bot.job, does, colour: bot.colour, ...change };
+		setName(now.name === bot.job ? "" : now.name); setWrong("");
 		// Another has this name: it keeps its own, and says why.
-		if (now.name !== bot.name || now.does !== bot.does || now.colour !== bot.colour) void ask("change", now).catch((e: unknown) => { if (e instanceof RefusedError) { setWrong(e.message); setName(bot.name); } });
+		if (now.name !== bot.name || now.does !== bot.does || now.colour !== bot.colour) void ask("change", now).catch((e: unknown) => { if (e instanceof RefusedError) { setWrong(e.message); setName(called); } });
 	};
 	const enter = (e: React.KeyboardEvent<HTMLElement>): void => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.blur(); } };
 	return (
 		<>
 			<Head>{t.colour}</Head><Swatches colour={bot.colour} pick={(colour) => save({ colour })} />
-			<label className="field">{t.name}<input value={name} maxLength={30} onChange={(e) => setName(e.target.value)} onBlur={() => save({})} onKeyDown={enter} /></label>
+			<label className="field">{t.nickname}<input value={name} maxLength={30} placeholder={bot.job} onChange={(e) => setName(e.target.value)} onBlur={() => save({})} onKeyDown={enter} /></label>
 			{wrong && <p role="alert">{wrong}</p>}
+			{!chief && <div className="field">{t.job}<output>{bot.job}</output></div>}
 			{!chief && <label className="field">{t.does}<textarea rows={3} value={does} maxLength={400} placeholder={t.doesHint} onChange={(e) => setDoes(e.target.value)} onBlur={() => save({})} onKeyDown={enter} /></label>}
 			<Head>{t.runsOn}</Head><Item icon={<Icon name="model" />} title={bot.model ? inWords(bot.model, known) : t.asOthers} more={bot.model ? "" : known.model ? inWords(known.model, known) : t.noModel} does={choose} />
 			{!chief && (sure

@@ -1,6 +1,7 @@
 // The column on the left: the chief, the other Bots, and what was said anywhere.
 import { useEffect, useState, type ReactNode } from "react";
 import type { PageBot, PageFound } from "../app/api.ts";
+import { Job } from "./hire.tsx";
 import { Icon } from "./icons.tsx";
 import { ask, CHAT, type Known } from "./live.ts";
 import { brief, moodOf, news, useFace, type Mood } from "./mood.ts";
@@ -60,7 +61,7 @@ function Row({ known, bot, on, full, seen, go }: { readonly known: Known; readon
 	return (
 		<button className={`bot ${bot.colour} ${on ? "on" : ""}`} aria-current={on} title={full ? undefined : bot.name} onClick={() => go(bot.id)}>
 			<span className="av"><Figure mood={mood} size={36} /></span>
-			{full && <><span className="what"><b>{bot.name}</b><small>{news(bot)}</small></span><span className="end">{last && <time>{brief(last.at)}</time>}{asks ? <em className="ask">{t.needsYou}</em> : !seen && <i className="dot" aria-label={t.unread} />}</span></>}
+			{full && <><span className="what"><b>{bot.name}<Job of={bot} /></b><small>{news(bot)}</small></span><span className="end">{last && <time>{brief(last.at)}</time>}{asks ? <em className="ask">{t.needsYou}</em> : !seen && <i className="dot" aria-label={t.unread} />}</span></>}
 			{!full && (asks || !seen) && <i className="dot" />}
 		</button>
 	);

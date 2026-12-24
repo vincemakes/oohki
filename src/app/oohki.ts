@@ -27,7 +27,7 @@ import { Uploads, type UploadsOptions } from "./uploads.ts";
 const CHIEF = { id: "oohki", name: "Oohki", role: "You are the person's own assistant and you run on their computer. Be brief, warm and exact." };
 
 /** What the page shows of a Bot and the Bot itself has no use for. */
-type Look = Pick<PageFace, "does" | "colour">;
+type Look = Pick<PageFace, "does" | "colour"> & { readonly job?: string };
 /** `price`: as the service gave it when the model was chosen. */
 type Chosen = PageModel & { readonly window?: number; readonly price?: Price };
 /** `models`: of the Bots that have one of their own. `cast`: of those that a goal is just making, by name. */
@@ -94,7 +94,7 @@ export class Oohki {
 		this.services = new Services({ keys, kept: this.#settings.services ?? [], keep: (services) => this.#keep({ ...this.#settings, services }), changed: () => this.bots.reconnected(), agreed: (session, call) => this.bots.agreed(session, call), filesOf: (bot) => this.bots.filesOf(bot), patience });
 		this.skills = new Skills(home, () => this.bots.reconnected());
 		this.bots = new Bots({
-			home, ...rest, team: { chief: CHIEF.id, hire: (who) => this.#cast(who), does: (bot) => this.who(bot).does, awaits: (line) => this.works.awaits(line), asks: (line) => this.works.asks(line), halt: (line) => this.works.halt(line), note: () => this.room.tight, repos: (names) => this.uploads.trouble(names) },
+			home, ...rest, team: { chief: CHIEF.id, hire: (who) => this.#cast(who), does: (bot) => this.who(bot).does, job: (bot) => this.who(bot).job, awaits: (line) => this.works.awaits(line), asks: (line) => this.works.asks(line), halt: (line) => this.works.halt(line), note: () => this.room.tight, repos: (names) => this.uploads.trouble(names) },
 			limits: () => this.room.told, full: () => this.room.full,
 			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => [...(harnesses.length ? [this.works.tool(bot.id)] : []), this.uploads.tool(bot.id), ...(stage ? [tryPage({ bot: bot.id, reach: (given) => this.bots.reaches(bot.id, given)?.full, looks: path.join(this.bots.placeOf(bot.id).own, ".looks"), stage, ...(canBox ? { serving: this.#serving, opened: (...how) => this.#tried(bot.id, ...how) } : {}) })] : []), ...this.services.tools(bot.id), ...this.skills.tools()],
 		});
@@ -116,7 +116,7 @@ export class Oohki {
 	who(id: string): PageWho {
 		const now = this.bots.list().find((b) => b.id === id);
 		if (!now) throw new NotABotError("There is no such Bot.");
-		return { id, name: now.name, does: "", colour: id === this.bot ? "ink" : "blue", ...this.#settings.looks?.[id], model: shown(this.#settings.models?.[id]) };
+		return { id, name: now.name, job: id === this.bot ? CHIEF.name : now.name, does: "", colour: id === this.bot ? "ink" : "blue", ...this.#settings.looks?.[id], model: shown(this.#settings.models?.[id]) };
 	}
 
 	/** The chief first, the others by name. */
@@ -126,17 +126,17 @@ export class Oohki {
 
 	all(limit: number): PageBot[] { return this.faces().map((f) => ({ ...f, holds: this.holds(f.id), works: this.running(f.id), ...this.page(f.id, limit) })); }
 
-	hire(face: Omit<PageFace, "id">, model?: Chosen): PageWho {
-		const { name, does, colour } = this.#seemly(face), plain = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30) || "bot";
+	hire({ job = "", ...face }: Omit<PageFace, "id" | "job"> & { readonly job?: string }, model?: Chosen): PageWho {
+		const { name, does, colour } = this.#seemly({ ...face, name: face.name.trim() || job }), made = job.replace(/\s+/g, " ").trim().slice(0, 30) || name, plain = made.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30) || "bot";
 		let id = plain;
 		for (let n = 2; !this.bots.isFree(id); n++) id = `${plain}-${n}`;
-		this.bots.create({ id, name, role: roleOf(does) });
-		this.#keep({ ...this.#settings, looks: { ...this.#settings.looks, [id]: { does, colour } }, ...(model ? { models: { ...this.#settings.models, [id]: model } } : {}) });
+		this.bots.create({ id, name, role: roleOf(does, made === name ? "" : made) });
+		this.#keep({ ...this.#settings, looks: { ...this.#settings.looks, [id]: { job: made, does, colour } }, ...(model ? { models: { ...this.#settings.models, [id]: model } } : {}) });
 		for (const n of this.#newcomers) n(this.who(id));
 		return this.who(id);
 	}
 	/** One line for the name, no more than fits, that nobody else has: a Bot is called by it. And a colour there is. */
-	#seemly({ name, does, colour }: Omit<PageFace, "id">, now?: PageWho): Omit<PageFace, "id"> {
+	#seemly({ name, does, colour }: Omit<PageFace, "id" | "job">, now?: PageWho): Omit<PageFace, "id" | "job"> {
 		const one = (text: string, most: number): string => text.replace(/\s+/g, " ").trim().slice(0, most), called = one(name.replace(/^[\s@]+/, ""), 30), same = (a: string): boolean => a.toLowerCase() === called.toLowerCase();
 		if (!called) throw new NotABotError("A Bot needs a name.");
 		if (!COLOURS.includes(colour as Colour)) throw new NotABotError("There is no such colour.");
@@ -152,10 +152,11 @@ export class Oohki {
 		return Array.from({ length: n }, (_, i) => free[i] ?? all[(length + i) % all.length]!);
 	}
 
-	change(face: PageFace): PageWho {
-		const now = this.who(face.id), { name, does, colour } = this.#seemly(face, now), role = face.id === this.bot ? CHIEF.role : roleOf(does);
+	/** Its job stays what it is. Without a name it is called by that. */
+	change(face: Omit<PageFace, "job">): PageWho {
+		const now = this.who(face.id), { job } = now, { name, does, colour } = this.#seemly({ ...face, name: face.name.trim() || job }, now), role = face.id === this.bot ? CHIEF.role : roleOf(does, job === name ? "" : job);
 		if (now.name !== name || this.bots.list().find((b) => b.id === face.id)!.role !== role) this.bots.change(face.id, { name, role });
-		this.#keep({ ...this.#settings, looks: { ...this.#settings.looks, [face.id]: { does, colour } } });
+		this.#keep({ ...this.#settings, looks: { ...this.#settings.looks, [face.id]: { job, does, colour } } });
 		return this.who(face.id);
 	}
 
@@ -423,7 +424,7 @@ export class Oohki {
 		}
 		if (tool === "begin_goal" && state === "waiting") {
 			const plan = this.#team.plan(input), colours = typeof plan === "string" ? [] : this.#free(plan.team.length);
-			return typeof plan === "string" ? {} : { plan: { title: plan.title, what: plan.what, doneWhen: plan.doneWhen, most: MOST_FOR_GOAL, hours: plan.hours, sites: plan.sites, repos: plan.repos.map((r) => this.uploads.known(r) ?? { name: r }), folders: plan.folders.map((f) => this.bots.place(bot, f).shown), team: plan.team.map(({ name, does, bot }) => { const own = bot === undefined ? null : shown(this.#settings.models?.[bot]); return { name, does, colour: bot === undefined ? colours.shift()! : this.who(bot).colour, fresh: !bot, ...(own ? { model: own } : {}) }; }) } };
+			return typeof plan === "string" ? {} : { plan: { title: plan.title, what: plan.what, doneWhen: plan.doneWhen, most: MOST_FOR_GOAL, hours: plan.hours, sites: plan.sites, repos: plan.repos.map((r) => this.uploads.known(r) ?? { name: r }), folders: plan.folders.map((f) => this.bots.place(bot, f).shown), team: plan.team.map(({ name, does, bot }) => { const own = bot === undefined ? null : shown(this.#settings.models?.[bot]); return { name, job: bot === undefined ? name : this.who(bot).job, does, colour: bot === undefined ? colours.shift()! : this.who(bot).colour, fresh: !bot, ...(own ? { model: own } : {}) }; }) } };
 		}
 		const g = tool === "end_goal" && state === "done" ? this.#team.goal(Number(input["goal"])) : undefined;
 		return g?.checks ? { ended: this.#end(g) } : {};
@@ -482,7 +483,7 @@ const shown = (chosen: Chosen | undefined): PageModel | null => chosen ? { sourc
 /** The tools that are about one file or folder. */
 const PLACED = new Set(["read_file", "write_file", "edit_file", "open_folder", "try_page"]);
 
-const roleOf = (does: string): string => `You are one of the person's own Bots and you run on their computer.${does ? ` What you are there for, in their words: ${does}` : ""} Be brief, warm and exact.`;
+const roleOf = (does: string, job: string): string => `You are one of the person's own Bots${job && `, their ${job},`} and you run on their computer.${does ? ` What you are there for, in their words: ${does}` : ""} Be brief, warm and exact.`;
 
 /** A key as it was meant: people paste line ends and quotes along. */
 function clean(key: string | undefined): string | undefined {

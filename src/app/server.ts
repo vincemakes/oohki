@@ -95,7 +95,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		showSkills: () => ({ ok: oohki.showSkills() }),
 		older: ({ bot, before }) => oohki.page(to(bot), PAGE, number(before)),
 		find: ({ text: t }) => ({ found: oohki.find(text(t), FOUND) }),
-		hire: ({ name, does, colour }) => { return { id: oohki.hire({ name: text(name), does: text(does), colour: text(colour) as Colour }).id }; },
+		hire: ({ name, job, does, colour }) => { return { id: oohki.hire({ name: text(name), job: maybe(job) ?? "", does: text(does), colour: text(colour) as Colour }).id }; },
 		change: ({ id, name, does, colour }) => { const face = oohki.change({ id: to(id), name: text(name), does: text(does), colour: text(colour) as Colour }); for (const l of live) l.send({ type: "bot", bot: face }); return { ok: true }; },
 		look: async ({ bot, line, step }) => ({ look: await oohki.look(to(bot), number(line), number(step)) }),
 		allow: ({ bot, work, ask, yes }) => ({ ok: works.answer(to(bot), number(work), text(ask), sure(yes)) }),
