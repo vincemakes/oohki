@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Adapter, StreamOptions } from "@vincemakes/kiso-core";
-import { Bots, type Bot, type BotsOptions, type Step } from "../../src/bot/index.ts";
+import { Bots, type Bot, type BotsOptions, type Problem, type Step } from "../../src/bot/index.ts";
 
 export const HOUR = 3_600_000, DAY = 24 * HOUR;
 /** `says`: what it says before the step. */
@@ -48,9 +48,14 @@ export const NEST: Bot = { id: "nest", name: "Nest", role: "You plan trips." };
 export const newHome = (): string => fs.mkdtempSync(path.join(os.tmpdir(), "oohki-bot-"));
 
 export interface Set { bots: Bots; log: Asked[]; home: string; clock: { now: number } }
-export function set(script: Script, options: Partial<BotsOptions> & { clock?: { now: number } } = {}): Set {
-	const { clock = { now: Date.UTC(2026, 11, 23, 9) }, home = newHome(), ...rest } = options, log: Asked[] = [];
-	const bots = new Bots({ home, now: () => clock.now, timeZone: "UTC", connect: () => ({ model: "scripted", adapter: scripted(script, log), windowTokens: 1_000_000 }), ...rest });
+/** `trouble`: why a Bot's request is not even made. */
+export function set(script: Script, options: Partial<BotsOptions> & { clock?: { now: number }; trouble?: (bot: string) => Problem | undefined } = {}): Set {
+	const { clock = { now: Date.UTC(2026, 11, 23, 9) }, home = newHome(), trouble, ...rest } = options, log: Asked[] = [];
+	const bots = new Bots({ home, now: () => clock.now, timeZone: "UTC", connect: ({ id }) => {
+		const adapter = scripted(script, log);
+		let why: Problem | undefined;
+		return { model: "scripted", windowTokens: 1_000_000, ...(trouble ? { trouble: () => why, adapter: { async *stream(o) { why = trouble(id); if (why) throw Object.assign(new Error(why.message), { code: "quota", retryable: false }); yield* adapter.stream(o); } } } : { adapter }) };
+	}, ...rest });
 	if (!bots.list().length) bots.create(NEST);
 	return { bots, log, home, clock };
 }

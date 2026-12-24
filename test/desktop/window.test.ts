@@ -97,6 +97,14 @@ test("opened by the Mac at login it stays out of the way: no window, but what wa
 	const window = app.waitForEvent("window"); await app.evaluate(({ app: a }) => { a.emit("activate"); }); await (await window).getByRole("button", { name: "Yes", exact: true }).waitFor(); await app.close();
 });
 
+test("the computer is kept awake while they go on for a goal with a time, and not after it", async (test) => {
+	const goal = { title: "Games", what: "Small games.", done_when: ["There is one"], team: [{ name: "Builder", does: "builds" }], hours: 1 }, results = (m: { role: string }[]): number => m.slice(m.findLastIndex((x) => x.role === "user")).filter((x) => x.role === "tool").length;
+	const all = await open(), { app, page } = all, s = await service(null, (m) => [{ tool: "begin_goal", input: goal }, { tool: "give_task", input: { to: "Builder", title: "One", task: "LOOK" } }][lastSaid(m) === "Go." ? results(m) : 9] ?? (lastSaid(m).includes("LOOK") && !results(m) ? { tool: "read_file", input: { path: newHome() } } : "ok")), ask = asker(all); test.after(() => s.close());
+	const awake = (): Promise<boolean> => app.evaluate(({ powerSaveBlocker }) => Array.from({ length: 9 }, (_, id) => id).some((id) => powerSaveBlocker.isStarted(id)));
+	await ask("connect", { source: "other", address: s.at, model: "small" }); await say(page, "Go."); const yes = page.getByRole("button", { name: "Yes", exact: true }); await yes.waitFor(); assert.equal(await awake(), false);
+	await yes.click(); await until(awake, 20_000); await page.getByRole("region", { name: "Games" }).getByRole("button", { name: "Stop", exact: true }).click(); await until(async () => !await awake(), 20_000); await app.close();
+});
+
 test("a second Oohki on the same folder says why it does not start", async () => {
 	const { app, home } = await open(), second = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", path.join(root, "src/app/main.ts")], { env: { ...process.env, OOHKI_HOME: home, OOHKI_PORT: "0" } });
 	let wrong = ""; second.stderr.on("data", (d) => { wrong += d; }); assert.equal(await new Promise((r) => second.on("exit", r)), 1); assert.match(wrong, /already running/); await app.close();

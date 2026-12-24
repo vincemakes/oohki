@@ -17,7 +17,7 @@ import type { Passage } from "./recall.ts";
 import { isNothing, Schedules } from "./schedule.ts";
 import { Team, type TeamOptions } from "./team.ts";
 import { standardTools, type BotTool } from "./tools.ts";
-import { bring, brought, inStretch, outcomeOf, readTurn, textIn, type Turn } from "./turns.ts";
+import { bring, brought, inStretch, NOT_THERE, outcomeOf, readTurn, textIn, type Turn } from "./turns.ts";
 import { webTools, type FetchOptions } from "./web.ts";
 
 export interface Bot {
@@ -54,6 +54,8 @@ export interface Place {
 	readonly opened: () => readonly string[];
 	/** Whether something is in its own folder or in an opened one. */
 	readonly reaches: (p: string) => boolean;
+	/** Sites that commands may reach without asking, for what the Bot does now. */
+	readonly sites: () => readonly string[];
 	/** Whether the log says that the person said yes to this very call. */
 	readonly agreed: (session: string, call: string) => boolean;
 }
@@ -96,6 +98,14 @@ const SWITCHED: Problem = { code: "switched", message: "Another model was chosen
 const MOST_REQUESTS = 40;
 /** A program tells of each of its steps in a request of its own. */
 const MOST_STEPS = 200;
+/** With a goal that has a time: how long a card waits for an answer, */
+const PATIENCE = 600_000;
+/** and how long what could not go on waits until it is tried again, longer each time. A limit that does not say when it ends is not over in a minute. */
+const WAITS = [1, 5, 15, 60].map((m) => m * 60_000), AT_LIMIT = [15, 30, 60].map((m) => m * 60_000);
+/** Only the person can do something about these. */
+const THEIRS = new Set(["no_model", "missing", "signed_out", "spent_month"]);
+/** What only time brings is looked for this often. */
+const BEAT = 30_000;
 
 /** So many posts of the person's, and as many of the Bots', are looked at to tell a Bot what is new in the team chat. */
 const UNREAD = 100;
@@ -137,6 +147,9 @@ export class Bots {
 	readonly #stops = new Set<number>();
 	/** Lines that have ended do not change, so they are read once. */
 	readonly #ended = new Map<number, Turn>();
+	/** Since when a card waits, as far as was seen. */
+	readonly #asked = new Map<string, number>();
+	#beat: NodeJS.Timeout | undefined;
 	#closing = false;
 
 	constructor(options: BotsOptions) {
@@ -149,7 +162,7 @@ export class Bots {
 		this.#store = new SessionStore(path.join(this.#home, "sessions"));
 		this.#service = createSessionService({ store: this.#store, open: (id) => this.#open(id) });
 		this.team = options.team && new Team(options.team, {
-			home: this.#home, lines: this.#lines, now: this.#now, bots: () => this.list(), turn: (line) => this.#turn(line), changed: (line) => this.#changed(line), agreed: (session, call) => this.agreed(session, call),
+			home: this.#home, lines: this.#lines, now: this.#now, zone: this.#zone, bots: () => this.list(), turn: (line) => this.#turn(line), changed: (line) => this.#changed(line), agreed: (session, call) => this.agreed(session, call),
 			came: (line) => { this.#changed(line.id); this.#wake(line.bot); }, end: (line) => this.#end(line), isFile: (bot, given) => { const at = this.reaches(bot, given); return !!at && fs.existsSync(at.full) && fs.statSync(at.full).isFile(); },
 		});
 		this.times = new Schedules({
@@ -202,7 +215,7 @@ export class Bots {
 		const dir = path.join(this.#home, "bots", bot.id), reach = new Reach({ dir, oohki: this.#home, person: this.#options.person ?? os.homedir(), shared: () => this.team?.shared(bot.id) ?? [] });
 		this.#memory.set(bot.id, new Memory(dir));
 		this.#reach.set(bot.id, reach);
-		const web = webTools({ dir, said: () => [...this.#lines.of(bot.id).map((l) => theirs(l).text), ...this.times.of(bot.id).map((s) => s.task)], hosts: this.#options.hosts });
+		const web = webTools({ dir, said: () => [...this.#lines.of(bot.id).map((l) => theirs(l).text), ...this.times.of(bot.id).map((s) => s.task)], open: () => this.#sitesNow(bot.id), hosts: this.#options.hosts });
 		this.#sites.set(bot.id, web.sites);
 		this.#hands.set(bot.id, [...handTools(reach, path.join(fs.realpathSync(this.#home), "scratch", bot.id), (session, call) => this.agreed(session, call)), ...web.tools]);
 		return bot;
@@ -217,7 +230,26 @@ export class Bots {
 	// ---- what the person does -------------------------------------------------
 
 	/** Take up what was left when Oohki last ended. */
-	start(): void { for (const id of this.#bots.keys()) { const line = this.#lines.next(id); if (line) this.#noteRead(line); } this.team?.settle(); for (const id of this.#bots.keys()) this.#wake(id); this.times.look(); }
+	start(): void { for (const id of this.#bots.keys()) { const line = this.#lines.next(id); if (line) this.#noteRead(line); } this.team?.settle(); for (const id of this.#bots.keys()) this.#wake(id); this.times.look(); this.#beat ??= setInterval(() => this.look(), BEAT).unref(); }
+
+	/** What only time brings: a goal's time is over, something is tried again, a card is not answered. */
+	look(): void {
+		if (this.#closing) return;
+		this.team?.settle();
+		const now = this.#now(), open = new Set<string>();
+		for (const id of this.#bots.keys()) {
+			const line = this.#lines.next(id);
+			if (line?.state === "failed" && line.problem?.again !== undefined && line.problem.again <= now) this.#wake(id);
+			if (!line?.session || !this.team?.alone(line)) continue;
+			for (const { card } of this.#turn(line).steps) if (card) {
+				open.add(card);
+				const since = this.#asked.get(card) ?? now;
+				this.#asked.set(card, since);
+				if (now - since >= PATIENCE) void this.#decide(id, card, false, NOT_THERE).catch(() => { /* it is answered, or asked again */ });
+			}
+		}
+		for (const card of this.#asked.keys()) if (!open.has(card)) this.#asked.delete(card);
+	}
 
 	/** The line is on disk when this returns; it is done when its turn comes. */
 	say(botId: string, text: string): number {
@@ -275,11 +307,12 @@ export class Bots {
 	}
 
 	/** Answer the card the Bot waits for. False: that card is not open any more. */
-	async answer(botId: string, card: string, yes: boolean): Promise<boolean> {
+	async answer(botId: string, card: string, yes: boolean): Promise<boolean> { return this.#decide(botId, card, yes, "The person said no."); }
+	async #decide(botId: string, card: string, yes: boolean, why: string): Promise<boolean> {
 		const line = this.#lines.next(this.#bot(botId).id);
 		const open = line?.session ? (await this.#service.pendingApprovals(line.session)).find((c) => inStretch(line.session!, c.decisionId) === card) : undefined;
 		if (!line?.session || !open) return false;
-		const { needsResume, verdict } = await this.#service.approve(line.session, open.decisionId, yes, yes ? undefined : "The person said no.");
+		const { needsResume, verdict } = await this.#service.approve(line.session, open.decisionId, yes, yes ? undefined : why);
 		if (verdict === "approved") {
 			this.#toolsOf(this.#bot(botId)).find((b) => b.tool.name === open.name)?.agreed?.(open.input as Input);
 			for (const c of await this.#service.pendingApprovals(line.session)) await this.#covered(botId, line.session, c);
@@ -476,7 +509,7 @@ export class Bots {
 		const r = this.#reachOf(botId), by = r.root(given);
 		return by === undefined ? undefined : { full: r.full(given), by, own: r.mine().includes(by) };
 	}
-	placeOf(botId: string): Place { const r = this.#reachOf(botId); return { own: r.own, shared: () => r.mine().slice(1), shut: r.shut, opened: () => r.opened(), reaches: (p) => r.root(p) !== undefined, agreed: (session, call) => this.agreed(session, call) }; }
+	placeOf(botId: string): Place { const r = this.#reachOf(botId); return { own: r.own, shared: () => r.mine().slice(1), shut: r.shut, opened: () => r.opened(), sites: () => this.#sitesNow(botId), reaches: (p) => r.root(p) !== undefined, agreed: (session, call) => this.agreed(session, call) }; }
 	/** A path as the Bot gave it, and as the person would write it; and the folder it is in, or is. */
 	place(botId: string, given: string): { readonly full: string; readonly shown: string; readonly folder: string } { const r = this.#reachOf(botId); return { full: r.full(given), shown: r.shown(given), folder: r.shown(r.folder(given)) }; }
 
@@ -493,6 +526,7 @@ export class Bots {
 	async close(graceMs = 3_000): Promise<void> {
 		if (this.#closing) return;
 		this.#closing = true;
+		clearInterval(this.#beat);
 		this.times.close();
 		await this.#service.drain(graceMs);
 		await this.#store.closeAll();
@@ -523,7 +557,7 @@ export class Bots {
 			this.#stops.delete(line.id);
 			const now = this.#lines.get(line.id)!;
 			if ((now.state === "queued" || now.state === "working" || now.state === "failed") && this.team?.over(now)) { this.#leave(line.id); problem = null; }
-			if (problem) this.#lines.fail(line.id, problem);
+			if (problem) this.#lines.fail(line.id, this.#later(line, now, problem));
 			this.#changed(line.id);
 			this.team?.settle();
 			// What failed with the connection of before is tried with the new one, not left lying.
@@ -531,6 +565,15 @@ export class Bots {
 		}
 		this.#busy.delete(bot);
 	}
+
+	/** When it is tried again, if nobody is there to do it. `before`: the line as it was taken up. */
+	#later(before: Line, now: Line, { again, ...problem }: Problem): Problem {
+		if (!this.team?.alone(now) || THEIRS.has(problem.code)) return problem;
+		const at = this.#now(), tries = (before.problem?.tries ?? 0) + 1, waits = problem.code === "limit" ? AT_LIMIT : WAITS;
+		// What names its own time may be a little early.
+		return { ...problem, tries, again: again !== undefined && again > at ? again + 60_000 : at + waits[Math.min(tries, waits.length) - 1]! };
+	}
+	#sitesNow(bot: string): readonly string[] { const line = this.#lines.next(bot); return line && this.team?.sites(line) || []; }
 
 	/** Bring one line to its end, from wherever it stands. The log says where that is. Returns what stopped it, if something did. */
 	async #do(stored: Line): Promise<Problem | null> {

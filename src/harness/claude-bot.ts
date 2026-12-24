@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Adapter, Message, ToolResult } from "@vincemakes/kiso-core";
-import { siteOf, textIn, type BotTool, type Place, type Problem, type Program } from "../bot/index.ts";
+import { NOT_THERE, siteOf, textIn, type BotTool, type Place, type Problem, type Program } from "../bot/index.ts";
 import { claudeCode, endOf, MISSING, tidy, troubleIn } from "./claude.ts";
 import type { Trouble } from "./harness.ts";
 import { find, guarded, passedOn, text, type Guarded } from "./process.ts";
@@ -109,6 +109,8 @@ class Talk implements Adapter, Program {
 	#settings = "";
 	#last: Record<string, any> | undefined;
 	#code: Trouble["code"] | undefined;
+	/** When there is more of the plan, as the program says when it is used up. */
+	#more: number | undefined;
 	#trouble: Problem | undefined;
 	readonly #answers = new Map<string, () => void>();
 	readonly #waiting = new Set<() => void>();
@@ -228,7 +230,7 @@ class Talk implements Adapter, Program {
 		if (!c?.wish || last?.role !== "tool") return;
 		const { request, rpc } = c.wish;
 		c.wish = undefined;
-		if (rpc === undefined) { this.#deny(request, SAID_NO); return; }
+		if (rpc === undefined) { this.#deny(request, textIn(last.content).includes(NOT_THERE) ? NOT_THERE : SAID_NO); return; }
 		await this.#hold();
 		this.#reply(request, { mcp_response: { jsonrpc: "2.0", id: rpc, result: { content: [{ type: "text", text: textIn(last.content) }], isError: last.isError } } });
 	}
@@ -303,7 +305,7 @@ class Talk implements Adapter, Program {
 	#ends(problem: Trouble | undefined): void {
 		if (this.#over) return;
 		this.#over = true;
-		if (problem) this.#trouble = { code: problem.code, message: problem.message };
+		if (problem) this.#trouble = { code: problem.code, message: problem.message, ...(problem.code === "limit" && this.#more !== undefined ? { again: this.#more } : {}) };
 		this.#items.push({ end: this.#last });
 		this.#seen();
 	}
@@ -314,6 +316,7 @@ class Talk implements Adapter, Program {
 		const helper = typeof m["parent_tool_use_id"] === "string", blocks = (Array.isArray(m["message"]?.content) ? m["message"].content : []) as Record<string, any>[];
 		switch (m["type"]) {
 			case "system": if (m["subtype"] === "init") this.#ready = true; break;
+			case "rate_limit_event": { const { status, resetsAt, errorCode } = m["rate_limit_info"] ?? {}; this.#more = status === "rejected" && typeof resetsAt === "number" && !errorCode ? resetsAt * 1000 : undefined; break; }
 			case "stream_event": {
 				const e = m["event"];
 				if (helper) return;
@@ -372,9 +375,11 @@ class Talk implements Adapter, Program {
 		const file = input["file_path"] ?? input["notebook_path"] ?? input["path"], { reaches } = this.#with.place;
 		if (file !== undefined && !reaches(text(file))) return `${text(file)} is not in your folder and not in an opened one. Ask with mcp__oohki__open_folder.`;
 		if (tool === "WebFetch" && siteOf(text(input["url"])) === undefined) return NO_WEB;
-		if (tool === "Read" || tool === "WebSearch" || (tool === "SandboxNetworkAccess" && this.#hosts.has(text(input["host"])))) return true;
+		if (tool === "Read" || tool === "WebSearch" || (tool === "SandboxNetworkAccess" && this.#mayReach(text(input["host"])))) return true;
 		return NOT_HERE.includes(tool) ? "This cannot be done here. Ask them in your answer: they answer with their next line." : undefined;
 	}
+
+	#mayReach(host: string): boolean { const site = siteOf(`https://${host}`); return this.#hosts.has(host) || site !== undefined && this.#with.place.sites().includes(site); }
 
 	/** It waits. Whose call this is may not have been said yet. */
 	#wishes(id: string, tool: string, wish: Wish): void {
