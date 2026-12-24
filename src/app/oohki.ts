@@ -15,6 +15,7 @@ import { CLAUDE, connection, isFree, listModels, ModelError, pageSources, placeO
 import { isPriced, type Price } from "./prices.ts";
 import { Room, roomFor } from "./room.ts";
 import { Serving } from "./serving.ts";
+import { Services, type Service, type ServicesOptions } from "./services.ts";
 import { LIMITS, Spending } from "./spending.ts";
 import { tryPage, type Stage } from "./stage.ts";
 
@@ -25,7 +26,7 @@ type Look = Pick<PageFace, "does" | "colour">;
 /** `price`: as the service gave it when the model was chosen. */
 type Chosen = PageModel & { readonly window?: number; readonly price?: Price };
 /** `models`: of the Bots that have one of their own. */
-interface Settings { limits?: Limits; room?: RoomLimits; model?: Chosen; models?: Readonly<Record<string, Chosen>>; looks?: Readonly<Record<string, Look>> }
+interface Settings { limits?: Limits; room?: RoomLimits; model?: Chosen; models?: Readonly<Record<string, Chosen>>; services?: readonly Service[]; looks?: Readonly<Record<string, Look>> }
 
 /** So many lines back a line that waits is looked for. */
 const PENDING = 200;
@@ -42,6 +43,8 @@ export class Oohki {
 	readonly spending: Spending;
 	/** What they take of this computer. */
 	readonly room: Room;
+	/** What the person has connected. */
+	readonly services: Services;
 	readonly #harnesses: readonly Harness[];
 	readonly #claude: ClaudeBot | null;
 	readonly #serving = new Serving((bot, command, how) => this.bots.serve(bot, command, how));
@@ -57,7 +60,7 @@ export class Oohki {
 	readonly reveal: ((folder: string) => void) | undefined;
 	#settings: Settings;
 
-	constructor({ home, keys, reveal = process.platform === "darwin" ? (folder) => { spawn("/usr/bin/open", [folder], { stdio: "ignore" }); } : undefined, harnesses = [claudeCode(), codex()], claude = claudeBot(), stage, ...rest }: { readonly home: string; readonly keys: Keys; /** The programs a Bot can hand work to. */ readonly harnesses?: readonly Harness[]; /** A Bot can run on it. Null: none can. */ readonly claude?: ClaudeBot | null; readonly reveal?: ((folder: string) => void) | undefined; /** Where Bots try the pages they make. */ readonly stage?: Stage } & Pick<BotsOptions, "now" | "pauseMs" | "person" | "hosts">) {
+	constructor({ home, keys, reveal = process.platform === "darwin" ? (folder) => { spawn("/usr/bin/open", [folder], { stdio: "ignore" }); } : undefined, harnesses = [claudeCode(), codex()], claude = claudeBot(), stage, patience, ...rest }: { readonly home: string; readonly keys: Keys; /** The programs a Bot can hand work to. */ readonly harnesses?: readonly Harness[]; /** A Bot can run on it. Null: none can. */ readonly claude?: ClaudeBot | null; readonly reveal?: ((folder: string) => void) | undefined; /** Where Bots try the pages they make. */ readonly stage?: Stage; /** For tests: with a service. */ readonly patience?: ServicesOptions["patience"] } & Pick<BotsOptions, "now" | "pauseMs" | "person" | "hosts">) {
 		this.reveal = reveal;
 		fs.mkdirSync(home, { recursive: true, mode: 0o700 });
 		this.#keys = keys;
@@ -69,10 +72,11 @@ export class Oohki {
 		this.room.watch(() => { if (!this.room.full) this.bots.goOn(); });
 		this.#harnesses = harnesses;
 		this.#claude = claude;
+		this.services = new Services({ keys, kept: this.#settings.services ?? [], keep: (services) => this.#keep({ ...this.#settings, services }), changed: () => this.bots.reconnected(), agreed: (session, call) => this.bots.agreed(session, call), filesOf: (bot) => this.bots.filesOf(bot), patience });
 		this.bots = new Bots({
 			home, ...rest, team: { chief: CHIEF.id, hire: ({ name, does }) => { const { id } = this.hire({ name, does, colour: this.#free() }); return this.bots.list().find((b) => b.id === id)!; }, does: (bot) => this.who(bot).does, awaits: (line) => this.works.awaits(line), asks: (line) => this.works.asks(line), halt: (line) => this.works.halt(line), note: () => this.room.tight },
 			limits: () => this.room.told, full: () => this.room.full,
-			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => [...(harnesses.length ? [this.works.tool(bot.id)] : []), ...(stage ? [tryPage({ bot: bot.id, reach: (given) => this.bots.reaches(bot.id, given)?.full, looks: path.join(this.bots.placeOf(bot.id).own, ".looks"), stage, ...(canBox ? { serving: this.#serving } : {}) })] : [])],
+			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => [...(harnesses.length ? [this.works.tool(bot.id)] : []), ...(stage ? [tryPage({ bot: bot.id, reach: (given) => this.bots.reaches(bot.id, given)?.full, looks: path.join(this.bots.placeOf(bot.id).own, ".looks"), stage, ...(canBox ? { serving: this.#serving } : {}) })] : []), ...this.services.tools(bot.id)],
 		});
 		this.works = new Works({ home, harnesses, reach: (bot, folder) => this.bots.reaches(bot, folder), agreed: (session, call) => this.bots.agreed(session, call), tell: (bot, news, text, of) => this.bots.tell(bot, news, text, of), lineOf: (bot) => this.bots.lineOf(bot), wanted: (line, folder) => this.bots.team?.wanted(line, folder) ?? true });
 		if (!this.bots.list().some((b) => b.id === CHIEF.id)) this.bots.create(CHIEF);
@@ -84,7 +88,7 @@ export class Oohki {
 	/** Take up what was left when Oohki last ended. */
 	start(): void { this.bots.start(); this.works.start(); this.room.start(); }
 	/** The works first: a Bot that is closed cannot be told of their end. */
-	async close(): Promise<void> { await this.room.close(); await this.works.close(); await this.#serving.close(); await this.bots.close(); this.spending.close(); }
+	async close(): Promise<void> { await this.room.close(); await this.works.close(); await this.#serving.close(); await this.bots.close(); await this.services.close(); this.spending.close(); }
 
 	#keep(settings: Settings): void { this.#settings = settings; writeWhole(this.#file, `${JSON.stringify(settings, null, "\t")}\n`); }
 
@@ -332,6 +336,8 @@ export class Oohki {
 		if (tool === "hand_over" || tool === "begin_goal") return { place: String(input["title"] ?? "") };
 		if (tool === "give_task") return { place: `${String(input["to"] ?? "")}: ${String(input["title"] ?? "")}` };
 		if (tool === "schedule") return { place: String(input["title"] ?? this.bots.times.get(Number(input["number"]))?.title ?? "") };
+		if (tool === "see_service") return { place: String(input["service"] ?? "") };
+		if (tool === "use_service") return { place: `${String(input["service"] ?? "")}: ${String(input["tool"] ?? "")}` };
 		if (tool === "hire_bot") return { place: String(input["name"] ?? "") };
 		if (tool === "end_goal") return { place: this.#team.goal(Number(input["goal"]))?.title ?? "" };
 		// What Claude Code does beside files and commands.
