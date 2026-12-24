@@ -152,10 +152,11 @@ test("the steps of an earlier line are seen when it is chosen; a line without a 
 });
 
 test("what is written has the whole line once it is long, and what one can do goes below it", async () => {
-	const { page, end } = await set(() => "ok"), box = page.getByRole("textbox", { name: "Message Oohki" }), at = async (what: ReturnType<typeof page.locator>) => (await what.boundingBox())!, send = page.getByRole("button", { name: "Send" }), form = page.locator("form.box"); await page.setViewportSize({ width: 1300, height: 800 });
-	await box.fill("Good morning"); let [t, s, f] = [await at(box), await at(send), await at(form)]; assert.ok(f.height < 56 && s.x > t.x + t.width - 1, "one line, and what one can do beside it");
-	await box.fill("\u4e2d\u56fd ".repeat(40)); [t, s, f] = [await at(box), await at(send), await at(form)]; assert.ok(t.width > f.width - 34, `${t.width} px of ${f.width}`); assert.ok(s.y >= t.y + t.height, "below it"); assert.ok(s.x + s.width > f.x + f.width - 16, "at the right");
-	await box.fill("line\n".repeat(40)); assert.ok((await at(box)).height <= 220); await box.fill("Good morning"); assert.ok((await at(form)).height < 56); await end();
+	const { page, end } = await set(() => "ok"), box = page.getByRole("textbox", { name: "Message Oohki" }), at = () => page.evaluate(() => ["form.box textarea", "form.box .send:not(.stop)", "form.box"].map((x) => document.querySelector(x)!.getBoundingClientRect().toJSON() as DOMRect) as [DOMRect, DOMRect, DOMRect]); await page.setViewportSize({ width: 1300, height: 800 });
+	await box.fill("Good morning"); let [t, s, f] = await at(); // All in one go: the page may still be on its way to its new width.
+	assert.ok(f.height < 56 && s.x > t.x + t.width - 1, "one line, and what one can do beside it");
+	await box.fill("\u4e2d\u56fd ".repeat(40)); [t, s, f] = await at(); assert.ok(t.width > f.width - 34, `${t.width} px of ${f.width}`); assert.ok(s.y >= t.y + t.height, "below it"); assert.ok(s.x + s.width > f.x + f.width - 16, "at the right");
+	await box.fill("line\n".repeat(40)); assert.ok((await at())[0].height <= 220); await box.fill("Good morning"); assert.ok((await at())[2].height < 56); await end();
 });
 
 test("with only the figures shown, the button that brings the names back is above the conversation, beside the window's own", async () => {
