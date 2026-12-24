@@ -4,17 +4,30 @@ import { AlreadyRunningError } from "../bot/index.ts";
 import { systemKeys } from "./keys.ts";
 import { Oohki } from "./oohki.ts";
 import { serve } from "./server.ts";
+import type { Stage, Trial, Tried } from "./stage.ts";
 
 /** What the desktop's window is told: where the page is, or why there is none. */
-export type Word = { readonly at: string } | { readonly wrong: string };
-const window = (process as { parentPort?: { postMessage(word: Word): void } }).parentPort;
+export type Word = { readonly at: string } | { readonly wrong: string } | { readonly id: number; readonly trial: Trial };
+/** What it says to a trial. */
+export type Reply = { readonly id: number } & ({ readonly tried: Tried } | { readonly wrong: string });
+const window = (process as { parentPort?: { postMessage(word: Word): void; on(what: "message", hear: (m: { data: Reply }) => void): void } }).parentPort;
+
+/** Trials that are under way in the window's process. */
+const waiting = new Map<number, (r: Reply) => void>();
+let trials = 0;
+window?.on("message", ({ data }) => { waiting.get(data.id)?.(data); waiting.delete(data.id); });
+const stage: Stage | undefined = window && ((trial) => new Promise((yes, no) => {
+	const id = ++trials;
+	waiting.set(id, (r) => "tried" in r ? yes(r.tried) : no(new Error(r.wrong)));
+	window.postMessage({ id, trial });
+}));
 
 const home = process.env["OOHKI_HOME"] ?? path.join(os.homedir(), ".oohki");
 const PORT = 4646, wanted = process.env["OOHKI_PORT"];
 const isTaken = (e: unknown): boolean => (e as { code?: string }).code === "EADDRINUSE";
 
 try {
-	const oohki = new Oohki({ home, keys: systemKeys() });
+	const oohki = new Oohki({ home, keys: systemKeys(), ...(stage ? { stage } : {}) });
 	const on = (port: number) => serve({ oohki, assets: path.join(import.meta.dirname, "../../dist/web"), port });
 	// Always the same address, so that an open page finds its way back. Any other will do when that one is not free.
 	const served = await on(Number(wanted ?? PORT)).catch((e: unknown) => { if (wanted === undefined && isTaken(e)) return on(0); throw e; });

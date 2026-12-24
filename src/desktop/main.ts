@@ -5,11 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, powerMonitor, powerSaveBlocker, session, shell, utilityProcess, type MenuItemConstructorOptions, type UtilityProcess } from "electron";
 import type { PageBot, PageGoal } from "../app/api.ts";
-import type { Word } from "../app/main.ts";
+import type { Reply, Word } from "../app/main.ts";
 import { eventsOf, heard } from "../web/heard.ts";
 import type { AtLogin } from "../web/login.ts";
 import { t } from "../web/texts.ts";
 import { calls, waiting, type Call } from "./calls.ts";
+import { clear, isTried, prepare, stage } from "./stage.ts";
 
 const home = process.env["OOHKI_HOME"] ?? path.join(os.homedir(), ".oohki"), own = path.join(home, "window"), sizeFile = path.join(own, "size.json");
 /** For tests: all of it happens, and nobody sees it. "login": as if the Mac had opened it. */
@@ -101,6 +102,8 @@ ipcMain.handle("at-login", (e, yes?: boolean): AtLogin => {
 
 /** The window stays with Oohki's own page. A link in an answer opens where the person opens links. */
 app.on("web-contents-created", (_, contents) => {
+	// That one has rules of its own, and they are narrower.
+	if (isTried(contents)) return;
 	contents.on("will-navigate", (e) => { if (new URL(e.url).origin !== new URL(address).origin) e.preventDefault(); });
 	contents.on("will-attach-webview", (e) => { e.preventDefault(); });
 	contents.setWindowOpenHandler(({ url }) => {
@@ -129,9 +132,10 @@ function start(): void {
 	quiet = unseen ? process.env["OOHKI_UNSEEN"] === "login" : canOpenAtLogin && app.getLoginItemSettings().wasOpenedAtLogin;
 	let wrong = "";
 	const child = beside = utilityProcess.fork(path.join(import.meta.dirname, "../app/main.ts"), [], { serviceName: "Oohki", stdio: "inherit", execArgv: ["--disable-warning=ExperimentalWarning"] });
-	child.on("message", (word: Word) => { if ("at" in word) { address = word.at; if (!quiet) show(); void follow(); } else wrong = word.wrong; });
+	child.on("message", (word: Word) => { if ("at" in word) { address = word.at; if (!quiet) show(); void follow(); } else if ("wrong" in word) wrong = word.wrong; else void stage(word.trial).then((tried): Reply => ({ id: word.id, tried }), (e: unknown): Reply => ({ id: word.id, wrong: e instanceof Error ? e.message : String(e) })).then((r) => { if (beside === child) child.postMessage(r); }); });
 	child.once("exit", () => {
 		beside = null;
+		clear();
 		if (!ending) { if (unseen) console.log(`ended: ${wrong}`); else dialog.showErrorBox(t.desktop.ended, wrong || t.desktop.endedMore); }
 		ending = true;
 		app.quit();
@@ -141,6 +145,7 @@ function start(): void {
 }
 
 app.setName("Oohki");
+prepare();
 fs.mkdirSync(own, { recursive: true, mode: 0o700 });
 app.setPath("userData", own);
 if (unseen) app.setActivationPolicy?.("accessory");
