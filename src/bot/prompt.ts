@@ -52,7 +52,7 @@ const GONE = "[taken back, it no longer holds]";
 
 export function writePrompt({ name, role, files, opened, team, times, facts, last, lines, takenBack, now, timeZone }: Told): string {
 	const holding = (id: number, text: string): string => (takenBack.get(id) ?? []).reduce((t, gone) => t.replaceAll(gone, GONE), text);
-	const shown = new Set(last.map((t) => t.id)), earlier = lines.filter((l) => !shown.has(l.id)).map((l) => ({ ...l, text: holding(l.id, l.text) })).filter((l) => l.text.replaceAll(GONE, "").trim());
+	const shown = new Set(last.flatMap((t) => [t.id, ...(t.meanwhile ?? []).map((m) => m.line)])), earlier = lines.filter((l) => !shown.has(l.id)).map((l) => ({ ...l, text: holding(l.id, l.text) })).filter((l) => l.text.replaceAll(GONE, "").trim());
 	const known = fit(facts, (f) => cut(showFact(f), FACTS.each, f.line), FACTS.chars, FACTS.count);
 	const own = fit(earlier, (l) => `${day(l.at, timeZone)}: ${cut(l.text, OWN.each, l.id)}`, OWN.chars);
 	const time = new Intl.DateTimeFormat("en-GB", { timeZone, dateStyle: "full", timeStyle: "short" }).format(now);
@@ -66,6 +66,6 @@ export function writePrompt({ name, role, files, opened, team, times, facts, las
 		`It is ${time} (${timeZone}).`,
 		...(known.length ? [`What you keep about them (number, day, their words):\n${known.join("\n")}${known.length < facts.length ? `\n(${facts.length - known.length} older ones: use recall)` : ""}`] : []),
 		...(own.length ? [`What they said earlier, word for word:\n${own.join("\n")}`] : []),
-		...(last.length ? [`Just before this:\n${last.map((t) => `${t.news === undefined ? "They" : "Oohki told you"}: ${cut(holding(t.id, t.said), LAST.said, t.id)}\nYou: ${t.reply ? cut(t.reply, LAST.reply, t.id) : `(no answer: ${t.state})`}`).join("\n")}`] : []),
+		...(last.length ? [`Just before this:\n${last.map((t) => `${t.news === undefined ? "They" : "Oohki told you"}: ${cut(holding(t.id, t.said), LAST.said, t.id)}${(t.meanwhile ?? []).map((m) => `\nThey, while you were at it: ${cut(holding(m.line, m.said), LAST.said, t.id)}`).join("")}\nYou: ${t.reply ? cut(t.reply, LAST.reply, t.id) : `(no answer: ${t.state})`}`).join("\n")}`] : []),
 	].join("\n\n");
 }

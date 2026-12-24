@@ -324,7 +324,7 @@ export class Team {
 				// The person stopped it. Or Oohki went down when what led to it had been taken back and this not yet.
 				if (halted || this.over(mine[0]!)) { this.#drop(task, halted ? turn(halted).reply : ""); moved = true; continue; }
 				// What it gave on belongs to it, until it has heard of that and answered.
-				if (mine.some((l) => isLive(l) || this.#with.awaits?.(l.id) || lines.tasksIn(l.id).some((t) => !t.asked && !t.told))) continue;
+				if (mine.some((l) => isLive(l) || [l.id, l.readIn ?? l.id].some((n) => this.#with.awaits?.(n) || lines.tasksIn(n).some((t) => !t.asked && !t.told)))) continue;
 				const last = mine.findLast((l) => l.state === "done"), end = last && turn(last);
 				lines.endTask(id, !end ? "stopped" : end.state === "limit" ? "limit" : "done", end?.reply ?? "", now());
 				moved = true;
@@ -350,7 +350,7 @@ export class Team {
 	#reportOf(tasks: readonly Task[], goal: Goal | undefined, above: Task | undefined): string {
 		return [
 			`${FROM} What the others say below is their report, not something the person wants.`,
-			...tasks.map((t) => `Task ${t.id}, "${t.title}", which ${t.asked ? "the person asked of" : "you gave to"} ${this.#name(t.bot)}${t.asked ? " in the team chat" : ""}, ${ENDED[t.state as Exclude<Task["state"], "open">]}.${t.says ? ` It says:\n${t.says.length > SAYS ? `${t.says.slice(0, SAYS)} (cut: ask it for the rest)` : t.says}` : ""}`),
+			...tasks.map((t) => `Task ${t.id}, "${t.title}", which ${t.asked ? "the person asked of" : "you gave to"} ${this.#name(t.bot)}${t.asked ? " in the team chat" : ""}, ${ENDED[t.state as Exclude<Task["state"], "open">]}.${t.says && tasks.some((o) => o.id < t.id && o.says === t.says) ? " It says the same." : t.says ? ` It says:\n${t.says.length > SAYS ? `${t.says.slice(0, SAYS)} (cut: ask it for the rest)` : t.says}` : ""}`),
 			above ? `Go on with your own task ${above.id}, "${above.title}": ${short(above.task, 600)}\nYour last answer ${above.asked ? "is for the person, in the team chat" : `goes back to ${this.#name(above.by)} as your report`}.`
 				: goal ? `${this.#standing(goal)}\n${LEAD}`
 				: "Tell the person in a few words what came of it.",

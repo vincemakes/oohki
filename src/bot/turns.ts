@@ -36,6 +36,23 @@ export interface Turn {
 	readonly problem?: Problem;
 	/** Why the model is being asked again just now. */
 	readonly trying?: string;
+	/** What the person said meanwhile and the Bot has read before it went on; `steps`: after so many of them. */
+	readonly meanwhile?: readonly Meanwhile[];
+	/** Of one that is `queued`: it is read as soon as the step is done that the Bot is at. */
+	readonly soon?: true;
+	/** This was read while the Bot was at that line. All but the words is of that one. */
+	readonly readIn?: number;
+}
+export interface Meanwhile { readonly line: number; readonly said: string; readonly steps: number }
+
+/** What a line is brought with while the Bot is at another: the words as they are, and under them which line it is. By that it
+ *  is known in the log, which alone says whether it was read. `where`: said to it alone, or in the team chat; `news`: what else was said there. */
+export const bring = (line: Line, at: string, where = "", news = ""): { readonly type: "text"; readonly text: string }[] => [line.text, `\n\n(From Oohki: line ${line.id}, said ${where}at ${at}, while you were at work. Take it in now, and go on. Your last answer is for this as well.${news && `\n${news}`})\n\n`].map((text) => ({ type: "text", text }));
+/** Several that came together are one after the other, two parts each. What a person types is never at the place of the second. */
+export function brought(content: unknown): { readonly line: number; readonly said: string }[] {
+	if (!Array.isArray(content)) return [];
+	const parts = content.map((b: { text?: string }) => b.text ?? ""), all = parts.flatMap((p, i) => { const [, line] = i % 2 ? /^\n\n\(From Oohki: line (\d+), said /.exec(p) ?? [] : []; return line === undefined ? [] : [{ line: Number(line), said: parts[i - 1]! }]; });
+	return all.length * 2 === parts.length ? all : [];
 }
 
 export const textIn = (content: unknown): string => typeof content === "string" ? content
@@ -60,10 +77,18 @@ export function readTurn(line: Line, events: readonly Event[]): Turn {
 	const list: Open[] = [], full = (id: string): string => inStretch(line.session!, id);
 	/** By the model's own id for a call. Some services begin at the same one in every answer: the newest is meant. */
 	const steps = new Map<string, Open>();
+	const meanwhile: Meanwhile[] = [], answered: string[] = [];
 	let text = "", outcome: Outcome | null = null, sameAnswer = false;
 	for (const e of events) {
 		switch (e.type) {
-			case "user_input": text = ""; outcome = null; sameAnswer = false; break;
+			case "user_input": {
+				const more = brought(e.content);
+				meanwhile.push(...more.map((m) => ({ ...m, steps: list.length })));
+				// It had answered already when this came.
+				if (more.length && text.trim()) answered.push(text.trim());
+				text = ""; outcome = null; sameAnswer = false;
+				break;
+			}
 			case "text_delta": text += e.text; break;
 			case "text_end": text += "\n\n"; break;
 			// What was streamed before a connection broke is sent again by the next attempt.
@@ -97,5 +122,5 @@ export function readTurn(line: Line, events: readonly Event[]): Turn {
 	const state: Turn["state"] = line.state === "queued" || line.state === "failed" ? line.state
 		: line.state === "working" ? (list.some((s) => s.state === "waiting") ? "waiting" : "working")
 		: line.state === "stopped" || outcome?.kind === "aborted" ? "stopped" : outcome?.kind === "completed" ? "done" : "limit";
-	return { id: line.id, at: line.at, said: line.text, ...(line.news === null ? {} : { news: line.news }), state, steps: list, reply: text.trim(), ...(line.problem ? { problem: line.problem } : {}) };
+	return { id: line.id, at: line.at, said: line.text, ...(line.news === null ? {} : { news: line.news }), state, steps: list, reply: [...answered, text.trim()].filter(Boolean).join("\n\n"), ...(meanwhile.length ? { meanwhile } : {}), ...(line.problem ? { problem: line.problem } : {}) };
 }

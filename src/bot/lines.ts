@@ -5,8 +5,9 @@ import { DatabaseSync } from "node:sqlite";
 
 /** `queued`: not begun. `working`: begun, its run is in the log of `session` after event `after`. `failed`: the run could
  *  not go on, `problem` says why; it is still the Bot's to do. `done`: ended, at event `upto`. `dropped`: taken back.
- *  `stopped`: begun, and not wanted any more while nobody was at it, so that the log does not say how it ended. */
-export type LineState = "queued" | "working" | "failed" | "done" | "dropped" | "stopped";
+ *  `stopped`: begun, and not wanted any more while nobody was at it, so that the log does not say how it ended. `read`: the Bot
+ *  has read it while it was at another, `readIn`; it ends with that one and as that one does. */
+export type LineState = "queued" | "working" | "failed" | "read" | "done" | "dropped" | "stopped";
 
 export interface Problem {
 	readonly code: string;
@@ -31,6 +32,8 @@ export interface Line {
 	readonly post: number | null;
 	/** Up to which post of the team chat the Bot was told with this line. */
 	readonly heard: number | null;
+	/** The line that the Bot was at when it read this one. The log of that one says so. */
+	readonly readIn: number | null;
 }
 
 /** Which posts: numbers between these two, neither of them included. */
@@ -58,7 +61,7 @@ export interface From {
 }
 const NOTHING: From = { task: null, goal: null, root: null };
 /** Still to be done, or to its end. */
-export const isLive = (l: Line): boolean => l.state === "queued" || l.state === "working" || l.state === "failed";
+export const isLive = (l: Line): boolean => l.state === "queued" || l.state === "working" || l.state === "failed" || l.state === "read";
 
 /** A piece of work that one Bot gave another. `open`: until the last line it led to has ended. */
 export interface Task {
@@ -158,7 +161,7 @@ const lineOf = (r: Row): Line => ({
 	id: r["id"] as number, bot: r["bot"] as string, text: r["text"] as string, state: r["state"] as LineState, at: r["at"] as number,
 	session: r["session"] as string | null, after: r["after"] as number | null, upto: r["upto"] as number | null,
 	endedAt: r["ended_at"] as number | null, problem: r["problem"] === null ? null : JSON.parse(r["problem"] as string) as Problem, news: r["news"] as string | null,
-	from: { task: r["task"] as number | null, goal: r["goal"] as number | null, root: r["root"] as number | null }, post: r["post"] as number | null, heard: r["heard"] as number | null,
+	from: { task: r["task"] as number | null, goal: r["goal"] as number | null, root: r["root"] as number | null }, post: r["post"] as number | null, heard: r["heard"] as number | null, readIn: r["read_in"] as number | null,
 });
 const taskOf = (r: Row): Task => ({
 	id: r["id"] as number, step: r["step"] as string, goal: r["goal"] as number | null, root: r["root"] as number, by: r["by"] as string, line: r["line"] as number, bot: r["bot"] as string, title: r["title"] as string, task: r["task"] as string,
@@ -215,11 +218,11 @@ export class Lines {
 					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, bot TEXT NOT NULL, title TEXT NOT NULL, task TEXT NOT NULL, time TEXT NOT NULL, days TEXT NOT NULL, date TEXT,
 					state TEXT NOT NULL DEFAULT 'on', upto INTEGER NOT NULL, chat INTEGER NOT NULL DEFAULT 0) STRICT;
 				COMMIT;`);
-			// From before anything but the person could say a line, from before Bots worked together, and from before the team chat.
+			// From before anything but the person could say a line, from before Bots worked together, from before the team chat, and from before a Bot read one while it was at another.
 			const has = new Set((this.#db.prepare("PRAGMA table_info(line)").all() as Row[]).map((c) => c["name"]));
-			for (const [name, type] of [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"]] as const) if (!has.has(name)) this.#db.exec(`ALTER TABLE line ADD COLUMN ${name} ${type}`);
+			for (const [name, type] of [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"], ["read_in", "INTEGER"]] as const) if (!has.has(name)) this.#db.exec(`ALTER TABLE line ADD COLUMN ${name} ${type}`);
 			if (!(this.#db.prepare("PRAGMA table_info(schedule)").all() as Row[]).some((c) => c["name"] === "chat")) this.#db.exec("ALTER TABLE schedule ADD COLUMN chat INTEGER NOT NULL DEFAULT 0");
-			this.#db.exec("CREATE UNIQUE INDEX IF NOT EXISTS news_of_bot ON line (bot, news); CREATE INDEX IF NOT EXISTS line_of_task ON line (task) WHERE task IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_goal ON line (goal) WHERE goal IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_post ON line (post) WHERE post IS NOT NULL");
+			this.#db.exec("CREATE UNIQUE INDEX IF NOT EXISTS news_of_bot ON line (bot, news); CREATE INDEX IF NOT EXISTS line_of_task ON line (task) WHERE task IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_goal ON line (goal) WHERE goal IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_post ON line (post) WHERE post IS NOT NULL; CREATE INDEX IF NOT EXISTS line_read_in ON line (read_in) WHERE read_in IS NOT NULL");
 		} catch (e) {
 			this.#db.close();
 			if (/locked|busy/i.test(String(e))) throw new AlreadyRunningError();
@@ -266,22 +269,32 @@ export class Lines {
 		this.#whole(() => {
 			this.#db.prepare("UPDATE stretch SET knew = ? WHERE id = (SELECT session FROM line WHERE id = ?)").run(knew, id);
 			this.#db.prepare("UPDATE line SET state = 'done', upto = ?, ended_at = ?, problem = NULL WHERE id = ?").run(upto, at, id);
+			this.#withIt(id, "done", at);
 			if (!quiet) this.#answered(id, at);
 		});
 	}
 
 	/** See `stopped`. */
 	leave(id: number, upto: number, at: number): void {
-		this.#whole(() => { this.#db.prepare("UPDATE line SET state = 'stopped', upto = ?, ended_at = ?, problem = NULL WHERE id = ?").run(upto, at, id); this.#answered(id, at); });
+		this.#whole(() => { this.#db.prepare("UPDATE line SET state = 'stopped', upto = ?, ended_at = ?, problem = NULL WHERE id = ?").run(upto, at, id); this.#withIt(id, "stopped", at); this.#answered(id, at); });
 	}
 
 	drop(id: number): void {
-		this.#db.prepare("UPDATE line SET state = 'dropped' WHERE id = ?").run(id);
+		this.#db.prepare("UPDATE line SET state = 'dropped' WHERE id = ? OR read_in = ?").run(id, id);
 	}
 
-	/** Oldest first. `before`: only lines older than this one; `limit`: the newest so many of them. */
-	of(bot: string, { before = Number.MAX_SAFE_INTEGER, limit = -1 }: { readonly before?: number | undefined; readonly limit?: number | undefined } = {}): Line[] {
-		return (this.#db.prepare("SELECT * FROM line WHERE bot = ? AND id < ? AND state <> 'dropped' ORDER BY id DESC LIMIT ?").all(bot, before, limit) as Row[]).reverse().map(lineOf);
+	/** What the person has said and the Bot has not begun on, oldest first. */
+	unread(bot: string): Line[] { return (this.#db.prepare("SELECT * FROM line WHERE bot = ? AND state = 'queued' AND news IS NULL ORDER BY id").all(bot) as Row[]).map(lineOf); }
+	/** The Bot has read this one, and with it what was said in the team chat until then, while it was at that one. False: it is not such a line, or that is known. */
+	read(id: number, into: Line, text: string): boolean {
+		return this.#db.prepare("UPDATE line SET state = 'read', read_in = ?, heard = post WHERE id = ? AND bot = ? AND text = ? AND news IS NULL AND state = 'queued'").run(into.id, id, into.bot, text).changes > 0;
+	}
+	readIn(id: number): Line[] { return (this.#db.prepare("SELECT * FROM line WHERE read_in = ? AND state <> 'dropped' ORDER BY id").all(id) as Row[]).map(lineOf); }
+	#withIt(id: number, state: "done" | "stopped", at: number): void { this.#db.prepare("UPDATE line SET state = ?, ended_at = ? WHERE read_in = ? AND state = 'read'").run(state, at, id); }
+
+	/** Oldest first. `before`: only lines older than this one; `limit`: the newest so many of them; `own`: without those that were read while the Bot was at another. */
+	of(bot: string, { before = Number.MAX_SAFE_INTEGER, limit = -1, own = false }: { readonly before?: number | undefined; readonly limit?: number | undefined; readonly own?: boolean } = {}): Line[] {
+		return (this.#db.prepare(`SELECT * FROM line WHERE bot = ? AND id < ? AND state <> 'dropped'${own ? " AND read_in IS NULL" : ""} ORDER BY id DESC LIMIT ?`).all(bot, before, limit) as Row[]).reverse().map(lineOf);
 	}
 
 	stretch(id: string): Stretch | undefined {

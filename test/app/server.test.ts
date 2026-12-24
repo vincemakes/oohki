@@ -91,7 +91,7 @@ test("what cannot be a line is refused and nothing is kept", async () => {
 
 test("a card about something kept shows what it is about", async () => {
 	const said = "I never fly at night.", a = await connected((m) => lastIsResult(m) ? "ok" : lastSaid(m) === said ? { tool: "remember", input: { quote: said } } : { tool: "forget", input: { fact: 1 } }), p = await a.page();
-	await a.ask("say", { text: said }); const { id } = await a.ask("say", { text: "What else?" }); const card = await until(() => p.turns.get(id)?.steps.find((s) => s.card)); assert.equal(card.concerns, said);
+	await ended(p, (await a.ask("say", { text: said })).id); const { id } = await a.ask("say", { text: "What else?" }); const card = await until(() => p.turns.get(id)?.steps.find((s) => s.card)); assert.equal(card.concerns, said);
 	await a.ask("answer", { card: card.card!, yes: false }); assert.equal((await ended(p, id)).steps[0]!.state, "refused"); assert.equal(a.oohki.bots.facts("oohki").length, 1); await a.close();
 });
 
