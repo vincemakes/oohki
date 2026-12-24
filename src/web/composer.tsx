@@ -24,7 +24,7 @@ interface Props {
 	/** `put`: writes something where the person was writing. */
 	readonly above?: (text: string, put: (words: string) => void) => ReactNode;
 	/** Beside what is written. `wrong`: says below why something could not be. */
-	readonly beside?: (wrong: (why: string) => void) => ReactNode;
+	readonly beside?: ReactNode;
 }
 
 export function Composer({ id, known, label, send, stop, peeker, hint, above, beside }: Props): ReactNode {
@@ -58,7 +58,7 @@ export function Composer({ id, known, label, send, stop, peeker, hint, above, be
 					onChange={(e) => setText(e.target.value)}
 					// While an input method is composing, Enter picks a word and must not send.
 					onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); void off(); } }} />
-				{beside?.(setNotSent)}
+				{beside}
 				{/* Beside Send and never in its place: the second click of a double click would stop what the first has sent. */}
 				{stop && <button className="send stop" type="button" aria-label={t.stop} title={t.stop} disabled={known.link !== "open"} onClick={() => void stop().catch(() => {})}><i /></button>}
 				<button className="send" aria-label={t.send} title={t.send} disabled={!text.trim() || known.link !== "open"}><Icon name="send" /></button>

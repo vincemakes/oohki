@@ -1,92 +1,87 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { PageBot, PageModel, PageSource } from "../app/api.ts";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import type { PageBot, PageModel, PageOffer } from "../app/api.ts";
+import { Icon } from "./icons.tsx";
 import { ask, RefusedError, type Known } from "./live.ts";
+import { plain } from "./plain.ts";
 import { t } from "./texts.ts";
 
 const m = t.model;
-/** What Claude Code calls the model that nobody chose. */
-const calledFor = (source: string, model: string): string => source === "claude" && model === "default" ? m.usual : model;
+/** What Claude Code calls the model that the plan comes with. */
+const USUAL = "default";
+const nameOf = ({ id, name = id }: PageOffer): string => name === USUAL ? m.usual : plain(name);
 /** How hard it thinks. Nothing chosen has a word too. */
 const inEffort = (effort = ""): string => m.efforts[effort] ?? effort;
-export const inWords = ({ source, model, effort }: PageModel, { sources }: Known): string => [calledFor(source, model), effort && inEffort(effort), sources.find((s) => s.id === source)?.label].filter(Boolean).join(" \u00b7 ");
-/** Among the sources: none of its own. */
-const SHARE = "share";
+/** Which model it is, with its version where that is known, and how hard it thinks. */
+export const inShort = ({ source, model, effort }: PageModel, { sources }: Known): string => [nameOf(sources.find((s) => s.id === source)?.models?.find((x) => x.id === model) ?? { id: model }), effort && inEffort(effort)].filter(Boolean).join(" \u00b7 ");
+export const inWords = (now: PageModel, known: Known): string => [inShort(now, known), known.sources.find((s) => s.id === now.source)?.label].filter(Boolean).join(" \u00b7 ");
 
-/** A model of a place whose models are known, and how hard it thinks. */
-export type Runs = Pick<PageModel, "model" | "effort">;
-/** Among the models: the way to all that there is. */
-const MORE = "more\u2026";
-/** Both at hand, without a dialog. `whose`: named to who does not see where it stands. `means`: how far it goes. */
-export function Quick({ source, now, whose, means, off = false, pick, more }: { readonly source: PageSource; readonly now: Runs; readonly whose: string; readonly means?: string; readonly off?: boolean; readonly pick: (runs: Runs) => void; readonly more?: () => void }): ReactNode {
-	const { models = [], efforts } = source, all = models.includes(now.model) ? models : [now.model, ...models];
-	const some = all.map((x) => <option key={x} value={x}>{source.id === "claude" && x === "default" ? m.usualShort : x}</option>);
+/** `now`: what it runs on. `own`: whether it has that for itself; undefined where there is nobody whose model it could use. `whom`: for a Bot, for one on a card, or for all. */
+interface Runs { readonly known: Known; readonly now: PageModel | null; readonly own?: boolean | undefined; readonly whom: { readonly bot?: string; readonly card?: string; readonly name?: string } }
+
+/** Where a model comes from, which one, and how hard it thinks. What is chosen holds at once. The key is held here only, until it is handed over or this closes. */
+function Choose({ known, now, own, whom }: Runs): ReactNode {
+	const [source, setSource] = useState(now?.source ?? ""), [address, setAddress] = useState(now?.address), [key, setKey] = useState(""), [listed, setListed] = useState<readonly PageOffer[]>(), [wanted, setWanted] = useState<PageModel>(), [busy, setBusy] = useState(false), [wrong, setWrong] = useState(""), asked = useRef(0);
+	const from = known.sources.find((s) => s.id === source), at = from?.address === undefined ? {} : { address: address ?? from.address }, models = from?.models ?? listed;
+	// What was chosen is shown until it holds.
+	const held = wanted ?? now, there = held && held.source === source && (held.address ?? "") === (at.address ?? "").trim().replace(/\/+$/, "") ? held : undefined, offer = models?.find((x) => x.id === there?.model), efforts = offer?.efforts ?? [];
+	useEffect(() => setWanted(undefined), [now?.source, now?.address, now?.model, now?.effort]);
+	const why = (e: unknown): string => e instanceof RefusedError ? e.message : t.gone;
+	const see = async (): Promise<void> => {
+		const mine = ++asked.current;
+		setBusy(true); setWrong("");
+		try { const found = await ask("models", { source, ...at, ...(key ? { key } : {}) }); if (mine === asked.current) setListed(found.models); }
+		// That it wants a key is seen from the empty field.
+		catch (e) { if (mine === asked.current && !(e instanceof RefusedError && e.code === "no_key" && !key)) setWrong(why(e)); }
+		if (mine === asked.current) setBusy(false);
+	};
+	// With a key from before, or without need of one, its models are there at once.
+	useEffect(() => { if (from && at.address !== "") void see(); }, [source]);
+	/** What was listed is true only for this place and this key. */
+	const anew = (change: () => void): void => { asked.current++; change(); setListed(undefined); setBusy(false); setWrong(""); };
+	const hold = (model: PageOffer, effort: string | undefined): void => {
+		const runs: PageModel = { source, ...at, model: model.id, ...(effort && model.efforts?.includes(effort) ? { effort } : {}) };
+		setWanted(runs); setWrong("");
+		void ask("connect", { ...whom, ...runs, ...(key ? { key } : {}) }).then(() => setKey(""), (e: unknown) => { setWanted(undefined); setWrong(why(e)); });
+	};
 	return (
-		<span className="quick">
-			<label><select value={now.model} disabled={off} aria-label={m.modelOf(whose)} title={means} onChange={(e) => { if (e.target.value === MORE) more!(); else pick({ ...now, model: e.target.value }); }}>
-				{means ? <optgroup label={means}>{some}</optgroup> : some}{more && <option value={MORE}>{m.more}</option>}
-			</select></label>
-			{efforts && <label><select value={now.effort ?? ""} disabled={off} aria-label={m.effortOf(whose)} title={means} onChange={(e) => pick({ model: now.model, ...(e.target.value ? { effort: e.target.value } : {}) })}>
-				{["", ...efforts].map((x) => <option key={x} value={x}>{inEffort(x)}</option>)}
-			</select></label>}
-		</span>
+		<div className="choose">
+			<label className="field">{m.where}<select value={source} onChange={(e) => anew(() => { setSource(e.target.value); setAddress(undefined); setKey(""); })}>{!source && <option value="" disabled>{m.choose}</option>}{known.sources.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></label>
+			{from && from.key !== "none" && <div className="key" onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void see(); } }}>
+				{from.address !== undefined && <label className="field">{m.address}<input value={address ?? from.address} placeholder="https://" spellCheck={false} autoCapitalize="off" onChange={(e) => anew(() => setAddress(e.target.value))} /></label>}
+				<label className="field">{from.key === "needed" ? m.key : m.keyOptional}<input type="password" value={key} placeholder={m.keyHint} autoComplete="off" onChange={(e) => anew(() => setKey(e.target.value))} /></label>
+				<p className="small">{known.keysLast ? m.keyLasts : m.keyDoesNotLast}</p>
+				{!models && <button type="button" className="btn acc" disabled={busy} onClick={() => void see()}>{busy ? m.looking : m.see}</button>}
+			</div>}
+			{models && <label className="field">{m.which}<select value={there?.model ?? ""} disabled={!!wanted} onChange={(e) => hold(models.find((x) => x.id === e.target.value)!, there?.effort)}>
+				{!there && <option value="" disabled>{models.length ? m.choose : m.none}</option>}{there && !offer && <option value={there.model}>{plain(there.model)}</option>}
+				{models.map((x) => <option key={x.id} value={x.id}>{x.id === USUAL && x.name && x.name !== USUAL ? m.asUsual(plain(x.name)) : nameOf(x)}</option>)}</select></label>}
+			{offer && efforts.length > 0 && <label className="field">{m.effort}<select value={there?.effort ?? ""} disabled={!!wanted} onChange={(e) => hold(offer, e.target.value)}>{["", ...efforts].map((x) => <option key={x} value={x}>{inEffort(x)}</option>)}</select></label>}
+			{wrong && <p className="wrong" role="alert">{wrong}</p>}
+			{from?.key === "none" && <p className="small">{m.claude}</p>}
+			{own === false && <p className="small">{m.shares}</p>}
+			{own && whom.bot !== undefined && <button type="button" className="btn" onClick={() => { setWrong(""); void ask("share", { ...whom, bot: whom.bot! }).then(() => { if (known.model) { const { source: s, address: a } = known.model; anew(() => { setSource(s); setAddress(a); setKey(""); }); } }, (e: unknown) => setWrong(why(e))); }}>{m.share}</button>}
+		</div>
 	);
 }
 
-/** Beside what is written to a Bot: what it runs on. For the chief it is what all others run on that have nothing of their own. */
-export function RunsOn({ known, bot, chief, choose, wrong }: { readonly known: Known; readonly bot: PageBot; readonly chief: boolean; readonly choose: () => void; readonly wrong: (why: string) => void }): ReactNode {
-	const now = bot.model ?? known.model, source = known.sources.find((s) => s.id === now?.source), own = !chief || !!bot.model, [wanted, setWanted] = useState<Runs>();
-	// What was chosen is shown until it holds.
-	useEffect(() => setWanted(undefined), [now?.source, now?.model, now?.effort]);
-	if (!now || !source?.models) return <button type="button" className="quick" title={now ? m.modelOf(bot.name) : undefined} onClick={choose}>{now ? now.model : t.chooseModel}</button>;
-	const pick = (runs: Runs): void => {
-		setWanted(runs); wrong("");
-		void ask("connect", { ...(own ? { bot: bot.id } : {}), source: source.id, ...runs }).catch((e: unknown) => { setWanted(undefined); wrong(e instanceof RefusedError ? e.message : t.gone); });
-	};
-	return <Quick source={source} now={wanted ?? now} whose={bot.name} means={own ? m.only(bot.name) : m.all} off={!!wanted} pick={pick} more={choose} />;
+/** One button that says what somebody runs on, and opens where that is chosen. `means`: how far it goes. */
+export function RunsOn({ whose, means, ...runs }: Runs & { readonly whose: string; readonly means: string }): ReactNode {
+	const id = useId(), [open, setOpen] = useState(false), { now, known } = runs, says = now ? inShort(now, known) : t.chooseModel;
+	return <>
+		<button type="button" className="runs" popoverTarget={id} aria-expanded={open} aria-label={`${m.titleOf(whose)}: ${says}`} title={m.titleOf(whose)}><span>{says}</span><Icon name="settings" /></button>
+		<div id={id} popover="auto" role="dialog" aria-label={m.titleOf(whose)} className="pop" onToggle={(e) => { if (e.target === e.currentTarget) setOpen(e.newState === "open"); }}>{open && <><h2>{m.titleOf(whose)}</h2><p>{means}</p><Choose {...runs} /></>}</div>
+	</>;
 }
 
-/** `bot`: for this one only. The key is held here only, until it is handed over or this closes. */
+/** The same in the middle of the page. `bot`: for this one only. */
 export function ChooseModel({ known, bot, close }: { readonly known: Known; readonly bot?: PageBot | undefined; readonly close: () => void }): ReactNode {
-	const dialog = useRef<HTMLDialogElement>(null), now = bot ? bot.model : known.model;
-	const [source, setSource] = useState(now?.source ?? (bot ? SHARE : "")), [address, setAddress] = useState(now?.address), [key, setKey] = useState("");
-	const [models, setModels] = useState<readonly string[] | null>(null), [filter, setFilter] = useState(""), [model, setModel] = useState(""), [effort, setEffort] = useState(now?.effort ?? ""), [busy, setBusy] = useState(false), [wrong, setWrong] = useState("");
+	const dialog = useRef<HTMLDialogElement>(null), title = bot ? m.titleOf(bot.name) : m.title;
 	useEffect(() => { dialog.current!.showModal(); }, []);
-	const from = known.sources.find((s) => s.id === source), at = from?.address === undefined ? {} : { address: address ?? from.address };
-	/** What was listed is true only for this place and this key. */
-	const anew = (change: () => void): void => { change(); setModels(null); setModel(""); setWrong(""); };
-	const tryTo = async (what: () => Promise<void>): Promise<void> => {
-		setBusy(true); setWrong("");
-		try { await what(); } catch (e) { setWrong(e instanceof RefusedError ? e.message : t.gone); }
-		setBusy(false);
-	};
-	const next = (): Promise<void> => tryTo(source === SHARE ? async () => { await ask("share", { bot: bot!.id }); close(); } : models
-		? async () => { await ask("connect", { ...(bot ? { bot: bot.id } : {}), source, ...at, key, model, ...(from?.efforts && effort ? { effort } : {}) }); close(); }
-		: async () => { const found = (await ask("models", { source, ...at, key })).models; setModels(found); setModel(found.length === 1 ? found[0]! : found.includes(now?.model ?? "") ? now!.model : ""); });
-	const shown = (models ?? []).filter((x) => x.toLowerCase().includes(filter.trim().toLowerCase()));
 	return (
-		<dialog className="dlg" ref={dialog} onClose={close} aria-label={bot ? m.titleOf(bot.name) : m.title}>
-			<form onSubmit={(e) => { e.preventDefault(); void next(); }}>
-				<h2>{bot ? m.titleOf(bot.name) : m.title}</h2><p>{bot ? m.whyOf : m.why}</p>
-				<fieldset disabled={busy}>
-					<legend>{m.where}</legend>
-					{bot && <label className="pick"><input type="radio" name="source" checked={source === SHARE} onChange={() => anew(() => { setSource(SHARE); setKey(""); })} />{t.asOthers}{known.model && ` (${calledFor(known.model.source, known.model.model)})`}</label>}
-					{known.sources.map((s) => <label key={s.id} className="pick"><input type="radio" name="source" checked={s.id === source} onChange={() => anew(() => { setSource(s.id); setAddress(undefined); setKey(""); })} />{s.label}</label>)}
-				</fieldset>
-				{from?.key === "none" && <p className="small">{m.claude}</p>}
-				{from && from.key !== "none" && <>
-					{from.address !== undefined && <label className="field">{m.address}<input value={address ?? from.address} placeholder="https://" spellCheck={false} autoCapitalize="off" readOnly={busy} onChange={(e) => anew(() => setAddress(e.target.value))} /></label>}
-					<label className="field">{from.key === "needed" ? m.key : m.keyOptional}<input type="password" value={key} placeholder={m.keyHint} autoComplete="off" readOnly={busy} onChange={(e) => anew(() => setKey(e.target.value))} /></label>
-					<p className="small">{known.keysLast ? m.keyLasts : m.keyDoesNotLast}</p>
-				</>}
-				{models && <fieldset disabled={busy}>
-					<legend>{m.which}</legend>
-					{models.length > 8 && <input className="filter" value={filter} placeholder={m.filter} aria-label={m.filter} autoFocus onChange={(e) => setFilter(e.target.value)} />}
-					<div className="models">{shown.map((x) => <label key={x} className="pick"><input type="radio" name="model" checked={x === model} onChange={() => setModel(x)} />{calledFor(source, x)}</label>)}{!shown.length && <p className="small">{m.none}</p>}</div>
-					{from?.efforts && <label className="field">{m.effort}<select value={effort} onChange={(e) => setEffort(e.target.value)}>{["", ...from.efforts].map((x) => <option key={x} value={x}>{inEffort(x)}</option>)}</select></label>}
-				</fieldset>}
-				{wrong && <p className="wrong" role="alert">{wrong}</p>}
-				<footer><button type="button" className="btn" onClick={close}>{m.close}</button><button className="btn acc" disabled={busy || (source !== SHARE && !from) || (!!models && !model)}>{busy ? m.looking : source === SHARE ? m.share : models ? m.connect : m.see}</button></footer>
-			</form>
+		<dialog className="dlg" ref={dialog} onClose={close} aria-label={title}>
+			<h2>{title}</h2><p>{bot ? m.only(bot.name) : m.why}</p>
+			<Choose known={known} now={bot?.model ?? known.model} own={bot && !!bot.model} whom={bot ? { bot: bot.id } : {}} />
+			<footer><button type="button" className="btn acc" onClick={close}>{m.close}</button></footer>
 		</dialog>
 	);
 }

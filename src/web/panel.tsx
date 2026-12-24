@@ -7,7 +7,7 @@ import { Job, Swatches } from "./hire.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { ask, RefusedError, type Known } from "./live.ts";
 import { Made } from "./made.tsx";
-import { inWords } from "./model.tsx";
+import { inShort } from "./model.tsx";
 import { justNow, moodOf, news, when, type Mood } from "./mood.ts";
 import { plain } from "./plain.ts";
 import { wants } from "./said.ts";
@@ -151,7 +151,7 @@ function Look({ known, bot, chief, choose }: { readonly known: Known; readonly b
 			{wrong && <p role="alert">{wrong}</p>}
 			{!chief && <div className="field">{t.job}<output>{bot.job}</output></div>}
 			{!chief && <label className="field">{t.does}<textarea rows={3} value={does} maxLength={400} placeholder={t.doesHint} onChange={(e) => setDoes(e.target.value)} onBlur={() => save({})} onKeyDown={enter} /></label>}
-			<Head>{t.runsOn}</Head><Item icon={<Icon name="model" />} title={bot.model ? inWords(bot.model, known) : t.asOthers} more={bot.model ? "" : known.model ? inWords(known.model, known) : t.noModel} does={choose} />
+			<Head>{t.runsOn}</Head><Item icon={<Icon name="model" />} title={bot.model ?? known.model ? inShort((bot.model ?? known.model)!, known) : t.noModel} more={bot.model ? known.sources.find((s) => s.id === bot.model!.source)?.label ?? "" : t.asOthers} does={choose} />
 			{!chief && (sure
 				? <div className="sure"><p>{t.letGoSure(bot.name)}</p><Do what={async () => { setBusy(!(await ask("dismiss", { bot: bot.id })).ok); }}>{t.letGo}</Do><button className="btn" onClick={() => setSure(false)}>{t.cancel}</button>{busy && <p>{t.letGoBusy}</p>}</div>
 				: <button className="btn" onClick={() => setSure(true)}>{t.letGo}</button>)}

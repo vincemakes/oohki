@@ -113,7 +113,7 @@ export async function reach(bot: string, line: number): Promise<void> {
 
 function hear(e: LiveEvent): void {
 	const bots = heard(known.bots, e), chat = posted(known.chat, e);
-	if (e.type !== "state") { now(chat !== known.chat ? { bots, chat } : e.type === "model" ? { model: e.model } : e.type === "money" ? { money: e.money } : e.type === "room" ? { room: e.room } : e.type === "services" ? { services: e.services } : e.type === "skills" ? { skills: e.skills } : e.type === "goals" ? { goals: e.goals } : { bots }); return; }
+	if (e.type !== "state") { now(chat !== known.chat ? { bots, chat } : e.type === "model" ? { model: e.model } : e.type === "sources" ? { sources: e.sources } : e.type === "money" ? { money: e.money } : e.type === "room" ? { room: e.room } : e.type === "services" ? { services: e.services } : e.type === "skills" ? { skills: e.skills } : e.type === "goals" ? { goals: e.goals } : { bots }); return; }
 	const { type: _, ...rest } = e;
 	now({ ...rest, link: "open", bots, chat });
 }

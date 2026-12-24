@@ -85,11 +85,11 @@ export interface PageSource {
 	readonly label: string;
 	readonly key: "needed" | "optional" | "none";
 	readonly address?: string;
-	/** Its models, where they are always the same and need not be asked for; */
-	readonly models?: readonly string[];
-	/** and how hard they can be told to think, from the least to the most. */
-	readonly efforts?: readonly string[];
+	/** Its models, where they are known without asking. */
+	readonly models?: readonly PageOffer[];
 }
+/** A model that can be chosen. `name`: with its version, where the place says it. `efforts`: how hard it can be told to think, from the least to the most. */
+export interface PageOffer { readonly id: string; readonly name?: string; readonly efforts?: readonly string[] }
 /** What stays from line to line: the person's sentences the Bot keeps, the folders and sites that are open to it, and what it does at a set time. */
 export interface PageHolds {
 	readonly kept: readonly { readonly n: number; readonly quote: string; readonly note?: string }[];
@@ -151,6 +151,8 @@ export type LiveEvent =
 	| { readonly type: "bot"; readonly bot: PageWho }
 	| { readonly type: "left"; readonly bot: string }
 	| { readonly type: "model"; readonly model: PageModel }
+	/** Claude Code is another version now, with other models. */
+	| { readonly type: "sources"; readonly sources: readonly PageSource[] }
 	/** Something was spent, or the limit is another. */
 	| { readonly type: "money"; readonly money: PageMoney }
 	/** They take more or less of the computer, or may. */
@@ -160,14 +162,15 @@ export type LiveEvent =
 
 /** `bot`: whom it is for. Nobody named is the chief. */
 interface To { readonly bot?: string }
+/** On a goal's card that waits, the one of this name. It holds with the yes. */
+interface OnCard { readonly card?: string; readonly name?: string }
 export interface Requests {
 	"say": To & { readonly text: string };
 	/** Say it in the team chat, to whom it names. `goal`: it is asked for that one. */
 	"post": { readonly text: string; readonly goal?: number };
 	/** Of the team chat, what was there before. */
 	"posts": { readonly before: number };
-	/** `runs`: with a yes to a goal, what some of those who are in on it shall run on, by their names. */
-	"answer": To & { readonly card: string; readonly yes: boolean; readonly runs?: Readonly<Record<string, PageModel>> };
+	"answer": To & { readonly card: string; readonly yes: boolean };
 	"stop": To & { readonly line: number };
 	"drop": { readonly line: number };
 	"retry": To;
@@ -187,9 +190,9 @@ export interface Requests {
 	/** Which models a key opens. Nothing is kept yet. An absent key means the one already kept for this place. */
 	"models": { readonly source: string; readonly address?: string; readonly key?: string };
 	/** `bot`: for this one only. Nobody named: for all that have none of their own. */
-	"connect": To & PageModel & { readonly key?: string };
+	"connect": To & OnCard & PageModel & { readonly key?: string };
 	/** This Bot uses what the others use again. */
-	"share": { readonly bot: string };
+	"share": { readonly bot: string } & OnCard;
 	"limit": Limits;
 	"room": RoomLimits;
 	/** Connect a service, */
@@ -252,7 +255,7 @@ export interface Answers {
 	"close": { readonly ok: boolean };
 	"time": { readonly ok: boolean };
 	"files": { readonly ok: boolean };
-	"models": { readonly models: readonly string[] };
+	"models": { readonly models: readonly PageOffer[] };
 	"connect": { readonly ok: boolean };
 	"share": { readonly ok: boolean };
 	"limit": { readonly ok: boolean };

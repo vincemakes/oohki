@@ -3,13 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
-import { Bots, canBox, isNothing, LATE, MOST_FOR_GOAL, NoModelError, repoOf, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type Post, type Task, type Team, type Turn } from "../bot/index.ts";
+import { Bots, canBox, isNothing, LATE, MOST_FOR_GOAL, NoModelError, repoOf, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type Plan, type Post, type Task, type Team, type Turn } from "../bot/index.ts";
 import { claudeCode } from "../harness/claude.ts";
-import { claudeBot, EFFORTS, MODELS, type ClaudeBot } from "../harness/claude-bot.ts";
+import { claudeBot, MODELS, type ClaudeBot, type Model } from "../harness/claude-bot.ts";
 import { codex } from "../harness/codex.ts";
 import type { Harness } from "../harness/harness.ts";
 import { Works, type Look as Before, type Work } from "../harness/works.ts";
-import { COLOURS, type Answers, type Colour, type PageBot, type PageChat, type PageEnd, type PageFace, type PageFile, type PageFound, type PageGiven, type PageGoal, type PageHand, type PageHolds, type RoomLimits, type Limits, type PageModel, type PageMoney, type PageNamed, type PagePost, type PageRunning, type PageSource, type PageStep, type PageTask, type PageTime, type PageTurn, type PageWho, type PageWork } from "./api.ts";
+import { COLOURS, type Answers, type Colour, type PageBot, type PageChat, type PageEnd, type PageFace, type PageFile, type PageFound, type PageGiven, type PageGoal, type PageHand, type PageHolds, type RoomLimits, type Limits, type PageModel, type PageMoney, type PageNamed, type PageOffer, type PagePost, type PageRunning, type PageSource, type PageStep, type PageTask, type PageTime, type PageTurn, type PageWho, type PageWork } from "./api.ts";
 import type { Keys } from "./keys.ts";
 import { find, openers, thingsIn, titleOf, type Found, type Openers } from "./made.ts";
 import { CLAUDE, connection, isFree, listModels, ModelError, pageSources, placeOf } from "./models.ts";
@@ -30,8 +30,10 @@ const CHIEF = { id: "oohki", name: "Oohki", role: "You are the person's own assi
 type Look = Pick<PageFace, "does" | "colour"> & { readonly job?: string };
 /** `price`: as the service gave it when the model was chosen. */
 type Chosen = PageModel & { readonly window?: number; readonly price?: Price };
-/** `models`: of the Bots that have one of their own. `cast`: of those that a goal is just making, by name. */
-interface Settings { limits?: Limits; room?: RoomLimits; model?: Chosen; models?: Readonly<Record<string, Chosen>>; cast?: Readonly<Record<string, Chosen>>; services?: readonly Service[]; looks?: Readonly<Record<string, Look>> }
+/** Whom a model is for: nobody named is all that have none of their own; with a card, the one of this name on it. */
+export interface For { readonly bot?: string | undefined; readonly card?: string | undefined; readonly name?: string | undefined }
+/** `models`: of the Bots that have one of their own. `picks`: what the person chose on a goal's card that waits, by name; null is what the others use. `cast`: of those that a goal is just making. */
+interface Settings { limits?: Limits; room?: RoomLimits; model?: Chosen; models?: Readonly<Record<string, Chosen>>; picks?: { readonly card: string; readonly of: Readonly<Record<string, Chosen | null>> }; cast?: Readonly<Record<string, Chosen>>; services?: readonly Service[]; looks?: Readonly<Record<string, Look>> }
 
 /** So many lines back a line that waits is looked for. */
 const PENDING = 200;
@@ -60,6 +62,9 @@ export class Oohki {
 	readonly skills: Skills;
 	readonly #harnesses: readonly Harness[];
 	readonly #claude: ClaudeBot | null;
+	/** What Claude Code offers. */
+	#offers: readonly Model[] = MODELS;
+	readonly #choosers = new Set<() => void>();
 	/** Those that the person can open. */
 	readonly #sites: Sites;
 	readonly #serving = new Serving((bot, command, how) => this.bots.serve(bot, command, how));
@@ -107,7 +112,7 @@ export class Oohki {
 	}
 
 	/** Take up what was left when Oohki last ended. */
-	start(): void { this.bots.start(); this.works.start(); this.room.start(); }
+	start(): void { void this.#ask(); this.bots.start(); this.works.start(); this.room.start(); }
 	/** The works first: a Bot that is closed cannot be told of their end. */
 	async close(): Promise<void> { await this.room.close(); await this.works.close(); await this.#serving.close(); await this.bots.close(); await this.services.close(); this.spending.close(); }
 
@@ -173,7 +178,15 @@ export class Oohki {
 
 	/** Of every Bot that has none of its own. */
 	get model(): PageModel | null { return shown(this.#settings.model); }
-	get sources(): PageSource[] { return pageSources(this.#claude !== null); }
+	get sources(): PageSource[] { return pageSources(this.#claude && this.#offers); }
+	/** Another version of Claude Code has other models. */
+	async #ask(): Promise<void> {
+		const now = await this.#claude?.models().catch(() => undefined);
+		if (!now || JSON.stringify(now) === JSON.stringify(this.#offers)) return;
+		this.#offers = now;
+		for (const w of this.#choosers) w();
+	}
+	watchSources(w: () => void): () => void { this.#choosers.add(w); return () => { this.#choosers.delete(w); }; }
 	#chosen(bot: string): Chosen | undefined { return this.#settings.models?.[bot] ?? this.#settings.model; }
 
 	holds(bot: string): PageHolds {
@@ -202,14 +215,15 @@ export class Oohki {
 		return isFree(place) ? made : { ...made, ...this.spending.before({ bot, model: chosen.model, provider: place.source.provider, listed: chosen.price }, made.adapter!) };
 	}
 
-	async models(source: string, address: string | undefined, key: string | undefined): Promise<string[]> {
+	async models(source: string, address: string | undefined, key: string | undefined): Promise<readonly PageOffer[]> {
 		if (source === CLAUDE.id && this.#claude) {
 			const trouble = await this.#claude.trouble();
 			if (trouble) throw new ModelError(trouble.code, trouble.message);
-			return MODELS;
+			await this.#ask();
+			return this.#offers;
 		}
 		const place = placeOf(source, address);
-		return (await listModels(place, clean(key) ?? await this.#keys.get(place.account))).map((m) => m.id);
+		return (await listModels(place, clean(key) ?? await this.#keys.get(place.account))).map(({ id }) => ({ id }));
 	}
 
 	/** One that the chief finds. What was chosen for it on the card of a goal holds from its first line on. */
@@ -218,29 +232,40 @@ export class Oohki {
 		if (model) this.#keep({ ...this.#settings, cast });
 		return this.bots.list().find((b) => b.id === id)!;
 	}
-	/** Of Claude Code only: what it runs on elsewhere is looked up at the service first. */
-	#known({ source, model, effort }: PageModel): Chosen {
-		if (source !== CLAUDE.id || !this.#claude) throw new ModelError("no_source", "It cannot be chosen from here.");
-		if (!MODELS.includes(model)) throw new ModelError("no_model", `There is no model "${model}" there.`);
-		if (effort !== undefined && !EFFORTS.includes(effort)) throw new ModelError("no_effort", `It does not know the effort "${effort}".`);
-		return { source, model, ...(effort === undefined ? {} : { effort }) };
+	/** A goal's card that waits for the person, and the line it is in. */
+	#waiting(bot: string, card: string): { readonly line: number; readonly plan: Plan } | undefined {
+		for (const { id, steps } of this.bots.turns(bot, { limit: PENDING })) for (const s of steps) if (s.card === card && s.tool === "begin_goal" && s.state === "waiting") { const plan = this.#team.plan(s.input); return typeof plan === "string" ? undefined : { line: id, plan }; }
+		return undefined;
 	}
-	/** Answer a card. `runs`: what those who are in on the goal shall run on, by name. Returns who of them runs on something else now;
-	 *  one that the goal makes gets it when it is made, also after a crash. Undefined: the answer came too late. */
-	async answer(bot: string, card: string, yes: boolean, runs?: Readonly<Record<string, PageModel>>): Promise<string[] | undefined> {
-		const wanted = Object.entries(runs ?? {}).map(([name, model]) => [name.toLowerCase(), this.#known(model)] as const), { cast } = this.#settings;
-		if (yes && runs) this.#keep({ ...this.#settings, cast: Object.fromEntries(wanted) });
-		if (!await this.bots.answer(bot, card, yes)) { if (yes && runs) this.#keep({ ...this.#settings, cast: cast ?? {} }); return undefined; }
-		return yes ? this.bots.list().flatMap(({ id, name }) => { const model = wanted.find(([n]) => n === name.toLowerCase())?.[1]; if (!model || id === this.bot) return []; this.#choose(model, id); return [id]; }) : [];
+	/** What one who is in on it has of its own after the yes: as the person chose it on the card, else as it is now. */
+	#would(card: string | undefined, { name, bot }: Plan["team"][number]): Chosen | null {
+		const { picks, models } = this.#settings, picked = picks && picks.card === card ? picks.of[name.toLowerCase()] : undefined;
+		if (picked !== undefined) return picked;
+		return (bot === undefined ? undefined : models?.[bot]) ?? null;
+	}
+	/** Answer a card. Returns which Bots run on something else with it. Undefined: the answer came too late. */
+	async answer(bot: string, card: string, yes: boolean): Promise<string[] | undefined> {
+		const { cast } = this.#settings, team = (yes ? this.#waiting(bot, card)?.plan.team ?? [] : []).map((b) => ({ ...b, would: this.#would(card, b) }));
+		// Written down first: one that the goal makes gets it when it is made, also after a crash.
+		if (team.length) this.#keep({ ...this.#settings, cast: Object.fromEntries(team.flatMap((b) => b.would && b.bot === undefined ? [[b.name.toLowerCase(), b.would]] : [])) });
+		if (!await this.bots.answer(bot, card, yes)) { if (team.length) this.#keep({ ...this.#settings, cast: cast ?? {} }); return undefined; }
+		if (this.#settings.picks?.card === card) { const { picks: _, ...settings } = this.#settings; this.#keep(settings); }
+		return team.flatMap((b) => {
+			if (b.bot === undefined || JSON.stringify(shown(b.would)) === JSON.stringify(shown(this.#settings.models?.[b.bot]))) return [];
+			this.#choose(b.would ?? undefined, b.bot);
+			return [b.bot];
+		});
 	}
 
-	/** `bot`: for this one only. */
-	async connect(source: string, address: string | undefined, key: string | undefined, model: string, bot?: string, effort?: string): Promise<void> {
+	/** What was chosen, once it is sure that the place has it. A good key is kept. */
+	async #known({ source, address, model, effort }: PageModel, key: string | undefined): Promise<Chosen> {
 		if (source === CLAUDE.id && this.#claude) {
 			// Whether it is there and signed in, too.
-			await this.models(source, undefined, undefined);
-			this.#choose(this.#known({ source, model, ...(effort === undefined ? {} : { effort }) }), bot);
-			return;
+			const trouble = await this.#claude.trouble(), offer = this.#offers.find((o) => o.id === model);
+			if (trouble) throw new ModelError(trouble.code, trouble.message);
+			if (!offer) throw new ModelError("no_model", `There is no model "${model}" there.`);
+			if (effort !== undefined && !offer.efforts.includes(effort)) throw new ModelError("no_effort", `${offer.name} does not know the effort "${effort}".`);
+			return { source, model, ...(effort === undefined ? {} : { effort }) };
 		}
 		if (effort !== undefined) throw new ModelError("no_effort", "How hard it thinks cannot be chosen there.");
 		const place = placeOf(source, address), given = clean(key), id = model.trim();
@@ -248,7 +273,18 @@ export class Oohki {
 		const listed = (await listModels(place, given ?? await this.#keys.get(place.account))).find((m) => m.id === id);
 		if (!listed) throw new ModelError("no_model", `There is no model "${id}" there.`);
 		if (given) await this.#keys.set(place.account, given);
-		this.#choose({ source, model: id, ...(place.source.address === undefined ? {} : { address: place.at }), ...(listed.window ? { window: listed.window } : {}), ...(listed.price ? { price: listed.price } : {}) }, bot);
+		return { source, model: id, ...(place.source.address === undefined ? {} : { address: place.at }), ...(listed.window ? { window: listed.window } : {}), ...(listed.price ? { price: listed.price } : {}) };
+	}
+	/** Returns the line of the card, when it is for one on a card. */
+	async connect(model: PageModel, key?: string, whom: For = {}): Promise<number | undefined> { return this.#set(await this.#known(model, key), whom); }
+	/** What the others use. */
+	share(whom: For): number | undefined { return this.#set(undefined, whom); }
+	#set(model: Chosen | undefined, { bot, card, name = "" }: For): number | undefined {
+		if (card === undefined) { this.#choose(model, bot); return undefined; }
+		const waits = this.#waiting(bot ?? this.bot, card), { picks } = this.#settings, who = name.toLowerCase();
+		if (!waits?.plan.team.some((b) => b.name.toLowerCase() === who)) throw new ModelError("late", "This card does not wait any more.");
+		this.#keep({ ...this.#settings, picks: { card, of: { ...(picks?.card === card ? picks.of : {}), [who]: model ?? null } } });
+		return waits.line;
 	}
 
 	/** Undefined for a Bot: what the others use. */
@@ -258,7 +294,6 @@ export class Oohki {
 		// Claude Code remembers what it was told, and nothing of what was said to a model meanwhile.
 		this.bots.reconnected([...before].flatMap(([id, was]) => { const now = this.#chosen(id)?.source; return was !== now && (was === CLAUDE.id || now === CLAUDE.id) ? [id] : []; }));
 	}
-	share(bot: string): void { this.#choose(undefined, bot); }
 
 	get money(): PageMoney {
 		const used = this.bots.list().flatMap((b) => this.#chosen(b.id) ?? []).filter((c) => c.source !== CLAUDE.id && !c.price && !isPriced(c.model) && !isFree(placeOf(c.source, c.address)));
@@ -415,7 +450,7 @@ export class Oohki {
 		return goes === undefined ? undefined : { said: goes, goes, ...(how === "alone" || how === "over" ? { byItself: how } : {}) };
 	}
 	/** What a card to begin a goal asks for, and how one stood when it was ended. */
-	#aim(bot: string, { tool, input, state }: Turn["steps"][number]): Pick<PageStep, "plan" | "ended" | "sets"> {
+	#aim(bot: string, { tool, input, state, card }: Turn["steps"][number]): Pick<PageStep, "plan" | "ended" | "sets"> {
 		if (tool === "schedule" && state === "waiting") {
 			const plan = this.bots.times.plan(bot, input);
 			if (typeof plan === "string") return {};
@@ -424,7 +459,7 @@ export class Oohki {
 		}
 		if (tool === "begin_goal" && state === "waiting") {
 			const plan = this.#team.plan(input), colours = typeof plan === "string" ? [] : this.#free(plan.team.length);
-			return typeof plan === "string" ? {} : { plan: { title: plan.title, what: plan.what, doneWhen: plan.doneWhen, most: MOST_FOR_GOAL, hours: plan.hours, sites: plan.sites, repos: plan.repos.map((r) => this.uploads.known(r) ?? { name: r }), folders: plan.folders.map((f) => this.bots.place(bot, f).shown), team: plan.team.map(({ name, does, bot }) => { const own = bot === undefined ? null : shown(this.#settings.models?.[bot]); return { name, job: bot === undefined ? name : this.who(bot).job, does, colour: bot === undefined ? colours.shift()! : this.who(bot).colour, fresh: !bot, ...(own ? { model: own } : {}) }; }) } };
+			return typeof plan === "string" ? {} : { plan: { title: plan.title, what: plan.what, doneWhen: plan.doneWhen, most: MOST_FOR_GOAL, hours: plan.hours, sites: plan.sites, repos: plan.repos.map((r) => this.uploads.known(r) ?? { name: r }), folders: plan.folders.map((f) => this.bots.place(bot, f).shown), team: plan.team.map((b) => { const { name, does, bot } = b, own = shown(this.#would(card, b)); return { name, job: bot === undefined ? name : this.who(bot).job, does, colour: bot === undefined ? colours.shift()! : this.who(bot).colour, fresh: !bot, ...(own ? { model: own } : {}) }; }) } };
 		}
 		const g = tool === "end_goal" && state === "done" ? this.#team.goal(Number(input["goal"])) : undefined;
 		return g?.checks ? { ended: this.#end(g) } : {};
@@ -478,7 +513,7 @@ export class Oohki {
 
 /** Which word of its input says what a step of Claude Code's is about. */
 const OF_CLAUDE: Readonly<Record<string, string>> = { search_web: "query", helper: "title", reach: "host", use_tool: "tool" };
-const shown = (chosen: Chosen | undefined): PageModel | null => chosen ? { source: chosen.source, model: chosen.model, ...(chosen.address ? { address: chosen.address } : {}), ...(chosen.effort ? { effort: chosen.effort } : {}) } : null;
+const shown = (chosen: Chosen | null | undefined): PageModel | null => chosen ? { source: chosen.source, model: chosen.model, ...(chosen.address ? { address: chosen.address } : {}), ...(chosen.effort ? { effort: chosen.effort } : {}) } : null;
 
 /** The tools that are about one file or folder. */
 const PLACED = new Set(["read_file", "write_file", "edit_file", "open_folder", "try_page"]);

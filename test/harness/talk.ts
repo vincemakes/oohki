@@ -11,6 +11,13 @@ const address = (s: Step): string | undefined => s["site"] ? `https://${s["site"
 const args = process.argv.slice(2), home = process.env["HOME"]!, at = (name: string): string => path.join(home, name), has = (flag: string): string | undefined => { const i = args.indexOf(flag); return i < 0 ? undefined : args[i + 1]; };
 const send = (message: object): void => { fs.writeSync(1, `${JSON.stringify(message)}\n`); }, note = (name: string, what: unknown): void => fs.appendFileSync(at(name), `${JSON.stringify(what)}\n`);
 if (args[0] === "auth") { console.log(JSON.stringify({ loggedIn: !fs.existsSync(at("signed-out")) })); process.exit(0); }
+// Without a conversation it is only asked what it offers.
+if (!has("--session-id") && !has("--resume")) {
+	const hard = { supportsEffort: true, supportedEffortLevels: ["low", "medium", "high", "xhigh", "max"] }, one = (value: string, resolvedModel: string, displayName: string, more: object = hard) => ({ value, resolvedModel, displayName, description: "x", ...more });
+	const models = fs.existsSync(at("models.json")) ? JSON.parse(fs.readFileSync(at("models.json"), "utf8")) : [one("default", "claude-opus-5-5", "Default (recommended)"), one("opus", "claude-opus-5-5", "Opus 5.5"), one("sonnet", "claude-sonnet-5-5", "Sonnet 5.5"), one("fable", "claude-fable-5-1", "Fable 5.1"), one("claude-haiku-4-5", "claude-haiku-4-5", "Haiku 4.5", {})];
+	process.stdin.setEncoding("utf8").on("end", () => process.exit(0)).on("data", (s: string) => { const m = JSON.parse(s); note("asked", m.request); send({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: { models } } }); });
+	await new Promise(() => {});
+}
 note("calls.jsonl", { args, cwd: process.cwd(), env: process.env, pid: process.pid, role: fs.readFileSync(has("--append-system-prompt-file")!, "utf8") }); note("settings.jsonl", JSON.parse(has("--settings")!));
 
 const id = has("--resume") ?? has("--session-id")!, file = at(`session-${id}`);

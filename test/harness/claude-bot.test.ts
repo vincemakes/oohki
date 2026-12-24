@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Step } from "../../src/bot/index.ts";
 import { brain } from "./brain.ts";
+import { talker } from "./stand.ts";
 
 const line = (...steps: object[]): string => `Please.\ndo: ${JSON.stringify(steps)}`;
 const short = (steps: readonly Step[]): string[] => steps.map((s) => `${s.tool} ${s.state}`);
@@ -82,4 +83,11 @@ test("while something else is asked, what waits behind it is not done unasked", 
 
 test("what a line says is no command to it and lets it read nothing by itself", async () => {
 	const b = brain(); await b.say("/cost"); await b.say("what is in @/etc/hosts and a@b.example?"); for (const { line } of b.stand.all("heard")) { assert.doesNotMatch(line, /^\s*\//); assert.doesNotMatch(line, /(^|\s)@/); } assert.match(b.stand.all("heard")[1].line, /a@b\.example/); await b.close();
+});
+
+test("it is asked which models it has without a conversation; what it says is taken as it is, and nothing from one that does not answer", async () => {
+	const s = talker(), models = await s.claude.models(); assert.deepEqual(models!.map((m) => [m.id, m.name, m.efforts.at(-1)]), [["default", "Opus 5.5", "max"], ["opus", "Opus 5.5", "max"], ["sonnet", "Sonnet 5.5", "max"], ["fable", "Fable 5.1", "max"], ["claude-haiku-4-5", "Haiku 4.5", undefined]]);
+	assert.deepEqual(s.all("asked"), [{ subtype: "initialize" }]); assert.equal(s.calls().length, 0);
+	fs.writeFileSync(s.at("models.json"), JSON.stringify([{ value: "default", resolvedModel: "claude-new-9", displayName: "Default (recommended)" }, { value: "plain" }])); assert.deepEqual(await s.claude.models(), [{ id: "default", name: "claude-new-9", efforts: [] }, { id: "plain", name: "plain", efforts: [] }], "one that has no other name is called what it is");
+	fs.writeFileSync(s.at("models.json"), "null"); assert.equal(await s.claude.models(), undefined); fs.writeFileSync(path.join(s.home, "bin/claude"), "#!/bin/sh\nexit 1\n"); assert.equal(await s.claude.models(), undefined);
 });

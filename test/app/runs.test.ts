@@ -10,12 +10,22 @@ const CLAUDE = { source: "claude", model: "default" };
 
 test("one Bot runs on Claude Code, the others on the model of all; it stays so, and can be taken back", async () => {
 	const s = talker(), a = await connected((m) => `the model heard: ${lastSaid(m)}`, { claude: s.claude }), p = await a.page(), { id: bot } = await a.ask("hire", { name: "Builder", does: "Builds.", colour: "blue" });
-	assert.deepEqual(p.state().sources.at(-1), { id: "claude", label: "Claude Code, on your own plan", key: "none", models: ["default", "opus", "sonnet", "haiku", "fable"], efforts: ["low", "medium", "high", "xhigh", "max"] }); assert.deepEqual((await a.ask("models", { source: "claude" })).models, ["default", "opus", "sonnet", "haiku", "fable"]);
+	const { models } = await a.ask("models", { source: "claude" }), { models: _, ...claude } = p.state().sources.at(-1)!; assert.deepEqual(claude, { id: "claude", label: "Claude Code, on your own plan", key: "none" });
+	assert.deepEqual(models.map((x) => [x.id, x.name, x.efforts!.length]), [["default", "Opus 5.5", 5], ["opus", "Opus 5.5", 5], ["sonnet", "Sonnet 5.5", 5], ["fable", "Fable 5.1", 5], ["claude-haiku-4-5", "Haiku 4.5", 0]]);
 	const say = async (text: string, to?: string) => (await ended(p, (await a.ask("say", { ...(to ? { bot: to } : {}), text })).id)).reply; assert.equal(await say("My name is Ada.", bot), "the model heard: My name is Ada.");
 	assert.equal((await a.ask("connect", { bot, ...CLAUDE, model: "sonnet" })).ok, true); await until(() => p.events.some((e) => e.type === "bot" && e.bot.model?.model === "sonnet")); assert.equal(a.oohki.model!.source, "other"); assert.equal(await say("Who am I?", bot), "I heard: Who am I?"); assert.equal(await say("And you?"), "the model heard: And you?");
 	const [call] = s.calls(); assert.equal(call!.args[call!.args.indexOf("--model") + 1], "sonnet"); assert.match(call!.role!, /You are Builder\./); assert.match(call!.role!, /They: My name is Ada\./, "it begins with what was said to the model"); await a.close();
 	const again = await app({ home: a.home, keys: a.keys, claude: s.claude }), q = await again.page(); assert.deepEqual(q.state().bots.map((b) => b.model), [null, { source: "claude", model: "sonnet" }]);
 	assert.equal((await again.ask("share", { bot })).ok, true); await until(() => q.events.some((e) => e.type === "bot" && e.bot.id === bot && e.bot.model === null)); assert.equal(again.oohki.who(bot).model, null); await again.close();
+});
+
+test("what Claude Code offers is as it says itself: after an update the page has the new versions, and what was chosen by a short name is the newest", async () => {
+	const s = talker(), a = await app({ claude: s.claude }), p = await a.page(), sources = () => p.events.flatMap((e) => e.type === "sources" ? [e.sources.at(-1)!.models!.map((x) => x.name)] : []), hard = { supportedEffortLevels: ["low", "high"] };
+	await a.ask("models", { source: "claude" }); assert.ok((await a.ask("connect", { ...CLAUDE, model: "opus", effort: "max" })).ok); const before = sources().length;
+	fs.writeFileSync(s.at("models.json"), JSON.stringify([{ value: "default", resolvedModel: "claude-opus-5-6", displayName: "Default (recommended)", ...hard }, { value: "opus", resolvedModel: "claude-opus-5-6", displayName: "Opus 5.6", ...hard }, { value: 7 }, "x"]));
+	await a.ask("models", { source: "claude" }); await until(() => sources().length === before + 1); assert.deepEqual(sources().at(-1), ["Opus 5.6", "Opus 5.6"]); await a.ask("models", { source: "claude" }); assert.equal(sources().length, before + 1, "nothing is said when nothing is new"); assert.equal(a.oohki.model!.model, "opus");
+	assert.equal((await a.ask("connect", { ...CLAUDE, model: "sonnet" })).error!.code, "no_model"); assert.equal((await a.ask("connect", { ...CLAUDE, model: "opus", effort: "max" })).error!.code, "no_effort");
+	fs.writeFileSync(s.at("models.json"), "[]"); await a.ask("models", { source: "claude" }); assert.deepEqual(a.oohki.sources.at(-1)!.models!.map((x) => x.name), ["Opus 5.6", "Opus 5.6"], "it said nothing, so what is known stays"); assert.equal(s.calls().length, 0, "no conversation began for any of this"); await a.close();
 });
 
 test("the chief too, and every Bot that has nothing of its own; a line that waited for a model goes on with it", async () => {

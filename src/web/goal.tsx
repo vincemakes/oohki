@@ -1,12 +1,12 @@
 // What several Bots do together: a goal before the yes, while they work on it and at its end, and the tasks they give each other.
-import { useState, useSyncExternalStore, type ReactNode } from "react";
-import type { PageEnd, PageGiven, PageGoal, PageModel, PagePlan, PageTask, PageTurn } from "../app/api.ts";
+import { useSyncExternalStore, type ReactNode } from "react";
+import type { PageEnd, PageGiven, PageGoal, PagePlan, PageTask, PageTurn } from "../app/api.ts";
 import { Do, isSpent, Said } from "./chat.tsx";
 import { Job } from "./hire.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { ask, look, watch } from "./live.ts";
 import { Made, Named } from "./made.tsx";
-import { Quick } from "./model.tsx";
+import { RunsOn } from "./model.tsx";
 import { when } from "./mood.ts";
 import { plain } from "./plain.ts";
 import { t } from "./texts.ts";
@@ -26,28 +26,21 @@ const Conditions = ({ of, marks = [], names = [] }: { readonly of: readonly stri
 	<ul className="conditions">{of.map((c, i) => { const m = marks[i], file = names.find((n) => n.said === m?.file), icon: IconName = m ? m.met ? "check" : "wrong" : "aim"; return <li key={i} className={m && !m.met ? "not" : ""}><Icon name={icon} /><span>{plain(c)}{m && <small>{m.met ? "" : `${t.goal.notMet} `}{plain(m.how)}{m.file && <> {file ? <Named of={file}><code>{plain(m.file)}</code></Named> : <code>{plain(m.file)}</code>}</>}</small>}</span></li>; })}</ul>
 );
 
-/** What was chosen on a card that waits, also when the person has looked at something else meanwhile. */
-const cast = new Map<string, Readonly<Record<string, PageModel>>>();
 /** Before it begins: what is wanted, how one will know, who does it and on what, and how far a yes goes. */
 export function Aim({ plan, card, bot, name }: { readonly plan: PagePlan; readonly card: string; readonly bot: string; readonly name: string }): ReactNode {
-	const g = t.goal, { model, sources } = useSyncExternalStore(watch, look), [runs, setRuns] = useState(cast.get(card) ?? {});
-	const on = (b: PagePlan["team"][number]): ReactNode => {
-		const now = runs[b.name] ?? b.model ?? model, source = sources.find((s) => s.id === now?.source);
-		if (!now || !source) return null;
-		return source.models ? <Quick source={source} now={now} whose={plain(b.name)} pick={(r) => { const all = { ...runs, [b.name]: { source: source.id, ...r } }; cast.set(card, all); setRuns(all); }} /> : <small className="on">{plain(now.model)}</small>;
-	};
+	const g = t.goal, known = useSyncExternalStore(watch, look);
 	return (
 		<div className="card aim">
 			<header><b>{g.asks(name)}<small>{plan.hours === null ? g.means(plan.most) : g.meansFor(plan.hours)}</small></b><em className="ask">{t.needsYou}</em></header>
 			<div className="body">
 				<p><b>{plain(plan.title)}</b></p><p>{plain(plan.what)}</p>
 				<h4>{g.reached}</h4><Conditions of={plan.doneWhen} />
-				<h4>{g.who}</h4><ul className="crew">{plan.team.map((b) => <li key={b.name} className={b.colour}><oohki-avatar size={22} /><span><span className="member"><b>{plain(b.name)}</b><Job of={b} />{b.fresh && <em>{g.fresh}</em>}{on(b)}</span><small>{plain(b.does) || t.doesNothing}</small></span></li>)}</ul>
+				<h4>{g.who}</h4><ul className="crew">{plan.team.map((b) => <li key={b.name} className={b.colour}><oohki-avatar size={22} /><span><span className="member"><b>{plain(b.name)}</b><Job of={b} />{b.fresh && <em>{g.fresh}</em>}<RunsOn known={known} now={b.model ?? known.model} own={!!b.model} whose={plain(b.name)} means={t.model.only(plain(b.name))} whom={{ bot, card, name: b.name }} /></span><small>{plain(b.does) || t.doesNothing}</small></span></li>)}</ul>
 				{plan.folders.length > 0 && <><h4>{g.folders}</h4><ul className="conditions">{plan.folders.map((f) => <li key={f}><Icon name="folder" /><span>{plain(f)}</span></li>)}</ul><p><small>{g.foldersWhy}</small></p></>}
 				{plan.sites.length > 0 && <><h4>{g.sites}</h4><p>{plan.sites.map(plain).join(", ")}<br /><small>{g.sitesWhy}</small></p></>}
 				{plan.repos.length > 0 && <><h4>{g.repos}</h4><ul className="conditions">{plan.repos.map((r) => <li key={r.name}><Icon name="send" /><span>{plain(r.name)}{r.isPrivate !== undefined && <small>{r.isPrivate ? g.isPrivate : g.isPublic}</small>}</span></li>)}</ul><p><small>{g.reposWhy}</small></p></>}
 			</div>
-			<footer><Do acc what={() => ask("answer", { bot, card, yes: true, runs })}>{t.yes}</Do><Do what={() => ask("answer", { bot, card, yes: false })}>{t.no}</Do></footer>
+			<footer><Do acc what={() => ask("answer", { bot, card, yes: true })}>{t.yes}</Do><Do what={() => ask("answer", { bot, card, yes: false })}>{t.no}</Do></footer>
 		</div>
 	);
 }

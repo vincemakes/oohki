@@ -206,15 +206,14 @@ const en = {
 		view: "View", ended: "Oohki has ended", endedMore: "Something went wrong. Open it again: whatever it was doing goes on from where it was." },
 	model: {
 		title: "Choose a model", why: "Oohki has no model of its own. You bring one, and pay its service directly.",
-		where: "Where it comes from", address: "Address", key: "Key", keyOptional: "Key, if it wants one", keyHint: "Leave empty to use the one you gave before",
-		keyLasts: "The key goes into your Mac’s keychain. It is sent to this service and nowhere else.", share: "Use the same", keyDoesNotLast: "The key is kept until Oohki ends. It is sent to this service and nowhere else.",
-		titleOf: (name: string) => `What ${name} runs on`, whyOf: "It can have a model of its own.",
-		usual: "The one your plan comes with", claude: "Claude Code runs on this computer as you installed it, with the sign-in you have there. What it does counts against your plan. Its steps and questions are shown here.",
-		usualShort: "Plan default", effort: "How hard it thinks", more: "More\u2026", modelOf: (name: string) => `What ${name} runs on`, effortOf: (name: string) => `How hard ${name} thinks`,
-		only: (name: string) => `For ${name} only`, all: "For every Bot without one of its own",
+		where: "Provider", which: "Model", effort: "Effort", choose: "Choose\u2026", address: "Address", key: "Key", keyOptional: "Key, if it wants one", keyHint: "Empty: the one from before",
+		keyLasts: "The key goes into your Mac’s keychain. It is sent to this service and nowhere else.", keyDoesNotLast: "The key is kept until Oohki ends. It is sent to this service and nowhere else.",
+		titleOf: (name: string) => `What ${name} runs on`, only: (name: string) => `For ${name} only`, all: "For every Bot without one of its own",
+		shares: "So far it runs on what the others use.", share: "Use what the others use",
+		usual: "Plan default", asUsual: (name: string) => `${name} (plan default)`, claude: "Claude Code, as you installed it and signed in. It counts against your plan.",
 		/** The first: nothing is chosen. */
-		efforts: { "": "Default effort", low: "Low effort", medium: "Medium effort", high: "High effort", xhigh: "Extra high effort", max: "Max effort" } as Readonly<Record<string, string>>,
-		see: "See its models", looking: "Asking…", which: "Model", filter: "Filter", none: "No model with that name.", connect: "Use this model", close: "Close",
+		efforts: { "": "Default", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" } as Readonly<Record<string, string>>,
+		see: "See its models", looking: "Asking…", none: "It offers none", close: "Done",
 	},
 };
 export const t = en;
