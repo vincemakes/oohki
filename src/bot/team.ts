@@ -68,6 +68,8 @@ export interface Hub {
 	readonly end: (line: Line) => void;
 	readonly changed: (line: number) => void;
 	readonly agreed: (session: string, call: string) => boolean;
+	/** Every site is open. Then none has to be named. */
+	readonly web: () => boolean;
 	/** Whether this is a file that the Bot can reach. */
 	readonly isFile: (bot: string, given: string) => boolean;
 	/** A folder of the person's as the Bot wrote it, or why it is never opened. */
@@ -322,7 +324,7 @@ export class Team {
 						done_when: { type: "array", items: { type: "string" }, description: `Up to ${MOST_CONDITIONS} conditions, each one that can be checked.` },
 						team: { type: "array", items: { type: "object", required: ["name"], additionalProperties: false, properties: { name: string("Of a Bot there is, or a new one: its job, in a word if it can be."), does: string("Of a new one: what it is there for, also after this goal."), ...(this.#with.runs ? RUNS : {}) } }, description: "As few as it takes, without you. One of them checks and does not only make." },
 						hours: number("Only when they gave a time for it: how long you all go on without them. Then there is no limit to the tasks."),
-						sites: { type: "array", items: { type: "string" }, description: "What is read or loaded from again and again, such as registry.npmjs.org. After the yes these are not asked for." },
+						...(this.#hub.web() ? {} : { sites: { type: "array", items: { type: "string" }, description: "What is read or loaded from again and again, such as registry.npmjs.org. After the yes these are not asked for." } }),
 						folders: { type: "array", items: { type: "string" }, description: "Folders of theirs, from ~ or /, that you all have to read in for it. After the yes these are open to all of you until it ends: do not ask for them one by one before." },
 						...(this.#with.repos ? { repos: { type: "array", items: { type: "string" }, description: "GitHub repositories, owner/name, that they named for what is made. After the yes you all upload there without asking." } } : {}),
 					},

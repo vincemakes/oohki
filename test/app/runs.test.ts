@@ -37,7 +37,7 @@ test("the person says it and the chief puts a Bot on it, itself too; what there 
 });
 
 test("the chief too, and every Bot that has nothing of its own; a line that waited for a model goes on with it", async () => {
-	const s = talker(), a = await app({ claude: s.claude }), p = await a.page(), { id } = await a.ask("say", { text: `Look.\n${todo({ write: "a.txt" }, { search: "trains" }, { helper: [] }, { run: "get", net: "example.com" }, { tool: "Skill", input: { skill: "x" } }, { says: "Done." })}` }); await until(() => p.turns.get(id)?.state === "failed");
+	const s = talker(), a = await app({ claude: s.claude }), p = await a.page(); await a.ask("web", { on: false }); const { id } = await a.ask("say", { text: `Look.\n${todo({ write: "a.txt" }, { search: "trains" }, { helper: [] }, { run: "get", net: "example.com" }, { tool: "Skill", input: { skill: "x" } }, { says: "Done." })}` }); await until(() => p.turns.get(id)?.state === "failed");
 	assert.equal((await a.ask("connect", CLAUDE)).ok, true); const card = await until(() => p.turns.get(id)?.steps.find((x) => x.card)); assert.deepEqual([card.tool, card.place], ["reach", "example.com"]); await a.ask("answer", { card: card.card!, yes: true });
 	const done = await ended(p, id); assert.equal(done.reply, "Done."); assert.deepEqual(done.steps.map((x) => [x.tool, x.place]), [["write_file", "a.txt"], ["search_web", "trains"], ["helper", "help"], ["run", undefined], ["reach", "example.com"], ["use_tool", "Skill"]]); assert.ok(!s.calls()[0]!.args.includes("--model")); await a.close();
 });

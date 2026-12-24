@@ -194,8 +194,8 @@ export class Oohki {
 	watchSources(w: () => void): () => void { this.#choosers.add(w); return () => { this.#choosers.delete(w); }; }
 	#chosen(bot: string): Chosen | undefined { return this.#settings.models?.[bot] ?? this.#settings.model; }
 
-	/** Whether every site is open to every Bot, without a card for each. What is on this computer or in its network is not a site. */
-	get web(): boolean { return this.#settings.web === true; }
+	/** Whether every site is open to every Bot, without a card for each: until the person shuts it. What is on this computer or in its network is not a site. */
+	get web(): boolean { return this.#settings.web !== false; }
 	/** What waits for a site when it is opened goes on. */
 	async openWeb(on: boolean): Promise<void> {
 		this.#keep({ ...this.#settings, web: on });

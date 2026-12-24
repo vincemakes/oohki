@@ -43,7 +43,7 @@ const en = {
 		guessed: (models: string, read: number, written: number) => `The price of ${models} is not known here. A million tokens are counted as $${read} when read and $${written} when written.`,
 		mostMemory: "Most memory", mostDisk: "Most disk", takes: (gb: number) => `${gb} GB now`,
 		room: "For all Bots together: what they run, and what they keep in Oohki\u2019s folder. Over the memory the largest command is ended, over the disk every command that still writes.",
-		web: "Any website without asking", webMore: "Your Bots read every public page and download from it. Whatever they can read could be sent there. Your folders, uploads and services are still asked for.",
+		web: "Any website without asking", webMore: "Your Bots read every public page and download from it. Whatever they can read could be sent there. Commands with the internet can also reach other devices in your network. Your folders, uploads and services are still asked for.",
 		login: "Open when you log in", loginMore: "It waits in the Dock and opens no window by itself.", loginAsks: "Your Mac has this switched off. Allow Oohki in System Settings, General, Login Items.", loginRefused: "Your Mac did not take it. You can add Oohki yourself in System Settings, General, Login Items." },
 	local: "Local", you: "You", on: "On it:", sayHi: "Say what you need",
 	/** What it waits for, in a few words. */

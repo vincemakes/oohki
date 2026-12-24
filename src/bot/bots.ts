@@ -180,7 +180,7 @@ export class Bots {
 		this.#store = new SessionStore(path.join(this.#home, "sessions"));
 		this.#service = createSessionService({ store: this.#store, open: (id) => this.#open(id) });
 		this.team = options.team && new Team(options.team, {
-			home: this.#home, lines: this.#lines, now: this.#now, zone: this.#zone, bots: () => this.list(), turn: (line) => this.#turn(line), changed: (line) => this.#changed(line), agreed: (session, call) => this.agreed(session, call),
+			home: this.#home, lines: this.#lines, now: this.#now, zone: this.#zone, bots: () => this.list(), turn: (line) => this.#turn(line), changed: (line) => this.#changed(line), agreed: (session, call) => this.agreed(session, call), web: () => this.#web,
 			came: (line) => { this.#changed(line.id); this.#wake(line.bot); }, end: (line) => this.#end(line), isFile: (bot, given) => { const at = this.reaches(bot, given); return !!at && fs.existsSync(at.full) && fs.statSync(at.full).isFile(); },
 			folder: (bot, given) => { const r = this.#reachOf(bot), never = r.isMine(given) ? "It is one that you work in. Copy what the others need into the folder of the goal, once it is begun." : r.never(given); return never === undefined ? { full: r.full(given) } : { never }; },
 		});
