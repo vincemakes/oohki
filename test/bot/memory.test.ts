@@ -147,3 +147,13 @@ test("undo while the Bot is at work on another line: the line after that is told
 	const { steps } = await say(s.bots, said); s.bots.say("nest", "wait"); await until(() => s.log.at(-1)!.line === "wait"); assert.equal(s.bots.undoMemory(steps[0]!.execution!), true); g.open(); await s.bots.quiet();
 	await say(s.bots, "so?"); assert.ok(!JSON.stringify(s.log.at(-1)!.request).includes("no fish")); await s.bots.close();
 });
+
+test("a long line that was cut is had again whole, by its number, and a very long one around the words asked for", async () => {
+	const long = `The offers. ${Array.from({ length: 150 }, (_, i) => `Shop ${i + 1} asks ${1000 + i} euro.`).join(" ")}`, huge = `${"Nothing here. ".repeat(3_000)}The gate code is 4711. ${"Nothing here. ".repeat(3_000)}`;
+	const s = set(({ line, step }) => { const m = /^look (\S+) for (.*)$/.exec(line); return m && !step ? { tool: "recall", input: { query: m[2]!, ...(m[1] === "all" ? {} : { line: Number(m[1]) }) } } : "ok"; }), look = async (which: string, words: string) => (await say(s.bots, `look ${which} for ${words}`)).steps[0]!;
+	const one = s.bots.say("nest", long); await s.bots.quiet(); const two = s.bots.say("nest", huge); await s.bots.quiet();
+	const part = (await look("all", "offers shop 149")).result!; assert.match(part, new RegExp(`line ${one}, they, `)); assert.ok(!part.includes("Shop 1 asks") || !part.includes("Shop 150 asks"), "a part");
+	const whole = (await look(String(one), "offers")).result!; assert.ok(whole.includes(long), "every word of it"); assert.match(whole, /you, .*: ok/, "and what was answered");
+	const around = (await look(String(two), "gate code")).result!; assert.match(around, /4711/); assert.ok(around.length < 8_500, `${around.length} characters`);
+	assert.deepEqual([(await look("99", "x")).state, (await look("99", "x")).result], ["failed", "There is no line 99 before this one."]); await s.bots.close();
+});

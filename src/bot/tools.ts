@@ -11,6 +11,8 @@ export interface BotTool {
 	readonly asks?: (input: Readonly<Record<string, unknown>>, session: string, call: string) => boolean | Promise<boolean>;
 	/** Told of a yes, for one that holds longer than this call. The call itself may already be under way. */
 	readonly agreed?: (input: Readonly<Record<string, unknown>>) => void;
+	/** Only for a program in the model's place: its own tools do not ask this. */
+	readonly forProgram?: true;
 }
 
 export interface Desk {
@@ -25,6 +27,9 @@ export interface Desk {
 	/** Told of every change to what is kept, before it is made. */
 	readonly noteChange: (execution: string, added: number | null, removed: number | null) => void;
 }
+
+/** Characters of one passage among others, and of one line that is asked for. */
+const PART = 400, WHOLE = 8_000;
 
 const yes = (content: string): ToolResult => ({ content, isError: false });
 const no = (content: string): ToolResult => ({ content, isError: true, errorKind: "precondition" });
@@ -74,15 +79,20 @@ export function standardTools(desk: Desk): BotTool[] {
 		},
 	});
 
-	const recall = defineTool<{ query: string }>({
+	const recall = defineTool<{ query: string; line?: number }>({
 		name: "recall",
-		description: "Search everything said before in this conversation and everything kept.",
-		parameters: { type: "object", required: ["query"], additionalProperties: false, properties: { query: string("A few telling words, in the language it was said in.") } },
+		description: "Search everything said before in this conversation and everything kept. You see a part of each; line gives you one of them whole.",
+		parameters: { type: "object", required: ["query"], additionalProperties: false, properties: { query: string("A few telling words, in the language it was said in."), line: number("Number of a line. Of a very long one you get the part around the words.") } },
 		idempotent: true,
 		effects: { concurrency: "shared" },
-		execute: async ({ query }) => {
-			const found = search([...desk.passages(), ...memory.facts().map((f: Fact): Passage => ({ from: "kept", text: showFact(f) }))], query), best = found.slice(0, 8);
-			return yes(best.length ? `${found.length} found, the best ${best.length}:\n${best.map((p) => `${p.from}: ${around(p.text, query, 400)}`).join("\n")}` : "Nothing found. Try other words.");
+		execute: async ({ query, line }) => {
+			const said = desk.passages(), name = (p: Passage): string => `${p.line === undefined ? "" : `line ${p.line}, `}${p.from}`;
+			if (line !== undefined) {
+				const all = said.filter((p) => p.line === line);
+				return all.length ? yes(around(all.map((p) => `${name(p)}: ${p.text}`).join("\n"), query, WHOLE)) : no(`There is no line ${line} before this one.`);
+			}
+			const found = search([...said, ...memory.facts().map((f: Fact): Passage => ({ from: "kept", text: showFact(f) }))], query), best = found.slice(0, 8);
+			return yes(best.length ? `${found.length} found, the best ${best.length}:\n${best.map((p) => `${name(p)}: ${around(p.text, query, PART)}`).join("\n")}` : "Nothing found. Try other words.");
 		},
 	});
 

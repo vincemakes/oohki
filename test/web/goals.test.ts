@@ -9,7 +9,7 @@ type Said = { role: string; content: unknown }[];
 const done = (m: Said): number => m.slice(m.findLastIndex((x) => x.role === "user")).filter((x) => x.role === "tool").length;
 const GOAL = { title: "Small games", what: "A site with small games that people like to play.", done_when: ["There is a page with one game", "Somebody else has played it"], team: [{ name: "Builder", does: "Builds small games." }, { name: "Player", does: "Plays them and says what is wrong." }] };
 /** On every system: commands are run on a Mac only. */
-const ASKS = { tool: "open_folder", input: { path: newHome(), why: "to see others" } };
+const ASKS = { tool: "read_file", input: { path: newHome() } };
 const give = (to: string, title: string, task: string) => ({ tool: "give_task", input: { to, title, task } });
 
 test("from the card to the end: the yes, who is on what, a question to the person, going on, and what was reached", async () => {
@@ -33,7 +33,7 @@ test("from the card to the end: the yes, who is on what, a question to the perso
 test("Stop ends the goal and what is under way for it; a task of a Bot's can be taken back like a line", async () => {
 	const { page, a, say, end } = await set((m) => { const said = lastSaid(m), n = done(m); return said === "Go." ? [{ tool: "begin_goal", input: GOAL }, give("Builder", "One", "LOOK"), give("Builder", "Two", "x")][n] ?? "ok" : said.includes("LOOK") && !n ? ASKS : "ok"; }), goal = page.getByRole("region", { name: "Small games" }), thread = page.locator(".thread");
 	await say("Go."); await page.getByRole("button", { name: "Yes", exact: true }).click(); await goal.getByText("2 at work · one needs you").waitFor(); await goal.getByRole("button", { name: /Two/ }).click(); await thread.getByText("Waits for the lines before it").waitFor(); await page.getByRole("button", { name: "Take back" }).click(); await until(async () => await thread.getByText("Two").count() === 0);
-	await page.getByRole("complementary", { name: "Bots" }).getByRole("button", { name: /^Oohki/ }).click(); await goal.getByText("Builder · Stopped").waitFor(); await goal.getByRole("button", { name: "Stop", exact: true }).click(); await until(async () => await goal.count() === 0); await a.oohki.bots.quiet(); assert.equal(a.oohki.goals()[0]!.state, "stopped"); assert.match(await page.getByRole("complementary", { name: "Bots" }).getByRole("button", { name: /^Builder/ }).innerText(), /\nOne\b/, "and not as if the person had said it"); assert.equal(a.oohki.bots.turns("oohki").length, 1); await end();
+	await page.getByRole("complementary", { name: "Bots" }).getByRole("button", { name: /^Oohki/ }).click(); await goal.getByText("Builder · Stopped").waitFor(); await goal.getByRole("button", { name: "Stop", exact: true }).click(); await until(async () => await goal.count() === 0); await a.oohki.bots.quiet(); assert.equal(a.oohki.goals()[0]!.state, "stopped"); /** And not as if the person had said it. */ await until(async () => /\nOne\b/.test(await page.getByRole("complementary", { name: "Bots" }).getByRole("button", { name: /^Builder/ }).innerText())); assert.equal(a.oohki.bots.turns("oohki").length, 1); await end();
 });
 
 test("a Bot that stopped at the limit is seen on the goal as such; the limit is changed from there, and it goes on", async (t) => {

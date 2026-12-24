@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cardOf, DAY, HOUR, say, set, type Asked } from "./scripted.ts";
+import { cardOf, DAY, HOUR, say, set, textOf, type Asked } from "./scripted.ts";
 
 const systems = (log: readonly Asked[]) => [...new Set(log.map((a) => a.system))];
 const sent = (a: Asked) => a.system + JSON.stringify(a.request.messages);
@@ -48,7 +48,7 @@ test("a condition from the first day is still there, word for word, on the twent
 test("a long line is cut where it is retold, and says so", async () => {
 	const { bots, log, clock } = set(() => "ok");
 	await say(bots, `start ${"x".repeat(5_000)} end`); clock.now += 2 * HOUR; await say(bots, "next");
-	assert.match(log.at(-1)!.system, /start x+ \[cut here, recall has the rest\]/); assert.ok(log.at(-1)!.system.length < 3_500);
+	assert.match(log.at(-1)!.system, /start x+ \[cut here, recall line 1 has the rest\]/); assert.ok(log.at(-1)!.system.length < 3_500);
 	await bots.close();
 });
 
@@ -101,4 +101,14 @@ test("a Bot that is given another name and role answers the next line as who it 
 	const { bots, log, home } = set(() => "ok"); await say(bots, "one"); bots.change("nest", { name: "Scout", role: "You find things." }); await say(bots, "two");
 	assert.equal(systems(log).length, 2); assert.match(log.at(-1)!.system, /^You are Scout\. You find things\./); assert.match(log.at(-1)!.system, /They: one/); await bots.close();
 	const again = set(() => "ok", { home }); assert.deepEqual(again.bots.list().map((b) => b.name), ["Scout"]); await again.bots.close();
+});
+
+test("it knows the time also when the talk goes on for hours, and what was sent before stays as it was", async () => {
+	const { bots, log, clock } = set(() => "ok"), last = () => textOf((log.at(-1)!.request.messages.at(-1) as { content: unknown }).content);
+	await say(bots, "one"); assert.match(log[0]!.system, /23 December 2026 at 09:00/); assert.equal(last(), "one", "it has just been told");
+	clock.now += 50 * 60_000; await say(bots, "two"); assert.match(last(), /^two\n\n\(From Oohki: it is .*23 Dec.* 09:50\.\)$/);
+	clock.now += 20_000; await say(bots, "three"); assert.equal(last(), "three");
+	clock.now += 50 * 60_000; const id = bots.say("nest", "four"); await bots.quiet(); assert.match(last(), /10:40/); assert.equal(bots.turn(id)!.said, "four", "the person's line is theirs alone");
+	assert.equal(systems(log).length, 1); for (let i = 1; i < log.length; i++) assert.ok(sent(log[i]!).startsWith(sent(log[i - 1]!).slice(0, -1)), `request ${i}`);
+	await bots.close();
 });

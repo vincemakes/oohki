@@ -11,8 +11,8 @@ export interface PageStep extends Step {
 	readonly place?: string;
 	/** The site that address is on. */
 	readonly site?: string;
-	/** A folder this step asked for: whether it is open now. An address on a site that is open: true. */
-	readonly open?: boolean;
+	/** The folder that a yes to this opens, or has opened. */
+	readonly folder?: string;
 	/** A waiting card would write over a file that is there. */
 	readonly replaces?: boolean;
 	/** The folders a command would change something in. */

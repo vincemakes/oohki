@@ -9,9 +9,11 @@ const OWN = { chars: 4_000, each: 300 };
 export const LAST_TURNS = 3;
 const LAST = { said: 1_500, reply: 600 };
 
-export const cut = (text: string, most: number): string => text.length > most ? `${text.slice(0, most)} [cut here, recall has the rest]` : text;
+/** `line`: the one it is from. */
+const cut = (text: string, most: number, line?: number): string => text.length > most ? `${text.slice(0, most)} [cut here, recall${line === undefined ? "" : ` line ${line}`} has the rest]` : text;
 
 export const day = (at: number, timeZone: string): string => new Intl.DateTimeFormat("en-CA", { timeZone, dateStyle: "short" }).format(at);
+export const clock = (at: number, timeZone: string): string => new Intl.DateTimeFormat("en-GB", { timeZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(at);
 
 /** The newest that fit, in their order. */
 function fit<T>(items: readonly T[], show: (item: T) => string, chars: number, count = Number.POSITIVE_INFINITY): string[] {
@@ -49,8 +51,8 @@ const GONE = "[taken back, it no longer holds]";
 export function writePrompt({ name, role, files, opened, team, facts, last, lines, takenBack, now, timeZone }: Told): string {
 	const holding = (id: number, text: string): string => (takenBack.get(id) ?? []).reduce((t, gone) => t.replaceAll(gone, GONE), text);
 	const shown = new Set(last.map((t) => t.id)), earlier = lines.filter((l) => !shown.has(l.id)).map((l) => ({ ...l, text: holding(l.id, l.text) })).filter((l) => l.text.replaceAll(GONE, "").trim());
-	const known = fit(facts, (f) => cut(showFact(f), FACTS.each), FACTS.chars, FACTS.count);
-	const own = fit(earlier, (l) => `${day(l.at, timeZone)}: ${cut(l.text, OWN.each)}`, OWN.chars);
+	const known = fit(facts, (f) => cut(showFact(f), FACTS.each, f.line), FACTS.chars, FACTS.count);
+	const own = fit(earlier, (l) => `${day(l.at, timeZone)}: ${cut(l.text, OWN.each, l.id)}`, OWN.chars);
 	const time = new Intl.DateTimeFormat("en-GB", { timeZone, dateStyle: "full", timeStyle: "short" }).format(now);
 	return [
 		`You are ${name}. ${role}`,
@@ -61,6 +63,6 @@ export function writePrompt({ name, role, files, opened, team, facts, last, line
 		`It is ${time} (${timeZone}).`,
 		...(known.length ? [`What you keep about them (number, day, their words):\n${known.join("\n")}${known.length < facts.length ? `\n(${facts.length - known.length} older ones: use recall)` : ""}`] : []),
 		...(own.length ? [`What they said earlier, word for word:\n${own.join("\n")}`] : []),
-		...(last.length ? [`Just before this:\n${last.map((t) => `${t.news === undefined ? "They" : "Oohki told you"}: ${cut(holding(t.id, t.said), LAST.said)}\nYou: ${t.reply ? cut(t.reply, LAST.reply) : `(no answer: ${t.state})`}`).join("\n")}`] : []),
+		...(last.length ? [`Just before this:\n${last.map((t) => `${t.news === undefined ? "They" : "Oohki told you"}: ${cut(holding(t.id, t.said), LAST.said, t.id)}\nYou: ${t.reply ? cut(t.reply, LAST.reply, t.id) : `(no answer: ${t.state})`}`).join("\n")}`] : []),
 	].join("\n\n");
 }

@@ -61,7 +61,7 @@ test("in a folder of theirs without git every change is asked for; what changed 
 
 test("only where the Bot may look, and what cannot be is not put to the person", async () => {
 	const d = desk({ yes: false }), repo = repository(path.join(d.person, "shop")), out = async (more: object) => { const t = await d.say(give(more, { write: "x" })); assert.equal(t.steps[0]!.state, "failed"); return t.steps[0]!.result!; };
-	assert.match(await out({ folder: repo }), /open_folder/); assert.match(await out({ folder: "~/nowhere" }), /open_folder/); assert.match(await out({ to: "nobody" }), /There is no "nobody"/); assert.match(await out({ continues: 7 }), /There is no work 7/); fs.writeFileSync(d.stand.at("signed-out"), ""); assert.match(await out({}), /not signed in/); assert.equal(d.stand.calls().length, 0); await d.close();
+	assert.match(await out({ folder: repo }), /is shut to you/); assert.match(await out({ folder: "~/nowhere" }), /is shut to you/); assert.match(await out({ to: "nobody" }), /\/to must be equal to one of the allowed values/); assert.match(await out({ continues: 7 }), /There is no work 7/); fs.writeFileSync(d.stand.at("signed-out"), ""); assert.match(await out({}), /not signed in/); assert.equal(d.stand.calls().length, 0); await d.close();
 });
 
 test("what could not be put to them is not begun either, when it could be a moment later", async () => {
@@ -73,7 +73,7 @@ test("in the Bot's own folder, but not where it could have laid something that r
 	const { env } = d.stand.calls()[0]!, told = (key: string) => execFileSync("git", ["config", "--get", key], { cwd: d.person, env, encoding: "utf8" }).trim(); assert.deepEqual([told("core.hooksPath"), told("core.fsmonitor"), env["GIT_CEILING_DIRECTORIES"]], ["/dev/null", "false", own], "what the Bot lays there later does not run either");
 	const deny = JSON.stringify(d.stand.calls()[0]!.args); assert.ok(deny.includes(`${path.join(d.home, "bots/nest/bot.json")}`)); assert.ok(!deny.includes(`(/${own})`), "its own place is not shut");
 	await d.say(give({ folder: "site" }, { write: "more.html" })); assert.equal((await ended(d, 2)).state, "done", "what the program left behind does not shut the folder"); assert.deepEqual(fs.readdirSync(path.join(own, "site")).sort(), ["index.html", "more.html"]);
-	for (const trap of [".claude", ".mcp.json", ".git"]) { fs.mkdirSync(path.join(own, trap)); assert.match((await d.say(give({ folder: "site" }, { write: "x" }))).steps[0]!.result!, /could make it run/, trap); fs.rmdirSync(path.join(own, trap)); } fs.symlinkSync("/etc", path.join(own, "way")); assert.match((await d.say(give({ folder: "way" }, { write: "x" }))).steps[0]!.result!, /open_folder/); await d.close();
+	for (const trap of [".claude", ".mcp.json", ".git"]) { fs.mkdirSync(path.join(own, trap)); assert.match((await d.say(give({ folder: "site" }, { write: "x" }))).steps[0]!.result!, /could make it run/, trap); fs.rmdirSync(path.join(own, trap)); } fs.symlinkSync("/etc", path.join(own, "way")); assert.match((await d.say(give({ folder: "way" }, { write: "x" }))).steps[0]!.result!, /is shut to you/); await d.close();
 });
 
 test("it is gone on with in the same session and the same copy, with a yes of its own", async () => {

@@ -12,6 +12,8 @@ const yes = (content: string): ToolResult => ({ content, isError: false });
 const no = (content: string): ToolResult => ({ content, isError: true, errorKind: "precondition" });
 export const within = (dir: string, p: string): boolean => p === dir || p.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
 
+const isFolder = (full: string): boolean => { try { return fs.statSync(full).isDirectory(); } catch { return false; } };
+
 /** A folder that a Bot has together with others, and what the person calls it. */
 export interface Shared { readonly dir: string; readonly name: string }
 
@@ -50,14 +52,17 @@ export class Reach {
 		const full = this.full(p), shared = this.#shared().find((s) => within(s.dir, full));
 		return shared ? path.join(shared.name, path.relative(shared.dir, full)) : within(this.own, full) ? path.relative(this.own, full) || "." : within(this.person, full) ? path.join("~", path.relative(this.person, full)) : full;
 	}
+	/** The folder a path is about: the one it is, or the one it is in. */
+	folder(p: string): string { const full = this.full(p); return isFolder(full) ? full : path.dirname(full); }
 	/** Shut whatever is opened. */
 	get shut(): string[] { return [this.person, this.#oohki]; }
 
 	/** Why this can never be opened. */
 	never(p: string): string | undefined {
 		const full = this.full(p);
-		if (!fs.existsSync(full) || !fs.statSync(full).isDirectory()) return "There is no such folder.";
-		if (within(full, this.person) || within(full, this.#oohki) || within(this.#oohki, full)) return "This is never opened as a whole. Ask for the one folder in it that you need.";
+		if (!isFolder(full)) return "There is no such folder.";
+		if (within(this.#oohki, full)) return "This is Oohki's own. It is never opened.";
+		if (within(full, this.person) || within(full, this.#oohki)) return "This is never opened as a whole. Ask for the one folder in it that you need.";
 		if (within(this.person, full) && /^(Library|\..*)$/.test(path.relative(this.person, full).split(path.sep)[0]!)) return "This holds settings, mail and keys. It is never opened.";
 		return undefined;
 	}
@@ -78,14 +83,17 @@ function isText(full: string): boolean {
 }
 
 const string = (description: string) => ({ type: "string", description });
-const PATH = string("In your folder, or the full path of something in an opened one.");
+const PATH = string("In your folder, or a full path, also from ~.");
 
-/** `scratch`: see `runBoxed`. */
-export function handTools(reach: Reach, scratch: string): BotTool[] {
+/** What a command prints when the box holds it back. */
+const MET = /Operation not permitted|\bEPERM\b|resolve host|ENOTFOUND|EAI_AGAIN|nodename nor servname/i;
+
+/** `scratch`: see `runBoxed`. `agreed`: whether the person said yes to this very call. */
+export function handTools(reach: Reach, scratch: string, agreed: (session: string, call: string) => boolean): BotTool[] {
 	/** Which version of a file the model has seen, by stretch and file. What it has not seen it cannot write over. */
 	const seen = new Map<string, string>(), key = (session: string | undefined, full: string): string => `${session} ${full}`;
 	const observedRevision = (session: string | undefined, full: string): string | undefined => seen.get(key(session, full));
-	const shutOff = (p: string): ToolResult => no(`${p} is not in your folder and not in an opened one. Ask with open_folder.`);
+	const shutOff = (p: string): ToolResult => no(reach.never(reach.folder(p)) ?? `${p} is shut to you. Read in that folder with read_file first: the person is asked to open it.`);
 
 	/** kiso's own tool, let loose on the one folder that the path is in. */
 	const inFolder = (make: (o: WorkspaceToolsOptions) => Tool<any>, description: string): Tool<any> => {
@@ -107,6 +115,10 @@ export function handTools(reach: Reach, scratch: string): BotTool[] {
 			},
 		};
 	};
+	/** The folder that has to be opened before this can be read, if it can be. */
+	const opens = (p: string): string | undefined => { const folder = reach.folder(p); return reach.root(p) || reach.never(folder) ? undefined : folder; };
+	const open = (p: string): void => { const folder = opens(p); if (folder !== undefined) reach.open(folder); };
+	const read = inFolder(readFileTool, "Read a file, or see what is in a folder. Of a long file, the first 200 lines and how to go on. The first time in a folder of theirs, they are asked to open it: begin with the folder that holds all you need.");
 	/** Theirs, and it would happen. What is refused anyway is not worth a card. */
 	const theirs = ({ path: p }: Readonly<Record<string, unknown>>, session: string): boolean => {
 		const root = reach.root(String(p)), full = reach.full(String(p));
@@ -141,17 +153,23 @@ export function handTools(reach: Reach, scratch: string): BotTool[] {
 			const shut = changes.find((p) => !reach.root(p));
 			if (shut !== undefined) return shutOff(shut);
 			const { output, end, loose } = await runBoxed(command, { own: reach.mine(), look: reach.opened(), change: changes.map((p) => reach.full(p)), shut: reach.shut, network, person: reach.person, scratch, seconds, signal: ctx.signal });
-			if (end === 0) return yes(output || "Done. It printed nothing.");
+			// What the system says to a command does not tell whose rule it met, or that there is a way.
+			const limits = MET.test(output) ? `(If that was a limit of yours: it writes in your folder and in what changes names, and reads there and in opened folders. read_file asks the person to open one.${network ? "" : " Without network it has no internet."})` : "";
+			if (end === 0) return yes([output || "Done. It printed nothing.", limits].filter(Boolean).join("\n"));
 			const why = end === "time" ? `Stopped: it took longer than ${seconds} second${seconds === 1 ? "" : "s"}.` : end === "stopped" ? "Stopped." : end === "broken" ? "It was cut off." : `exit ${end}`, rest = loose ? "Something it started may still be running, held to what this command was allowed." : "";
-			return { content: [why, rest, output].filter(Boolean).join("\n"), isError: true };
+			return { content: [why, rest, output, limits].filter(Boolean).join("\n"), isError: true };
 		},
 	});
 
 	return [
-		{ tool: inFolder(readFileTool, "Read a file, or see what is in a folder. Of a long file, the first 200 lines and how to go on."), asks: () => false },
+		{
+			tool: { ...read, execute: async (input, ctx) => { if (agreed(ctx.sessionId!, ctx.callId!)) open(input.path); return read.execute(input, ctx); } },
+			asks: ({ path: p }) => opens(String(p)) !== undefined,
+			agreed: ({ path: p }) => open(String(p)),
+		},
 		{ tool: inFolder(writeFileTool, "Write a whole file. One that is there already must have been read before."), asks: theirs },
 		{ tool: inFolder(editFileTool, "Change parts of a file you have read: exact replacements, in order, all or none."), asks: theirs },
-		{ tool: openFolder, asks: ({ path: p }) => !reach.never(String(p)) && !reach.root(String(p)) },
+		{ tool: openFolder, asks: ({ path: p }) => !reach.never(String(p)) && !reach.root(String(p)), forProgram: true },
 		...(canBox ? [{ tool: run, asks: ({ changes, network }: Readonly<Record<string, unknown>>) => { const named = Array.isArray(changes) ? changes.map(String) : []; return named.every((p) => reach.root(p)) && (network === true || named.length > 0); } }] : []),
 	];
 }

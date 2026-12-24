@@ -42,6 +42,17 @@ test("Enter sends, but not while an input method is at work, and never twice", a
 	await box.evaluate((b) => { for (let i = 0; i < 3; i++) b.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); }); await page.getByText("ok", { exact: true }).waitFor(); assert.equal(a.oohki.bots.turns("oohki").length, 1); await end();
 });
 
+test("Enter at the moment a line has arrived does not send it again", async () => {
+	const { page, a, end } = await set(() => "ok"), box = page.getByRole("textbox", { name: "Message Oohki" }); await box.fill("only once");
+	/* Pressed again and again from when the answer is here until the page has drawn the empty box. */
+	await box.evaluate((b) => { const real = window.fetch; window.fetch = async (...of) => {
+		const res = await real(...of); if (!String(of[0]).endsWith("/api/say")) return res;
+		window.fetch = real; const json = res.json.bind(res);
+		res.json = async () => { const said = await json() as unknown; void (async () => { for (let i = 0; i < 50; i++) { await null; b.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); } })(); return said; }; return res;
+	}; });
+	await box.press("Enter"); await until(async () => await box.inputValue() === ""); await page.getByText("ok", { exact: true }).first().waitFor(); await a.oohki.bots.quiet(); assert.equal(a.oohki.bots.turns("oohki").length, 1); await end();
+});
+
 test("lines behind a card can be taken back, and Stop stops what is under way", async () => {
 	const { page, a, say, end } = await set((m) => lastIsResult(m) ? "ok" : { tool: "remember", input: { quote: lastSaid(m), note: "n" } }); await say("first"); await page.getByRole("button", { name: "Yes" }).waitFor(); await say("second");
 	await page.getByRole("button", { name: "Take back" }).click(); await page.getByText("second").waitFor({ state: "detached" }); await page.getByRole("button", { name: "Stop" }).click(); await page.getByText("You stopped this.").waitFor();
@@ -94,7 +105,7 @@ test("Undo is offered only where it does something: at the newest of two changes
 
 test("a card shows what a text would hide: marks that turn the reading order, and lines far below", async () => {
 	const person = fs.realpathSync(newHome()), dir = path.join(person, "Bills"); fs.mkdirSync(dir); fs.writeFileSync(path.join(dir, "a.txt"), "old"); let n = 0;
-	const calls = [{ tool: "open_folder", input: { path: dir, why: "x" } }, { tool: "read_file", input: { path: `${dir}/a.txt` } }, { tool: "write_file", input: { path: `${dir}/a.txt`, content: `echo "\u202emoc.elpmaxe\u202c" \u0007${"\n".repeat(90)}the end` } }];
+	const calls = [{ tool: "read_file", input: { path: dir } }, { tool: "read_file", input: { path: `${dir}/a.txt` } }, { tool: "write_file", input: { path: `${dir}/a.txt`, content: `echo "\u202emoc.elpmaxe\u202c" \u0007${"\n".repeat(90)}the end` } }];
 	const { page, say, end } = await set(() => calls[n++] ?? "ok", { app: { person } }), card = page.locator(".card"); await say("hello"); await card.getByRole("button", { name: "Yes", exact: true }).click(); await card.getByText("Oohki wants to replace ~/Bills/a.txt").waitFor();
 	const said = await card.innerText(); assert.ok(said.includes("\\u202emoc.elpmaxe\\u202c"), said.slice(0, 200)); assert.ok(said.includes("\\u0007")); assert.ok(await card.locator("pre").evaluate((e) => e.scrollHeight <= e.clientHeight + 1) || await card.getByText("91 lines").count() === 1, "it says that there is more than one sees");
 	await card.getByRole("button", { name: "No", exact: true }).click(); await page.getByText("You said no").waitFor(); await end();
@@ -102,18 +113,18 @@ test("a card shows what a text would hide: marks that turn the reading order, an
 
 test("a card says in plain words what would happen; what was opened can be closed; its files are one click away", async () => {
 	const person = fs.realpathSync(newHome()), dir = path.join(person, "Bills"), shown: string[] = []; fs.mkdirSync(dir); fs.writeFileSync(path.join(dir, "a.txt"), "12 euro");
-	const calls = [{ tool: "open_folder", input: { path: dir, why: "to add them up" } }, { tool: "read_file", input: { path: `${dir}/a.txt` } }, { tool: "edit_file", input: { path: `${dir}/a.txt`, edits: [{ oldText: "12 euro", newText: "13 euro" }] } }, { tool: "write_file", input: { path: `${dir}/sum.txt`, content: "13 in all" } }, ...(process.platform === "darwin" ? [{ tool: "run", input: { command: "rm a.txt", changes: [dir], network: true, why: "it is a copy" } }] : [])]; let n = 0;
+	const calls = [{ tool: "read_file", input: { path: `${dir}/a.txt` } }, { tool: "edit_file", input: { path: `${dir}/a.txt`, edits: [{ oldText: "12 euro", newText: "13 euro" }] } }, { tool: "write_file", input: { path: `${dir}/sum.txt`, content: "13 in all" } }, ...(process.platform === "darwin" ? [{ tool: "run", input: { command: "rm a.txt", changes: [dir], network: true, why: "it is a copy" } }] : [])]; let n = 0;
 	const { page, a, say, end } = await set(() => calls[n++] ?? "All done.", { app: { person, reveal: (p) => { shown.push(p); } } }), card = page.locator(".card"), answer = (name: string) => card.getByRole("button", { name, exact: true }).click(); await say("Add up my bills");
-	await card.getByText("Oohki wants to look into ~/Bills").waitFor(); assert.match(await card.innerText(), /to add them up/); assert.match(await card.innerText(), /until you close it/); await answer("Yes");
+	await card.getByText("Oohki wants to look into ~/Bills").waitFor(); assert.match(await card.innerText(), /~\/Bills\/a\.txt/, "what it begins with"); assert.match(await card.innerText(), /until you close it/); await answer("Yes");
 	await card.getByText("Oohki wants to change ~/Bills/a.txt").waitFor(); assert.match(await card.innerText(), /12 euro[^]*13 euro/); await answer("Yes"); await card.getByText("Oohki wants to write ~/Bills/sum.txt").waitFor(); assert.match(await card.innerText(), /13 in all/); await answer("No");
 	if (process.platform === "darwin") { await card.getByText("Oohki wants to run a command").waitFor(); const said = await card.innerText(); assert.match(said, /delete what is in ~\/Bills/); assert.match(said, /internet/); assert.match(said, /it is a copy/); assert.match(said, /rm a\.txt/); await answer("No"); }
-	await page.getByText("All done.").waitFor(); await page.getByText("Read ~/Bills/a.txt").waitFor(); await page.getByText("Changed ~/Bills/a.txt").waitFor(); await page.getByText("Write ~/Bills/sum.txt. You said no").waitFor(); assert.equal(fs.readFileSync(path.join(dir, "a.txt"), "utf8"), "13 euro");
+	await page.getByText("All done.").waitFor(); await page.getByText("May look into ~/Bills").waitFor(); await page.getByText("Read ~/Bills/a.txt").waitFor(); await page.getByText("Changed ~/Bills/a.txt").waitFor(); await page.getByText("Write ~/Bills/sum.txt. You said no").waitFor(); assert.equal(fs.readFileSync(path.join(dir, "a.txt"), "utf8"), "13 euro");
 	await page.getByRole("button", { name: "Close it again" }).click(); await page.getByText("Closed again").waitFor(); assert.deepEqual(a.oohki.bots.opened("oohki"), []); await page.getByRole("button", { name: "Details" }).click(); await page.getByRole("button", { name: /Open its folder/ }).click(); await until(() => shown.length); assert.deepEqual(shown, [a.oohki.bots.filesOf("oohki")]); await end();
 });
 
 test("many steps that went well are one line; one that did not is never hidden in it", async () => {
 	const person = fs.realpathSync(newHome()), dir = path.join(person, "Bills"); fs.mkdirSync(dir); for (const f of ["a", "b", "c"]) fs.writeFileSync(path.join(dir, `${f}.txt`), f);
-	const read = (f: string) => ({ tool: "read_file", input: { path: `${dir}/${f}.txt` } }), calls = [{ tool: "open_folder", input: { path: dir, why: "x" } }, read("a"), read("b"), read("b"), read("c"), read("gone"), read("a"), read("c")]; let n = 0;
+	const read = (f: string) => ({ tool: "read_file", input: { path: `${dir}/${f}.txt` } }), calls = [{ tool: "read_file", input: { path: dir } }, read("a"), read("b"), read("b"), read("c"), read("gone"), read("a"), read("c")]; let n = 0;
 	const { page, say, end } = await set(() => calls[n++] ?? "All read.", { app: { person } }); await say("Read my bills"); await page.getByRole("button", { name: "Yes", exact: true }).click(); await page.getByText("All read.").waitFor();
 	const one = page.getByText("Read 3 files", { exact: true }); assert.equal(await one.count(), 1); await page.getByText("Read ~/Bills/gone.txt. Did not work").waitFor(); assert.equal(await page.getByText("Read ~/Bills/b.txt").first().isVisible(), false);
 	await one.click(); assert.equal(await page.getByText("Read ~/Bills/b.txt").first().isVisible(), true); await end();

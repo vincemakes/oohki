@@ -40,7 +40,7 @@ test("only the chief can begin and end goals and find Bots", async () => {
 test("those who are in on it write in its folder without asking, the others do not see it", async () => {
 	const c = crew(), at = folder(c), write = (name: string): Call => ({ tool: "write_file", input: { path: path.join(at, name), content: "x" } }); c.bots.say("chief", plan([begin({ team: [{ name: "Builder" }] }), give("Builder", plan([write("a.txt"), { tool: "run", input: { command: `echo y > "${at}/b.txt" && cat "${at}/a.txt"` } }]))])); await c.yes(); await c.bots.quiet();
 	const [a, b] = c.bots.turns("builder")[0]!.steps; assert.equal(a!.state, "done"); assert.equal(fs.readFileSync(path.join(at, "a.txt"), "utf8"), "x"); if (process.platform === "darwin") { assert.equal(b!.state, "done", b!.result); assert.equal(fs.readFileSync(path.join(at, "b.txt"), "utf8"), "y\n"); }
-	assert.equal(c.bots.place("builder", path.join(at, "a.txt")).shown, "Games/a.txt"); const w = await c.say("writer", plan([write("c.txt")])); assert.equal(w.steps[0]!.state, "failed"); assert.match(w.steps[0]!.result!, /not in your folder/);
+	assert.equal(c.bots.place("builder", path.join(at, "a.txt")).shown, "Games/a.txt"); const w = await c.say("writer", plan([write("c.txt")])); assert.equal(w.steps[0]!.state, "failed"); assert.match(w.steps[0]!.result!, /Oohki's own/);
 	await c.say("chief", plan([give("Writer", plan([write("c.txt")]), { goal: 1 })])); assert.equal(fs.existsSync(path.join(at, "c.txt")), true, "who gets a task for it is in on it"); await c.bots.close();
 });
 

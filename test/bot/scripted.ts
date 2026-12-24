@@ -13,7 +13,7 @@ export interface Asked { readonly line: string; readonly step: number; readonly 
 /** What the model does: says something, or calls a tool. `step` counts the requests made for this line so far. */
 export type Script = (asked: Asked) => string | Call | Promise<string | Call>;
 
-export const textOf = (content: unknown): string => typeof content === "string" ? content : (content as { text?: string }[] ?? []).map((b) => b.text ?? "").join("");
+export const textOf = (content: unknown): string => typeof content === "string" ? content : (content as (string | { text?: string })[] ?? []).map((b) => typeof b === "string" ? b : b.text ?? "").join("");
 
 let calls = 0;
 export function scripted(script: Script, log: Asked[] = []): Adapter {
@@ -21,7 +21,7 @@ export function scripted(script: Script, log: Asked[] = []): Adapter {
 		async *stream(request) {
 			const { messages } = request, from = messages.findLastIndex((m) => m.role === "user");
 			const asked: Asked = {
-				line: textOf((messages[from] as { content: unknown }).content), step: messages.slice(from).filter((m) => m.role === "assistant").length, system: request.systemPrompt ?? "",
+				line: textOf([(messages[from] as { content: unknown }).content].flat().slice(0, 1)), step: messages.slice(from).filter((m) => m.role === "assistant").length, system: request.systemPrompt ?? "",
 				results: messages.slice(from).filter((m) => m.role === "tool").map((m) => textOf((m as { content: unknown }).content)), request: structuredClone({ ...request, signal: undefined }) as StreamOptions,
 			};
 			log.push(asked);

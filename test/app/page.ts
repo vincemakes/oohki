@@ -79,5 +79,5 @@ export async function connected(answer: Parameters<typeof service>[1], options: 
 	return { ...a, service: s, close: async () => { await a.close(); s.close(); } };
 }
 export const ended = (p: Page, id: number, state: PageTurn["state"] = "done"): Promise<PageTurn> => until(() => { const t = p.turns.get(id); return t?.state === state ? t : undefined; });
-export const lastSaid = (messages: { role: string; content: unknown }[]): string => { const c = messages.findLast((m) => m.role === "user")!.content; return typeof c === "string" ? c : (c as { text?: string }[]).map((b) => b.text ?? "").join(""); };
+export const lastSaid = (messages: { role: string; content: unknown }[]): string => { const c = messages.findLast((m) => m.role === "user")!.content; return typeof c === "string" ? c : (c as { text?: string }[])[0]?.text ?? ""; };
 export const lastIsResult = (messages: { role: string }[]): boolean => messages.at(-1)!.role === "tool";

@@ -48,7 +48,7 @@ test("nobody is called for what they did themselves, for steps in between, or fo
 });
 
 test("followed from the outside, with the real Oohki: a card, a yes, an end", async () => {
-	const things = newHome(), a = await connected((m) => lastIsResult(m) ? "Written." : /note/.test(lastSaid(m)) ? { tool: "open_folder", input: { path: things, why: "to look" } } : "Hello."), told: Call[] = [], stop = new AbortController(); let bots: readonly PageBot[] | undefined;
+	const things = newHome(), a = await connected((m) => lastIsResult(m) ? "Written." : /note/.test(lastSaid(m)) ? { tool: "read_file", input: { path: things } } : "Hello."), told: Call[] = [], stop = new AbortController(); let bots: readonly PageBot[] | undefined;
 	const following = (async () => { for await (const e of eventsOf(await fetch(`${a.served.url}api/live`, { headers: { authorization: `Bearer ${a.oohki.token}` }, signal: stop.signal }))) { const now = heard(bots ?? [], e); if (bots) told.push(...calls(bots, now)); bots = now; } })().catch(() => {});
 	await until(() => bots); await a.ask("say", { text: "Look for my note" }); const [call] = await until(() => told.length ? told : undefined); assert.equal(call!.waits, true); assert.match(call!.body, /^Wants to look into /); assert.equal(waiting(bots!).length, 1);
 	await a.ask("answer", { card: call!.id, yes: true }); await until(() => told.length === 2); assert.deepEqual([told[1]!.title, told[1]!.body, told[1]!.waits], ["Oohki", "Written.", false]); assert.deepEqual(waiting(bots!), []); stop.abort(); await following; await a.close();

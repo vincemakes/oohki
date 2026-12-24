@@ -4,6 +4,8 @@ export interface Passage {
 	/** What the Bot is shown in front of the text: where it is from and when. */
 	readonly from: string;
 	readonly text: string;
+	/** The number of the line it belongs to. */
+	readonly line?: number;
 }
 
 const CJK = "[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}]";

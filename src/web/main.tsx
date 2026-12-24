@@ -1,4 +1,5 @@
 import { memo, StrictMode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import type { PageBot } from "../app/api.ts";
 import "./avatar.ts";
@@ -98,8 +99,9 @@ function Composer({ known, bot, mood, first }: { readonly known: Known; readonly
 	const send = async (): Promise<void> => {
 		if (!text.trim() || sending.current) return;
 		sending.current = true;
-		// Taken out of the box only when it is safe on the other side; what was typed meanwhile stays.
-		try { await ask("say", { bot: bot.id, text }); setText((now) => now.startsWith(text) ? now.slice(text.length) : now); setNotSent(""); } catch (e) { setNotSent(e instanceof RefusedError && e.code === "too_long" ? t.tooLong : t.notSent); }
+		// Taken out of the box only when it is safe on the other side; what was typed meanwhile stays. At once: until the box is
+		// drawn without it, another Enter would send it again.
+		try { await ask("say", { bot: bot.id, text }); flushSync(() => { setText((now) => now.startsWith(text) ? now.slice(text.length) : now); setNotSent(""); }); } catch (e) { setNotSent(e instanceof RefusedError && e.code === "too_long" ? t.tooLong : t.notSent); }
 		sending.current = false;
 		box.current?.focus();
 	};
