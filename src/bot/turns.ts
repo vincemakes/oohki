@@ -8,8 +8,8 @@ export interface Step {
 	readonly id: number;
 	readonly tool: string;
 	readonly input: Readonly<Record<string, unknown>>;
-	/** `refused`: the person said no. `stopped`: never done, the run ended first. `unknown`: Oohki went down in the middle of
-	 *  it and cannot tell whether it happened. */
+	/** `refused`: the person said no. `stopped`: not done, or not to its end: the run ended first. `unknown`: Oohki went down in
+	 *  the middle of it and cannot tell whether it happened. */
 	readonly state: "running" | "waiting" | "done" | "failed" | "refused" | "stopped" | "unknown";
 	readonly result?: string;
 	/** What to answer with, while `waiting`. This and `execution` name the stretch too: kiso counts both anew in every session. */
@@ -19,6 +19,8 @@ export interface Step {
 	readonly agreed?: true;
 	/** What the Bot said on its way to this step. */
 	readonly before?: string;
+	/** Asked for in the same answer as the step before it. */
+	readonly with?: true;
 }
 
 export interface Turn {
@@ -39,6 +41,9 @@ export interface Turn {
 export const textIn = (content: unknown): string => typeof content === "string" ? content
 	: Array.isArray(content) ? content.map((b: { text?: string }) => b.text ?? "").join("") : "";
 
+/** What a tool answers with when it is cut off by a stop. */
+export const CUT_OFF = "Stopped.";
+
 export const inStretch = (session: string, id: string): string => `${session}/${id}`;
 
 export type Outcome = Extract<Event, { type: "terminal" }>["outcome"];
@@ -55,18 +60,18 @@ export function readTurn(line: Line, events: readonly Event[]): Turn {
 	const list: Open[] = [], full = (id: string): string => inStretch(line.session!, id);
 	/** By the model's own id for a call. Some services begin at the same one in every answer: the newest is meant. */
 	const steps = new Map<string, Open>();
-	let text = "", outcome: Outcome | null = null;
+	let text = "", outcome: Outcome | null = null, sameAnswer = false;
 	for (const e of events) {
 		switch (e.type) {
-			case "user_input": text = ""; outcome = null; break;
+			case "user_input": text = ""; outcome = null; sameAnswer = false; break;
 			case "text_delta": text += e.text; break;
 			case "text_end": text += "\n\n"; break;
 			// What was streamed before a connection broke is sent again by the next attempt.
 			case "model_output_abandoned": text = ""; break;
 			case "tool_call_end": {
 				const before = text.trim(); text = "";
-				const step: Open = { id: e.seq, tool: e.name, input: e.input ?? {}, state: "running", ...(before ? { before } : {}) };
-				list.push(step); steps.set(e.callId, step);
+				const step: Open = { id: e.seq, tool: e.name, input: e.input ?? {}, state: "running", ...(before ? { before } : {}), ...(sameAnswer ? { with: true } : {}) };
+				list.push(step); steps.set(e.callId, step); sameAnswer = true;
 				break;
 			}
 			case "permission_requested": { const s = steps.get(e.callId); if (s) { s.state = "waiting"; s.card = full(e.decisionId); } break; }
@@ -76,10 +81,11 @@ export function readTurn(line: Line, events: readonly Event[]): Turn {
 			case "tool_execution_resolved": { const s = steps.get(e.callId); if (s) s.state = e.resolution === "abandoned" ? "unknown" : "done"; break; }
 			case "tool_result": {
 				const s = steps.get(e.callId);
+				sameAnswer = false;
 				if (!s) break;
 				s.result = textIn(e.content);
 				if (s.state === "waiting") { s.state = "stopped"; delete s.card; }
-				else if (s.state === "running") s.state = e.isError ? "failed" : "done";
+				else if (s.state === "running") s.state = !e.isError ? "done" : s.result.split("\n")[0] === CUT_OFF ? "stopped" : "failed";
 				break;
 			}
 			case "terminal": outcome = e.outcome; break;

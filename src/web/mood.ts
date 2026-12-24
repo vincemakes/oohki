@@ -4,7 +4,7 @@ import type { AvatarState } from "./avatar.ts";
 import type { PageBot } from "../app/api.ts";
 import type { Known } from "./live.ts";
 import { plain } from "./plain.ts";
-import { bare, wants } from "./said.ts";
+import { bare, doing, wants } from "./said.ts";
 import { t } from "./texts.ts";
 
 export type Mood = "ready" | "working" | "needsYou" | "noModel" | "away";
@@ -43,6 +43,14 @@ export const lasted = (ms: number): string => { const m = Math.round(ms / 60_000
 export function brief(at: number): string {
 	const d = new Date(at), ago = daysAgo(d);
 	return ago === 0 ? clock(d) : ago < 7 ? d.toLocaleDateString(t.lang, { weekday: "short" }) : d.toLocaleDateString(t.lang, { day: "numeric", month: "short" });
+}
+
+/** How it is just now, with what it is at while it is at something. */
+export function justNow(mood: Mood, { turns, works }: PageBot): string {
+	const asking = turns.find((x) => x.state === "waiting"), busy = turns.find((x) => x.state === "working"), stuck = works.find((w) => w.asks.length), under = works.at(-1);
+	if (mood === "needsYou") return asking ? wants(asking) : stuck ? t.work.wants(stuck.by) : t[mood];
+	if (mood === "working") return busy ? doing(busy) : under ? `${under.by}: ${t.work.doing[under.doing.kind](plain(under.doing.what))}` : t[mood];
+	return t[mood];
 }
 
 /** What there is to say of it in one line. */

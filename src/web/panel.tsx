@@ -1,16 +1,17 @@
 // Beside the conversation: who the Bot is, what it does, what it may, what it remembers, and how it looks.
-import { useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { LONGEST, type PageBot, type PageFace, type PageHolds, type PageTurn, type PageWork } from "../app/api.ts";
-import { Do } from "./chat.tsx";
+import { Do, isSpent } from "./chat.tsx";
 import { standing } from "./goal.tsx";
 import { Swatches } from "./hire.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { ask, type Known } from "./live.ts";
 import { inWords } from "./model.tsx";
-import { moodOf, news, when, type Mood } from "./mood.ts";
+import { justNow, moodOf, news, when, type Mood } from "./mood.ts";
 import { plain } from "./plain.ts";
 import { wants } from "./said.ts";
 import { Figure } from "./side.tsx";
+import { Steps } from "./steps.tsx";
 import { t } from "./texts.ts";
 
 type Go = (bot: string, line?: number) => void;
@@ -28,7 +29,7 @@ export function Panel({ known, bot, mood, over, go, choose, hide }: { readonly k
 			<div className="who">
 				<div className="tile"><Figure mood={mood} size={86} /></div>
 				<h2>{bot.name}</h2><p>{chief ? t.chiefDoes : bot.does || t.doesNothing}</p>
-				<span className={`stat ${mood}`}><i />{t[mood]}</span>
+				<span className={`stat ${mood}`} title={justNow(mood, bot)}><i /><span>{justNow(mood, bot)}</span></span>
 			</div>
 			<div className="tabs" role="tablist">
 				{(Object.keys(TABS) as Tab[]).map((k) => <button key={k} role="tab" aria-selected={k === tab} aria-label={t.tabs[k]} title={t.tabs[k]} onClick={() => setTab(k)}><Icon name={TABS[k]} />{k === "access" && asking.length + stuck.length > 0 && <em>{asking.length + stuck.length}</em>}</button>)}
@@ -41,20 +42,29 @@ export function Panel({ known, bot, mood, over, go, choose, hide }: { readonly k
 }
 
 const Head = ({ children, end }: { readonly children: string; readonly end?: string | number }): ReactNode => <h3>{children}{end !== undefined && <small>{end}</small>}</h3>;
-const Item = ({ icon, title, more, does }: { readonly icon: ReactNode; readonly title: string; readonly more: string; readonly does?: () => void }): ReactNode => {
+/** `open`: whether what belongs to it is seen below. */
+const Item = ({ icon, title, more, does, open }: { readonly icon: ReactNode; readonly title: string; readonly more: string; readonly does?: () => void; readonly open?: boolean | undefined }): ReactNode => {
 	const inside = <><span className="ic">{icon}</span><span className="what"><b>{title}</b><small>{more}</small></span></>;
-	return does ? <button className="item" onClick={does}>{inside}</button> : <div className="item">{inside}</div>;
+	return does ? <button className="item" aria-expanded={open} onClick={does}>{inside}</button> : <div className="item">{inside}</div>;
 };
 
 const STATE: Readonly<Record<PageTurn["state"], IconName>> = { queued: "clock", working: "play", waiting: "hand", failed: "wrong", done: "check", stopped: "stopped", limit: "stopped" };
+/** What one line has come to. */
+const standsAt = (x: PageTurn): string => `${x.problem?.code === "no_model" ? t.waitsForModel : isSpent(x.problem?.code) ? t.goal.atLimit : t.states[x.state]} \u00b7 ${when(x.at)}`;
 function Work({ known, bot, chief, go }: { readonly known: Known; readonly bot: PageBot; readonly chief: boolean; readonly go: Go }): ReactNode {
-	const lines = bot.turns.slice(-FEW).reverse(), others = known.bots.slice(1);
+	const lines = bot.turns.slice(-FEW).reverse(), others = known.bots.slice(1), newest = lines[0]?.id, [chosen, setChosen] = useState<number>();
+	// The steps of one line are seen: of the one it is at, or else of the newest, until the person chooses another.
+	useEffect(() => setChosen(undefined), [newest]);
+	const open = chosen ?? lines.find((x) => x.state === "working" || x.state === "waiting")?.id ?? newest;
 	return (
 		<>
 			{chief && known.goals.length > 0 && <><Head end={known.goals.length}>{t.goal.title}</Head>{known.goals.toReversed().map((g) => <Item key={g.id} icon={<Icon name={g.state === "open" ? "aim" : g.state === "done" ? "check" : "stopped"} />} title={plain(g.title)} more={g.state === "open" ? standing(g, bot.turns.some((x) => x.state === "failed")) : `${standing(g)} \u00b7 ${when(g.endedAt!)}`} does={() => go(bot.id, g.line)} />)}</>}
 			{bot.works.length > 0 && <><Head end={bot.works.length}>{t.work.running}</Head>{bot.works.map((w) => <Item key={w.id} icon={<Icon name={w.asks.length ? "hand" : "give"} />} title={plain(w.title)} more={`${w.by} · ${w.asks.length ? t.work.waits : t.work.doing[w.doing.kind](plain(w.doing.what))}`} />)}</>}
 			<Head>{t.lately}</Head>
-			{lines.length ? lines.map((x) => <Item key={x.id} icon={<Icon name={STATE[x.state]} />} title={plain(x.said)} more={x.state === "waiting" ? wants(x) : `${t.states[x.state]} · ${when(x.at)}`} does={() => go(bot.id, x.id)} />) : <p>{t.latelyNone}</p>}
+			{lines.length ? lines.map((x) => <Fragment key={x.id}>
+				<Item icon={<Icon name={x.problem?.code === "no_model" ? "clock" : STATE[x.state]} />} title={plain(x.said)} more={standsAt(x)} open={x.steps.length ? x.id === open : undefined} does={() => { setChosen(x.id === open && x.steps.length ? 0 : x.id); go(bot.id, x.id); }} />
+				{x.id === open && x.steps.length > 0 && <Steps turn={x} />}
+			</Fragment>) : <p>{t.latelyNone}</p>}
 			{known.canReveal && <><Head>{t.itsFiles}</Head><Item icon={<Icon name="folder" />} title={t.itsFolder} more={t.itsFolderMore} does={() => void ask("files", { bot: bot.id }).catch(() => {})} /></>}
 			{chief && others.length > 0 && <><Head end={others.length}>{t.bots}</Head>{others.map((b) => <div key={b.id} className={b.colour}><Item icon={<Figure mood={moodOf(known, b)} size={28} />} title={b.name} more={news(b)} does={() => go(b.id)} /></div>)}</>}
 		</>

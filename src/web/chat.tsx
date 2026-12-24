@@ -1,11 +1,13 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import Markdown from "markdown-to-jsx/react";
-import type { PageBot, PageGoal, PageHolds, PageStep, PageTurn } from "../app/api.ts";
+import type { PageBot, PageGoal, PageStep, PageTurn } from "../app/api.ts";
 import { Aim, Back, Given, Goal, GoalEnd } from "./goal.tsx";
-import { Icon, type IconName } from "./icons.tsx";
+import { Icon } from "./icons.tsx";
 import { ask, older, reach } from "./live.ts";
 import { when } from "./mood.ts";
 import { plain } from "./plain.ts";
+import { isLong, isTold, staysBefore, str } from "./said.ts";
+import { OneStep, Some, together, What } from "./steps.tsx";
 import { t } from "./texts.ts";
 import { Ended, HandOver, UnderWay } from "./work.tsx";
 
@@ -50,7 +52,7 @@ export function Thread({ bot, goals, line, canReveal, choose, settings, go }: { 
 				{bot.more && <button className="btn older" onClick={() => void more()}>{t.older}</button>}
 				{turns.map((turn, i) => {
 					const last = turns[i - 1];
-					return <Fragment key={turn.id}>{(!last || turn.at - last.at > HOUR) && <div className="when">{when(turn.at)}</div>}<OneTurn turn={turn} found={turn.id === line} bot={id} name={bot.name} holds={bot.holds} canReveal={canReveal} choose={choose} settings={settings} go={go} /></Fragment>;
+					return <Fragment key={turn.id}>{(!last || turn.at - last.at > HOUR) && <div className="when">{when(turn.at)}</div>}<OneTurn turn={turn} found={turn.id === line} bot={id} name={bot.name} canReveal={canReveal} choose={choose} settings={settings} go={go} /></Fragment>;
 				})}
 				{goals.map((g) => <Goal key={`goal ${g.id}`} goal={g} halted={turns.some((x) => x.state === "failed")} canReveal={canReveal} settings={settings} go={go} />)}
 				{works.map((w) => <UnderWay key={`work ${w.id}`} bot={bot} work={w} />)}
@@ -59,9 +61,11 @@ export function Thread({ bot, goals, line, canReveal, choose, settings, go }: { 
 	);
 }
 
-const OneTurn = memo(function OneTurn({ turn, found, bot, name, holds, canReveal, choose, settings, go }: { readonly go: Go; readonly turn: PageTurn; readonly found: boolean; readonly bot: string; readonly name: string; readonly holds: PageHolds; readonly canReveal: boolean; readonly choose: () => void; readonly settings: () => void }): ReactNode {
+const OneTurn = memo(function OneTurn({ turn, found, bot, name, canReveal, choose, settings, go }: { readonly go: Go; readonly turn: PageTurn; readonly found: boolean; readonly bot: string; readonly name: string; readonly canReveal: boolean; readonly choose: () => void; readonly settings: () => void }): ReactNode {
 	const { state, steps, reply, problem } = turn, line = turn.id, busy = state === "working" || state === "waiting";
-	const one = (s: PageStep): ReactNode => <OneStep key={s.id} step={s} last={s === steps.findLast((x) => x.site === s.site)} line={line} bot={bot} name={name} holds={holds} canReveal={canReveal} />;
+	// The way to the answer is beside the conversation, not in it. Where no answer came, the last that was said stands for it.
+	const last = busy || reply ? undefined : steps.findLast((s) => s.before), isSaid = (s: PageStep): boolean => staysBefore(s) || s === last, here = steps.filter((s) => isTold(s) || isSaid(s));
+	const one = (s: PageStep): ReactNode => <Told key={s.id} step={s} line={line} bot={bot} name={name} canReveal={canReveal} />;
 	return (
 		<>
 			{turn.work ? <div id={`line-${line}`}><Ended bot={bot} work={turn.work} canReveal={canReveal} /></div>
@@ -69,13 +73,12 @@ const OneTurn = memo(function OneTurn({ turn, found, bot, name, holds, canReveal
 				: turn.back ? <div id={`line-${line}`} className="told"><Back tasks={turn.back} go={go} found={found} /></div>
 				: turn.goes !== undefined ? <div id={`line-${line}`} className="sys">{t.goal.goes(plain(turn.goes))}</div> : <div id={`line-${line}`} className={found ? "me found" : "me"}>{turn.said}</div>}
 			{state === "queued" && (turn.news === undefined || turn.given) && <div className="sys mine">{t.queued}<Do what={() => ask("drop", { line })}>{t.takeBack}</Do></div>}
-			{(busy || steps.length > 0 || reply || problem) && (
+			{(busy || here.length > 0 || reply || problem) && (
 				<div className="oo"><oohki-avatar size={26} state={state === "working" ? "working" : state === "waiting" ? "ask" : "idle"} /><div className="stack">
-					{together(steps).map((some) => <Fragment key={some[0]!.id}>{some[0]!.before && <Said>{some[0]!.before}</Said>}{some.length < MANY
-							? some.map(one)
-							: <details className="step"><summary><Icon name="more" /><span>{inShort(some)}</span></summary><div className="all">{some.map(one)}</div></details>}</Fragment>)}
-					{reply && <Said>{reply}</Said>}
-					{state === "working" && (turn.trying || steps.at(-1)?.state !== "running") && <div className="sys busy"><i className="dots"><b /><b /><b /></i>{turn.trying ? t.trying : `${t.working}\u2026`}</div>}
+					{together(here, isSaid).map((some) => <Fragment key={some[0]!.id}>{isSaid(some[0]!) && <Said>{some[0]!.before!}</Said>}<Some steps={some.filter(isTold)} one={one} /></Fragment>)}
+					{/* A few words may still turn out to be said on the way. */}
+					{reply && (!busy || isLong(reply)) && <Said>{reply}</Said>}
+					{state === "working" && <div className="sys busy" role="img" aria-label={t.working}><i className="dots"><b /><b /><b /></i>{turn.trying && t.trying}</div>}
 					{problem && (
 							<div className="card"><header><b>{t.problem[problem.code] ?? t.problemElse}{(!t.problem[problem.code] || SAYS_MORE.has(problem.code)) && <small>{problem.message}</small>}</b></header>
 								<footer>
@@ -110,43 +113,15 @@ export function Do({ what, acc, off: not = false, children }: { readonly what: (
 	return <button className={acc ? "btn acc" : "btn"} disabled={off || not} onClick={() => { setOff(true); void what().catch(() => {}).finally(() => setOff(false)); }}>{children}</button>;
 }
 
-const str = (v: unknown): string => typeof v === "string" ? plain(v) : v === undefined ? "" : JSON.stringify(v);
-
 /** How many lines are seen without scrolling. */
 export const SEEN = 12;
-
-const ICON: Readonly<Record<string, IconName>> = { read_file: "file", write_file: "change", edit_file: "change", open_folder: "folder", run: "run", read_page: "web", recall: "back", remember: "keep", forget: "keep", hand_over: "give", give_task: "give", begin_goal: "aim", end_goal: "aim", hire_bot: "plus", search_web: "web", reach: "web", helper: "give" };
 
 /** What came of it is in the message: when a limit ends, or what the program said. */
 const SAYS_MORE = new Set(["spent_day", "spent_month", "limit", "ended", "other"]);
 
-/** From so many steps in a row that went well and ask for nothing, one line says them all. */
-const MANY = 3;
-const QUIET = new Set(["read_file", "write_file", "edit_file", "run", "read_page", "recall", "search_web"]);
-const isQuiet = (s: PageStep): boolean => s.state === "done" && QUIET.has(s.tool) && !s.folder;
-/** Steps that can stand in one line. What was said on the way begins a new one: it belongs before what followed. */
-function together(steps: readonly PageStep[]): PageStep[][] {
-	const all: PageStep[][] = [];
-	for (const s of steps) { const last = all.at(-1); if (last && !s.before && isQuiet(s) && isQuiet(last[0]!)) last.push(s); else all.push([s]); }
-	return all;
-}
-function inShort(steps: readonly PageStep[]): string {
-	const things = new Map<string, Set<string | number>>();
-	for (const s of steps) { const seen = things.get(s.tool) ?? new Set(); seen.add(s.place ?? s.id); things.set(s.tool, seen); }
-	const said = [...things].map(([tool, seen]) => t.many[tool]!(seen.size)).join(", ");
-	return said[0]!.toUpperCase() + said.slice(1);
-}
-
-/** What a tool was given, as far as one wants to read it. */
-function What({ tool, input }: { readonly tool: string; readonly input: PageStep["input"] }): ReactNode {
-	const edits = tool === "edit_file" && Array.isArray(input["edits"]) ? input["edits"] as { oldText?: unknown; newText?: unknown }[] : undefined;
-	if (edits) return edits.map((e, i) => <pre key={i}><del>{str(e?.oldText)}</del>{"\n"}<ins>{str(e?.newText)}</ins></pre>);
-	return <pre>{tool === "write_file" ? str(input["content"]) : tool === "run" ? str(input["command"]) : tool === "read_page" ? str(input["url"]) : tool === "hand_over" || tool === "helper" ? str(input["task"]) : tool === "reach" ? str(input["host"]) : tool === "search_web" ? str(input["query"]) : tool === "give_task" ? str(input["task"]) : tool === "hire_bot" ? str(input["does"]) : JSON.stringify(input, null, 2)}</pre>;
-}
-
-/** `last`: no later step of its line is about the same site. */
-function OneStep({ step, last, line, bot, name, holds, canReveal }: { readonly step: PageStep; readonly last: boolean; readonly canReveal: boolean; readonly line: number; readonly bot: string; readonly name: string; readonly holds: PageHolds }): ReactNode {
-	const { tool, input, state, card, memory } = step, inMemory = tool === "remember" || tool === "forget";
+/** A step that belongs into the conversation. */
+function Told({ step, line, bot, name, canReveal }: { readonly step: PageStep; readonly canReveal: boolean; readonly line: number; readonly bot: string; readonly name: string }): ReactNode {
+	const { tool, input, card, memory } = step, inMemory = tool === "remember" || tool === "forget";
 	if (card && step.plan) return <Aim plan={step.plan} card={card} bot={bot} name={name} />;
 	if (step.ended) return <GoalEnd end={step.ended} canReveal={canReveal} />;
 	if (card && tool === "hand_over") return <HandOver step={step} line={line} bot={bot} name={name} />;
@@ -180,15 +155,5 @@ function OneStep({ step, last, line, bot, name, holds, canReveal }: { readonly s
 			</div>
 		);
 	}
-	const did = t.did[tool]?.[state === "done" ? 0 : state === "running" ? 2 : 1], icon = <Icon name={ICON[tool] ?? "more"} />;
-	const word = did && (tool === "hand_over" || tool === "begin_goal" || tool === "end_goal") ? `${did} \u201c${plain(step.place ?? "")}\u201d` : did ? `${did} ${step.place !== undefined ? plain(step.place) : str(input["command"]).split("\n")[0]}` : tool === "recall" ? `${t.lookedFor} “${str(input["query"])}”` : tool === "remember" && state === "failed" ? t.notKept : tool === "remember" ? t.kept : tool === "forget" ? t.forgot : `${t.used} ${tool}`;
-	const end = state === "refused" ? t.refused : state === "stopped" ? t.cut : state === "unknown" ? t.unknown : state === "failed" ? t.failed : "";
-	const said = `${inMemory && end && state !== "failed" ? `${tool === "remember" ? t.notKept : tool}: “${str(input["quote"])}”` : word}${end && !(inMemory && state === "failed") ? `. ${end}` : ""}`;
-	const opened = step.folder && <div className="step"><Icon name="folder" /><span>{t.did["open_folder"]![0]} {plain(step.folder)}</span>{holds.open.includes(step.folder) ? <Do what={() => ask("close", { bot, line, folder: step.folder! })}>{t.closeAgain}</Do> : <em>{t.closed}</em>}</div>;
-	if (tool === "open_folder" && opened) return opened;
-	const read = tool === "read_page", all = step.result || !inMemory && tool !== "recall"
-		? <details className={`step ${state}`}><summary>{icon}<span>{said}</span></summary>{!inMemory && tool !== "recall" && tool !== "read_file" && !(read && step.result) && <What tool={tool} input={input} />}{step.result && <pre>{step.result}</pre>}</details>
-		: <div className={`step ${state}`}>{icon}<span>{said}</span></div>;
-	if (opened) return <>{opened}{all}</>;
-	return read && last && holds.sites.includes(step.site!) ? <div className="beside">{all}<Do what={() => ask("close", { bot, line, site: step.site! })}>{t.closeAgain}</Do></div> : all;
+	return <OneStep step={step} />;
 }

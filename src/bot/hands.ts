@@ -7,6 +7,7 @@ import { diskPath, editFileTool, readFileTool, writeFileTool, type WorkspaceTool
 import { canBox, runBoxed } from "./box.ts";
 import { KeptList } from "./files.ts";
 import type { BotTool } from "./tools.ts";
+import { CUT_OFF } from "./turns.ts";
 
 const yes = (content: string): ToolResult => ({ content, isError: false });
 const no = (content: string): ToolResult => ({ content, isError: true, errorKind: "precondition" });
@@ -156,7 +157,7 @@ export function handTools(reach: Reach, scratch: string, agreed: (session: strin
 			// What the system says to a command does not tell whose rule it met, or that there is a way.
 			const limits = MET.test(output) ? `(If that was a limit of yours: it writes in your folder and in what changes names, and reads there and in opened folders. read_file asks the person to open one.${network ? "" : " Without network it has no internet."})` : "";
 			if (end === 0) return yes([output || "Done. It printed nothing.", limits].filter(Boolean).join("\n"));
-			const why = end === "time" ? `Stopped: it took longer than ${seconds} second${seconds === 1 ? "" : "s"}.` : end === "stopped" ? "Stopped." : end === "broken" ? "It was cut off." : `exit ${end}`, rest = loose ? "Something it started may still be running, held to what this command was allowed." : "";
+			const why = end === "time" ? `Stopped: it took longer than ${seconds} second${seconds === 1 ? "" : "s"}.` : end === "stopped" ? CUT_OFF : end === "broken" ? "It was cut off." : `exit ${end}`, rest = loose ? "Something it started may still be running, held to what this command was allowed." : "";
 			return { content: [why, rest, output, limits].filter(Boolean).join("\n"), isError: true };
 		},
 	});

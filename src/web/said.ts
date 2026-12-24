@@ -1,5 +1,5 @@
-// A line in few words: for a row of the list, and for whoever is not looking.
-import type { PageTurn } from "../app/api.ts";
+// A line and its steps in few words: beside its name, in a row of a list, and for whoever is not looking.
+import type { PageStep, PageTurn } from "../app/api.ts";
 import { plain } from "./plain.ts";
 import { t } from "./texts.ts";
 
@@ -11,3 +11,37 @@ export const wants = (turn: PageTurn): string => {
 	const card = turn.steps.find((s) => s.card), place = plain(card?.site ?? card?.folder ?? card?.place ?? "");
 	return card ? (t.wants[card.folder ? "open_folder" : card.tool] ?? t.wantsElse)(place) : "";
 };
+
+/** A value a tool was given, as it can be shown. */
+export const str = (v: unknown): string => typeof v === "string" ? plain(v) : v === undefined ? "" : JSON.stringify(v);
+
+const small = (words: string): string => words[0]!.toLowerCase() + words.slice(1);
+const NAMED = new Set(["hand_over", "begin_goal", "end_goal", "recall", "remember", "forget"]);
+/** One step in one line. `waits`: the person is asked about another one first. `short`: a file by its name, a page by its site. */
+export function says({ tool, input, state, place, site, memory, concerns }: PageStep, { waits = false, short = false } = {}): string {
+	const words = t.did[tool], [done, todo, doing] = words ?? t.did["use_tool"]!;
+	const all = place === undefined ? str(memory?.added ?? memory?.removed ?? input["quote"] ?? concerns ?? input["query"] ?? input["command"]).split("\n")[0]! : plain(place), brief = !short ? all : site !== undefined ? plain(site) : /^(read|write|edit)_file$/.test(tool) ? all.split("/").findLast(Boolean) ?? all : all;
+	const what = !words ? tool : NAMED.has(tool) ? `\u201c${brief}\u201d` : brief;
+	return state === "done" ? `${done} ${what}` : state === "running" && !waits ? `${doing} ${what}` : t.step[state === "running" ? "next" : state](`${small(todo)} ${what}`, `${small(doing)} ${what}`);
+}
+
+/** Only on the way to an answer: it changed nothing of the person's, and nobody has to know of it to understand the answer. */
+const LOOKS = new Set(["read_file", "open_folder", "run", "read_page", "recall", "search_web", "reach", "helper", "use_tool"]), isOnTheWay = (s: PageStep): boolean => LOOKS.has(s.tool) && !s.changes;
+/** The steps that belong into the conversation: what asks the person, what has come of the work, and what nobody knows the end of. */
+export const isTold = (s: PageStep): boolean => !!(s.card || s.memory || s.ended) || s.state === "unknown" || s.state === "done" && !isOnTheWay(s);
+
+/** More than a word on the way: this may be the answer itself. In bytes, for one letter can be a whole word. */
+export const isLong = (text: string): boolean => /\n\s*\S/.test(text) || new TextEncoder().encode(text).length > 160;
+const FILES = new Set(["write_file", "edit_file"]);
+/** What was said before a step stays with it. Before one that is only on the way, or a file, it stays when there is much of it:
+ *  some give their answer first, and look something up or write it down after that. A card says itself what it is for. */
+export const staysBefore = (s: PageStep): boolean => !!s.before && (isLong(s.before) || !isOnTheWay(s) && !s.changes && !FILES.has(s.tool));
+
+/** What it is at, in a few words. Its own, when it has said so in this answer. */
+export function doing({ steps, reply, trying }: PageTurn): string {
+	const now = steps.slice(Math.max(0, steps.findLastIndex((s) => !s.with))), said = now[0]?.before;
+	if (trying) return t.trying;
+	if (isLong(reply)) return t.writing;
+	if (!now.length) return t.thinking;
+	return said && !isLong(said) ? bare(said) : says({ ...(now.find((s) => s.state === "running") ?? now.at(-1)!), state: "running" }, { short: true });
+}

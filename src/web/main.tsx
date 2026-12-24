@@ -8,7 +8,7 @@ import { Hire } from "./hire.tsx";
 import { Icon } from "./icons.tsx";
 import { ask, listen, look, moved, RefusedError, stand, start, watch, type Known, type Place } from "./live.ts";
 import { ChooseModel } from "./model.tsx";
-import { moodOf, type Mood } from "./mood.ts";
+import { justNow, moodOf, type Mood } from "./mood.ts";
 import { Panel } from "./panel.tsx";
 import { useSeen } from "./seen.ts";
 import { Settings } from "./settings.tsx";
@@ -57,7 +57,7 @@ function App(): ReactNode {
 			<Side known={known} at={bot.id} full={side.shown} over={side.over} seen={seen} go={go} show={side.show} hire={() => setDialog("hire")} settings={settings} />
 			<main className="main">
 				<div className="band">
-					<button className="pill" title={t.about(bot.name)} aria-expanded={panel.shown} onClick={() => panel.show(!panel.shown)}><Figure mood={mood} size={24} /><b>{bot.name}</b><span className={`stat ${mood}`} role="status"><i />{t[mood]}</span></button>
+					<button className="pill" title={t.about(bot.name)} aria-expanded={panel.shown} onClick={() => panel.show(!panel.shown)}><Figure mood={mood} size={24} /><b>{bot.name}</b><span className={`stat ${mood}`} role="status"><i /><span>{panel.shown ? t[mood] : justNow(mood, bot)}</span></span></button>
 					{!panel.shown && <button className="tool" aria-label={t.showPanel} title={t.showPanel} onClick={() => panel.show(true)}><Icon name="panel" /></button>}
 				</div>
 				{first ? <Hello bot={bot} chief={bot.id === known.bots[0]!.id} /> : <Talk key={bot.id} bot={bot} goals={goals} line={at.line} canReveal={known.canReveal} choose={choose} settings={settings} go={goThere} />}

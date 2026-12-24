@@ -4,6 +4,7 @@ import type { Colour, PageGoal, PageRunning } from "../app/api.ts";
 const en = {
 	lang: "en",
 	ready: "Ready", working: "Working", needsYou: "Needs you", noModel: "No model yet", away: "Not running",
+	thinking: "Thinking", writing: "Writing its answer",
 	today: "Today", yesterday: "Yesterday",
 	seconds: (n: number) => `${n} s`, minutes: (n: number) => `${n} min`, hours: (h: number, m: number) => `${h} h ${m} min`,
 	hello: (name: string) => `Hi, I\u2019m ${name}.`,
@@ -54,7 +55,7 @@ const en = {
 	] as readonly { readonly name: string; readonly colour: Colour; readonly does: string }[],
 	tabs: { work: "What it does", access: "What it may do", memory: "What it remembers", look: "Name and look" },
 	chiefDoes: "Your chief", doesNothing: "Does what you ask",
-	lately: "Lately", latelyNone: "Nothing yet.",
+	lately: "Lately", latelyNone: "Nothing yet.", waitsForModel: "Waits for a model",
 	states: { queued: "Waits its turn", working: "Working on it", waiting: "Needs you", failed: "Did not work", done: "Done", stopped: "Stopped", limit: "Not finished" },
 	itsFiles: "Its files", itsFolder: "Open its folder", itsFolderMore: "What it makes for you is in there",
 	waitsForYou: "Waits for you",
@@ -129,16 +130,18 @@ const en = {
 	insteadOf: "Instead of", itsNote: "Its note", itsWords: "In its words:",
 	kept: "Kept", keptInstead: "Kept, instead of", forgot: "No longer kept", undo: "Undo", undone: "Undone",
 	/** What a step did; what it was to do, when it has not; and what it is doing. */
-	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Look into"], run: ["Ran", "Run", "Running"], read_page: ["Read", "Read", "Reading"], hand_over: ["Handed over", "Hand over", "Handing over"], give_task: ["Gave", "Give", "Giving"], begin_goal: ["Began", "Begin", "Beginning"], end_goal: ["Ended", "End", "Ending"], hire_bot: ["New bot:", "New bot:", "New bot:"], search_web: ["Searched the web for", "Search the web for", "Searching the web for"], helper: ["Had a helper:", "Have a helper:", "Has a helper at work:"], reach: ["Reached", "Reach", "Reaching"], use_tool: ["Used", "Use", "Using"] } as Readonly<Record<string, readonly [string, string, string]>>,
+	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Opening"], run: ["Ran", "Run", "Running"], read_page: ["Read", "Read", "Reading"], hand_over: ["Handed over", "Hand over", "Handing over"], give_task: ["Gave", "Give", "Giving"], begin_goal: ["Began", "Begin", "Beginning"], end_goal: ["Ended", "End", "Ending"], hire_bot: ["Added", "Add", "Adding"], search_web: ["Searched the web for", "Search the web for", "Searching the web for"], helper: ["Had a helper:", "Get a helper:", "Working with a helper:"], reach: ["Reached", "Reach", "Reaching"], use_tool: ["Used", "Use", "Using"], recall: ["Looked back for", "Look back for", "Looking back for"], remember: ["Kept", "Keep", "Keeping"], forget: ["Forgot", "Forget", "Forgetting"] } as Readonly<Record<string, readonly [string, string, string]>>,
 	/** Several steps in one line. */
 	many: {
 		read_file: (n) => `read ${n === 1 ? "a file" : `${n} files`}`, write_file: (n) => `wrote ${n === 1 ? "a file" : `${n} files`}`, edit_file: (n) => `changed ${n === 1 ? "a file" : `${n} files`}`,
 		run: (n) => `ran ${n === 1 ? "a command" : `${n} commands`}`, read_page: (n) => `read ${n === 1 ? "a web page" : `${n} web pages`}`, recall: () => "looked back", search_web: () => "searched the web",
 	} as Readonly<Record<string, (n: number) => string>>,
 	lines: (n: number) => `${n} lines. Scroll to see them all.`,
-	closeAgain: "Close it again", closed: "Closed again",
-	lookedFor: "Looked back for", notKept: "Not kept", used: "Used",
-	refused: "You said no", cut: "Not done: it was stopped", unknown: "Nobody knows whether this happened: Oohki went down in the middle of it. Please check.", failed: "Did not work",
+	/** A step that is not done, or not yet. `what`: "read ~/a.txt"; `doing`: "reading ~/a.txt". */
+	step: {
+		waiting: (what) => `Wants to ${what}`, next: (what) => `Will ${what}`, refused: (what) => `Did not ${what}. You said no`, failed: (what) => `Tried to ${what}. Did not work`, stopped: (_, doing) => `Did not finish ${doing}`,
+		unknown: (what) => `Tried to ${what}. Nobody knows whether this happened: Oohki went down in the middle of it. Please check.`,
+	} as Readonly<Record<"waiting" | "next" | "refused" | "failed" | "stopped" | "unknown", (what: string, doing: string) => string>>,
 	gone: "Oohki is not running. This page comes back by itself when it is.",
 	notSent: "Not sent. Your line is still here.", tooLong: "Not sent: this is too long for one line. It is still here.",
 	noToken: "Open Oohki with the address it printed when it started.", noTokenMore: "It ends with a long code. Only a page that was opened with it may talk to Oohki.",
