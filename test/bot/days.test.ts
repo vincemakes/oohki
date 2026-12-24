@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { HOUR, newHome, until, type Call } from "./scripted.ts";
 import { begin, crew, give, plan, type Crew } from "./team.ts";
 
+/** The site is made up, and no test asks the network for it. */
+const NOWHERE = { "games.example": "127.0.0.1:1" };
 const MINUTE = 60_000, last = (c: Crew, bot = "chief") => c.bots.turns(bot).at(-1)!, news = (c: Crew): (string | undefined)[] => c.bots.turns("chief").map((t) => t.news);
 const end = (...met: boolean[]): Call => ({ tool: "end_goal", input: { goal: 1, checks: met.map((m) => ({ met: m, how: "Looked." })) } });
 /** Its reports and what Oohki says to it are answered by `next`. */
@@ -60,13 +62,13 @@ test("a card that nobody answers for ten minutes is answered with that, and the 
 });
 
 test("the sites that were agreed to are open to its Bots, also for what the person asks them by themselves, and to no other", async () => {
-	const c = days(() => "ok", { hosts: {} }), read: Call = { tool: "read_page", input: { url: "https://games.example/top" } }; c.bots.say("chief", plan([begin({ hours: 1, sites: ["https://games.example/", "registry.npmjs.org"] }), give("Builder", plan([read]))])); await c.yes(); await c.bots.quiet();
+	const c = days(() => "ok", { hosts: NOWHERE }), read: Call = { tool: "read_page", input: { url: "https://games.example/top" } }; c.bots.say("chief", plan([begin({ hours: 1, sites: ["https://games.example/", "registry.npmjs.org"] }), give("Builder", plan([read]))])); await c.yes(); await c.bots.quiet();
 	assert.deepEqual(c.goal().sites, ["games.example", "registry.npmjs.org"]); assert.notEqual(c.bots.turns("builder")[0]!.steps[0]!.state, "waiting"); assert.equal(c.bots.turns("builder")[0]!.steps[0]!.agreed, undefined);
 	// The person speaks to one of them, and that one gives something on: neither says that it is for the goal.
 	await c.say("builder", plan([read, give("Writer", plan([read]))])); assert.deepEqual([c.bots.team!.tasksFor(1).length, last(c, "writer").steps[0]!.state, last(c, "writer").steps[0]!.agreed], [1, "failed", undefined], "and they need not");
 	c.bots.create({ id: "nobody", name: "Nobody", role: "You wait." }); c.bots.say("chief", plan([give("Nobody", plan([read]))])); await until(() => c.bots.turns("nobody").at(-1)?.state === "waiting"); await c.bots.close();
 	// They are shut with the goal, also for the line that ended it.
-	const d = days((_, step) => [read, end(true, true), read][step] ?? "ok", { hosts: {} }); d.bots.say("chief", plan([begin({ hours: 1, sites: ["games.example"] }), give("Builder", "Make it.")])); await d.yes(); await until(() => last(d).state === "waiting");
+	const d = days((_, step) => [read, end(true, true), read][step] ?? "ok", { hosts: NOWHERE }); d.bots.say("chief", plan([begin({ hours: 1, sites: ["games.example"] }), give("Builder", "Make it.")])); await d.yes(); await until(() => last(d).state === "waiting");
 	assert.deepEqual([d.goal().state, last(d).steps.map((x) => x.state)], ["done", ["failed", "done", "waiting"]]); await d.bots.close();
 });
 
