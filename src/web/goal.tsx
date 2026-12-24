@@ -1,5 +1,5 @@
 // What several Bots do together: a goal before the yes, while they work on it and at its end, and the tasks they give each other.
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import type { PageEnd, PageGiven, PageGoal, PagePlan, PageTask, PageTurn } from "../app/api.ts";
 import { Do, isSpent, Said } from "./chat.tsx";
 import { Job } from "./hire.tsx";
@@ -26,6 +26,18 @@ const Conditions = ({ of, marks = [], names = [] }: { readonly of: readonly stri
 	<ul className="conditions">{of.map((c, i) => { const m = marks[i], file = names.find((n) => n.said === m?.file), icon: IconName = m ? m.met ? "check" : "wrong" : "aim"; return <li key={i} className={m && !m.met ? "not" : ""}><Icon name={icon} /><span>{plain(c)}{m && <small>{m.met ? "" : `${t.goal.notMet} `}{plain(m.how)}{m.file && <> {file ? <Named of={file}><code>{plain(m.file)}</code></Named> : <code>{plain(m.file)}</code>}</>}</small>}</span></li>; })}</ul>
 );
 
+/** A text that is longer than this, in bytes or in lines, is seen by its beginning first. */
+const LONG = 900, MANY = 12;
+const isPoint = /^\s*([-*\u2022]|\d+[.)])\s/, HEADED = /^(\u3010[^\u3011]{1,30}\u3011)(.*)$/;
+/** What it is about, in the paragraphs, lines and points in which it was written. Nothing in it is hidden or made into something else: they agree to it. `fold`: a long one opens when they want to read it. */
+function About({ text, fold = false }: { readonly text: string; readonly fold?: boolean }): ReactNode {
+	const [whole, setWhole] = useState(false), lines = text.trim().split("\n"), long = fold && (lines.length > MANY || new TextEncoder().encode(text).length > LONG);
+	return <>
+		<div className={`about ${long && !whole ? "cut" : ""}`}>{lines.map((x, i) => { const [, head, rest] = HEADED.exec(x) ?? []; return x.trim() ? <p key={i} className={isPoint.test(x) ? "point" : i > 0 && !lines[i - 1]!.trim() ? "next" : ""}>{head ? <><b>{plain(head)}</b>{plain(rest!)}</> : plain(x)}</p> : null; })}</div>
+		{long && <button className="more" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? t.goal.less : t.goal.whole}</button>}
+	</>;
+}
+
 /** Before it begins: what is wanted, how one will know, who does it and on what, and how far a yes goes. */
 export function Aim({ plan, card, bot, name }: { readonly plan: PagePlan; readonly card: string; readonly bot: string; readonly name: string }): ReactNode {
 	const g = t.goal, known = useSyncExternalStore(watch, look);
@@ -33,7 +45,7 @@ export function Aim({ plan, card, bot, name }: { readonly plan: PagePlan; readon
 		<div className="card aim">
 			<header><b>{g.asks(name)}<small>{plan.hours === null ? g.means(plan.most) : g.meansFor(plan.hours)}</small></b><em className="ask">{t.needsYou}</em></header>
 			<div className="body">
-				<p><b>{plain(plan.title)}</b></p><p>{plain(plan.what)}</p>
+				<p><b>{plain(plan.title)}</b></p><About text={plan.what} fold />
 				<h4>{g.reached}</h4><Conditions of={plan.doneWhen} />
 				<h4>{g.who}</h4><ul className="crew">{plan.team.map((b) => <li key={b.name} className={b.colour}><oohki-avatar size={22} /><span><span className="member"><b>{plain(b.name)}</b><Job of={b} />{b.fresh && <em>{g.fresh}</em>}<RunsOn known={known} now={b.model ?? known.model} own={!!b.model} whose={plain(b.name)} means={t.model.only(plain(b.name))} whom={{ bot, card, name: b.name }} /></span><small>{plain(b.does) || t.doesNothing}</small></span></li>)}</ul>
 				{plan.folders.length > 0 && <><h4>{g.folders}</h4><ul className="conditions">{plan.folders.map((f) => <li key={f}><Icon name="folder" /><span>{plain(f)}</span></li>)}</ul><p><small>{g.foldersWhy}</small></p></>}
@@ -68,7 +80,7 @@ export function Goal({ goal, halted, canReveal, settings, go, few = FEW }: { rea
 				{open.map((x) => <Row key={x.id} task={x} go={go} />)}
 				{over.toReversed().slice(0, few).map((x) => <Row key={x.id} task={x} go={go} />)}
 				<Made goal={id} few={MADE} head={made} />
-				<details><summary>{until === null ? g.more(used, most) : g.moreUntil(used, when(until))}</summary><p>{plain(what)}</p><Conditions of={doneWhen} />{over.toReversed().slice(few).map((x) => <Row key={x.id} task={x} go={go} />)}</details>
+				<details><summary>{until === null ? g.more(used, most) : g.moreUntil(used, when(until))}</summary><About text={what} /><Conditions of={doneWhen} />{over.toReversed().slice(few).map((x) => <Row key={x.id} task={x} go={go} />)}</details>
 			</div>
 			{(rests || stuck.size > 0 || canReveal && used > 0) && <footer>
 				{rests && <Do acc what={() => ask("further", { goal: id })}>{g.further}</Do>}

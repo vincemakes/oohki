@@ -141,7 +141,7 @@ const en = {
 		folders: "Folders to read in", foldersWhy: "All of them can read what is in there until the goal ends, and change nothing.",
 		sites: "Open without asking", sitesWhy: "They read these sites, and their commands load from them. Whatever they can read could be sent there.",
 		repos: "Uploads to GitHub without asking", reposWhy: "What they make goes to these and to no other, signed in as you, until the goal ends. The history there stays.", isPrivate: "Private", isPublic: "Public: everybody can see what is there",
-		reached: "Reached when", who: "Who works on it", fresh: "New",
+		whole: "Read all of it", less: "Show less", reached: "Reached when", who: "Who works on it", fresh: "New",
 		busy: (n: number) => n === 1 ? "One at work" : `${n} at work`, wants: (n: number) => n === 1 ? "one needs you" : `${n} need you`, thinks: "Thinks about what comes next", stuck: "Could not go on. See above.",
 		rests: "Waits for you. Answer here, or let it go on.", usedUp: (most: number) => `Has used its ${most} tasks. Let it go on for more.`, isOver: "Its time is over. Let it go on for a day more.", further: "Let it go on", atLimit: "At your limit",
 		states: { open: "Under way", done: "Reached", missed: "Ended, not reached", stopped: "You stopped it" } as Readonly<Record<PageGoal["state"], string>>,
