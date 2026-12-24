@@ -42,10 +42,11 @@ test("when its time is over, what had not begun is not begun, and the chief is t
 });
 
 test("what could not go on is tried again by itself, at the time that is said or later each time; without a time it waits for the person", async () => {
-	let fails = 3, again: number | undefined; const c = days(() => end(true, true), { trouble: (bot: string) => bot === "builder" && fails-- > 0 ? { code: "limit", message: "Used up.", ...(again === undefined ? {} : { again }) } : undefined });
+	let fails = 3, again: number | undefined; const c = days((_, step) => step ? "I wait." : end(true, fails < 0), { trouble: (bot: string) => bot === "builder" && fails-- > 0 ? { code: "limit", message: "Used up.", ...(again === undefined ? {} : { again }) } : undefined });
 	const problem = () => c.bots.turns("builder")[0]!.problem; c.bots.say("chief", plan([begin({ hours: 72 }), give("Builder", "Make it.")])); await c.yes(); await c.bots.quiet();
 	assert.deepEqual([problem()!.code, problem()!.again! - c.clock.now], ["limit", 15 * MINUTE]); c.clock.now += 14 * MINUTE; c.bots.look(); await c.bots.quiet(); assert.equal(fails, 2, "not before its time");
 	again = c.clock.now + 5 * HOUR; c.clock.now += MINUTE; c.bots.look(); await c.bots.quiet(); assert.equal(problem()!.again, again + MINUTE, "the time that was said, and a minute"); assert.equal(problem()!.tries, 2);
+	const told = c.bots.turns("chief").find((t) => /stands still/.test(t.said) || t.steps.some((s) => /can still come/.test(s.result ?? ""))); assert.match(told!.steps[0]!.result!, /Not ended, [^:]+: Builder is tried again by itself, \w+ \d+ Dec, \d\d:\d\d\./); assert.equal(c.goal().state, "open", "what is not met may still come of it"); assert.ok(c.log.some((x) => /limit\. It is tried again by itself: /.test(x.line)));
 	again = undefined; c.clock.now += 6 * HOUR; c.bots.look(); await c.bots.quiet(); assert.equal(problem()!.again! - c.clock.now, HOUR); c.clock.now += HOUR; c.bots.look(); await c.bots.quiet(); assert.equal(c.goal().state, "done"); await c.bots.close();
 });
 
