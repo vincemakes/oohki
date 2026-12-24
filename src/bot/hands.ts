@@ -98,7 +98,7 @@ const PATH = string("In your folder, or a full path, also from ~.");
 const MET = /Operation not permitted|\bEPERM\b|resolve host|ENOTFOUND|EAI_AGAIN|nodename nor servname/i;
 
 /** `scratch`: see `runBoxed`. `agreed`: whether the person said yes to this very call. */
-export function handTools(reach: Reach, scratch: string, agreed: (session: string, call: string) => boolean): BotTool[] {
+export function handTools(reach: Reach, scratch: string, agreed: (session: string, call: string) => boolean, web: () => boolean = () => false): BotTool[] {
 	/** Which version of a file the model has seen, by stretch and file. What it has not seen it cannot write over. */
 	const seen = new Map<string, string>(), key = (session: string | undefined, full: string): string => `${session} ${full}`;
 	const observedRevision = (session: string | undefined, full: string): string | undefined => seen.get(key(session, full));
@@ -179,6 +179,6 @@ export function handTools(reach: Reach, scratch: string, agreed: (session: strin
 		{ tool: inFolder(writeFileTool, "Write a whole file. One that is there already must have been read before."), asks: theirs },
 		{ tool: inFolder(editFileTool, "Change parts of a file you have read: exact replacements, in order, all or none."), asks: theirs },
 		{ tool: openFolder, asks: ({ path: p }) => !reach.never(String(p)) && !reach.root(String(p)), forProgram: true },
-		...(canBox ? [{ tool: run, asks: ({ changes, network }: Readonly<Record<string, unknown>>) => { const named = Array.isArray(changes) ? changes.map(String) : []; return named.every((p) => reach.root(p)) && (network === true || named.length > 0); } }] : []),
+		...(canBox ? [{ tool: run, asks: ({ changes, network }: Readonly<Record<string, unknown>>) => { const named = Array.isArray(changes) ? changes.map(String) : []; return named.every((p) => reach.root(p)) && (network === true && !web() || named.length > 0); } }] : []),
 	];
 }

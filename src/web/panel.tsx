@@ -42,7 +42,7 @@ export function Panel({ known, bot, mood, over, go, choose, hide }: { readonly k
 				</button>)}
 			</div>
 			<div className="inside" role="tabpanel" aria-label={t.tabs[tab]}>
-				{tab === "work" ? <Work known={known} bot={bot} chief={chief} go={go} /> : tab === "access" ? <Access bot={bot} goals={known.goals.filter((g) => g.state === "open" && (chief || g.team.includes(bot.id)))} asking={asking} stuck={stuck} go={go} /> : <Who known={known} bot={bot} chief={chief} choose={choose} />}
+				{tab === "work" ? <Work known={known} bot={bot} chief={chief} go={go} /> : tab === "access" ? <Access web={known.web} bot={bot} goals={known.goals.filter((g) => g.state === "open" && (chief || g.team.includes(bot.id)))} asking={asking} stuck={stuck} go={go} /> : <Who known={known} bot={bot} chief={chief} choose={choose} />}
 			</div>
 		</aside>
 	);
@@ -97,21 +97,21 @@ function agreed(turns: readonly PageTurn[]): { readonly step: PageStep; readonly
 /** How far that yes went, for a goal: who and what came with it. */
 const reach = ({ tool, input }: PageStep): string => tool === "begin_goal" ? (["team", "folders", "sites", "repos"] as const).flatMap((k) => Array.isArray(input[k]) && input[k].length ? [t.cameWith[k](input[k].length)] : []).join(", ") : "";
 
-function Access({ bot, goals, asking, stuck, go }: { readonly bot: PageBot; /** Those it is in on. */ readonly goals: readonly PageGoal[]; readonly asking: readonly PageTurn[]; readonly stuck: readonly PageWork[]; readonly go: Go }): ReactNode {
-	const { open, sites } = bot.holds, yes = agreed(bot.turns), lent = goals.flatMap((g) => [...g.folders, ...g.sites, ...g.repos]).length;
+function Access({ web, bot, goals, asking, stuck, go }: { /** Any site is open to all Bots. */ readonly web: boolean; readonly bot: PageBot; /** Those it is in on. */ readonly goals: readonly PageGoal[]; readonly asking: readonly PageTurn[]; readonly stuck: readonly PageWork[]; readonly go: Go }): ReactNode {
+	const { open, sites } = bot.holds, yes = agreed(bot.turns), closes = open.length + (web ? 0 : sites.length) > 0, lent = goals.flatMap((g) => [...g.folders, ...g.sites, ...g.repos]).length;
 	const row = (icon: IconName, name: string, more: string, close: () => Promise<unknown>): ReactNode => <div key={name} className="item"><span className="ic"><Icon name={icon} /></span><span className="what"><b title={name}>{plain(name)}</b><small>{more}</small></span><button className="btn" aria-label={t.closeIt(name)} onClick={() => void close().catch(() => {})}>{t.close}</button></div>;
 	return (
 		<>
 			{asking.length + stuck.length > 0 && <><Head end={asking.length + stuck.length}>{t.waitsForYou}</Head>{stuck.map((w) => <Item key={`work ${w.id}`} icon={<Icon name="hand" />} title={t.work.wants(w.by)} more={plain(w.title)} />)}{asking.map((x) => <Item key={x.id} icon={<Icon name="hand" />} title={wants(x)} more={plain(x.said)} does={() => go(bot.id, x.id)} />)}</>}
 			<Head>{t.opened}</Head>
 			{open.map((folder) => row("folder", folder, t.openedMore, () => ask("close", { bot: bot.id, folder })))}
-			{sites.map((site) => row("web", site, t.sitesMore, () => ask("close", { bot: bot.id, site })))}
+			{web ? <Item icon={<Icon name="web" />} title={t.anySite} more={t.anySiteMore} /> : sites.map((site) => row("web", site, t.sitesMore, () => ask("close", { bot: bot.id, site })))}
 			{goals.map((g) => <Fragment key={g.id}>
 				{g.folders.map((f) => <Item key={f} icon={<Icon name="folder" />} title={plain(f)} more={t.lentRead} />)}
 				{g.repos.map((r) => <Item key={r} icon={<Icon name="send" />} title={plain(r)} more={t.lentUpload} />)}
-				{g.sites.length > 0 && <details className="time"><summary className="item"><span className="ic"><Icon name="web" /></span><span className="what"><b>{t.lentSites(g.sites.length)}</b><small>{t.lentRead}</small></span></summary><div><p>{g.sites.map(plain).join(", ")}</p></div></details>}
+				{!web && g.sites.length > 0 && <details className="time"><summary className="item"><span className="ic"><Icon name="web" /></span><span className="what"><b>{t.lentSites(g.sites.length)}</b><small>{t.lentRead}</small></span></summary><div><p>{g.sites.map(plain).join(", ")}</p></div></details>}
 			</Fragment>)}
-			{(open.length + sites.length > 0 || !lent) && <p>{open.length + sites.length ? t.openedHow : t.openedNone}</p>}
+			{closes ? <p>{t.openedHow}</p> : !web && !lent && <p>{t.openedNone}</p>}
 			{yes.length > 0 && <><Head end={yes.length}>{t.saidYes}</Head>{yes.slice(0, FEW).map(({ step, at, line, times, withGoal, sites }) => <Item key={step.id} icon={<Icon name={ICON[step.tool] ?? "check"} />} title={sites.size > 1 ? t.readSites(sites.size) : says(step, { asked: true })} more={[withGoal ? t.withGoal : when(at), times > 1 && sites.size === 1 ? t.times.often(times) : "", reach(step)].filter(Boolean).join(" \u00b7 ")} does={() => go(bot.id, line)} />)}{bot.more && <p>{t.saidYesMore}</p>}</>}
 		</>
 	);

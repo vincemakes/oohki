@@ -135,10 +135,13 @@ export interface PageSkills { readonly there: readonly PageSkill[]; readonly bro
 /** `effort`: one of its source's. Not named: what the model does by itself. */
 export interface PageModel { readonly source: string; readonly model: string; readonly address?: string; readonly effort?: string }
 
+/** A line as it is now. A step that is as it was said last is only its number: a long line has hundreds, and each word of the answer is a change. */
+export type PageTurnNow = Omit<PageTurn, "steps"> & { readonly steps: readonly (PageStep | number)[] };
+
 export type LiveEvent =
 	/** `bots`: the chief first. */
-	| { readonly type: "state"; readonly bots: readonly PageBot[]; readonly chat: PageChat; /** Those that are open, and the last that have ended. Oldest first. */ readonly goals: readonly PageGoal[]; readonly model: PageModel | null; readonly money: PageMoney; readonly room: PageRoom; readonly services: readonly PageService[]; readonly skills: PageSkills; readonly sources: readonly PageSource[]; /** Whether a key stays when Oohki ends. */ readonly keysLast: boolean; /** Whether the Bot's folder can be shown on this computer. */ readonly canReveal: boolean }
-	| { readonly type: "turn"; readonly bot: string; readonly turn: PageTurn }
+	| { readonly type: "state"; readonly bots: readonly PageBot[]; readonly chat: PageChat; /** Those that are open, and the last that have ended. Oldest first. */ readonly goals: readonly PageGoal[]; readonly model: PageModel | null; readonly money: PageMoney; readonly room: PageRoom; /** The whole web is open to all Bots. */ readonly web: boolean; readonly services: readonly PageService[]; readonly skills: PageSkills; readonly sources: readonly PageSource[]; /** Whether a key stays when Oohki ends. */ readonly keysLast: boolean; /** Whether the Bot's folder can be shown on this computer. */ readonly canReveal: boolean }
+	| { readonly type: "turn"; readonly bot: string; readonly turn: PageTurnNow }
 	| { readonly type: "gone"; readonly id: number }
 	/** New in the team chat, or another now; */
 	| { readonly type: "post"; readonly post: PagePost }
@@ -157,6 +160,7 @@ export type LiveEvent =
 	| { readonly type: "money"; readonly money: PageMoney }
 	/** They take more or less of the computer, or may. */
 	| { readonly type: "room"; readonly room: PageRoom }
+	| { readonly type: "web"; readonly web: boolean }
 	| { readonly type: "services"; readonly services: readonly PageService[] }
 	| { readonly type: "skills"; readonly skills: PageSkills };
 
@@ -195,6 +199,8 @@ export interface Requests {
 	"share": { readonly bot: string } & OnCard;
 	"limit": Limits;
 	"room": RoomLimits;
+	/** Open the whole web to all Bots, or ask for each site again. */
+	"web": { readonly on: boolean };
 	/** Connect a service, */
 	"addService": NewService;
 	/** sign in to it, */
@@ -260,6 +266,7 @@ export interface Answers {
 	"share": { readonly ok: boolean };
 	"limit": { readonly ok: boolean };
 	"room": { readonly ok: boolean };
+	"web": { readonly ok: boolean };
 	"addService": { readonly id: string };
 	"signIn": { readonly ok: boolean };
 	"turnService": { readonly ok: boolean };

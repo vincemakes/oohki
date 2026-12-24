@@ -18,6 +18,12 @@ function Login({ of }: { readonly of: NonNullable<typeof atLogin> }): ReactNode 
 		<button type="button" className="switch" role="switch" aria-checked={on} aria-label={s.login} onClick={() => void turn()} /></div>;
 }
 
+/** Every site is open to every Bot. */
+const Web = ({ on }: { readonly on: boolean }): ReactNode => (
+	<div className="set"><span className="what"><b>{s.web}</b><small>{s.webMore}</small></span>
+		<button type="button" className="switch" role="switch" aria-checked={on} aria-label={s.web} onClick={() => void ask("web", { on: !on }).catch(() => {})} /></div>
+);
+
 const inDollars = (n: number): string => n > 0 && n < 0.01 ? s.underACent : n.toLocaleString("en", { style: "currency", currency: "USD" });
 /** What was typed as an amount. Null: nothing, so no limit. Undefined: not an amount. */
 function amountIn(typed: string, most: number): number | null | undefined {
@@ -54,6 +60,7 @@ export function Settings({ known, choose, services: connect, skills: open, close
 				<button type="button" className="btn" onClick={connect}>{services.length ? t.services.manage : t.services.connectOne}</button></div>
 			<div className="set"><span className="what"><b>{t.skills.title}</b><small>{skills.there.map((x) => x.name).join(", ") || t.skills.none}</small></span>
 				<button type="button" className="btn" onClick={open}>{t.skills.manage}</button></div>
+			<Web on={known.web} />
 			{atLogin && <Login of={atLogin} />}
 			<Most holds={money.limits.day} most={MOST_DOLLARS} unit="$" name={s.mostInDay} sum={s.today(inDollars(money.today))} keep={(day) => ask("limit", { ...money.limits, day })} />
 			<Most holds={money.limits.month} most={MOST_DOLLARS} unit="$" name={s.mostInMonth} sum={s.month(inDollars(money.month))} keep={(month) => ask("limit", { ...money.limits, month })} />

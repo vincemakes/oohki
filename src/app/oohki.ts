@@ -35,7 +35,7 @@ type Chosen = PageModel & { readonly window?: number; readonly price?: Price };
 /** Whom a model is for: nobody named is all that have none of their own; with a card, the one of this name on it. */
 export interface For { readonly bot?: string | undefined; readonly card?: string | undefined; readonly name?: string | undefined }
 /** `models`: of the Bots that have one of their own. `picks`: what the person chose on a goal's card that waits, by name; null is what the others use. `cast`: of those that a goal is just making. */
-interface Settings { limits?: Limits; room?: RoomLimits; model?: Chosen; models?: Readonly<Record<string, Chosen>>; picks?: { readonly card: string; readonly of: Readonly<Record<string, Chosen | null>> }; cast?: Readonly<Record<string, Chosen>>; services?: readonly Service[]; looks?: Readonly<Record<string, Look>> }
+interface Settings { limits?: Limits; room?: RoomLimits; web?: boolean; model?: Chosen; models?: Readonly<Record<string, Chosen>>; picks?: { readonly card: string; readonly of: Readonly<Record<string, Chosen | null>> }; cast?: Readonly<Record<string, Chosen>>; services?: readonly Service[]; looks?: Readonly<Record<string, Look>> }
 
 /** So many lines back a line that waits is looked for. */
 const PENDING = 200;
@@ -44,6 +44,8 @@ export class NotABotError extends Error {}
 
 /** So many goals that have ended are shown beside the open ones. */
 const ENDED = 8;
+/** Of so many steps it is known where they were. */
+const WERE = 20_000;
 /** So many of the things that were made are listed. */
 const MADE = 200;
 /** Whose things: those made for a goal, or a Bot's. */
@@ -102,10 +104,10 @@ export class Oohki {
 		this.skills = new Skills(home, () => this.bots.reconnected());
 		this.bots = new Bots({
 			home, ...rest, team: { chief: CHIEF.id, hire: (who) => this.#cast(who), does: (bot) => this.who(bot).does, job: (bot) => this.who(bot).job, runs: (bot, words) => { const m = this.#meant(bot, words); return typeof m === "string" ? m : undefined; }, awaits: (line) => this.works.awaits(line), asks: (line) => this.works.asks(line), halt: (line) => this.works.halt(line), note: () => this.room.tight, repos: (names) => this.uploads.trouble(names) },
-			limits: () => this.room.told, full: () => this.room.full,
+			limits: () => this.room.told, full: () => this.room.full, web: () => this.web,
 			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => [...(bot.id === CHIEF.id ? [this.#puts()] : []), ...(harnesses.length ? [this.works.tool(bot.id)] : []), this.uploads.tool(bot.id), ...(stage ? [tryPage({ bot: bot.id, reach: (given) => this.bots.reaches(bot.id, given)?.full, looks: path.join(this.bots.placeOf(bot.id).own, ".looks"), stage, ...(canBox ? { serving: this.#serving, opened: (...how) => this.#tried(bot.id, ...how) } : {}) })] : []), ...this.services.tools(bot.id), ...this.skills.tools()],
 		});
-		this.works = new Works({ home, harnesses, reach: (bot, folder) => this.bots.reaches(bot, folder), agreed: (session, call) => this.bots.agreed(session, call), tell: (bot, news, text, of) => this.bots.tell(bot, news, text, of), lineOf: (bot) => this.bots.lineOf(bot), wanted: (line, folder) => this.bots.team?.wanted(line, folder) ?? true });
+		this.works = new Works({ home, harnesses, reach: (bot, folder) => this.bots.reaches(bot, folder), agreed: (session, call) => this.bots.agreed(session, call), tell: (bot, news, text, of) => this.bots.tell(bot, news, text, of), lineOf: (bot) => this.bots.lineOf(bot), web: (place) => this.web && siteOf(/^https?:/i.test(place) ? place : `https://${place}`) !== undefined, wanted: (line, folder) => this.bots.team?.wanted(line, folder) ?? true });
 		if (!this.bots.list().some((b) => b.id === CHIEF.id)) this.bots.create(CHIEF);
 		void this.skills.look();
 		const token = path.join(home, "page-token");
@@ -191,6 +193,14 @@ export class Oohki {
 	}
 	watchSources(w: () => void): () => void { this.#choosers.add(w); return () => { this.#choosers.delete(w); }; }
 	#chosen(bot: string): Chosen | undefined { return this.#settings.models?.[bot] ?? this.#settings.model; }
+
+	/** Whether every site is open to every Bot, without a card for each. What is on this computer or in its network is not a site. */
+	get web(): boolean { return this.#settings.web === true; }
+	/** What waits for a site when it is opened goes on. */
+	async openWeb(on: boolean): Promise<void> {
+		this.#keep({ ...this.#settings, web: on });
+		if (on) { this.works.webOpened(); await this.bots.webOpened(); }
+	}
 
 	holds(bot: string): PageHolds {
 		return { kept: this.bots.facts(bot).map(({ n, quote, note, said }) => ({ n, quote, ...(note ? { note } : {}), said })), open: this.bots.opened(bot).map((d) => this.bots.place(bot, d).shown), sites: this.bots.sites(bot), times: this.#times(bot) };
@@ -497,6 +507,17 @@ export class Oohki {
 		return g?.checks ? { ended: this.#end(g) } : {};
 	}
 
+	/** Where a step that has ended was. To find that out the disk is asked, and a line that goes on for hours is shown at every word. */
+	readonly #were = new Map<string, Partial<PageStep>>();
+	#placed(bot: string, line: number, step: Turn["steps"][number]): Partial<PageStep> {
+		if (!(PLACED.has(step.tool) || step.tool === "run") || step.state === "running" || step.state === "waiting") return this.#places(bot, step);
+		const key = `${line} ${step.id}`, known = this.#were.get(key);
+		if (known) return known;
+		const at = this.#places(bot, step);
+		if (this.#were.size >= WERE) this.#were.delete(this.#were.keys().next().value!);
+		this.#were.set(key, at);
+		return at;
+	}
 	/** What a step would touch, in the person's words for it. */
 	#places(bot: string, { tool, input, state }: Turn["steps"][number]): Partial<PageStep> {
 		if (tool === "read_page" && typeof input["url"] === "string") {
@@ -534,10 +555,10 @@ export class Oohki {
 		// What the Bot is told is written for a Bot. The person sees the work itself.
 		const { meanwhile, readIn: _, ...rest } = turn;
 		return { ...rest, ...(meanwhile ? { meanwhile: meanwhile.map((m) => ({ ...m, ...(this.bots.inChat(m.line) ? { chat: true } : {}) })) } : {}), ...(this.bots.inChat(turn.id) ? { chat: true } : {}), ...this.#named(bot, [turn.reply, ...turn.steps.map((s) => s.before ?? "")].join("\n"), this.#goalOf(turn.news)), ...(told ? { said: told.title, work: this.#work(told) } : turn.news === undefined ? {} : this.#timed(turn) ?? this.#together(bot, turn.news, turn)), steps: turn.steps.map((step): PageStep => {
-			const change = step.execution ? this.bots.memoryChange(step.execution) : undefined;
+			const change = step.execution && (step.tool === "remember" || step.tool === "forget") ? this.bots.memoryChange(step.execution) : undefined;
 			const about = step.state === "waiting" ? this.bots.fact(bot, Number(step.input["fact"] ?? step.input["replaces"]))?.quote : undefined;
 			return {
-				...step, ...(about ? { concerns: about } : {}), ...this.#places(bot, step), ...this.#aim(bot, step),
+				...step, ...(about ? { concerns: about } : {}), ...this.#placed(bot, turn.id, step), ...this.#aim(bot, step),
 				...(change && step.state === "done" ? { memory: { undone: change.undone, undoable: change.undoable, ...(change.added ? { added: change.added.quote + (change.added.note ? ` (${change.added.note})` : "") } : {}), ...(change.removed ? { removed: change.removed.quote } : {}) } } : {}),
 			};
 		}) };

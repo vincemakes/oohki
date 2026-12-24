@@ -43,6 +43,7 @@ const en = {
 		guessed: (models: string, read: number, written: number) => `The price of ${models} is not known here. A million tokens are counted as $${read} when read and $${written} when written.`,
 		mostMemory: "Most memory", mostDisk: "Most disk", takes: (gb: number) => `${gb} GB now`,
 		room: "For all Bots together: what they run, and what they keep in Oohki\u2019s folder. Over the memory the largest command is ended, over the disk every command that still writes.",
+		web: "Any website without asking", webMore: "Your Bots read every public page and download from it. Whatever they can read could be sent there. Your folders, uploads and services are still asked for.",
 		login: "Open when you log in", loginMore: "It waits in the Dock and opens no window by itself.", loginAsks: "Your Mac has this switched off. Allow Oohki in System Settings, General, Login Items.", loginRefused: "Your Mac did not take it. You can add Oohki yourself in System Settings, General, Login Items." },
 	local: "Local", you: "You", on: "On it:", sayHi: "Say what you need",
 	/** What it waits for, in a few words. */
@@ -66,7 +67,7 @@ const en = {
 	made: { title: "What was made", all: (n: number) => n === 1 ? "One more" : `${n} more`, beyond: (n: number) => `${n} older ones are not listed.`, gone: "It is not there any more", opening: "Opening\u2026", wrong: "It did not start. Tell the bot.", how: { window: "Open it in a window of its own", program: "Open it", folder: "Show where it is" } as Readonly<Record<How, string>> },
 	waitsForYou: "Waits for you",
 	opened: "Open now", openedMore: "May read in it, and asks before it changes anything", openedHow: "Close one and it asks again.", openedNone: "Nothing. It asks when it needs a folder or a site, and you say yes or no.", close: "Close", closeIt: (what: string) => `Close ${what}`,
-	sitesMore: "May read any page there", lentRead: "To read, until the goal ends", lentUpload: "To upload to, until the goal ends", lentSites: (n: number) => n === 1 ? "1 website" : `${n} websites`,
+	sitesMore: "May read any page there", anySite: "Any public website", anySiteMore: "For all your Bots. You can change that in Settings", lentRead: "To read, until the goal ends", lentUpload: "To upload to, until the goal ends", lentSites: (n: number) => n === 1 ? "1 website" : `${n} websites`,
 	saidYes: "You said yes", saidYesMore: "Older ones are in the conversation.", withGoal: "With your yes to the goal", readSites: (n: number) => `Read ${n} websites`,
 	cameWith: { team: (n: number) => n === 1 ? "1 Bot" : `${n} Bots`, folders: (n: number) => n === 1 ? "1 folder" : `${n} folders`, sites: (n: number) => n === 1 ? "1 site" : `${n} sites`, repos: (n: number) => n === 1 ? "1 repository" : `${n} repositories` },
 	keeps: "What it remembers", youSaid: (day: string) => `You said this ${day}`, onDay: (day: string) => `on ${day}`, keepsHow: "These are your own words. Change or drop one here, or just say so.",
@@ -75,6 +76,7 @@ const en = {
 	letGo: "Let go", letGoSure: (name: string) => `Let ${name} go? Its conversation and its files are put aside, not deleted.`, letGoBusy: "It is at work. Stop it first.",
 	yes: "Yes", no: "No",
 	asks: {
+		anySite: "Yes, to any site", anySiteWhy: "To any site is for all your Bots, until you change it in Settings.",
 		remember: (name: string) => `${name} wants to keep this`,
 		rememberWhy: "Part of it is not in your own words, or it changes or brings back something from before.",
 		forget: (name: string) => `${name} wants to forget this`,

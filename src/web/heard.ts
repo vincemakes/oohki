@@ -1,5 +1,5 @@
 // What is heard from Oohki, and what is known of its Bots then. For the page, and for the window around it.
-import type { LiveEvent, PageBot, PageChat, PageHand } from "../app/api.ts";
+import type { LiveEvent, PageBot, PageChat, PageHand, PageStep, PageTurn, PageTurnNow } from "../app/api.ts";
 
 /** Everything that comes, until the line breaks. */
 export async function* eventsOf(res: Response): AsyncGenerator<LiveEvent> {
@@ -10,6 +10,12 @@ export async function* eventsOf(res: Response): AsyncGenerator<LiveEvent> {
 		rest = events.pop()!;
 		for (const e of events) if (e.startsWith("data: ")) yield JSON.parse(e.slice(6)) as LiveEvent;
 	}
+}
+
+/** The whole line. What did not change is the very same as before, so it need not be drawn again. */
+export function whole(now: PageTurnNow, had: PageTurn | undefined): PageTurn {
+	const known = new Map(now.steps.some((s) => typeof s === "number") ? had?.steps.map((s) => [s.id, s]) : []);
+	return { ...now, steps: now.steps.flatMap((s): PageStep[] => { const step = typeof s === "number" ? known.get(s) : s; return step ? [step] : []; }) };
 }
 
 /** The same list when nothing in it is another now. */
@@ -23,7 +29,7 @@ export function heard(bots: readonly PageBot[], e: LiveEvent): readonly PageBot[
 			return before.length ? { ...b, turns: [...before, ...b.turns], more: had!.more } : b;
 		});
 		case "turn": return change(e.bot, ({ turns }) => {
-			const { turn } = e, at = turns.findIndex((x) => x.id === turn.id);
+			const at = turns.findIndex((x) => x.id === e.turn.id), turn = whole(e.turn, turns[at]);
 			return at >= 0 ? { turns: turns.with(at, turn) } : turn.id > (turns.at(-1)?.id ?? -1) ? { turns: [...turns, turn] } : {};
 		});
 		case "gone": return bots.map((b) => b.turns.some((x) => x.id === e.id) ? { ...b, turns: b.turns.filter((x) => x.id !== e.id) } : b);
@@ -34,7 +40,7 @@ export function heard(bots: readonly PageBot[], e: LiveEvent): readonly PageBot[
 			return [chief!, ...others.sort((a, b) => a.name.localeCompare(b.name))];
 		}
 		case "left": return bots.filter((b) => b.id !== e.bot);
-		case "model": case "sources": case "money": case "room": case "services": case "skills": case "goals": case "post": case "unpost": return bots;
+		case "model": case "sources": case "money": case "room": case "web": case "services": case "skills": case "goals": case "post": case "unpost": return bots;
 	}
 }
 

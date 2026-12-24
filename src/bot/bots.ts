@@ -19,7 +19,7 @@ import { isNothing, Schedules } from "./schedule.ts";
 import { Team, type TeamOptions } from "./team.ts";
 import { standardTools, type BotTool } from "./tools.ts";
 import { bring, brought, inStretch, NOT_THERE, outcomeOf, readTurn, textIn, type Turn } from "./turns.ts";
-import { webTools, type FetchOptions } from "./web.ts";
+import { siteOf, webTools, type FetchOptions } from "./web.ts";
 
 export interface Bot {
 	/** Also its folder's name. */
@@ -57,6 +57,8 @@ export interface Place {
 	readonly reaches: (p: string) => boolean;
 	/** Sites that commands may reach without asking, for what the Bot does now. */
 	readonly sites: () => readonly string[];
+	/** They have opened the whole web. */
+	readonly web: () => boolean;
 	/** Whether the log says that the person said yes to this very call. */
 	readonly agreed: (session: string, call: string) => boolean;
 }
@@ -70,6 +72,8 @@ export interface BotsOptions {
 	readonly person?: string;
 	/** See `FetchOptions`. */
 	readonly hosts?: FetchOptions["hosts"];
+	/** Whether the person has opened the whole web to all Bots: then no site is asked for. */
+	readonly web?: () => boolean;
 	/** More tools than every Bot has. */
 	readonly tools?: (bot: Bot) => readonly BotTool[];
 	/** How they work together. Without it each works for the person only. */
@@ -223,9 +227,9 @@ export class Bots {
 		const dir = path.join(this.#home, "bots", bot.id), reach = new Reach({ dir, oohki: this.#home, person: this.#options.person ?? os.homedir(), shared: () => this.team?.shared(bot.id) ?? [], lent: () => this.team?.folders(bot.id) ?? [] });
 		this.#memory.set(bot.id, new Memory(dir));
 		this.#reach.set(bot.id, reach);
-		const web = webTools({ dir, said: () => [...this.#lines.of(bot.id).map((l) => theirs(l).text), ...this.times.of(bot.id).map((s) => s.task)], open: () => this.#sitesNow(bot.id), hosts: this.#options.hosts });
+		const web = webTools({ dir, said: () => [...this.#lines.of(bot.id).map((l) => theirs(l).text), ...this.times.of(bot.id).map((s) => s.task)], open: () => this.#sitesNow(bot.id), all: () => this.#web, hosts: this.#options.hosts });
 		this.#sites.set(bot.id, web.sites);
-		this.#hands.set(bot.id, [...handTools(reach, this.#scratch(bot.id), (session, call) => this.agreed(session, call)), ...web.tools]);
+		this.#hands.set(bot.id, [...handTools(reach, this.#scratch(bot.id), (session, call) => this.agreed(session, call), () => this.#web), ...web.tools]);
 		return bot;
 	}
 
@@ -330,6 +334,25 @@ export class Bots {
 		if (needsResume) this.#wake(botId);
 		this.#changed(line.id);
 		return verdict === (yes ? "approved" : "denied");
+	}
+
+	get #web(): boolean { return this.#options.web?.() ?? false; }
+	/** They have opened the whole web: what waits for a site, and for nothing else, goes on. */
+	async webOpened(): Promise<void> {
+		for (const { id } of this.list()) {
+			const line = this.#lines.next(id), session = line?.session;
+			if (!session) continue;
+			let more = false;
+			for (const { name, input, callId, decisionId } of await this.#service.pendingApprovals(session)) {
+				const given = input as Input;
+				// A command that would leave the sandbox has the same name. That is another question.
+				if (name === "run" ? given["network"] !== true || given["loose"] === true : name === "reach" ? siteOf(`https://${String(given["host"])}`) === undefined : name !== "read_page") continue;
+				const tool = this.#toolsOf(this.#bot(id)).find((b) => b.tool.name === name);
+				if (name === "reach" || await tool?.asks?.(given, session, callId) === false) more = (await this.#service.approve(session, decisionId, true)).needsResume || more;
+			}
+			if (more) this.#wake(id);
+			this.#changed(line.id);
+		}
 	}
 
 	/** Several files of one folder, asked for at once: kiso puts one card after the other, and the first yes was for all of them. */
@@ -519,7 +542,7 @@ export class Bots {
 		const r = this.#reachOf(botId), by = r.root(given);
 		return by === undefined ? undefined : { full: r.full(given), by, own: r.mine().includes(by) };
 	}
-	placeOf(botId: string): Place { const r = this.#reachOf(botId); return { own: r.own, shared: () => r.mine().slice(1), shut: r.shut, opened: () => r.look(), sites: () => this.#sitesNow(botId), reaches: (p) => r.root(p) !== undefined, agreed: (session, call) => this.agreed(session, call) }; }
+	placeOf(botId: string): Place { const r = this.#reachOf(botId); return { own: r.own, shared: () => r.mine().slice(1), shut: r.shut, opened: () => r.look(), sites: () => this.#sitesNow(botId), web: () => this.#web, reaches: (p) => r.root(p) !== undefined, agreed: (session, call) => this.agreed(session, call) }; }
 	/** A command of the Bot's that serves a page on this computer, in the Bot's box, until the signal. */
 	serve(botId: string, command: string, { port, signal, heard }: { readonly port: number; readonly signal: AbortSignal; readonly heard: (text: string) => void }): Promise<Ran> {
 		const r = this.#reachOf(botId);

@@ -65,6 +65,8 @@ export interface WorksOptions {
 	readonly tell: (bot: string, news: string, text: string, of?: number) => void;
 	/** The line that a Bot is on. */
 	readonly lineOf: (bot: string) => number | undefined;
+	/** Whether an address or a host is open without asking: the person has opened the whole web. */
+	readonly web?: (place: string) => boolean;
 	/** Whether something begun in this line, in this folder, is still wanted. */
 	readonly wanted: (line: number, folder: string) => boolean;
 }
@@ -152,6 +154,9 @@ export class Works {
 		this.#changed(id);
 		return true;
 	}
+	#isOpen(ask: Ask): boolean { return ask.kind === "reach" && !!this.#options.web?.(ask.what); }
+	/** They have opened the whole web: what waits for a place there goes on. */
+	webOpened(): void { for (const w of this.#all.values()) for (const a of this.#live.get(w.id)?.asks ?? []) if (this.#isOpen(a)) this.answer(w.bot, w.id, a.id, true); }
 	stop(bot: string, id: number): boolean {
 		const work = this.#all.get(id);
 		if (work?.bot !== bot || work.state !== "running" || work.halted) return false;
@@ -290,7 +295,7 @@ export class Works {
 					case "session": if (heard.id !== this.#all.get(id)!.session) this.#more(id, { session: heard.id }); return;
 					case "process": this.#more(id, { group: heard.id }); return;
 					case "doing": live.doing = heard.doing; break;
-					case "asks": live.asks = [...live.asks, heard.ask]; break;
+					case "asks": if (this.#isOpen(heard.ask)) { live.run!.answer(heard.ask.id, true); return; } live.asks = [...live.asks, heard.ask]; break;
 					case "settled": live.asks = live.asks.filter((a) => a.id !== heard.id); break;
 					case "end": live.asks = []; ended(heard.end); return;
 				}

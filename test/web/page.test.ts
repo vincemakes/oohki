@@ -172,6 +172,32 @@ test("many steps that went well are one line; one that did not is never hidden i
 	await one.click(); assert.equal(await page.getByText("Read ~/Bills/b.txt").first().isVisible(), true); await end();
 });
 
+test("the figure stands at the first line of a long answer, not at its foot nor beside a step told above it; in the team chat at the name", async () => {
+	const { page, a, say, end } = await set((m) => lastIsResult(m) ? "Much was done.\n\n".repeat(60) : lastSaid(m).startsWith("short") ? "Yes." : { tool: "write_file", input: { path: "a.txt", content: "x" } }), figure = page.locator(".oo > oohki-avatar").last(), line = async (what: string): Promise<number> => { const [f, w] = [(await figure.boundingBox())!, (await page.locator(what).last().boundingBox())!]; return f.y + f.height / 2 - w.y; };
+	await say("go"); await page.locator(".stack > .t").waitFor(); await page.locator(".stack .step").waitFor(); const at = await line(".stack > .t"); assert.ok(at > 12 && at < 32, `${at} px below the top of the answer`); const [f, t] = [(await figure.boundingBox())!, (await page.locator(".stack > .t").boundingBox())!]; assert.ok(f.x + f.width <= t.x, "beside it, not over it");
+	await a.ask("hire", { name: "Reader", does: "", colour: "blue" }); await a.ask("post", { text: "short, please" }); await page.getByRole("button", { name: /Team chat/ }).first().click(); await page.locator(".by").waitFor(); const by = await line(".by"); assert.ok(by > 2 && by < 18, `${by} px below the top of the name`); await end();
+});
+
+test("one yes to any site ends the cards for sites, and only those; it is seen where it may what, and the settings take it back", async () => {
+	const calls = [{ tool: "read_page", input: { url: "http://ferry.example/a", why: "x" } }, { tool: "read_page", input: { url: "http://train.example/b", why: "x" } }, { tool: "remember", input: { quote: "Go on.", note: "n" } }]; let n = 0;
+	const { page, a, say, end } = await set(() => calls[n++] ?? "There.", { app: { hosts: { "ferry.example": "127.0.0.1:9", "train.example": "127.0.0.1:9" } } }), card = page.locator(".card"), any = page.getByRole("button", { name: "Yes, to any site" }); await page.setViewportSize({ width: 1300, height: 800 }); await say("Go on.");
+	await card.getByText(/for all your Bots, until you change it in Settings/).waitFor(); await any.click(); await card.getByText("Oohki wants to keep this").waitFor(); assert.equal(await any.count(), 0); await page.getByRole("tab", { name: "What it may do" }).click(); await page.getByText("Any public website", { exact: true }).waitFor(); await card.getByRole("button", { name: "Yes", exact: true }).click(); await page.locator(".thread").getByText("There.").waitFor();
+	await page.getByRole("button", { name: "Settings" }).click(); const it = page.getByRole("switch", { name: "Any website without asking" }); assert.equal(await it.getAttribute("aria-checked"), "true"); await it.click(); await until(() => !a.oohki.web); await page.getByRole("button", { name: "Done" }).click(); await page.getByText("Any public site.").waitFor({ state: "detached" }); await end();
+});
+
+test("whoever scrolls up a little while it writes stays there, and is not thrown to the end by what others bring; what they say themselves is in view", async () => {
+	const model = http.createServer(async (req, res) => {
+		for await (const _ of req); if (req.url!.endsWith("/models")) { res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ data: [{ id: "small" }] })); return; }
+		const send = (delta: object, finish: string | null = null) => res.write(`data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", model: "small", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`); res.writeHead(200, { "content-type": "text/event-stream" }); send({ role: "assistant" });
+		for (let i = 0; i < 2_000 && !res.destroyed; i++) { send({ content: `- word ${i}\n` }); if (i > 60) await new Promise((r) => setTimeout(r, 20)); } send({}, "stop"); res.end("data: [DONE]\n\n");
+	}); await new Promise<void>((r) => model.listen(0, "127.0.0.1", r));
+	const { page, a, say, end } = await set(() => "ok", { connect: false }); await a.ask("connect", { source: "other", address: `http://127.0.0.1:${(model.address() as { port: number }).port}/v1`, key: KEY, model: "small" }); await say("Write."); await page.getByText("word 70", { exact: true }).waitFor();
+	const thread = page.locator(".thread"), at = () => thread.evaluate((v) => ({ top: v.scrollTop, left: v.scrollHeight - v.scrollTop - v.clientHeight })); assert.ok((await at()).left < 3, "at the end while it grows"); await page.mouse.move(500, 300);
+	await page.mouse.wheel(0, -9); await page.waitForTimeout(60); const { top } = await at(); await page.waitForTimeout(400); const later = await at(); assert.ok(Math.abs(later.top - top) < 2, `stays at ${top}, not ${later.top}`); assert.ok(later.left > 40, `and it goes on below: ${later.left}`);
+	a.oohki.bots.tell("oohki", "work 9", "Something has ended."); await until(async () => (await page.locator(".thread .when, .thread [id^=line-]").count()) > 0); await page.waitForTimeout(200); assert.ok(Math.abs((await at()).top - top) < 2, "what is told to the Bot moves nothing");
+	await page.mouse.wheel(0, 90_000); await until(async () => (await at()).left < 3); await page.waitForTimeout(300); assert.ok((await at()).left < 3, "back at the end it follows again"); await page.mouse.wheel(0, -300); await page.waitForTimeout(80); await say("And this."); await until(async () => (await at()).left < 3); model.closeAllConnections(); model.close(); await end();
+});
+
 test("reading the web: a card for an address it made up, the page's name in the step, and the site can be closed", async () => {
 	const site = http.createServer((_, res) => { res.setHeader("content-type", "text/html"); res.end("<title>Ferries</title><p>The ferry leaves at 06:40."); }); await new Promise<void>((r) => site.listen(0, "127.0.0.1", r)); const hosts = { "ferry.example": `127.0.0.1:${(site.address() as { port: number }).port}` };
 	const call = (q: string) => ({ tool: "read_page", input: { url: `http://ferry.example/times?from=${q}`, why: "to see when it leaves" } }), calls = [call("a"), call("b"), { tool: "read_page", input: { url: "http://localhost/" } }]; let n = 0;

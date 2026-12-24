@@ -7,6 +7,7 @@ import type { Answers, LiveEvent, PageTurn, Requests } from "../../src/app/api.t
 import { KeysUntilExit, type Keys } from "../../src/app/keys.ts";
 import { Oohki } from "../../src/app/oohki.ts";
 import { serve, type Served } from "../../src/app/server.ts";
+import { whole } from "../../src/web/heard.ts";
 import { newHome, until } from "../bot/scripted.ts";
 
 /** A model service that speaks OpenAI's API and wants one key, or null: none. Everything it hears is kept. */
@@ -48,7 +49,7 @@ export async function open(url: string, token: string): Promise<Page> {
 			for (const p of parts) {
 				const e = JSON.parse(p.slice(6)) as LiveEvent; events.push(e);
 				if (e.type === "state") { turns.clear(); for (const t of e.bots.flatMap((b) => b.turns)) turns.set(t.id, t); }
-				if (e.type === "turn") turns.set(e.turn.id, e.turn);
+				if (e.type === "turn") turns.set(e.turn.id, whole(e.turn, turns.get(e.turn.id)));
 				if (e.type === "gone") turns.delete(e.id);
 			}
 		}
