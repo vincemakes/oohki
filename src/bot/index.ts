@@ -1,11 +1,11 @@
-export { Bots, NoModelError, type Bot, type BotsOptions, type Connection, type Place, type Program } from "./bots.ts";
+export { Bots, NoModelError, type Bot, type BotsOptions, type Connection, type Place, type Program, type Word } from "./bots.ts";
 export { AlreadyRunningError, type Check, type Goal, type Post, type Problem, type Schedule, type Task } from "./lines.ts";
 export { named } from "./named.ts";
 export type { Fact } from "./memory.ts";
 export { at, DAYS, isNothing, LATE, type Schedules } from "./schedule.ts";
 export { MOST_FOR_GOAL, RUNS, type Plan, type Team, type TeamOptions, type Words } from "./team.ts";
 export type { BotTool } from "./tools.ts";
-export { NOT_THERE, textIn, type Meanwhile, type Step, type Turn } from "./turns.ts";
+export { brought, NOT_THERE, textIn, type Meanwhile, type Step, type Turn } from "./turns.ts";
 export { search } from "./recall.ts";
 export { writeWhole } from "./files.ts";
 export { day } from "./prompt.ts";

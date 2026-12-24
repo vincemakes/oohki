@@ -444,6 +444,9 @@ export class Lines {
 	/** Whether what comes of it is an answer to the person, and not a report to another Bot. */
 	isAnswer({ from: { task } }: Line): boolean { return task === null || this.task(task)!.asked; }
 	#answered(id: number, at: number): void { const line = this.get(id)!; if (this.isAnswer(line) && this.inChat(line)) this.#post("answer", id, line.bot, at); }
+	/** The same for one that was read while the Bot was at another, and answered before that was done. */
+	answeredAtOnce(id: number, at: number): void { this.#post("answer", id, this.get(id)!.bot, at); }
+	postsOf(id: number): Post[] { return (this.#db.prepare("SELECT * FROM post WHERE kind = 'said' AND id = (SELECT post FROM line WHERE id = ?) OR kind = 'answer' AND what = ? ORDER BY id").all(id, id) as Row[]).map(postOf); }
 	/** Oldest first. `limit`: the newest so many of them. */
 	posts({ after = 0, before = Number.MAX_SAFE_INTEGER, limit = -1, byPerson }: Page = {}): Post[] {
 		return (this.#db.prepare(`SELECT * FROM post WHERE id > ? AND id < ?${byPerson === undefined ? "" : ` AND by IS ${byPerson ? "" : "NOT "}NULL`} ORDER BY id DESC LIMIT ?`).all(after, before, limit) as Row[]).reverse().map(postOf);

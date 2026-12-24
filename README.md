@@ -85,6 +85,7 @@ way for them to overwrite history, delete a repository or upload a workflow.
 With several Bots there is a team chat. What you say there goes to the Bots you name with @, or to the chief, and only they
 answer. You see there what they give each other, what came of it, and what waits for your yes. A Bot reads what was said
 meanwhile when you next name it, so following along costs nothing. What you say to a Bot alone stays between you two.
+Say something to a Bot at work, and it answers as soon as the step it is at is done, takes it in, and goes on.
 
 Tell a Bot what it should do every morning, on some days of the week, or once on a date. It shows you what it will do and
 when, and after your yes it does that by itself, while your computer is awake and Oohki is open. What it sleeps through it

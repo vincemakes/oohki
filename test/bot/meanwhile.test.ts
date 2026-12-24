@@ -55,6 +55,12 @@ test("it can be taken back until it is read, and that leaves the others where th
 	assert.deepEqual(bots.turns("nest")[0]!.meanwhile!.map((m) => m.line), [one, three]); assert.doesNotMatch(words(log[1]!).join(), /Two\./); await bots.close();
 });
 
+test("what it says first after a word is its answer, before the work is done; the last answer does when there is none", async () => {
+	const { bots, id, open } = await at(({ line, step }) => line === "Build it." ? { ...HOLD, says: "I begin." } : line === "How far is it?" ? step ? "Built." : { ...HOLD, says: "Half of it." } : "never"); bots.say("nest", "How far is it?"); open(); await bots.quiet(); const t = bots.turn(id)!, [m] = t.meanwhile!;
+	assert.deepEqual([t.reply, t.steps.map((s) => s.before), m!.answer], ["Built.", ["I begin.", "Half of it."], t.steps[1]!.id]); assert.equal(bots.answerOf(m!.line), "Half of it."); await bots.close();
+	const quiet = await at(({ line, step }) => step ? "Done." : line.startsWith("Make") ? HOLD : HOLD), blue = quiet.bots.say("nest", "Make it blue."); quiet.open(); await quiet.bots.quiet(); assert.equal(quiet.bots.turn(quiet.id)!.meanwhile![0]!.answer, undefined); assert.equal(quiet.bots.answerOf(blue), "Done."); await quiet.bots.close();
+});
+
 test("a sentence said meanwhile can be kept like any other, and is found again later", async () => {
 	const { bots, clock, log } = await (async () => { const x = await at(({ line, step }) => line === "Build it." && !step ? HOLD : line === "I never eat meat." && !step ? { tool: "remember", input: { quote: line } } : `did: ${line}`); x.bots.say("nest", "I never eat meat."); x.open(); await x.bots.quiet(); return x; })();
 	assert.deepEqual(bots.facts("nest").map((f) => [f.quote, f.line]), [["I never eat meat.", 2]]); clock.now += 7_200_000; bots.say("nest", "Hello."); await bots.quiet(); const prompt = log.at(-1)!.system;
@@ -93,6 +99,19 @@ test("in a task the person may put in a word from anywhere, and the Bot is told 
 	const { c, h } = team(); c.bots.say("chief", plan([give("Builder", plan([HOLD], "Built."))])); await h.begun(); const alone = c.bots.say("builder", "Not too loud."), [chat] = c.bots.post("@Builder Make it blue."); h.open(); await c.bots.quiet();
 	const of = c.bots.turns("builder"); assert.equal(of.length, 1); assert.deepEqual(of[0]!.meanwhile!.map((m) => m.line), [alone, chat]); const read = words(c.log.filter((a) => a.system.startsWith("You are Builder.")).at(-1)!).at(-1)!; assert.match(read, /Not too loud\.\n\n\(From Oohki: line \d+, said to you alone, at/); assert.match(read, /Make it blue\.\n\n\(From Oohki: line \d+, said in the team chat, at/);
 	assert.deepEqual(posts(c), ["given chief", "said person", "report builder"]); assert.equal(c.bots.team!.task(1)!.state, "done"); await c.bots.close();
+});
+
+test("a word from the team chat is answered there while the work goes on, once, and the others hear of it; one said alone is not", async () => {
+	const first = step(), second = step(), tools = [first.tool, { ...second.tool, tool: { ...second.tool.tool, name: "hold_on" } }], home = newHome(), team = (): Crew => crew({ home, tools: (b) => b.id === "builder" ? tools : [] }), c = team();
+	c.bots.say("chief", plan([give("Builder", plan([HOLD], "Built."))])); await first.begun(); c.bots.say("builder", `Between us.\n${plan([{ tool: "hold_on", input: {}, says: "Half of it." }], "Built.")}`); c.bots.post("@Builder Hello?"); const [asks] = c.bots.post("@Builder How far is it?"); assert.deepEqual(posts(c).slice(-1), ["said person"]); first.open(); await second.begun();
+	assert.equal(c.bots.turns("builder")[0]!.state, "working"); assert.deepEqual(posts(c).slice(-2), ["said person", "answer builder"], "one for what was read together"); assert.equal(c.bots.posts().at(-1)!.what, asks); assert.equal(c.bots.answerOf(asks!), "Half of it."); await c.bots.close(20);
+	const again = team(); again.bots.start(); second.open(); await again.bots.quiet(); assert.equal(posts(again).filter((p) => p === "answer builder").length, 1, "nor a second time after a restart"); again.bots.post("@Writer What did Builder say?"); await again.bots.quiet(); assert.match(words(again.log.at(-1)!).at(-1)!, /Builder[^\n]*: Half of it\./); await again.bots.close();
+});
+
+test("taken back with the work it was read in, its answer goes too", async () => {
+	const h = step(), REFUSE: Call = { tool: "refuse", input: { code: "auth" } }, c = crew({ tools: (b) => b.id === "builder" ? [h.tool] : [] }), [line] = c.bots.post(`@Builder ${"Build it."}\n${plan([HOLD])}`); await h.begun(); const [word] = c.bots.post(`@Builder How far?\n${plan([{ tool: "recall", input: { query: "x" }, says: "Half of it." }, REFUSE])}`), told: number[] = []; h.open(); await c.bots.quiet();
+	assert.equal(c.bots.turn(line!)!.state, "failed"); assert.equal(c.bots.answerOf(word!), "Half of it."); c.bots.watch((l) => { told.push(l); }); assert.equal(c.bots.drop(line!), true); assert.equal(c.bots.answerOf(word!), undefined); assert.ok(told.includes(word!), "and the page hears of it"); assert.deepEqual(c.bots.postsOf(word!).map((p) => p.kind), ["said", "answer"]);
+	c.bots.post("@Writer What did Builder say?"); await c.bots.quiet(); assert.doesNotMatch(words(c.log.at(-1)!).at(-1)!, /Half of it/); await c.bots.close();
 });
 
 test("with a word from the team chat it is told what was said there that it has not heard, once", async () => {

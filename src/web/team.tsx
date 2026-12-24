@@ -10,7 +10,7 @@ import { Grows } from "./grows.tsx";
 import { ask, CHAT, olderPosts, type Known } from "./live.ts";
 import { when } from "./mood.ts";
 import { plain } from "./plain.ts";
-import { bare, doing, staysBefore } from "./said.ts";
+import { bare, doing, isAnswer, staysBefore } from "./said.ts";
 import { t } from "./texts.ts";
 import { Due } from "./times.tsx";
 import { UnderWay } from "./work.tsx";
@@ -90,7 +90,7 @@ export function TeamChat({ known, choose, settings, go }: { readonly known: Know
 				return (
 					<Fragment key={turn.id}>{turn.timed && <div className="sys"><Due timed={turn.timed} /></div>}<By hand={{ ...bot, bot: bot.id }} chief={bot === chief} line={turn.id} state={state === "working" ? "working" : "ask"} go={go}>
 						{state === "working" && <div className="sys busy" role="status"><i className="dots"><b /><b /><b /></i><span>{doing(turn)}</span><Do what={() => ask("stop", { bot: bot.id, line: turn.id })}>{t.stop}</Do></div>}
-						{steps.filter((s) => s.card).map((s) => <Fragment key={s.id}>{staysBefore(s) && <Said names={turn.names}>{s.before!}</Said>}<Told step={s} line={turn.id} bot={bot.id} name={bot.name} canReveal={canReveal} /></Fragment>)}
+						{steps.filter((s) => s.card).map((s) => <Fragment key={s.id}>{staysBefore(s) && !isAnswer(turn, s) && <Said names={turn.names}>{s.before!}</Said>}<Told step={s} line={turn.id} bot={bot.id} name={bot.name} canReveal={canReveal} /></Fragment>)}
 						{problem && <Trouble problem={problem} bot={bot.id} line={turn.id} own={turn.news === undefined || !!turn.given || !!turn.timed} choose={() => choose(bot)} settings={settings} />}
 					</By></Fragment>
 				);

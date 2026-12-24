@@ -1,8 +1,10 @@
 // Stands in for Claude Code as a Bot's model: speaks as version 2.1.303 was seen to speak with its output streamed and a server
 // of tools on the same pipe. It does what a line tells it to, `do: [step, …]`, or says what it heard. A step is {text} | {read} |
 // {write, content} | {run, loose?, odd?, ruled?, net?, takes?} | {ours, input} | {search} | {fetch} | {tool} | {helper: [step, …]} |
-// {atOnce: [step, …]} | {wait: file} | {limit: words, resets?}, once, | {dies: code}; {says} is its last word. {site, at} is to fetch too: an
+// {atOnce: [step, …]} | {wait: file} | {limit: words, resets?}, once, | {dies: code}; {says, slowly?} is its last word. {site, at} is to fetch too: an
 // address in two parts is one that the person did not write. `odd`: a command that it cannot read, so it asks; `ruled`: a rule says ask.
+// Said to it meanwhile, a line is read when the calls under way are done, or, if it ended before that or was stopped, as the next thing: so
+// did 2.1.204 and 2.1.358, with a stand-in for the model. `deaf`: after this step it is not read, as if it had come a moment later. It does what that says, or says yes to it, and goes on.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -26,14 +28,15 @@ const result = (more: object): void => send({ type: "result", subtype: "success"
 if (has("--resume") && (!fs.existsSync(file) || fs.readFileSync(file, "utf8") === "broken")) { const m = `No conversation found with session ID: ${id}`; console.error(m); result({ subtype: "error_during_execution", is_error: true, errors: [m] }); process.exit(1); }
 if (has("--session-id") && fs.existsSync(file)) { console.error(`Error: Session ID ${id} is already in use.`); process.exit(1); }
 
-const answers = new Map<string, (answer: any) => void>(); let count = 0, rest = "", stop = (): void => {}, line = (_: string): void => {}, next = new Promise<string>((r) => { line = r; });
+const answers = new Map<string, (answer: any) => void>(); let count = 0, rest = "", stop = (): void => {}, came = (): void => {}; const words: { uuid: string; text: string }[] = [];
 const stopped = new Promise<never>((_, no) => { stop = () => no(new Error("stopped")); }); stopped.catch(() => {});
 process.stdin.setEncoding("utf8").on("end", () => process.exit(0)).on("data", (s: string) => {
 	const lines = (rest + s).split("\n"); rest = lines.pop()!;
 	for (const m of lines.map((l) => JSON.parse(l))) {
-		if (m.type === "user") line(m.message.content);
+		if (m.type === "user") { words.push({ uuid: m.uuid ?? "the first", text: m.message.content }); note("came", m.message.content); came(); }
 		if (m.type === "control_response") answers.get(m.response.request_id)?.(m.response.response);
-		if (m.type === "control_request") { send({ type: "control_response", response: { subtype: "success", request_id: m.request_id } }); if (m.request.subtype === "interrupt") stop(); else note("settings.jsonl", m.request.settings); }
+		if (m.request?.subtype === "cancel_async_message") { const at = words.findIndex((w) => w.uuid === m.request.message_uuid); if (at >= 0) words.splice(at, 1); note("taken back", at >= 0); }
+		else if (m.type === "control_request") { send({ type: "control_response", response: { subtype: "success", request_id: m.request_id } }); if (m.request.subtype === "interrupt") stop(); else note("settings.jsonl", m.request.settings); }
 	}
 });
 const asks = (request: object): Promise<any> => { const request_id = `r-${process.pid}-${++count}`, answer = new Promise((r) => { answers.set(request_id, r); }); send({ type: "control_request", request_id, request }); return Promise.race([answer, stopped]); };
@@ -65,22 +68,25 @@ async function does(s: Step, tool: string, parent: string | null): Promise<void>
 const until = async (f: string): Promise<void> => { while (!fs.existsSync(f)) await Promise.race([stopped, new Promise((r) => setTimeout(r, 10))]); };
 const speak = (text: string): void => { const e = (event: object): void => send({ type: "stream_event", event, parent_tool_use_id: null, session_id: id }); e({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }); for (const part of text.match(/[^]{1,7}/g) ?? []) e({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: part } }); e({ type: "content_block_stop", index: 0 }); send({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text }] }, parent_tool_use_id: null }); };
 
-const given = await next;
+const read = (): string[] => words.splice(0).map(({ uuid, text }) => { send({ type: "user", uuid, message: { role: "user", content: text }, parent_tool_use_id: null, session_id: id, isReplay: true }); return text; });
+const next = async (): Promise<void> => { while (!words.length) await new Promise<void>((r) => { came = r; }); };
+// What was said before is not to be done again; what was cut off is.
+const stepsIn = (text: string): Step[] => [...text.replace(/^\(From Oohki: [^]*?\n\)\n\n/, "").matchAll(/^do: (\[.*\])"?$/gm)].flatMap((m) => JSON.parse(m[1]!) as Step[]);
+const meanwhile = (): Step[] => read().flatMap((text) => { note("heard", { id, line: text, amid: true }); const own = stepsIn(text); return own.length ? own : [{ text: `Yes: ${text.split("\n")[0]}` }]; });
+
+await next();
 await rpc("initialize", { protocolVersion: "2025-06-18" }); note("offered", (await rpc("tools/list", {})).tools);
 send({ type: "system", subtype: "init", session_id: id });
 if (fs.existsSync(at("signed-out"))) { send({ type: "assistant", message: { content: [{ type: "text", text: "Not logged in" }] }, error: "authentication_failed" }); result({ is_error: true, result: "Not logged in \u00b7 Please run /login" }); process.stdin.resume(); await new Promise(() => {}); }
-fs.appendFileSync(file, `${given}\n`); note("heard", { id, line: given });
-// What was said before is not to be done again; what was cut off is.
-const steps = JSON.parse(/^do: (\[.*\])"?$/m.exec(given.replace(/^\(From Oohki: [^]*?\n\)\n\n/, ""))?.[1] ?? "[]") as Step[]; let last = `I heard: ${given.slice(0, 1_500)}`;
-try {
-	for (const s of steps) {
+for (;; await next()) { const given = read().join("\n"); fs.appendFileSync(file, `${given}\n`); note("heard", { id, line: given }); let last = `I heard: ${given.slice(0, 1_500)}`; let slow = 0; const steps = stepsIn(given); try {
+	for (let s = steps.shift(); s; s = steps.shift()) {
 		if (s["text"]) speak(s["text"]);
-		else if (s["says"]) last = s["says"];
+		else if (s["says"]) { last = s["says"]; slow = s["slowly"] ?? 0; }
 		else if (s["wait"]) await until(s["wait"]);
 		else if (s["limit"] && fs.existsSync(at("limited"))) continue;
 		else if (s["limit"]) { fs.writeFileSync(at("limited"), ""); if (s["resets"]) send({ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: s["resets"], rateLimitType: "five_hour" }, session_id: id }); send({ type: "assistant", message: { content: [{ type: "text", text: s["limit"] }] }, error: "rate_limit" }); result({ is_error: true, result: s["limit"] }); await new Promise(() => {}); }
 		else if (s["dies"]) process.exit(s["dies"]);
-		else { const all = (s["atOnce"] ?? [s]) as Step[], tools = all.map((x) => use(x, null)); for (const [i, x] of all.entries()) await does(x, tools[i]!, null); }
+		else { const all = (s["atOnce"] ?? [s]) as Step[], tools = all.map((x) => use(x, null)); for (const [i, x] of all.entries()) await does(x, tools[i]!, null); if (!s["deaf"]) steps.unshift(...meanwhile()); }
 	}
-	note("said", said); speak(last); result({ result: last });
-} catch { result({ subtype: "error_during_execution", is_error: true }); }
+	note("said", said); speak(last); await new Promise((r) => setTimeout(r, slow)); result({ result: last });
+} catch { result({ subtype: "error_during_execution", is_error: true }); } }

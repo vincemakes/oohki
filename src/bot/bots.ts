@@ -42,6 +42,13 @@ export interface Program {
 	readonly over: (cut?: boolean) => Promise<void>;
 	/** Why the run could not go on, when the program knows it better than the log. */
 	readonly trouble: () => Problem | undefined;
+	/** Said while it is at work. It reads it by itself as soon as its step is done, which is where it comes into the log too. */
+	readonly hear: (line: string) => Word;
+}
+export interface Word {
+	/** Then it is too late to take it back. */
+	readonly isRead: () => boolean;
+	readonly takeBack: () => void;
 }
 
 /** Where such a program may go: where every Bot may. */
@@ -296,8 +303,8 @@ export class Bots {
 	posts(page?: Page): Post[] { return this.#lines.posts(page); }
 	/** The lines that one post was, and whose they are. None when all were taken back. */
 	saidAt(post: number): { readonly line: number; readonly bot: string; readonly text: string; readonly goal: number | null }[] { return this.#lines.linesAt(post).map((l) => ({ line: l.id, bot: l.bot, text: l.text, goal: l.from.goal })); }
-	/** What a line was in the team chat, if it was said there. */
-	postOf(lineId: number): Post | undefined { const n = this.#lines.get(lineId)?.post; return n == null ? undefined : this.#lines.posts({ after: n - 1, before: n + 1 })[0]; }
+	/** What a line was in the team chat, if it was said there, and its answer. */
+	postsOf(lineId: number): Post[] { return this.#lines.postsOf(lineId); }
 	/** Whether what a line comes to is seen in the team chat: it was said there, comes of something said there, or is a task. */
 	inChat(lineId: number): boolean { const l = this.#lines.get(lineId); return !!l && (!this.#lines.isAnswer(l) || this.#lines.inChat(l)); }
 	/** Also of one that was let go: what it said is still there. */
@@ -396,31 +403,34 @@ export class Bots {
 		for (const l of [lineId, ...with_.map((w) => w.id)]) this.#changed(l);
 	}
 	#takeBack(line: Line): void {
+		const with_ = this.#lines.readIn(line.id);
 		// What was kept because of it goes with it, the last change first.
 		for (const s of this.#turn(line).steps.toReversed()) if (s.execution) this.undoMemory(s.execution);
 		this.#lines.drop(line.id);
 		// Its beginning is in this stretch's log; the next line must not be answered as if it had been said.
 		if (line.session) this.#lines.closeStretch(line.bot);
-		this.#changed(line.id);
+		for (const l of [line, ...with_]) this.#changed(l.id);
 		this.#wake(line.bot);
 	}
 
 	// ---- what is said while a Bot is at work --------------------------------------
 
-	/** kiso's names for the lines that the runs under way are to read, by their numbers. They are still queued: only the log says that one was read. */
-	readonly #brought = new Map<number, string>();
+	/** The lines that the runs under way are to read, by their numbers: kiso's name for each, and the same word at the program that
+	 *  does the work, if one does. They are still queued: only the log says that one was read. */
+	readonly #brought = new Map<number, { readonly name: string; readonly word?: Word | undefined }>();
 	/** What the person says while a step is done is read right after it, and the Bot goes on with both. Only while there is one: a
 	 *  Bot that is about to answer does so, and what they said is the next line, with an answer of its own. */
 	#bring(bot: string): void {
 		const line = this.#lines.next(bot);
-		if (!line?.session || this.#closing || !this.#busy.has(bot) || this.#stops.has(line.id) || this.#programs.has(line.session)) return;
+		if (!line?.session || this.#closing || !this.#busy.has(bot) || this.#stops.has(line.id)) return;
 		const all = this.#lines.unread(bot), more = all.filter((l) => !this.#brought.has(l.id) && this.#belongs(l, line));
 		if (!more.length || !this.#turn(line).steps.some((s) => s.state === "running" || s.state === "waiting")) return;
 		let heard = Math.max(line.heard ?? this.#lines.heardBy(bot, line.id), ...this.#lines.readIn(line.id).map((l) => l.heard ?? 0), ...all.map((l) => this.#brought.has(l.id) ? l.post ?? 0 : 0));
 		for (const l of more) {
 			const where = l.post !== null ? `in the team chat${this.#toOthers(l)}, ` : this.#lines.isAnswer(line) ? "" : "to you alone, ", news = l.post === null ? "" : this.#unheard(bot, heard, l.post - 1);
 			// There is no run, or it has just ended: then it waits like any other.
-			try { this.#brought.set(l.id, this.#service.steer(line.session, bring(l, clock(l.at, this.#zone), where, news)).line); } catch { return; }
+			const words = bring(l, clock(l.at, this.#zone), where, news);
+			try { this.#brought.set(l.id, { name: this.#service.steer(line.session, words).line, word: this.#programs.get(line.session)?.hear(textIn(words)) }); } catch { return; }
 			heard = l.post ?? heard;
 			this.#changed(l.id);
 		}
@@ -434,16 +444,32 @@ export class Bots {
 	#noteRead(line: Line): void {
 		if (!line.session) return;
 		for (const e of this.#service.events(line.session, line.after!)) if (e.type === "user_input") for (const { line: id, said } of brought(e.content)) if (this.#lines.read(id, line, said)) { this.#brought.delete(id); this.#changed(id); }
+		this.#noteAnswers(line);
+	}
+	/** What was said in the team chat is answered there before the work is done. What was read together has one answer. As often as one likes, too. */
+	#noteAnswers(line: Line): void {
+		const inChat = new Set(this.#lines.readIn(line.id).flatMap((l) => l.post === null ? [] : [l.id]));
+		if (!inChat.size) return;
+		const said = new Map((this.#turn(line).meanwhile ?? []).flatMap((m) => m.answer !== undefined && inChat.has(m.line) ? [[m.answer, m.line] as const] : []));
+		for (const id of said.values()) this.#lines.answeredAtOnce(id, this.#now());
+	}
+	/** What came of a line: when it was read while the Bot was at another, what was said to it then. Undefined: it was taken back. */
+	answerOf(lineId: number, logs: Logs = new Map()): string | undefined {
+		const line = this.#lines.get(lineId), of = line?.readIn == null ? line : this.#lines.get(line.readIn);
+		if (!line || !of || line.state === "dropped") return undefined;
+		const { reply, steps, meanwhile } = this.#turn(of, logs), at = meanwhile?.find((m) => m.line === lineId)?.answer;
+		return at === undefined ? reply : steps.find((s) => s.id === at)!.before;
 	}
 	/** Before it is taken back. False: it has been read, or is being read. */
 	#fetchBack({ id, bot }: Line): boolean {
-		const name = this.#brought.get(id), session = this.#lines.next(bot)?.session;
-		if (name === undefined || !session) return true;
-		const { runId, count } = this.#service.retract(session, name);
+		const given = this.#brought.get(id), session = this.#lines.next(bot)?.session;
+		if (!given || !session) return true;
+		if (given.word?.isRead()) return false;
+		const { runId, count } = this.#service.retract(session, given.name);
 		if (runId !== null && !count) return false;
 		// Those after it were told less of the team chat, because this one told it. They are brought again.
 		this.#service.retract(session);
-		for (const l of this.#lines.unread(bot)) this.#brought.delete(l.id);
+		for (const l of this.#lines.unread(bot)) { this.#brought.get(l.id)?.word?.takeBack(); this.#brought.delete(l.id); }
 		return true;
 	}
 
@@ -636,7 +662,7 @@ export class Bots {
 		if (!outcome || outcome.kind === "error" || (outcome.kind === "aborted" && stored.problem?.code === SWITCHED.code)) {
 			const unfinished = this.#service.openRun(session) !== null;
 			if (unfinished) await this.#settleUnknown(session, line.bot);
-			const unfollow = await this.#service.subscribe(session, mine().at(-1)?.seq ?? after, (e) => { this.#trying.delete(session); if (e.type === "user_input") this.#noteRead(line); this.#changed(line.id); if (STEPS.has(e.type)) this.#bring(line.bot); if (this.#held.size && (e.type === "permission_requested" || e.type === "tool_result")) this.goOn(); if (e.type === "permission_requested") void this.#covered(line.bot, session, e).catch(() => { /* the card stays */ }); });
+			const unfollow = await this.#service.subscribe(session, mine().at(-1)?.seq ?? after, (e) => { this.#trying.delete(session); if (e.type === "user_input") this.#noteRead(line); if (e.type === "tool_call_end") this.#noteAnswers(line); this.#changed(line.id); if (STEPS.has(e.type)) this.#bring(line.bot); if (this.#held.size && (e.type === "permission_requested" || e.type === "tool_result")) this.goOn(); if (e.type === "permission_requested") void this.#covered(line.bot, session, e).catch(() => { /* the card stays */ }); });
 			try {
 				const run = unfinished ? await this.#service.resume(session)
 					: outcome ? await this.#service.run(session, this.#timed(session, GO_ON), { source: "system" })
@@ -699,7 +725,7 @@ export class Bots {
 			const lines = this.#lines.linesAt(id);
 			return !lines.length || lines.some((l) => l.bot === bot) ? undefined : { id, at, byPerson, who: `the person to ${lines.map((l) => this.nameOf(l.bot)).join(", ")}`, text: lines[0]!.text, line: lines[0]!.id };
 		}
-		if (kind === "answer") { const { reply: text, news } = this.#turn(this.#lines.get(what)!, logs), timed = this.times.run(news)?.schedule.title; return text && by !== bot ? { id, at, byPerson, who: timed === undefined ? who : `${who} on the schedule "${timed}"`, text, line: what } : undefined; }
+		if (kind === "answer") { const text = this.answerOf(what, logs), timed = this.times.run(this.#lines.get(what)!.news ?? undefined)?.schedule.title; return text && by !== bot ? { id, at, byPerson, who: timed === undefined ? who : `${who} on the schedule "${timed}"`, text, line: what } : undefined; }
 		if (kind === "begun" || kind === "ended") { const goal = this.team!.goal(what)!; return { id, at, byPerson, who, text: `(the goal "${goal.title}" ${kind === "begun" ? "was begun" : { open: "is open", done: "was reached", missed: "ended without being reached", stopped: "was stopped" }[goal.state]})` }; }
 		const task = this.team!.task(what)!;
 		if (task.by === bot || task.bot === bot) return undefined;

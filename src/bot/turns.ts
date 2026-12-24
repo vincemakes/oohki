@@ -45,11 +45,15 @@ export interface Turn {
 	/** This was read while the Bot was at that line. All but the words is of that one. */
 	readonly readIn?: number;
 }
-export interface Meanwhile { readonly line: number; readonly said: string; readonly steps: number }
+export interface Meanwhile {
+	readonly line: number; readonly said: string; readonly steps: number;
+	/** The step before which the Bot first said something after it: that is for them, and seen at once. Without it, it is the reply that answers. */
+	readonly answer?: number;
+}
 
 /** What a line is brought with while the Bot is at another: the words as they are, and under them which line it is. By that it
  *  is known in the log, which alone says whether it was read. `where`: said to it alone, or in the team chat; `news`: what else was said there. */
-export const bring = (line: Line, at: string, where = "", news = ""): { readonly type: "text"; readonly text: string }[] => [line.text, `\n\n(From Oohki: line ${line.id}, said ${where}at ${at}, while you were at work. Take it in now, and go on. Your last answer is for this as well.${news && `\n${news}`})\n\n`].map((text) => ({ type: "text", text }));
+export const bring = (line: Line, at: string, where = "", news = ""): { readonly type: "text"; readonly text: string }[] => [line.text, `\n\n(From Oohki: line ${line.id}, said ${where}at ${at}, while you were at work. They wait for a word from you: begin your next message with one or two short sentences to them about it, which they see at once. In that same message go on with the work, with this taken in. Your last answer is for this as well.${news && `\n${news}`})\n\n`].map((text) => ({ type: "text", text }));
 /** Several that came together are one after the other, two parts each. What a person types is never at the place of the second. */
 export function brought(content: unknown): { readonly line: number; readonly said: string }[] {
 	if (!Array.isArray(content)) return [];
@@ -121,6 +125,10 @@ export function readTurn(line: Line, events: readonly Event[]): Turn {
 			case "terminal": outcome = e.outcome; break;
 			default: break;
 		}
+	}
+	for (const [i, m] of meanwhile.entries()) {
+		const said = list.slice(m.steps, meanwhile.find((x) => x.steps > m.steps)?.steps).find((s) => s.before);
+		if (said) meanwhile[i] = { ...m, answer: said.id };
 	}
 	// A run that ended asks nothing any more, whatever it had open.
 	if (outcome || line.state === "stopped") for (const s of list) if (s.state === "running" || s.state === "waiting") { s.state = "stopped"; delete s.card; }

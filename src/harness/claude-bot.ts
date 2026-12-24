@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Adapter, Message, ToolResult } from "@vincemakes/kiso-core";
-import { NOT_THERE, siteOf, textIn, type BotTool, type Place, type Problem, type Program } from "../bot/index.ts";
+import { brought, NOT_THERE, siteOf, textIn, type BotTool, type Place, type Problem, type Program, type Word } from "../bot/index.ts";
 import { claudeCode, endOf, MISSING, tidy, troubleIn } from "./claude.ts";
 import type { Trouble } from "./harness.ts";
 import { find, guarded, passedOn, text, type Guarded } from "./process.ts";
@@ -133,6 +133,10 @@ class Talk implements Adapter, Program {
 	readonly #hosts = new Set<string>();
 	#settings = "";
 	#last: Record<string, any> | undefined;
+	/** One for each time that it came to an end: with a word that it had not read, it goes on by itself. */
+	readonly #spent: Record<string, unknown>[] = [];
+	/** Said to it meanwhile and not read yet, by the names they were sent with. */
+	readonly #words = new Set<string>();
 	#code: Trouble["code"] | undefined;
 	/** When there is more of the plan, as the program says when it is used up. */
 	#more: number | undefined;
@@ -173,9 +177,9 @@ class Talk implements Adapter, Program {
 				return;
 			}
 			if ("end" in item) {
-				const u = item.end?.["usage"] ?? {}, n = (v: unknown): number => typeof v === "number" ? v : 0;
+				const n = (what: string): number => this.#spent.reduce((sum, u) => sum + (typeof u[what] === "number" ? u[what] : 0), 0);
 				if (this.#trouble) throw Object.assign(new Error(this.#trouble.message), { code: "unknown", retryable: false });
-				yield { seq, type: "usage", inputTokens: n(u.input_tokens), outputTokens: n(u.output_tokens), cacheRead: n(u.cache_read_input_tokens), cacheWrite: n(u.cache_creation_input_tokens), known: true };
+				yield { seq, type: "usage", inputTokens: n("input_tokens"), outputTokens: n("output_tokens"), cacheRead: n("cache_read_input_tokens"), cacheWrite: n("cache_creation_input_tokens"), known: true };
 				yield { seq, type: "stop", reason: "end_turn" };
 				return;
 			}
@@ -201,12 +205,23 @@ class Talk implements Adapter, Program {
 
 	trouble(): Problem | undefined { return this.#trouble; }
 
+	/** It takes this in with what comes of the calls it has under way, or, should it have ended by then, as the next thing. It says
+	 *  when. Before it has begun there is nothing to do: it begins with all that was said. */
+	hear(line: string): Word {
+		const uuid = randomUUID(), to = this.#over ? undefined : this.#to;
+		if (to) { this.#words.add(uuid); to.send({ type: "user", uuid, message: { role: "user", content: plain(line) }, priority: "next" }); }
+		return { isRead: () => !!to && !this.#words.has(uuid), takeBack: () => this.#takeBack(uuid) };
+	}
+	#takeBack(uuid: string): void { if (this.#words.delete(uuid)) this.#to?.send({ type: "control_request", request_id: randomUUID(), request: { subtype: "cancel_async_message", message_uuid: uuid } }); }
+
 	over(cut = false): Promise<void> {
 		const to = this.#to;
 		if (cut) to?.end();
 		if (!to) this.#forget();
 		if (!to || this.#stopping) return this.#gone;
 		this.#stopping = true;
+		// It would go on with these.
+		for (const uuid of this.#words) this.#takeBack(uuid);
 		// It has this long to put things down in order.
 		const late = setTimeout(() => to.end(), 3_000);
 		if (this.#last) to.close(); else to.send({ type: "control_request", request_id: randomUUID(), request: { subtype: "interrupt" } });
@@ -214,8 +229,8 @@ class Talk implements Adapter, Program {
 	}
 
 	#forget(): void {
-		this.#to = undefined; this.#ready = this.#over = this.#stopping = false; this.#items = []; this.#last = undefined; this.#code = undefined;
-		for (const m of [this.#calls, this.#early, this.#helpers, this.#owed, this.#hosts, this.#answers]) m.clear();
+		this.#to = undefined; this.#ready = this.#over = this.#stopping = false; this.#items = []; this.#spent.length = 0; this.#last = undefined; this.#code = undefined;
+		for (const m of [this.#calls, this.#early, this.#helpers, this.#owed, this.#hosts, this.#answers, this.#words]) m.clear();
 		this.#seen();
 	}
 
@@ -251,7 +266,8 @@ class Talk implements Adapter, Program {
 
 	/** What came of the last call. A card that was said no to never got as far as `#step`. */
 	async #answer(messages: readonly Message[]): Promise<void> {
-		const last = messages.at(-1), c = last?.role === "tool" ? this.#calls.get(last.callId) : undefined;
+		// Behind it may be what the person said meanwhile. That was told as it was said.
+		const last = messages.findLast((m) => m.role !== "user"), c = last?.role === "tool" ? this.#calls.get(last.callId) : undefined;
 		if (!c?.wish || last?.role !== "tool") return;
 		const { request, rpc } = c.wish;
 		c.wish = undefined;
@@ -281,8 +297,8 @@ class Talk implements Adapter, Program {
 	async #begin(messages: readonly Message[], prompt: string, signal: Signal): Promise<void> {
 		this.#trouble = undefined;
 		await this.#gone;
-		// What was said since it last answered; or, with steps after it, the line that it was on when Oohki went down.
-		const after = messages.findLastIndex((m) => m.role !== "user") + 1, cut = after === messages.length, from = cut ? messages.findLastIndex((m) => m.role === "user") : after, line = messages.slice(from);
+		// What was said since it last answered; or, when it was in the middle, the line that it was on when Oohki went down.
+		const after = messages.findLastIndex((m) => m.role !== "user") + 1, cut = after === messages.length || isWord(messages.at(-1)!), from = cut ? messages.findLastIndex((m) => m.role === "user" && !isWord(m)) : after, line = messages.slice(from);
 		const known = this.#there || messages.slice(0, cut ? messages.length : from).some((m) => m.role === "assistant");
 		for (; this.#session < this.#sessions.length; this.#session++) for (const again of [known, !known]) {
 			// It may know the line though the log has no word of its: then it was cut off before it could say one.
@@ -311,7 +327,7 @@ class Talk implements Adapter, Program {
 		fs.writeFileSync(role, `${prompt}\n\n${TOLD}`, { mode: 0o600 });
 		this.#settings = this.#held(); this.#lost = false;
 		const to = this.#to = guarded(found.program, [
-			"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-prompt-tool", "stdio",
+			"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--replay-user-messages", "--permission-prompt-tool", "stdio",
 			"--permission-mode", "acceptEdits", "--setting-sources", "", "--settings", this.#settings, "--disallowedTools", NOT_HERE.join(","),
 			"--strict-mcp-config", "--mcp-config", JSON.stringify({ mcpServers: { oohki: { type: "sdk", name: "oohki" } } }), "--allowedTools", "mcp__oohki",
 			"--append-system-prompt-file", role, ...(model === USUAL ? [] : ["--model", model]), ...(effort === undefined ? [] : ["--effort", effort]), again ? "--resume" : "--session-id", this.#sessions[this.#session]!,
@@ -358,6 +374,7 @@ class Talk implements Adapter, Program {
 				}
 				break;
 			case "user":
+				if (m["isReplay"]) this.#words.delete(String(m["uuid"]));
 				for (const b of blocks) if (b["type"] === "tool_result") {
 					const c = this.#calls.get(b["tool_use_id"]), says = textIn(b["content"]).replace(/<system-reminder>[^]*?<\/system-reminder>/g, "").trim();
 					if (c) { c.done = { content: says.length > KEPT ? `${says.slice(0, KEPT)}\n[cut here]` : says, isError: b["is_error"] === true }; c.wish = undefined; }
@@ -367,9 +384,12 @@ class Talk implements Adapter, Program {
 			case "control_response": this.#answers.get(m["response"]?.request_id)?.(); break;
 			case "control_cancel_request": for (const c of this.#calls.values()) if (c.wish?.request === String(m["request_id"])) c.wish = undefined; break;
 			case "result": {
+				this.#spent.push(m["usage"] ?? {});
+				const { how, problem } = endOf(m, { stopping: this.#stopping, trouble: this.#code, code: null, complained: "" });
+				// What it has not read yet it reads now, and answers.
+				if (!this.#stopping && !problem && this.#words.size) break;
 				this.#last = m;
 				if (this.#stopping) { this.#to?.close(); break; }
-				const { how, problem } = endOf(m, { stopping: false, trouble: this.#code, code: null, complained: "" });
 				// That there is no such session is seen when it ends.
 				if (how !== "lost") this.#ends(problem);
 				break;
@@ -443,11 +463,15 @@ class Talk implements Adapter, Program {
 	}
 }
 
-/** For a line that was begun, and broken off with Oohki. */
-function cutOff([line, ...since]: readonly Message[]): string {
+/** Said while it was at work, and no line of its own. */
+const isWord = (m: Message): boolean => m.role === "user" && brought(m.content).length > 0;
+
+/** For a line that was begun, and broken off with Oohki. A word that came last is still to be answered. */
+function cutOff([line, ...rest]: readonly Message[]): string {
+	const word = rest.at(-1), open = word?.role === "user" ? `\n\n${textIn(word.content)}` : "", since = open ? rest.slice(0, -1) : rest;
 	const came = new Map(since.flatMap((m) => m.role === "tool" ? [[m.callId, textIn(m.content)] as const] : []));
-	const steps = since.flatMap((m) => m.role === "assistant" ? m.blocks.flatMap((b) => b.type === "tool_use" ? [`- ${b.name} ${JSON.stringify(b.input).slice(0, 300)}: ${came.get(b.callId)?.slice(0, 300) ?? "not known"}`] : []) : []);
-	return `(From Oohki, not from the person: this was cut off in the middle, because the computer or Oohki went down. Nobody stopped you or said no. Their last line was: "${line?.role === "user" ? textIn(line.content) : ""}"${steps.length ? `\nWhat came of your steps since then:\n${steps.join("\n")}` : ""}\nLook at what is there already before you do anything again, then go on to the end.)`;
+	const steps = since.flatMap((m) => m.role === "user" ? brought(m.content).map(({ said }) => `- they said: ${JSON.stringify(said)}`) : m.role === "assistant" ? m.blocks.flatMap((b) => b.type === "tool_use" ? [`- ${b.name} ${JSON.stringify(b.input).slice(0, 300)}: ${came.get(b.callId)?.slice(0, 300) ?? "not known"}`] : []) : []);
+	return `(From Oohki, not from the person: this was cut off in the middle, because the computer or Oohki went down. Nobody stopped you or said no. Their last line was: "${line?.role === "user" ? textIn(line.content) : ""}"${steps.length ? `\nWhat came of your steps since then:\n${steps.join("\n")}` : ""}\nLook at what is there already before you do anything again, then go on to the end.)${open}`;
 }
 
 const all = (messages: readonly Message[]): string => messages.flatMap((m) => m.role === "user" ? [`They: ${textIn(m.content)}`] : m.role === "assistant" ? m.blocks.flatMap((b) => b.type === "text" && b.text.trim() ? [`You: ${b.text.trim()}`] : []) : []).join("\n");
