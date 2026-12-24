@@ -307,7 +307,7 @@ export class Team {
 					properties: {
 						title: string("A few words of the person's language."), what: string("What they want, with every condition they set, in their words."),
 						done_when: { type: "array", items: { type: "string" }, description: `Up to ${MOST_CONDITIONS} conditions, each one that can be checked.` },
-						team: { type: "array", items: { type: "object", required: ["name"], additionalProperties: false, properties: { name: string("Of a Bot there is, or a new one."), does: string("Of a new one: what it is there for, also after this goal.") } }, description: "As few as it takes. One of them checks and does not only make." },
+						team: { type: "array", items: { type: "object", required: ["name"], additionalProperties: false, properties: { name: string("Of a Bot there is, or a new one."), does: string("Of a new one: what it is there for, also after this goal.") } }, description: "As few as it takes, without you. One of them checks and does not only make." },
 						hours: number("Only when they gave a time for it: how long you all go on without them. Then there is no limit to the tasks."),
 						sites: { type: "array", items: { type: "string" }, description: "What is read or loaded from again and again, such as registry.npmjs.org. After the yes these are not asked for." },
 						folders: { type: "array", items: { type: "string" }, description: "Folders of theirs, from ~ or /, that you all have to read in for it. After the yes these are open to all of you until it ends: do not ask for them one by one before." },
