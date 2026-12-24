@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { until } from "../bot/scripted.ts";
+import { newHome, until } from "../bot/scripted.ts";
 import { lastSaid } from "../app/page.ts";
 import { set } from "./browser.ts";
 
@@ -35,4 +35,11 @@ test("with the goal: three of them on its card, in the team chat too, and still 
 	await goal.getByText("What was made · 4").waitFor(); assert.deepEqual(await goal.locator(".made > button b").allInnerTexts(), ["Night", "Tide", "Rain"]); await goal.getByRole("button", { name: "Tide" }).click(); await until(() => log.length === 1); assert.equal(log[0], "window games/tide/index.html");
 	await p.getByText("What Builder says").click(); await p.getByRole("button", { name: "games/night", exact: true }).click(); await until(() => log.length === 2); await p.getByRole("button", { name: /^Team chat/ }).click(); await made.getByRole("button", { name: "Night" }).waitFor(); await p.getByRole("complementary", { name: "Bots" }).getByRole("button", { name: /^Oohki/ }).click();
 	await goal.getByRole("button", { name: "Let it go on" }).click(); await p.getByText("Reached", { exact: true }).waitFor(); assert.equal(await goal.count(), 0); await p.locator(".thread").getByRole("button", { name: "played.md" }).first().click(); await until(() => log.length === 3); assert.equal(log[2], "program played.md"); await made.first().getByRole("button", { name: "Rain" }).waitFor(); await end();
+});
+
+test("a site takes its time to open, and says when it could not be started", { skip: process.platform === "darwin" ? false : "commands run on a Mac only" }, async () => {
+	const visits: string[] = [], home = newHome(), own = path.join(home, "oohki/bots/oohki/files"); put(own, { "shop/server.mjs": `import http from "node:http"; setTimeout(() => http.createServer((q, r) => r.end("x")).listen(Number(process.env.PORT), "127.0.0.1"), 1_500);` }); fs.writeFileSync(path.join(home, "oohki/sites.json"), JSON.stringify([{ folder: path.join(fs.realpathSync(own), "shop"), bot: "oohki", command: "cd shop && node server.mjs", path: "/", title: "Shop" }]));
+	const { page: p, say, end } = await set(() => "ok", { app: { home, openers: { window: () => {}, folder: () => {}, site: async (at) => { visits.push(at); await new Promise(() => {}); } } } }), shop = p.getByRole("region", { name: "What was made" }).getByRole("button", { name: "Shop" });
+	await p.setViewportSize({ width: 1300, height: 800 }); await say("Good morning"); await shop.click(); await shop.getByText("Opening\u2026").waitFor(); assert.equal(visits.length, 0); await until(() => visits.length === 1, 10_000); await until(async () => /shop$/.test(await shop.innerText())); put(own, { "shop/server.mjs": `console.error("no such table"); process.exit(1);` });
+	await shop.click(); await shop.getByText("It did not start. Tell the bot.").waitFor(); assert.match((await shop.getAttribute("title"))!, /It printed:\s*no such table/); await end();
 });

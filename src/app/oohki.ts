@@ -17,6 +17,7 @@ import { namesIn } from "./names.ts";
 import { isPriced, type Price } from "./prices.ts";
 import { Room, roomFor } from "./room.ts";
 import { Serving } from "./serving.ts";
+import { Sites, type SiteOf } from "./sites.ts";
 import { Services, type Service, type ServicesOptions } from "./services.ts";
 import { Skills } from "./skills.ts";
 import { LIMITS, Spending } from "./spending.ts";
@@ -59,6 +60,8 @@ export class Oohki {
 	readonly skills: Skills;
 	readonly #harnesses: readonly Harness[];
 	readonly #claude: ClaudeBot | null;
+	/** Those that the person can open. */
+	readonly #sites: Sites;
 	readonly #serving = new Serving((bot, command, how) => this.bots.serve(bot, command, how));
 	readonly #newcomers = new Set<(bot: PageWho) => void>();
 	/** The chief: whom a line is for when nobody is named. */
@@ -78,6 +81,7 @@ export class Oohki {
 		this.#openers = open;
 		fs.mkdirSync(home, { recursive: true, mode: 0o700 });
 		this.#keys = keys;
+		this.#sites = new Sites(path.join(home, "sites.json"));
 		this.keysLast = keys.last;
 		this.#file = path.join(home, "settings.json");
 		this.#settings = fs.existsSync(this.#file) ? JSON.parse(fs.readFileSync(this.#file, "utf8")) as Settings : {};
@@ -92,7 +96,7 @@ export class Oohki {
 		this.bots = new Bots({
 			home, ...rest, team: { chief: CHIEF.id, hire: ({ name, does }) => { const { id } = this.hire({ name, does, colour: this.#free() }); return this.bots.list().find((b) => b.id === id)!; }, does: (bot) => this.who(bot).does, awaits: (line) => this.works.awaits(line), asks: (line) => this.works.asks(line), halt: (line) => this.works.halt(line), note: () => this.room.tight, repos: (names) => this.uploads.trouble(names) },
 			limits: () => this.room.told, full: () => this.room.full,
-			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => [...(harnesses.length ? [this.works.tool(bot.id)] : []), this.uploads.tool(bot.id), ...(stage ? [tryPage({ bot: bot.id, reach: (given) => this.bots.reaches(bot.id, given)?.full, looks: path.join(this.bots.placeOf(bot.id).own, ".looks"), stage, ...(canBox ? { serving: this.#serving } : {}) })] : []), ...this.services.tools(bot.id), ...this.skills.tools()],
+			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => [...(harnesses.length ? [this.works.tool(bot.id)] : []), this.uploads.tool(bot.id), ...(stage ? [tryPage({ bot: bot.id, reach: (given) => this.bots.reaches(bot.id, given)?.full, looks: path.join(this.bots.placeOf(bot.id).own, ".looks"), stage, ...(canBox ? { serving: this.#serving, opened: (...how) => this.#tried(bot.id, ...how) } : {}) })] : []), ...this.services.tools(bot.id), ...this.skills.tools()],
 		});
 		this.works = new Works({ home, harnesses, reach: (bot, folder) => this.bots.reaches(bot, folder), agreed: (session, call) => this.bots.agreed(session, call), tell: (bot, news, text, of) => this.bots.tell(bot, news, text, of), lineOf: (bot) => this.bots.lineOf(bot), wanted: (line, folder) => this.bots.team?.wanted(line, folder) ?? true });
 		if (!this.bots.list().some((b) => b.id === CHIEF.id)) this.bots.create(CHIEF);
@@ -334,27 +338,38 @@ export class Oohki {
 		const goals = this.#team.goals().filter((g) => bot === this.bot || g.team.includes(bot)).reverse().map((g) => ({ goal: g.id, dir: this.#team.folder(g.id) }));
 		return [...goals.filter((g) => g.goal === goal), { bot, dir: this.bots.filesOf(bot) }, ...goals.filter((g) => g.goal !== goal)];
 	}
+	readonly #siteOf: SiteOf = (folder) => this.#sites.of(folder);
+	/** A Bot has opened a site of its own. The person can too from now on, if it is where they would look for it. */
+	async #tried(bot: string, command: string, at: string, title: string): Promise<void> {
+		const folder = await this.#serving.folderOf(bot);
+		if (folder && this.bots.reaches(bot, folder)?.own) this.#sites.keep({ folder, bot, command, path: at, title });
+	}
 	/** As it can be done here. */
-	#way(how: Found["how"]): Pick<PageFile, "how"> { const way = this.#openers[how] ? how : this.#openers.folder && "folder"; return way ? { how: way } : {}; }
+	#way({ how, site }: Pick<Found, "how" | "site">): Pick<PageFile, "how"> { const way = this.#openers[site ? "site" : how] ? how : this.#openers.folder && "folder"; return way ? { how: way } : {}; }
 	/** The files that a Bot names, as far as they are there. */
 	#named(bot: string, text: string, goal: number | null): { readonly names?: readonly PageNamed[] } {
 		const places = text && Object.keys(this.#openers).length ? this.#folders(bot, goal) : [], names = places.length ? namesIn(text).flatMap((said): PageNamed[] => {
-			for (const { dir, ...of } of places) { const f = find(dir, said); if (f) return [{ said, ...of, path: f.path, ...this.#way(f.how) }]; }
+			for (const { dir, ...of } of places) { const f = find(dir, said, this.#siteOf); if (f) return [{ said, ...of, path: f.path, ...this.#way(f) }]; }
 			return [];
 		}) : [];
 		return names.length ? { names } : {};
 	}
 	async made({ bot, goal }: Of): Promise<Answers["made"]> {
 		const places = goal === undefined ? this.#folders(bot!) : this.#team.goal(goal) ? [{ goal, dir: this.#team.folder(goal) }] : [];
-		const all = (await Promise.all(places.map(async ({ dir, ...of }) => (await thingsIn(dir)).map((thing) => ({ of, thing }))))).flat().sort((a, b) => Number(b.thing.page) - Number(a.thing.page) || b.thing.at - a.thing.at);
-		return { made: all.slice(0, MADE).map(({ of, thing }) => ({ ...of, path: thing.path, title: titleOf(thing), at: thing.at, ...this.#way(thing.how) })), more: Math.max(0, all.length - MADE) };
+		const all = (await Promise.all(places.map(async ({ dir, ...of }) => (await thingsIn(dir, this.#siteOf)).map((thing) => ({ of, thing }))))).flat().sort((a, b) => Number(b.thing.page) - Number(a.thing.page) || b.thing.at - a.thing.at);
+		return { made: all.slice(0, MADE).map(({ of, thing }) => ({ ...of, path: thing.path, title: titleOf(thing), at: thing.at, ...this.#way(thing) })), more: Math.max(0, all.length - MADE) };
 	}
 	/** Whatever the page sends is looked for anew, in that folder only. */
-	open({ bot, goal }: Of, at: string): boolean {
-		const dir = goal === undefined ? this.bots.filesOf(bot!) : this.#team.goal(goal) && this.#team.folder(goal), found = dir && find(dir, at), { how } = found ? this.#way(found.how) : {};
-		if (!found || !how) return false;
-		this.#openers[how]!(found.full);
-		return true;
+	async open({ bot, goal }: Of, at: string): Promise<Answers["open"]> {
+		const dir = goal === undefined ? this.bots.filesOf(bot!) : this.#team.goal(goal) && this.#team.folder(goal), found = dir && find(dir, at, this.#siteOf), { how } = found ? this.#way(found) : {}, site = how === "window" && found ? found.site : undefined;
+		if (!found || !how) return { ok: false };
+		if (!site) { this.#openers[how]!(found.full); return { ok: true }; }
+		try {
+			// The chief is in on every goal, also when the Bot that made it is no longer here.
+			const begun = await this.#serving.open(site.folder, this.bots.list().some((b) => b.id === site.bot) ? site.bot : this.bot, site.command);
+			void this.#openers.site!(new URL(site.path, begun).href, titleOf({ ...found, title: "", page: true, at: 0 })).then(() => this.#serving.close(site.folder, begun));
+			return { ok: true };
+		} catch (e) { return { ok: false, wrong: e instanceof Error ? e.message : String(e) }; }
 	}
 
 	/** What a line of Oohki's was about, when it was about a task or a goal: the person sees that, and not what the Bot was told. */

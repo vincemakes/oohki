@@ -6,13 +6,18 @@ import { build } from "esbuild";
 
 const root = path.resolve(import.meta.dirname, "..");
 
+/** Each file is put there whole, so it can be read, or built once more, at the same moment. */
 export async function buildPage(to: string): Promise<void> {
-	fs.rmSync(to, { recursive: true, force: true });
-	await build({
-		absWorkingDir: root, entryPoints: { app: "src/web/main.tsx" }, outdir: to, bundle: true, format: "esm", target: "es2023", jsx: "automatic", minify: true, legalComments: "eof",
+	const { outputFiles } = await build({
+		absWorkingDir: root, entryPoints: { app: "src/web/main.tsx" }, outdir: to, write: false, bundle: true, format: "esm", target: "es2023", jsx: "automatic", minify: true, legalComments: "eof",
 		define: { "process.env.NODE_ENV": '"production"' }, logLevel: "warning",
 	});
-	for (const f of ["index.html", "app.css"]) fs.copyFileSync(path.join(root, "src/web", f), path.join(to, f));
+	fs.mkdirSync(to, { recursive: true });
+	for (const [name, content] of [...outputFiles.map((f) => [path.basename(f.path), f.contents] as const), ...["index.html", "app.css"].map((f) => [f, fs.readFileSync(path.join(root, "src/web", f))] as const)]) {
+		const file = path.join(to, name), part = `${file}.${process.pid}`;
+		fs.writeFileSync(part, content);
+		fs.renameSync(part, file);
+	}
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

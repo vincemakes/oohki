@@ -13,16 +13,21 @@ const EVERY = 3_000;
 /** Another one whenever a Bot has done something. */
 const beat = (): string => look().bots.map(({ turns, works }) => { const last = turns.at(-1); return `${last?.id}.${last?.state}.${last?.steps.length}.${works.length}`; }).join(" ");
 
-/** Undefined for a moment after a click that led to nothing. */
-function useOpen({ bot, goal, path, how }: PageFile): { readonly gone: boolean; readonly open: (() => void) | undefined } {
-	const [gone, setGone] = useState(false);
-	return { gone, open: how && (() => void ask("open", { path, ...(goal === undefined ? bot === undefined ? {} : { bot } : { goal }) }).then(({ ok }) => setGone(!ok)).catch(() => {})) };
+/** What came of the last click, if there is something to say. `why`: what a server printed that did not start. */
+interface Came { readonly of?: "opening" | "gone" | "wrong"; readonly why?: string }
+function useOpen({ bot, goal, path, how }: PageFile): Came & { readonly open: (() => void) | undefined } {
+	const [came, setCame] = useState<Came>({});
+	return { ...came, open: how && (() => {
+		// A site takes its time. Everything else is there before this can be read.
+		const slow = setTimeout(() => setCame({ of: "opening" }), 300);
+		void ask("open", { path, ...(goal === undefined ? bot === undefined ? {} : { bot } : { goal }) }).then(({ ok, wrong }) => setCame(ok ? {} : wrong === undefined ? { of: "gone" } : { of: "wrong", why: wrong }), () => setCame({})).finally(() => clearTimeout(slow));
+	}) };
 }
 
 function One({ thing }: { readonly thing: PageMade }): ReactNode {
-	const { title, path, at, how } = thing, { gone, open } = useOpen(thing);
-	const inside = <><span className="ic"><Icon name={how === "window" ? "play" : how === "program" ? "file" : "folder"} /></span><span className="what"><b>{plain(title)}</b><small role={gone ? "alert" : undefined}>{gone ? t.made.gone : `${when(at)} \u00b7 ${plain(path)}`}</small></span></>;
-	return open ? <button className="item" title={t.made.how[how!]} onClick={open}>{inside}</button> : <div className="item">{inside}</div>;
+	const { title, path, at, how } = thing, { of, why, open } = useOpen(thing);
+	const inside = <><span className="ic"><Icon name={how === "window" ? "play" : how === "program" ? "file" : "folder"} /></span><span className="what"><b>{plain(title)}</b><small role={of && (of === "opening" ? "status" : "alert")}>{of ? t.made[of] : `${when(at)}${path === "." ? "" : ` \u00b7 ${plain(path)}`}`}</small></span></>;
+	return open ? <button className="item" title={why === undefined ? t.made.how[how!] : plain(why)} onClick={open}>{inside}</button> : <div className="item">{inside}</div>;
 }
 
 /** `few`: so many are seen at once. `over`: nobody works on it any more, so it stays as it is. */
@@ -43,8 +48,8 @@ export function Made({ goal, bot, few, over = false, head }: Pick<PageFile, "goa
 
 /** A name in what a Bot says, of a file that is there. No <button>: that would break the line like a picture. */
 export function Named({ of, children }: { readonly of: PageNamed; readonly children: ReactNode }): ReactNode {
-	const { gone, open } = useOpen(of);
-	return open && !gone ? <a className="named" role="button" tabIndex={0} title={`${t.made.how[of.how!]}: ${plain(of.path)}`} onClick={open} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } }}>{children}</a> : <span title={gone ? t.made.gone : undefined}>{children}</span>;
+	const { of: came, why, open } = useOpen(of);
+	return open && came !== "gone" ? <a className="named" role="button" tabIndex={0} title={came ? `${t.made[came]}${why === undefined ? "" : `\n${plain(why)}`}` : `${t.made.how[of.how!]}: ${plain(of.path)}`} onClick={open} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } }}>{children}</a> : <span title={came && t.made.gone}>{children}</span>;
 }
 /** The words of a text, with the names in it to be clicked. */
 export const withNames = (text: string, names: ReadonlyMap<string, PageNamed>): ReactNode => partsOf(text).map((p, i) => { const of = p.name ? names.get(p.text) : undefined; return of ? <Named key={i} of={of}>{p.text}</Named> : p.text; });

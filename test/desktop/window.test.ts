@@ -87,7 +87,7 @@ test("opening at login: off until the person switches it on, and what the Mac sa
 	await page.getByRole("button", { name: "Settings" }).click(); await login.waitFor(); await is(false); assert.deepEqual((await mac()).told, []); await login.click(); await is(true); await again(); await is(true); await login.click(); await is(false); assert.deepEqual((await mac()).told, [true, false]);
 	await mac({ takes: "requires-approval" }); await login.click(); await settings.getByText("Allow Oohki in System Settings").waitFor(); await is(false); await again(); await settings.getByText("Allow Oohki in System Settings").waitFor();
 	await mac({ takes: "not-registered" }); await login.click(); await settings.getByText("Your Mac did not take it").waitFor(); await is(false); const { told } = await mac();
-	await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.loadURL("data:text/html,<p>another page")); assert.equal(await page.evaluate(() => (globalThis as unknown as { atLogin: { set(yes: boolean): Promise<unknown> } }).atLogin.set(true).then(() => "taken", () => "refused")), "refused"); assert.deepEqual((await mac()).told, told); await app.close();
+	await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.loadURL("data:text/html,<p>another page")); await page.getByText("another page").waitFor(); assert.equal(await page.evaluate(() => (globalThis as unknown as { atLogin: { set(yes: boolean): Promise<unknown> } }).atLogin.set(true).then(() => "taken", () => "refused")), "refused"); assert.deepEqual((await mac()).told, told); await app.close();
 });
 
 test("opened by the Mac at login it stays out of the way: no window, but what waits is called for, and the Dock brings the window", async (test) => {
