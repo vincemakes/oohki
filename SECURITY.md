@@ -46,6 +46,8 @@ understood. You are credited with the finding unless you prefer otherwise.
 - **A connected service** being told more than its own key, one of its tools that did not say it only reads being used
   without a yes, or a Bot connecting a service itself
   ([ADR-0018](docs/adrs/0018-services-through-two-small-tools.md)).
+- **A skill** being written or changed without a yes to all of its text
+  ([ADR-0019](docs/adrs/0019-how-something-is-done-is-kept-in-a-file.md)).
 - **Text the Bot has read** leading to one of the above.
 
 ## What is out of scope
