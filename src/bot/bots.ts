@@ -42,6 +42,10 @@ export interface Program {
 	readonly over: (cut?: boolean) => Promise<void>;
 	/** Why the run could not go on, when the program knows it better than the log. */
 	readonly trouble: () => Problem | undefined;
+	/** The person said yes to this call, and not for this once. */
+	readonly agreed: (call: string) => void;
+	/** Whether what they said yes to before was for this call too. */
+	readonly covers: (call: string) => boolean;
 	/** Said while it is at work. It reads it by itself as soon as its step is done, which is where it comes into the log too. */
 	readonly hear: (line: string) => Word;
 }
@@ -180,7 +184,7 @@ export class Bots {
 		this.#store = new SessionStore(path.join(this.#home, "sessions"));
 		this.#service = createSessionService({ store: this.#store, open: (id) => this.#open(id) });
 		this.team = options.team && new Team(options.team, {
-			home: this.#home, lines: this.#lines, now: this.#now, zone: this.#zone, bots: () => this.list(), turn: (line) => this.#turn(line), changed: (line) => this.#changed(line), agreed: (session, call) => this.agreed(session, call),
+			home: this.#home, lines: this.#lines, now: this.#now, zone: this.#zone, bots: () => this.list(), turn: (line) => this.#turn(line), changed: (line) => this.#changed(line), agreed: (session, call) => this.agreed(session, call), web: () => this.#web,
 			came: (line) => { this.#changed(line.id); this.#wake(line.bot); }, end: (line) => this.#end(line), isFile: (bot, given) => { const at = this.reaches(bot, given); return !!at && fs.existsSync(at.full) && fs.statSync(at.full).isFile(); },
 			folder: (bot, given) => { const r = this.#reachOf(bot), never = r.isMine(given) ? "It is one that you work in. Copy what the others need into the folder of the goal, once it is begun." : r.never(given); return never === undefined ? { full: r.full(given) } : { never }; },
 		});
@@ -234,7 +238,7 @@ export class Bots {
 		const dir = path.join(this.#home, "bots", bot.id), reach = new Reach({ dir, oohki: this.#home, person: this.#options.person ?? os.homedir(), shared: () => this.team?.shared(bot.id) ?? [], lent: () => this.team?.folders(bot.id) ?? [] });
 		this.#memory.set(bot.id, new Memory(dir));
 		this.#reach.set(bot.id, reach);
-		const web = webTools({ dir, said: () => [...this.#lines.of(bot.id).map((l) => theirs(l).text), ...this.times.of(bot.id).map((s) => s.task)], open: () => this.#sitesNow(bot.id), all: () => this.#web, hosts: this.#options.hosts });
+		const web = webTools({ dir, said: () => [...this.#lines.of(bot.id).map((l) => theirs(l).text), ...this.times.of(bot.id).map((s) => s.task)], open: () => this.#lentSites(bot.id), all: () => this.#web, hosts: this.#options.hosts });
 		this.#sites.set(bot.id, web.sites);
 		this.#hands.set(bot.id, [...handTools(reach, this.#scratch(bot.id), (session, call) => this.agreed(session, call), () => this.#web), ...web.tools]);
 		return bot;
@@ -327,15 +331,19 @@ export class Bots {
 		this.#wake(botId);
 	}
 
-	/** Answer the card the Bot waits for. False: that card is not open any more. */
-	async answer(botId: string, card: string, yes: boolean): Promise<boolean> { return this.#decide(botId, card, yes, "The person said no."); }
-	async #decide(botId: string, card: string, yes: boolean, why: string): Promise<boolean> {
+	/** Answer the card the Bot waits for. `once`: a yes that would hold for more is for this call alone. False: that card is not
+	 *  open any more. */
+	async answer(botId: string, card: string, yes: boolean, once = false): Promise<boolean> { return this.#decide(botId, card, yes, "The person said no.", once); }
+	async #decide(botId: string, card: string, yes: boolean, why: string, once = false): Promise<boolean> {
 		const line = this.#lines.next(this.#bot(botId).id);
 		const open = line?.session ? (await this.#service.pendingApprovals(line.session)).find((c) => inStretch(line.session!, c.decisionId) === card) : undefined;
 		if (!line?.session || !open) return false;
 		const { needsResume, verdict } = await this.#service.approve(line.session, open.decisionId, yes, yes ? undefined : why);
 		if (verdict === "approved") {
-			this.#toolsOf(this.#bot(botId)).find((b) => b.tool.name === open.name)?.agreed?.(open.input as Input);
+			if (!once) {
+				this.#toolsOf(this.#bot(botId)).find((b) => b.tool.name === open.name)?.agreed?.(open.input as Input);
+				this.#programs.get(line.session)?.agreed(open.callId);
+			}
 			for (const c of await this.#service.pendingApprovals(line.session)) await this.#covered(botId, line.session, c);
 		}
 		if (needsResume) this.#wake(botId);
@@ -365,7 +373,7 @@ export class Bots {
 	/** Several files of one folder, asked for at once: kiso puts one card after the other, and the first yes was for all of them. */
 	async #covered(botId: string, session: string, card: { readonly name: string; readonly input: unknown; readonly callId: string; readonly decisionId: string }): Promise<void> {
 		const tool = this.#toolsOf(this.#bot(botId)).find((b) => b.tool.name === card.name);
-		if (tool?.agreed && await tool.asks?.(card.input as Input, session, card.callId) === false) await this.#service.approve(session, card.decisionId, true);
+		if (this.#programs.get(session)?.covers(card.callId) || tool?.agreed && await tool.asks?.(card.input as Input, session, card.callId) === false) await this.#service.approve(session, card.decisionId, true);
 	}
 
 	/** Stop the line the Bot is on, and only that one: the lines behind it are done next. */
@@ -568,7 +576,7 @@ export class Bots {
 		const r = this.#reachOf(botId), by = r.root(given);
 		return by === undefined ? undefined : { full: r.full(given), by, own: r.mine().includes(by) };
 	}
-	placeOf(botId: string): Place { const r = this.#reachOf(botId); return { own: r.own, shared: () => r.mine().slice(1), shut: r.shut, opened: () => r.look(), sites: () => this.#sitesNow(botId), web: () => this.#web, reaches: (p) => r.root(p) !== undefined, agreed: (session, call) => this.agreed(session, call) }; }
+	placeOf(botId: string): Place { const r = this.#reachOf(botId); return { own: r.own, shared: () => r.mine().slice(1), shut: r.shut, opened: () => r.look(), sites: () => this.#lentSites(botId), web: () => this.#web, reaches: (p) => r.root(p) !== undefined, agreed: (session, call) => this.agreed(session, call) }; }
 	/** A command of the Bot's that serves a page on this computer, in the Bot's box, until the signal. */
 	serve(botId: string, command: string, { port, signal, heard }: { readonly port: number; readonly signal: AbortSignal; readonly heard: (text: string) => void }): Promise<Ran> {
 		const r = this.#reachOf(botId);
@@ -648,9 +656,9 @@ export class Bots {
 		// What names its own time may be a little early.
 		return { ...problem, tries, again: again !== undefined && again > at ? again + 60_000 : at + waits[Math.min(tries, waits.length) - 1]! };
 	}
-	/** The repositories that are open for what a Bot does now. */
-	repos(botId: string): readonly string[] { const line = this.#lines.next(this.#bot(botId).id); return line && this.team?.repos(line) || []; }
-	#sitesNow(bot: string): readonly string[] { const line = this.#lines.next(bot); return line && this.team?.sites(line) || []; }
+	/** The repositories that are open to a Bot. */
+	repos(botId: string): readonly string[] { return this.team?.repos(this.#bot(botId).id) ?? []; }
+	#lentSites(bot: string): readonly string[] { return this.team?.sites(bot) ?? []; }
 
 	/** Bring one line to its end, from wherever it stands. The log says where that is. Returns what stopped it, if something did. */
 	async #do(stored: Line): Promise<Problem | null> {

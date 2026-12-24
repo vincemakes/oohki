@@ -150,7 +150,7 @@ export function handTools(reach: Reach, scratch: string, agreed: (session: strin
 	type Run = { command: string; changes?: string[]; network?: boolean; why?: string; seconds?: number };
 	const run = defineTool<Run>({
 		name: "run",
-		description: "Run a shell command in your folder. It reads there and in opened folders, and writes in yours only, without the internet. Naming changes or network puts it to the person first.",
+		get description() { return `Run a shell command in your folder. It reads there and in opened folders, and writes in yours only, without the internet. Naming changes${web() ? "" : " or network"} puts it to the person first.`; },
 		parameters: {
 			type: "object", required: ["command"], additionalProperties: false,
 			properties: {

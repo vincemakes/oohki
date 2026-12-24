@@ -65,10 +65,12 @@ function stepOf(tool: string, input: Input): { readonly step: string; readonly i
 		default: return tool.startsWith("mcp__oohki__") ? { step: tool.slice(12), input } : { step: "use_tool", input: { tool, input } };
 	}
 }
+/** A command that is to run outside the sandbox. */
+const leaves = ({ step, input }: { readonly step: string; readonly input: Input }): boolean => step === "run" && input["loose"] === true;
 const same = (step: string, input: Input): string => JSON.stringify([step, input]);
 
 /** It waits for an answer. `rpc`: it calls one of Oohki's tools; otherwise it asks whether it may. */
-interface Wish { readonly request: string; readonly rpc?: string | number; readonly input: Input }
+interface Wish { readonly request: string; readonly rpc?: string | number; readonly input: Input; /** A rule of the person's house wants it asked each time. */ readonly ruled?: boolean }
 interface Call { readonly id: string; readonly step: string; readonly input: Input; /** Asked for in the middle of something else: by a helper, or by a command on its way. */ readonly aside: boolean; wish?: Wish | undefined; done?: ToolResult | undefined;
 	/** In the log it is under way, */ begun?: boolean; /** or its step ended there before it did. */ left?: boolean; /** With whose end this one ends. */ readonly of?: Call | undefined }
 /** An empty text: here a new one begins. */
@@ -131,6 +133,8 @@ class Talk implements Adapter, Program {
 	/** Said yes to before Oohki went down, and not done. */
 	readonly #owed = new Set<string>();
 	readonly #hosts = new Set<string>();
+	/** What leaves the sandbox does so without a card until this line is answered: they said yes to all of it. */
+	#loose = false;
 	#settings = "";
 	#last: Record<string, any> | undefined;
 	/** One for each time that it came to an end: with a word that it had not read, it goes on by itself. */
@@ -198,12 +202,15 @@ class Talk implements Adapter, Program {
 			// What it need not ask for is under way at once. Written down as such, or after a crash nobody would know that it may have happened.
 			asks: async (input, session, call) => { const c = this.#calls.get(call), fate = await Promise.race([this.#fate(call), new Promise<"begun">((r) => { setTimeout(r, SOON, "begun").unref(); })]); if (c && fate !== "asks") c.begun = true;
 				// It asks for nearly every site. Which of them are for the person to say is the same for all Bots.
-				return fate === "asks" && (name !== "read_page" || (await page?.asks?.(input, session, call) ?? true)); },
+				return fate === "asks" && !this.covers(call) && (name !== "read_page" || (await page?.asks?.(input, session, call) ?? true)); },
 			tool: { name, description: "Claude Code's own.", parameters: { type: "object", properties: {} }, ...(LOOKS.has(name) ? { idempotent: true } : {}), execute: (input: Input, ctx) => this.#step(name, input, ctx.sessionId!, ctx.callId!, ctx.signal) },
 		}))];
 	}
 
 	trouble(): Problem | undefined { return this.#trouble; }
+
+	agreed(call: string): void { const c = this.#calls.get(call); if (c && leaves(c)) this.#loose = true; }
+	covers(call: string): boolean { const c = this.#calls.get(call); return this.#loose && !!c?.wish && !c.wish.ruled && leaves(c); }
 
 	/** It takes this in with what comes of the calls it has under way, or, should it have ended by then, as the next thing. It says
 	 *  when. Before it has begun there is nothing to do: it begins with all that was said. */
@@ -229,7 +236,7 @@ class Talk implements Adapter, Program {
 	}
 
 	#forget(): void {
-		this.#to = undefined; this.#ready = this.#over = this.#stopping = false; this.#items = []; this.#spent.length = 0; this.#last = undefined; this.#code = undefined;
+		this.#to = undefined; this.#ready = this.#over = this.#stopping = false; this.#items = []; this.#spent.length = 0; this.#last = undefined; this.#code = undefined; this.#loose = false;
 		for (const m of [this.#calls, this.#early, this.#helpers, this.#owed, this.#hosts, this.#answers, this.#words]) m.clear();
 		this.#seen();
 	}
@@ -401,10 +408,10 @@ class Talk implements Adapter, Program {
 
 	#request(id: string, r: Record<string, any>): void {
 		if (r["subtype"] === "can_use_tool") {
-			const tool = String(r["tool_name"]), input = (r["input"] ?? {}) as Input, wish: Wish = { request: id, input }, told = stepOf(tool, input);
+			const tool = String(r["tool_name"]), input = (r["input"] ?? {}) as Input, ruled = r["decision_reason_type"] === "rule", wish: Wish = { request: id, input, ruled }, told = stepOf(tool, input);
 			// Its sandbox holds a command, whoever says yes to it. It asks when it cannot read one; only a rule of the person's house is a reason.
 			// What a company's own settings keep out of the sandbox looks the same here and is not asked for either (ADR 0007).
-			const said = tool === "Bash" && !input["dangerouslyDisableSandbox"] && r["decision_reason_type"] !== "rule" ? true : this.#verdict(tool, input);
+			const said = tool === "Bash" && !ruled && (!input["dangerouslyDisableSandbox"] || this.#loose && leaves(told)) ? true : this.#verdict(tool, input);
 			if (typeof said === "string") this.#deny(id, said);
 			else if (said || this.#owed.delete(same(told.step, told.input))) this.#allow(wish);
 			else this.#wishes(String(r["tool_use_id"] ?? id), tool, wish);

@@ -39,7 +39,7 @@ suite("kill -9", { concurrency: 3 }, () => { for (const [when, where] of [["whil
 	const b = brain({ root, yes: () => true }), before = b.stand.calls()[0]!.pid; await until(() => !isThere(before), 12_000); fs.writeFileSync(b.stand.at("go"), ""); b.bots.start(); await b.bots.quiet(); const t = b.bots.turns("nest").at(-1)!, told = b.stand.all("heard").at(-1).line as string;
 	assert.equal(t.state, "done"); assert.match(told, /cut off in the middle/); assert.match(told, /Please\./); assert.equal(b.stand.calls().at(-1)!.args.includes("--resume"), true);
 	if (where === "card") { assert.equal(b.asked.length, 1, "the yes from before the end holds for the very same"); assert.equal(b.stand.all("ran").length, 1); }
-	if (where === "ours") assert.deepEqual(b.bots.facts("nest").map((f) => f.note), ["n"]);
+	if (where === "ours") assert.deepEqual(b.bots.opened("nest"), [path.join(b.person, "Docs")]);
 	if (where === "step") { assert.match(told, /run .*not known whether it happened/); assert.equal(t.steps[0]!.state, "unknown"); }
 	await b.close();
 }); });

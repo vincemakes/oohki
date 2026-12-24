@@ -3,11 +3,10 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { AlreadyRunningError, NoModelError } from "../../src/bot/index.ts";
-import { cardOf, gate, say, scripted, set, until, type Asked } from "./scripted.ts";
+import { aFolder, cardOf, gate, say, scripted, set, until, type Asked } from "./scripted.ts";
 
 const said = (b: ReturnType<typeof set>["bots"]) => b.turns("nest").map((t) => t.said);
-/** Puts a note of the Bot's own to the person: a card. */
-const note = (line: string) => ({ tool: "remember", input: { quote: line, note: "my own words" } });
+const { look, opened } = aFolder();
 
 test("lines said while it works wait, are seen, and are done once each, in order", async () => {
 	const g = gate(), { bots, log } = set(async ({ line }) => { if (line === "one") await g.shut; return `did ${line}`; });
@@ -21,13 +20,13 @@ test("lines said while it works wait, are seen, and are done once each, in order
 });
 
 test("a line said while a card waits is kept, and the card stays; after a no nothing was done", async () => {
-	const { bots } = set(({ line, step }) => line.startsWith("Keep") && !step ? note(line) : `about ${line}`);
-	bots.say("nest", "Keep this."); const card = await cardOf(bots);
+	const { bots } = set(({ line, step }) => line.startsWith("Look") && !step ? look : `about ${line}`);
+	bots.say("nest", "Look there."); const card = await cardOf(bots);
 	bots.say("nest", "what time is it?");
 	assert.deepEqual(bots.turns("nest").map((t) => t.state), ["waiting", "queued"]);
 	assert.equal(await bots.answer("nest", card, false), true);
 	await bots.quiet();
-	assert.deepEqual(bots.facts("nest"), []);
+	assert.equal(opened(bots), false);
 	assert.equal(bots.turns("nest")[0]!.steps[0]!.state, "refused");
 	assert.equal(bots.turns("nest").length, 1); assert.equal(bots.turns("nest")[0]!.reply, "about what time is it?", "read after the card, by the run that put it");
 	assert.equal(await bots.answer("nest", card, true), false, "a card is answered once");
@@ -46,12 +45,12 @@ test("stop ends the line it is on and nothing else", async () => {
 });
 
 test("stop while a card waits: the card is gone and nothing was done", async () => {
-	const { bots } = set(({ line, step }) => step ? "x" : note(line));
-	const id = bots.say("nest", "Keep this."); const card = await cardOf(bots);
+	const { bots } = set(({ step }) => step ? "x" : look);
+	const id = bots.say("nest", "Look there."); const card = await cardOf(bots);
 	await bots.stop("nest", id); await bots.quiet();
 	const turn = bots.turn(id)!;
 	assert.equal(turn.state, "stopped"); assert.equal(turn.steps[0]!.state, "stopped"); assert.equal(turn.steps[0]!.card, undefined);
-	assert.equal(await bots.answer("nest", card, true), false); assert.deepEqual(bots.facts("nest"), []);
+	assert.equal(await bots.answer("nest", card, true), false); assert.equal(opened(bots), false);
 	await bots.close();
 });
 
@@ -122,12 +121,12 @@ test("a normal quit with work under way and lines waiting: all is done after the
 });
 
 test("a normal quit while a card waits: the card is there after the next start, and a yes does it once", async () => {
-	const script = ({ line, step }: Asked) => step ? "kept" : note(line), one = set(script);
-	one.bots.say("nest", "Keep this."); const card = await cardOf(one.bots); await one.bots.close(50);
+	const script = ({ step }: Asked) => step ? "seen" : look, one = set(script);
+	one.bots.say("nest", "Look there."); const card = await cardOf(one.bots); await one.bots.close(50);
 	const two = set(script, { home: one.home }); two.bots.start();
-	assert.equal(await cardOf(two.bots), card); assert.deepEqual(two.bots.facts("nest"), []);
+	assert.equal(await cardOf(two.bots), card); assert.equal(opened(two.bots), false);
 	assert.equal(await two.bots.answer("nest", card, true), true); await two.bots.quiet();
-	assert.equal(two.bots.facts("nest").length, 1); assert.equal(two.bots.turns("nest")[0]!.state, "done");
+	assert.equal(opened(two.bots), true); assert.equal(two.bots.turns("nest")[0]!.steps.length, 1); assert.equal(two.bots.turns("nest")[0]!.state, "done");
 	await two.bots.close();
 });
 

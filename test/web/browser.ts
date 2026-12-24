@@ -20,11 +20,13 @@ async function painted(page: Page): Promise<void> {
 }
 
 type Answer = Parameters<typeof service>[1];
-export async function set(answer: Answer, { connect = true, app: more = {} as Parameters<typeof app>[0] } = {}): Promise<{ page: Page; a: App; s: Awaited<ReturnType<typeof service>>; say: (line: string) => Promise<void>; errors: string[]; end: () => Promise<void> }> {
+/** `shut`: the person wants to be asked for each website. */
+export async function set(answer: Answer, { connect = true, shut = false, app: more = {} as Parameters<typeof app>[0] } = {}): Promise<{ page: Page; a: App; s: Awaited<ReturnType<typeof service>>; say: (line: string) => Promise<void>; errors: string[]; end: () => Promise<void> }> {
 	const s = await service(KEY, answer), a = await app({ assets, ...more }), errors: string[] = [], page = await (await browser.newContext({ viewport: { width: 1000, height: 700 } })).newPage();
 	page.setDefaultTimeout(6000); page.on("pageerror", (e) => errors.push(String(e))); page.on("console", (m) => { if (/Content Security Policy|React/.test(m.text())) errors.push(m.text()); });
 	const close = async (): Promise<void> => { left.delete(close); await page.context().close(); await a.close(); s.close(); };
 	left.add(close);
+	if (shut) await a.ask("web", { on: false });
 	if (connect) await a.ask("connect", { source: "other", address: s.at, key: KEY, model: "small" });
 	await page.goto(`${a.served.url}#${a.oohki.token}`); const box = page.getByRole("textbox", { name: "Message Oohki" }); await box.waitFor(); await painted(page);
 	return { page, a, s, errors, say: async (line) => { await box.fill(line); await box.press("Enter"); await until(async () => await box.inputValue() === ""); }, end: async () => { assert.deepEqual(errors, []); await close(); } };

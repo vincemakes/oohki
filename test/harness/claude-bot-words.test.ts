@@ -29,8 +29,8 @@ test("with calls at once it is read when all of them are done; the answer is fou
 });
 
 test("while a card waits it is read after the yes or the no, also when the card is for a tool of Oohki's own", async () => {
-	for (const [step, yes] of [[{ run: "x", loose: true }, true], [{ run: "x", loose: true }, false], [{ ours: "remember", input: { quote: "Please.", note: "n" } }, true], [{ ours: "remember", input: { quote: "Please.", note: "n" } }, false]] as const) {
-		const b = brain(), id = b.bots.say("nest", todo(step, { run: "two" }, { says: "All done." })), card = await cardOf(b.bots), word = b.bots.say("nest", "Make it blue."); assert.equal(b.bots.turn(word)!.soon, true); await came(b, 2); await b.bots.answer("nest", card, yes); await b.bots.quiet();
+	for (const [step, yes] of [["run", true], ["run", false], ["ours", true], ["ours", false]] as const) {
+		const b = brain(), docs = path.join(b.person, "Docs"); fs.mkdirSync(docs); const id = b.bots.say("nest", todo(step === "run" ? { run: "x", loose: true } : { ours: "open_folder", input: { path: docs, why: "x" } }, { run: "two" }, { says: "All done." })), card = await cardOf(b.bots), word = b.bots.say("nest", "Make it blue."); assert.equal(b.bots.turn(word)!.soon, true); await came(b, 2); await b.bots.answer("nest", card, yes); await b.bots.quiet();
 		const t = b.bots.turn(id)!; assert.deepEqual([saidAfter(t), t.meanwhile![0]!.steps, t.reply, t.steps[0]!.state], [["Yes: Make it blue."], 1, "All done.", yes ? "done" : "refused"]); assert.deepEqual(heard(b), ["Please.", "amid: Make it blue."]); await b.close();
 	}
 });

@@ -174,7 +174,8 @@ export interface Requests {
 	"post": { readonly text: string; readonly goal?: number };
 	/** Of the team chat, what was there before. */
 	"posts": { readonly before: number };
-	"answer": To & { readonly card: string; readonly yes: boolean };
+	/** `once`: where a yes would hold for more than this step, it is for this one. */
+	"answer": To & { readonly card: string; readonly yes: boolean; readonly once?: boolean };
 	"stop": To & { readonly line: number };
 	"drop": { readonly line: number };
 	"retry": To;
@@ -228,7 +229,7 @@ export interface Requests {
 	/** What a waiting card to hand work over would mean: `line` and `step` say which. */
 	"look": To & { readonly line: number; readonly step: number };
 	/** Answer what a program asks for in its work, */
-	"allow": To & { readonly work: number; readonly ask: string; readonly yes: boolean };
+	"allow": To & { readonly work: number; readonly ask: string; readonly yes: boolean; readonly once?: boolean };
 	/** stop that work, */
 	"halt": To & { readonly work: number };
 	/** or show the folder it is done in. */

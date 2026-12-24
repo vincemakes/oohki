@@ -25,13 +25,15 @@ cannot simply be used as an address (0006, point 9). But the program can be run 
    `ExitPlanMode` need somebody at a terminal; `CronCreate`, `CronDelete`, `CronList` and `ScheduleWakeup` are for later, and
    the program ends with its answer; `EnterWorktree` and `ExitWorktree` leave the Bot's folder; `ListAgents`, `SendMessage`,
    `Workflow` and `ReportFindings` reach beyond the conversation or have no place to be shown.
-5. **It reads web pages with its own `WebFetch`, and the person is asked as with every Bot** (0005): not for an address they
-   gave, but for one the Bot made up, once for a site. This computer and the network it is in are refused before it asks.
+5. **It reads web pages with its own `WebFetch`, and the person is asked as with every Bot** (0005): only if they have
+   shut the web, then not for an address they gave, but for one the Bot made up, once for a site. This computer and the
+   network it is in are refused before it asks.
 6. **One session for a stretch.** The program runs while a line is worked on and ends after it; the next line goes on with the
    same session. Its name follows from the stretch, so there is nothing to lose. If the session is gone or broken, a new one
    is told what was said. Another choice of program begins a new stretch.
-7. **A yes is for one step.** If Oohki goes down between the yes and the step, the very same step may be done once without
-   asking again; anything else asks.
+7. **A yes is for one step**, but for one to leave the sandbox, which can hold until the line is answered (0023). If
+   Oohki goes down between the yes and the step, the very same step may be done once without asking again; anything else
+   asks.
 8. **Each Bot can have its own choice**, and has the common one without it. Nothing changes over by itself: at a limit, or
    signed out, the line stops, says so, and is kept until the person tries again or chooses otherwise. For a goal with a
    time it is tried again by itself, on the same plan, when the program says there is more of it (0012).
@@ -55,7 +57,7 @@ cannot simply be used as an address (0006, point 9). But the program can be run 
   **Known limit.** A company can keep commands out of the sandbox with `sandbox.excludedCommands` in the settings it manages
   (the person's own do not count here). Those run outside it, and since they cannot be told apart from the others by what
   the program asks, they are no card either.
-- A command asks for the internet site by site. A yes to a site holds until the line is answered.
+- With the web shut, a command asks for the internet site by site. A yes to a site holds until the line is answered.
 - A helper of its own is shown as one step. What the helper asks for is a card; what it need not ask for is not shown.
 - The log keeps the first 2,000 characters of what a step gave back. Claude Code has the whole.
 - What starts with a slash, or names a file with an @, is a command to the program. A person's line is sent so that it is

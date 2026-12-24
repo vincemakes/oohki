@@ -43,7 +43,7 @@ const en = {
 		guessed: (models: string, read: number, written: number) => `The price of ${models} is not known here. A million tokens are counted as $${read} when read and $${written} when written.`,
 		mostMemory: "Most memory", mostDisk: "Most disk", takes: (gb: number) => `${gb} GB now`,
 		room: "For all Bots together: what they run, and what they keep in Oohki\u2019s folder. Over the memory the largest command is ended, over the disk every command that still writes.",
-		web: "Any website without asking", webMore: "Your Bots read every public page and download from it. Whatever they can read could be sent there. Your folders, uploads and services are still asked for.",
+		web: "Any website without asking", webMore: "Your Bots read every public page and download from it. Whatever they can read could be sent there. Commands with the internet can also reach other devices in your network. Your folders, uploads and services are still asked for.",
 		login: "Open when you log in", loginMore: "It waits in the Dock and opens no window by itself.", loginAsks: "Your Mac has this switched off. Allow Oohki in System Settings, General, Login Items.", loginRefused: "Your Mac did not take it. You can add Oohki yourself in System Settings, General, Login Items." },
 	local: "Local", you: "You", on: "On it:", sayHi: "Say what you need",
 	/** What it waits for, in a few words. */
@@ -78,7 +78,7 @@ const en = {
 	asks: {
 		anySite: "Yes, to any site", anySiteWhy: "To any site is for all your Bots, until you change it in Settings.",
 		remember: (name: string) => `${name} wants to keep this`,
-		rememberWhy: "Part of it is not in your own words, or it changes or brings back something from before.",
+		rememberWhy: "You did not say this just now. The Bot puts words of its own to it, or it changes or brings back something from before.",
 		forget: (name: string) => `${name} wants to forget this`,
 		forgetWhy: "It always asks before it forgets.",
 		hire: (name: string, bot: string) => `${name} suggests a new bot: ${bot}`,
@@ -95,6 +95,7 @@ const en = {
 		runChanges: (places: string) => `It can change and delete what is in ${places}.`,
 		runNetwork: "It can use the internet, and send there whatever it can read.",
 		runLoose: "Outside its sandbox: it could do whatever you can do on this computer.",
+		untilDone: "Yes, until it is done", onlyThis: "Only this once", untilDoneWhy: "“Until it is done” is for every command like this, also in your browser, payments too.",
 		reach: (name: string, host: string) => `${name} wants to reach ${host}`,
 		reachWhy: "Whatever it can read could be sent there. A yes is for this line only.",
 		upload: (name: string, repo: string) => `${name} wants to upload to ${repo}`,

@@ -15,10 +15,10 @@ the Bot runs on the person's computer, from where routers and local services can
    seen on a page that was opened this way. It has to be that address, letter for letter. Behind the name only what
    addresses are written with counts: in languages without spaces the sentence goes on right there. One in a file, in
    what a command printed, or as plain words on a page does not count.
-2. **For one the Bot made up the person is asked.** The card shows all of it. A yes is for that site, until it is closed
-   again, as with folders: without a search the Bot will often have to guess, and a card for each page would be
-   pressed away unread. It is not for other sites: where such an address leads on to, and what links the site answers
-   with, may be made of what was in the address, so they are asked for too.
+2. **For one the Bot made up the person is asked**, if they have shut the web (7). The card shows all of it. A yes is
+   for that site, until it is closed again, as with folders: without a search the Bot will often have to guess, and a
+   card for each page would be pressed away unread. It is not for other sites: where such an address leads on to, and
+   what links the site answers with, may be made of what was in the address, so they are asked for too.
 3. **Only the web is read.** This computer and the network it is in are refused by number, whatever name leads there, at
    the moment of connecting and again after every redirect. The person cannot allow it.
 4. **Behind a proxy that answers for all names itself**, the number says nothing. Then only https is used: a device in the
@@ -28,11 +28,11 @@ the Bot runs on the person's computer, from where routers and local services can
    of the text.
 6. **No cookies, nothing of the person's in the request.** A page has limits in size, in time and in what its addresses
    may take, for a site can answer with anything.
-7. **The person can open the whole web at once**, for every Bot: on the card for a site, or in the settings, where it is
-   shut again. In the first ten minutes of a real goal six Bots asked 37 times, 36 of them for a public page. Cards at that
-   rate are pressed away unread and protect nobody, while the work stands still until somebody comes. It stays shut until
-   the person says so. What it does not open: this computer and its network (3), folders, uploads, connected services, and
-   commands that leave the sandbox or change folders that are not the Bot's.
+7. **The whole web is open to every Bot until the person shuts it** in the settings; then it can be opened there again, or
+   on the card for a site. It was the other way round at first. In the first ten minutes of a real goal six Bots asked 37
+   times, 36 of them for a public page, and 289 times in three hours (0023). Cards at that rate are pressed away unread and
+   protect nobody, while the work stands still until somebody comes. What it does not open: this computer and its network
+   (3), folders, uploads, connected services, and commands that leave the sandbox or change folders that are not the Bot's.
 
 ## Consequences
 

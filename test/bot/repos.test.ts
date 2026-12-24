@@ -4,16 +4,16 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { newHome, until } from "./scripted.ts";
-import { begin, crew, give, plan, WAIT, type Crew } from "./team.ts";
+import { begin, BUILDER, CHIEF, crew, give, plan, WAIT, WRITER, type Crew } from "./team.ts";
 
 const NAMES = ["me/site", "me/games"], fine = async (): Promise<undefined> => undefined;
 /** What is open to a Bot while it is at something. */
 const during = async (c: Crew, bot: string): Promise<readonly string[]> => { await until(() => c.bots.turns(bot).at(-1)?.steps.some((s) => s.tool === "wait" && s.state === "running")); return c.bots.repos(bot); };
 
-test("they are open to whoever works on the goal, for as long as it is open, and everybody is told", async () => {
-	const c = crew({ repos: fine }); c.bots.say("chief", plan([begin({ repos: ["me/site", "https://github.com/me/games.git", "ME/site"] }), give("Builder", plan([WAIT]))])); await c.yes();
-	assert.deepEqual(await during(c, "builder"), NAMES); assert.deepEqual(c.goal().repos, NAMES); assert.match(c.bots.turns("builder")[0]!.said, /me\/site, me\/games .*upload/); assert.match(c.bots.team!.told("chief"), /me\/site, me\/games/); assert.deepEqual(c.bots.repos("writer"), [], "it does nothing for it now");
-	c.bots.say("writer", plan([WAIT])); assert.deepEqual(await during(c, "writer"), [], "nor when the person asks it for something else"); assert.equal(c.bots.team!.stop(1), true); assert.deepEqual(c.bots.repos("builder"), []); await c.bots.stop("writer", c.bots.turns("writer").at(-1)!.id); await c.bots.quiet(); await c.bots.close();
+test("they are open to its Bots for as long as it is open, whoever asks them and for what, and everybody is told", async () => {
+	const c = crew({ repos: fine, bots: [CHIEF, BUILDER, WRITER, { id: "nobody", name: "Nobody", role: "You wait." }] }); c.bots.say("chief", plan([begin({ repos: ["me/site", "https://github.com/me/games.git", "ME/site"] }), give("Builder", plan([WAIT]))])); await c.yes();
+	assert.deepEqual(await during(c, "builder"), NAMES); assert.deepEqual(c.goal().repos, NAMES); assert.match(c.bots.turns("builder")[0]!.said, /me\/site, me\/games .*upload/); assert.match(c.bots.team!.told("chief"), /me\/site, me\/games/); assert.deepEqual(c.bots.repos("nobody"), [], "it is not in on it");
+	c.bots.say("writer", plan([WAIT])); assert.deepEqual(await during(c, "writer"), NAMES, "the person asks it by itself, and does not say that it is for the goal"); assert.equal(c.bots.team!.stop(1), true); for (const b of ["builder", "writer", "chief"]) assert.deepEqual(c.bots.repos(b), []); await c.bots.stop("writer", c.bots.turns("writer").at(-1)!.id); await c.bots.quiet(); await c.bots.close();
 });
 
 test("what cannot be uploaded to is said before the person is asked, and so is what is no repository", async () => {

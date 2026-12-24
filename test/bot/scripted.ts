@@ -68,6 +68,12 @@ export async function until<T>(look: () => T | Promise<T>, ms = 5_000): Promise<
 	throw new Error(`waited ${ms} ms for: ${look}`);
 }
 
+/** Something that waits for the person's yes, and does nothing without it: the Bot wants to look into a folder of theirs. */
+export function aFolder() {
+	const dir = fs.realpathSync(newHome());
+	return { look: { tool: "read_file", input: { path: dir } } satisfies Call, opened: (bots: Bots, bot = "nest"): boolean => bots.opened(bot).includes(dir) };
+}
+
 /** Milliseconds of work in this, not of waiting: other tests run at the same time, and browsers beside them. */
 export function workIn(what: () => void): number {
 	const began = process.cpuUsage();

@@ -16,7 +16,7 @@ hooks, `core.fsmonitor`, `core.sshCommand`, filters.
 ## Decision
 
 1. **A goal can name repositories**, `owner/name`, ten at most. Its card shows each one and whether it is private or
-   public. The yes is for uploads to these, by whoever works on the goal, and ends with it. Any other upload is a card.
+   public. The yes is for uploads to these, by whoever is in on the goal, and ends with it. Any other upload is a card.
 2. **Whether it can work is found out before the card**: signed in, the repository there under that name, not archived,
    writable. Then the person is still at the computer. After the yes this is not asked for the goal again.
 3. **One tool, `upload`**: a folder of the Bot's own or of the goal, the repository, a folder in it, a message. It

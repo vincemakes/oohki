@@ -20,9 +20,9 @@ test("from nothing to an answer: the line waits, a wrong key is refused, the rig
 });
 
 test("a card survives a reload and a restart of Oohki, and the page finds its way back by itself", async () => {
-	const said = "Book the small hotel.", keys = new KeysUntilExit(), s = await service(KEY, (m) => lastIsResult(m) ? "It is noted." : { tool: "remember", input: { quote: said, note: "by the lake" } });
+	const said = "Book the small hotel.", keys = new KeysUntilExit(), s = await service(KEY, (m) => lastIsResult(m) ? "It is noted." : lastSaid(m) === said ? "Which one?" : { tool: "remember", input: { quote: said, note: "by the lake" } });
 	let a = await app({ assets, keys }); await a.ask("connect", { source: "other", address: s.at, key: KEY, model: "small" }); const page = await (await browser.newContext()).newPage(), port = Number(new URL(a.served.url).port);
-	page.setDefaultTimeout(6000); await page.goto(`${a.served.url}#${a.oohki.token}`); await a.ask("say", { text: said }); const yes = page.getByRole("button", { name: "Yes" }); await yes.waitFor(); await page.reload(); await yes.waitFor(); await page.getByText("by the lake").waitFor();
+	page.setDefaultTimeout(6000); await page.goto(`${a.served.url}#${a.oohki.token}`); await a.ask("say", { text: said }); await a.ask("say", { text: "You know it." }); const yes = page.getByRole("button", { name: "Yes" }); await yes.waitFor(); await page.getByText(/You did not say this just now/).waitFor(); await page.reload(); await yes.waitFor(); await page.getByText("by the lake").waitFor();
 	await a.close(); await page.getByText("Oohki is not running.").waitFor(); a = await app({ assets, keys, home: a.home, port }); await page.getByText("Oohki is not running.").waitFor({ state: "detached" });
 	await yes.click(); await page.getByText("It is noted.").waitFor(); await page.getByRole("button", { name: "Undo" }).click(); await page.getByText("Undone").waitFor(); assert.equal(a.oohki.bots.facts("oohki").length, 0); await page.context().close(); await a.close(); s.close();
 });
@@ -62,7 +62,7 @@ test("what is said while it works says when it is read, and then stands where it
 });
 
 test("lines behind a card can be taken back, and Stop stops what is under way", async () => {
-	const { page, a, say, end } = await set((m) => lastIsResult(m) ? "ok" : { tool: "remember", input: { quote: lastSaid(m), note: "n" } }); await say("first"); await page.getByRole("button", { name: "Yes" }).waitFor(); await say("second");
+	const { page, a, say, end } = await set((m) => lastIsResult(m) ? "ok" : { tool: "schedule", input: { title: "First", task: "Look.", time: "09:00" } }); await say("first"); await page.getByRole("button", { name: "Yes" }).waitFor(); await say("second");
 	await page.getByRole("button", { name: "Take back" }).click(); await page.getByText("second").waitFor({ state: "detached" }); await page.getByRole("button", { name: "Stop" }).click(); await page.getByText("You stopped this.").waitFor();
 	assert.equal(await page.getByRole("button", { name: "Yes" }).count(), 0); assert.deepEqual(a.oohki.bots.turns("oohki").map((t) => t.state), ["stopped"]); await end();
 });
@@ -185,9 +185,9 @@ test("the figure stands at the first line of a long answer, not at its foot nor 
 });
 
 test("one yes to any site ends the cards for sites, and only those; it is seen where it may what, and the settings take it back", async () => {
-	const calls = [{ tool: "read_page", input: { url: "http://ferry.example/a", why: "x" } }, { tool: "read_page", input: { url: "http://train.example/b", why: "x" } }, { tool: "remember", input: { quote: "Go on.", note: "n" } }]; let n = 0;
-	const { page, a, say, end } = await set(() => calls[n++] ?? "There.", { app: { hosts: { "ferry.example": "127.0.0.1:9", "train.example": "127.0.0.1:9" } } }), card = page.locator(".card"), any = page.getByRole("button", { name: "Yes, to any site" }); await page.setViewportSize({ width: 1300, height: 800 }); await say("Go on.");
-	await card.getByText(/for all your Bots, until you change it in Settings/).waitFor(); await any.click(); await card.getByText("Oohki wants to keep this").waitFor(); assert.equal(await any.count(), 0); await page.getByRole("tab", { name: "What it may do" }).click(); await page.getByText("Any public website", { exact: true }).waitFor(); await card.getByRole("button", { name: "Yes", exact: true }).click(); await page.locator(".thread").getByText("There.").waitFor();
+	const calls = [{ tool: "read_page", input: { url: "http://ferry.example/a", why: "x" } }, { tool: "read_page", input: { url: "http://train.example/b", why: "x" } }, { tool: "schedule", input: { title: "Look", task: "Look.", time: "09:00" } }]; let n = 0;
+	const { page, a, say, end } = await set(() => calls[n++] ?? "There.", { shut: true, app: { hosts: { "ferry.example": "127.0.0.1:9", "train.example": "127.0.0.1:9" } } }), card = page.locator(".card"), any = page.getByRole("button", { name: "Yes, to any site" }); await page.setViewportSize({ width: 1300, height: 800 }); await say("Go on.");
+	await card.getByText(/for all your Bots, until you change it in Settings/).waitFor(); await any.click(); await card.getByText("Oohki wants to do this on a schedule").waitFor(); assert.equal(await any.count(), 0); await page.getByRole("tab", { name: "What it may do" }).click(); await page.getByText("Any public website", { exact: true }).waitFor(); await card.getByRole("button", { name: "Yes", exact: true }).click(); await page.locator(".thread").getByText("There.").waitFor();
 	await page.getByRole("button", { name: "Settings" }).click(); const it = page.getByRole("switch", { name: "Any website without asking" }); assert.equal(await it.getAttribute("aria-checked"), "true"); await it.click(); await until(() => !a.oohki.web); await page.getByRole("button", { name: "Done" }).click(); await page.getByText("Any public site.").waitFor({ state: "detached" }); await end();
 });
 
@@ -207,7 +207,7 @@ test("whoever scrolls up a little while it writes stays there, and is not thrown
 test("reading the web: a card for an address it made up, the page's name in the step, and the site can be closed", async () => {
 	const site = http.createServer((_, res) => { res.setHeader("content-type", "text/html"); res.end("<title>Ferries</title><p>The ferry leaves at 06:40."); }); await new Promise<void>((r) => site.listen(0, "127.0.0.1", r)); const hosts = { "ferry.example": `127.0.0.1:${(site.address() as { port: number }).port}` };
 	const call = (q: string) => ({ tool: "read_page", input: { url: `http://ferry.example/times?from=${q}`, why: "to see when it leaves" } }), calls = [call("a"), call("b"), { tool: "read_page", input: { url: "http://localhost/" } }]; let n = 0;
-	const { page, a, say, end } = await set(() => calls[n++] ?? "At 06:40.", { app: { hosts } }), card = page.locator(".card"), thread = page.locator(".thread"), panel = page.getByRole("complementary", { name: "About Oohki" }); await page.setViewportSize({ width: 1300, height: 800 }); await say("When does the ferry leave?");
+	const { page, a, say, end } = await set(() => calls[n++] ?? "At 06:40.", { shut: true, app: { hosts } }), card = page.locator(".card"), thread = page.locator(".thread"), panel = page.getByRole("complementary", { name: "About Oohki" }); await page.setViewportSize({ width: 1300, height: 800 }); await say("When does the ferry leave?");
 	await card.getByText("Oohki wants to read ferry.example").waitFor(); await panel.getByRole("tab", { name: "What it may do" }).click(); await panel.locator(".inside").getByText("Wants to read ferry.example", { exact: true }).waitFor(); const said = await card.innerText(); assert.match(said, /http:\/\/ferry\.example\/times\?from=a/); assert.match(said, /to see when it leaves/); assert.match(said, /made up/); assert.match(said, /until you close it/); await card.getByRole("button", { name: "Yes", exact: true }).click();
 	await thread.getByText("At 06:40.", { exact: true }).waitFor(); await panel.getByRole("tab", { name: "What it does" }).click(); await panel.getByText("Read ferry.example/times?from=b").waitFor(); await panel.getByText("Tried to read localhost/. Did not work").waitFor(); await panel.getByRole("tab", { name: "What it may do" }).click();
 	await panel.getByText("May read any page there").waitFor(); await panel.getByRole("button", { name: "Close ferry.example" }).click(); await until(async () => await panel.getByText("May read any page there").count() === 0); assert.deepEqual(a.oohki.bots.sites("oohki"), []);
