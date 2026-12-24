@@ -29,7 +29,7 @@ test("a line said while a card waits is kept, and the card stays; after a no not
 	await bots.quiet();
 	assert.deepEqual(bots.facts("nest"), []);
 	assert.equal(bots.turns("nest")[0]!.steps[0]!.state, "refused");
-	assert.equal(bots.turns("nest")[1]!.reply, "about what time is it?");
+	assert.equal(bots.turns("nest").length, 1); assert.equal(bots.turns("nest")[0]!.reply, "about what time is it?", "read after the card, by the run that put it");
 	assert.equal(await bots.answer("nest", card, true), false, "a card is answered once");
 	await bots.close();
 });

@@ -32,6 +32,10 @@ time works on a folder. Everything it keeps is in `~/.oohki`; keys are in your M
 What a Bot remembers are your own sentences, each in a file of its own. Beside the conversation you can put one in other
 words or drop it; from your next line on, the Bot goes by that.
 
+You need not wait until a Bot is done to say something. It reads it after the step it is at and goes on with that in mind;
+under your line you see when it will be read, and you can take it back until then. A Bot that runs on Claude Code reads it
+when it has ended what it is at.
+
 The Bot works freely in a folder of its own. It looks into one of yours once you have opened it, and asks each time
 before it changes something there or lets a command use the internet. It opens web addresses that you or a page gave
 it, and asks before one it made up. Its commands run in macOS's sandbox; on other systems it has none yet.

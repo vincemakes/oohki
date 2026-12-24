@@ -126,7 +126,7 @@ export class Oohki {
 	find(text: string, most: number): PageFound[] {
 		const wanted = text.trim().toLowerCase();
 		if (!wanted) return [];
-		return this.bots.list().flatMap(({ id }) => this.bots.turns(id).flatMap((t) => ([[t.news === undefined ? t.said : "", false], [t.reply, true]] as const).flatMap(([text, byBot]): PageFound[] => {
+		return this.bots.list().flatMap(({ id }) => this.bots.turns(id).flatMap((t) => ([[t.news === undefined ? t.said : "", false], ...(t.meanwhile ?? []).map((m) => [m.said, false] as const), [t.reply, true]] as const).flatMap(([text, byBot]): PageFound[] => {
 			// One line, without the marks of a list or a heading: it is read in a row of the list.
 			const said = text.replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim(), at = said.toLowerCase().indexOf(wanted), from = at < 24 ? 0 : said.lastIndexOf(" ", at - 12) + 1;
 			return at < 0 ? [] : [{ bot: id, line: t.id, at: t.at, byBot, text: `${from ? "\u2026" : ""}${said.slice(from, at + 120)}` }];
@@ -334,7 +334,8 @@ export class Oohki {
 	show(bot: string, turn: Turn): PageTurn {
 		const told = turn.news === undefined ? undefined : this.works.get(Number(/^work (\d+)$/.exec(turn.news)?.[1]));
 		// What the Bot is told is written for a Bot. The person sees the work itself.
-		return { ...turn, ...(this.bots.inChat(turn.id) ? { chat: true } : {}), ...(told ? { said: told.title, work: this.#work(told) } : turn.news === undefined ? {} : this.#timed(turn) ?? this.#together(bot, turn.news)), steps: turn.steps.map((step): PageStep => {
+		const { meanwhile, readIn: _, ...rest } = turn;
+		return { ...rest, ...(meanwhile ? { meanwhile: meanwhile.map((m) => ({ ...m, ...(this.bots.inChat(m.line) ? { chat: true } : {}) })) } : {}), ...(this.bots.inChat(turn.id) ? { chat: true } : {}), ...(told ? { said: told.title, work: this.#work(told) } : turn.news === undefined ? {} : this.#timed(turn) ?? this.#together(bot, turn.news)), steps: turn.steps.map((step): PageStep => {
 			const change = step.execution ? this.bots.memoryChange(step.execution) : undefined;
 			const about = step.state === "waiting" ? this.bots.fact(bot, Number(step.input["fact"] ?? step.input["replaces"]))?.quote : undefined;
 			return {

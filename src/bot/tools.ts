@@ -17,8 +17,8 @@ export interface BotTool {
 
 export interface Desk {
 	readonly memory: Memory;
-	/** The person's lines, oldest first; the last is the one being answered. */
-	readonly lines: () => readonly { readonly id: number; readonly text: string }[];
+	/** The person's lines, oldest first. `now`: what is being answered. */
+	readonly lines: () => readonly { readonly id: number; readonly text: string; readonly now: boolean }[];
 	readonly passages: () => readonly Passage[];
 	readonly today: () => string;
 	readonly nextFact: () => number;
@@ -39,7 +39,7 @@ const number = (description: string) => ({ type: "integer", description });
 export function standardTools(desk: Desk): BotTool[] {
 	const { memory } = desk;
 	const saidBy = (quote: string) => desk.lines().findLast((l) => saysWhole(l.text, quote));
-	const saidNow = (quote: string): boolean => { const l = desk.lines().at(-1); return !!l && saysWhole(l.text, quote); };
+	const saidNow = (quote: string): boolean => desk.lines().some((l) => l.now && saysWhole(l.text, quote));
 	const at = (ctx: ToolContext): string => inStretch(ctx.sessionId!, ctx.executionId!);
 
 	const remember = defineTool<{ quote: string; note?: string; replaces?: number }>({

@@ -53,6 +53,14 @@ test("Enter at the moment a line has arrived does not send it again", async () =
 	await box.press("Enter"); await until(async () => await box.inputValue() === ""); await page.getByText("ok", { exact: true }).first().waitFor(); await a.oohki.bots.quiet(); assert.equal(a.oohki.bots.turns("oohki").length, 1); await end();
 });
 
+test("what is said while it works says when it is read, and then stands where it was read", async () => {
+	const slow = talksSlowly([{ calls: [["read_file", { path: newHome() }]] }, { says: "Blue it is." }]), at = await slow.listen(), { page, a, say, end } = await set(() => "ok", { connect: false }); await a.ask("connect", { source: "other", address: at, key: KEY, model: "small" }); const thread = page.locator(".thread");
+	await say("Build it."); await say("Too early."); await thread.getByText("Waits for the lines before it").waitFor(); slow.next(); await thread.getByText("Read when you have answered the card").waitFor(); assert.equal(await thread.getByText("Waits for the lines before it").count(), 0); await say("Make it blue.");
+	await thread.getByRole("button", { name: "Take back" }).first().click(); await thread.getByText("Too early.").waitFor({ state: "detached" }); await page.getByRole("button", { name: "No", exact: true }).click(); await until(async () => await thread.getByRole("button", { name: "Take back" }).count() === 0); assert.deepEqual(await thread.locator(".me").allInnerTexts(), ["Build it.", "Make it blue."]); await thread.getByRole("img", { name: "Working", exact: true }).waitFor();
+	slow.next(); await thread.getByText("Blue it is.").waitFor(); const all = await thread.innerText(), order = ["Build it.", "Make it blue.", "Blue it is."].map((x) => all.indexOf(x)); assert.ok(order.every((n, i) => n > (order[i - 1] ?? -1)), all);
+	await page.reload(); await thread.getByText("Make it blue.").waitFor(); assert.deepEqual(await thread.locator(".me").allInnerTexts(), ["Build it.", "Make it blue."]); await end(); slow.close();
+});
+
 test("lines behind a card can be taken back, and Stop stops what is under way", async () => {
 	const { page, a, say, end } = await set((m) => lastIsResult(m) ? "ok" : { tool: "remember", input: { quote: lastSaid(m), note: "n" } }); await say("first"); await page.getByRole("button", { name: "Yes" }).waitFor(); await say("second");
 	await page.getByRole("button", { name: "Take back" }).click(); await page.getByText("second").waitFor({ state: "detached" }); await page.getByRole("button", { name: "Stop" }).click(); await page.getByText("You stopped this.").waitFor();

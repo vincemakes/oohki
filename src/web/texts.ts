@@ -13,7 +13,7 @@ const en = {
 	starts: ["Have a look at a folder of mine and tell me what is in it", "Remember that I like short answers", "Write a packing list for a weekend at the sea and save it"],
 	older: "Show earlier",
 	placeholder: (name: string) => `Message ${name}`, send: "Send",
-	queued: "Waits for the lines before it", takeBack: "Take back",
+	queued: "Waits for the lines before it", soon: "Read as soon as this step is done", afterCard: "Read when you have answered the card", takeBack: "Take back",
 	stop: "Stop", stopped: "You stopped this.",
 	limit: "It ended before it was finished. Say “go on” to continue.",
 	trying: "No answer from the model. Trying again…",
@@ -93,7 +93,7 @@ const en = {
 		title: "Team chat", nothing: "Nothing said yet", placeholder: "Message the team", here: "In the team chat",
 		more: (chief: string) => `Name a Bot with @ and it answers here. Without a name it goes to ${chief}. The others read it when they are next asked.`,
 		toChief: (chief: string) => `Goes to ${chief}. Name others with @.`, goes: (names: readonly string[]) => `Goes to ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]}.`,
-		for: (goal: string) => `For \u201c${goal}\u201d`, waits: (name: string) => `${name} reads this after what it is at now`, open: (name: string) => `Open the conversation with ${name}`,
+		for: (goal: string) => `For \u201c${goal}\u201d`, waits: (name: string) => `${name} reads this after what it is at now`, soon: (name: string) => `${name} reads this as soon as its step is done`, afterCard: (name: string) => `${name} reads this when you have answered its card`, read: (name: string) => `${name} has read this and goes on`, open: (name: string) => `Open the conversation with ${name}`,
 		gave: (by: string, to: string, title: string) => `${by} gave ${to} a task: ${title}`, began: (by: string, title: string) => `${by} began \u201c${title}\u201d`, ended: (title: string, how: string) => `\u201c${title}\u201d: ${how}`,
 	},
 	/** What several Bots do together. */

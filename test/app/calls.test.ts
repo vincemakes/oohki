@@ -36,6 +36,7 @@ test("an end is told in its own words: an answer, a failure, work that was hande
 test("Bots that work together call for a yes, and for the chief's word; not for every task between them", () => {
 	const given = { given: { by: { bot: "oohki", name: "Oohki", colour: "ink" }, title: "Page", task: "Make it" } } as Partial<PageTurn>, back = { back: [{ bot: "ledger", name: "Ledger", colour: "blue", id: 1, title: "Page", state: "done" }], reply: "It is there." } as Partial<PageTurn>, ends = (state: PageTurn["state"], more: Partial<PageTurn>): string[] => bodies(turn(5, "working"), turn(5, state, more));
 	assert.deepEqual(ends("done", { ...given, reply: "Made." }), []); assert.deepEqual(ends("limit", given), []); assert.equal(ends("failed", { ...given, problem: { code: "limit", message: "x" } }).length, 1, "nothing goes on until they do something");
+	assert.deepEqual(ends("done", { ...given, reply: "Made, in blue.", meanwhile: [{ line: 7, said: "Blue, please.", steps: 1 }] }), ["Made, in blue."], "they had put in a word");
 	assert.deepEqual(ends("done", back), ["It is there."]); assert.deepEqual(ends("done", { ...back, steps: [{ id: 1, tool: "give_task", input: {}, state: "done" }] as unknown as PageTurn["steps"] }), [], "more is on its way");
 	assert.deepEqual(ends("waiting", { ...given, ...card("hire_bot", { place: "Painter" }) }), ["Suggests a new bot: Painter"]);
 });

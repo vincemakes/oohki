@@ -88,7 +88,7 @@ test("a task that could not go on is not done after Stop either, nor is the one 
 
 test("a goal is not ended while a report on it lies unread", async () => {
 	const held = gate(), hold: BotTool = { tool: { name: "hold", description: "", parameters: { type: "object", properties: {} }, execute: async () => { await held.shut; return { content: "x", isError: false }; } }, asks: () => false }, end = { tool: "end_goal", input: { goal: 1, checks: [{ met: true, how: "Seen." }, { met: true, how: "Seen." }] } };
-	const c = crew({ tools: () => [hold], next: (_, step) => step ? "Then not." : { ...end, input: { goal: 1, checks: [{ met: false, how: "Broken." }, { met: false, how: "Broken." }] } } }); c.bots.say("chief", plan([begin(), give("Builder", plan([], "It is broken."))])); const early = c.bots.say("chief", plan([{ tool: "hold", input: {} }, end])); await c.yes(); await until(() => c.bots.turns("chief").length === 3); held.open(); await c.bots.quiet();
+	const c = crew({ tools: () => [hold], next: (_, step) => step ? "Then not." : { ...end, input: { goal: 1, checks: [{ met: false, how: "Broken." }, { met: false, how: "Broken." }] } } }); c.bots.say("chief", plan([begin(), give("Builder", plan([], "It is broken."))])); const early = c.bots.post(`@Oohki \n${plan([{ tool: "hold", input: {} }, end])}`)[0]!; await c.yes(); await until(() => c.bots.turns("chief").length === 3); held.open(); await c.bots.quiet();
 	assert.match(c.bots.turn(early)!.steps[1]!.result!, /a report on it that you have not read yet/); assert.equal(c.goal().state, "missed"); await c.bots.close();
 });
 

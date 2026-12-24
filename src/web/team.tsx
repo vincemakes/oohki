@@ -45,15 +45,29 @@ const By = ({ hand, chief, line, state = "idle", go, children }: { readonly hand
 	</div></div>
 );
 
-/** `queued`: the lines of those who have not begun on it, as one text: so it is drawn anew only when that is another. */
-const One = memo(function One({ post, chief, queued, canReveal, go }: { readonly post: PagePost; readonly chief: string; readonly queued: string; readonly canReveal: boolean; readonly go: Go }): ReactNode {
+/** Whether what was said has been read. Of what is at its end nothing is told: the answer does. */
+type Read = "waits" | "soon" | "afterCard" | "read";
+function readBy(bots: readonly PageBot[]): ReadonlyMap<number, Read> {
+	const how = new Map<number, Read>();
+	for (const { turns } of bots) {
+		const asks = turns.some((x) => x.state === "waiting");
+		for (const { id, state, soon, meanwhile } of turns) {
+			if (state === "queued") how.set(id, !soon ? "waits" : asks ? "afterCard" : "soon");
+			if (state === "working" || state === "waiting") for (const m of meanwhile ?? []) how.set(m.line, "read");
+		}
+	}
+	return how;
+}
+
+/** `read`: how it is with each it was said to, as one text: so it is drawn anew only when that is another. */
+const One = memo(function One({ post, chief, read, canReveal, go }: { readonly post: PagePost; readonly chief: string; readonly read: string; readonly canReveal: boolean; readonly go: Go }): ReactNode {
 	const g = t.team, id = `post-${post.id}`;
 	switch (post.kind) {
 		case "said": return (
 			<>
 				<div id={id} className="me">{post.text}</div>
 				{post.goal !== undefined && <div className="sys mine">{g.for(plain(post.goal))}</div>}
-				{post.to.filter((x) => queued.split(" ").includes(String(x.line))).map((x) => <div key={x.line} className="sys mine">{g.waits(plain(x.name))}<Do what={() => ask("drop", { line: x.line })}>{t.takeBack}</Do></div>)}
+				{post.to.map((x, i) => { const how = read.split(" ")[i] as Read | ""; return how && <div key={x.line} className="sys mine">{g[how](plain(x.name))}{how !== "read" && <Do what={() => ask("drop", { line: x.line })}>{t.takeBack}</Do>}</div>; })}
 			</>
 		);
 		case "answer": return <>{post.timed && <div className="sys"><Due timed={post.timed} /></div>}<By hand={post.by} chief={post.by.bot === chief} line={post.line} state={post.state === "stopped" ? "sleep" : "idle"} go={go}>{post.text && <Said>{post.text}</Said>}{(post.state === "stopped" || post.state === "limit") && <div className="sys">{t[post.state]}</div>}</By></>;
@@ -66,10 +80,10 @@ const One = memo(function One({ post, chief, queued, canReveal, go }: { readonly
 
 export function TeamChat({ known, choose, settings, go }: { readonly known: Known; readonly choose: (bot: PageBot) => void; readonly settings: () => void; readonly go: Go }): ReactNode {
 	const { bots, chat: { posts, more }, canReveal } = known, chief = bots[0]!, goals = known.goals.filter((g) => g.state === "open"), now = bots.flatMap((bot) => bot.turns.flatMap((turn) => turn.chat && SHOWN.has(turn.state) ? [{ bot, turn }] : [])).sort((a, b) => a.turn.id - b.turn.id);
-	const queued = new Set(bots.flatMap((b) => b.turns.flatMap((x) => x.state === "queued" ? [x.id] : [])));
+	const how = readBy(bots);
 	return (
 		<Grows first={posts[0]?.id} last={posts.at(-1)?.id} parts={[posts, bots, known.goals]} more={more} older={olderPosts}>
-			{posts.map((p, i) => <Fragment key={p.id}>{(!i || p.at - posts[i - 1]!.at > HOUR) && <div className="when">{when(p.at)}</div>}<One post={p} chief={chief.id} queued={p.kind === "said" ? p.to.flatMap((x) => queued.has(x.line) ? [x.line] : []).join(" ") : ""} canReveal={canReveal} go={go} /></Fragment>)}
+			{posts.map((p, i) => <Fragment key={p.id}>{(!i || p.at - posts[i - 1]!.at > HOUR) && <div className="when">{when(p.at)}</div>}<One post={p} chief={chief.id} read={p.kind === "said" ? p.to.map((x) => how.get(x.line) ?? "").join(" ") : ""} canReveal={canReveal} go={go} /></Fragment>)}
 			{goals.map((g) => <Goal key={`goal ${g.id}`} goal={g} halted={chief.turns.some((x) => x.state === "failed")} canReveal={canReveal} settings={settings} go={go} few={0} />)}
 			{now.map(({ bot, turn }) => {
 				const { state, steps, problem } = turn;
