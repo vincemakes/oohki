@@ -59,9 +59,12 @@ export function called(command: string): string {
 	return [last(program), ...what.filter((w) => /^[\w@~./][^=<>$*"']*$/.test(w)).map(last)].join(" ");
 }
 
+/** Said before this step, but to the person, who had put in a word. */
+export const isAnswer = ({ meanwhile }: PageTurn, s: PageStep): boolean => !!meanwhile?.some((m) => m.answer === s.id);
+
 /** What it is at, in a few words. Its own, when it has said so in this answer and can be that brief: the first of a long sentence will do. */
-export function doing({ steps, reply, trying }: PageTurn): string {
-	const now = steps.slice(Math.max(0, steps.findLastIndex((s) => !s.with))), said = now[0]?.before;
+export function doing(turn: PageTurn): string {
+	const { steps, reply, trying } = turn, now = steps.slice(Math.max(0, steps.findLastIndex((s) => !s.with))), said = now[0] && !isAnswer(turn, now[0]) ? now[0].before : undefined;
 	if (trying) return t.trying;
 	if (isLong(reply)) return t.writing;
 	if (!now.length) return t.thinking;

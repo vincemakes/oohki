@@ -296,8 +296,8 @@ export class Bots {
 	posts(page?: Page): Post[] { return this.#lines.posts(page); }
 	/** The lines that one post was, and whose they are. None when all were taken back. */
 	saidAt(post: number): { readonly line: number; readonly bot: string; readonly text: string; readonly goal: number | null }[] { return this.#lines.linesAt(post).map((l) => ({ line: l.id, bot: l.bot, text: l.text, goal: l.from.goal })); }
-	/** What a line was in the team chat, if it was said there. */
-	postOf(lineId: number): Post | undefined { const n = this.#lines.get(lineId)?.post; return n == null ? undefined : this.#lines.posts({ after: n - 1, before: n + 1 })[0]; }
+	/** What a line was in the team chat, if it was said there, and its answer. */
+	postsOf(lineId: number): Post[] { return this.#lines.postsOf(lineId); }
 	/** Whether what a line comes to is seen in the team chat: it was said there, comes of something said there, or is a task. */
 	inChat(lineId: number): boolean { const l = this.#lines.get(lineId); return !!l && (!this.#lines.isAnswer(l) || this.#lines.inChat(l)); }
 	/** Also of one that was let go: what it said is still there. */
@@ -396,12 +396,13 @@ export class Bots {
 		for (const l of [lineId, ...with_.map((w) => w.id)]) this.#changed(l);
 	}
 	#takeBack(line: Line): void {
+		const with_ = this.#lines.readIn(line.id);
 		// What was kept because of it goes with it, the last change first.
 		for (const s of this.#turn(line).steps.toReversed()) if (s.execution) this.undoMemory(s.execution);
 		this.#lines.drop(line.id);
 		// Its beginning is in this stretch's log; the next line must not be answered as if it had been said.
 		if (line.session) this.#lines.closeStretch(line.bot);
-		this.#changed(line.id);
+		for (const l of [line, ...with_]) this.#changed(l.id);
 		this.#wake(line.bot);
 	}
 
@@ -434,6 +435,21 @@ export class Bots {
 	#noteRead(line: Line): void {
 		if (!line.session) return;
 		for (const e of this.#service.events(line.session, line.after!)) if (e.type === "user_input") for (const { line: id, said } of brought(e.content)) if (this.#lines.read(id, line, said)) { this.#brought.delete(id); this.#changed(id); }
+		this.#noteAnswers(line);
+	}
+	/** What was said in the team chat is answered there before the work is done. What was read together has one answer. As often as one likes, too. */
+	#noteAnswers(line: Line): void {
+		const inChat = new Set(this.#lines.readIn(line.id).flatMap((l) => l.post === null ? [] : [l.id]));
+		if (!inChat.size) return;
+		const said = new Map((this.#turn(line).meanwhile ?? []).flatMap((m) => m.answer !== undefined && inChat.has(m.line) ? [[m.answer, m.line] as const] : []));
+		for (const id of said.values()) this.#lines.answeredAtOnce(id, this.#now());
+	}
+	/** What came of a line: when it was read while the Bot was at another, what was said to it then. Undefined: it was taken back. */
+	answerOf(lineId: number, logs: Logs = new Map()): string | undefined {
+		const line = this.#lines.get(lineId), of = line?.readIn == null ? line : this.#lines.get(line.readIn);
+		if (!line || !of || line.state === "dropped") return undefined;
+		const { reply, steps, meanwhile } = this.#turn(of, logs), at = meanwhile?.find((m) => m.line === lineId)?.answer;
+		return at === undefined ? reply : steps.find((s) => s.id === at)!.before;
 	}
 	/** Before it is taken back. False: it has been read, or is being read. */
 	#fetchBack({ id, bot }: Line): boolean {
@@ -636,7 +652,7 @@ export class Bots {
 		if (!outcome || outcome.kind === "error" || (outcome.kind === "aborted" && stored.problem?.code === SWITCHED.code)) {
 			const unfinished = this.#service.openRun(session) !== null;
 			if (unfinished) await this.#settleUnknown(session, line.bot);
-			const unfollow = await this.#service.subscribe(session, mine().at(-1)?.seq ?? after, (e) => { this.#trying.delete(session); if (e.type === "user_input") this.#noteRead(line); this.#changed(line.id); if (STEPS.has(e.type)) this.#bring(line.bot); if (this.#held.size && (e.type === "permission_requested" || e.type === "tool_result")) this.goOn(); if (e.type === "permission_requested") void this.#covered(line.bot, session, e).catch(() => { /* the card stays */ }); });
+			const unfollow = await this.#service.subscribe(session, mine().at(-1)?.seq ?? after, (e) => { this.#trying.delete(session); if (e.type === "user_input") this.#noteRead(line); if (e.type === "tool_call_end") this.#noteAnswers(line); this.#changed(line.id); if (STEPS.has(e.type)) this.#bring(line.bot); if (this.#held.size && (e.type === "permission_requested" || e.type === "tool_result")) this.goOn(); if (e.type === "permission_requested") void this.#covered(line.bot, session, e).catch(() => { /* the card stays */ }); });
 			try {
 				const run = unfinished ? await this.#service.resume(session)
 					: outcome ? await this.#service.run(session, this.#timed(session, GO_ON), { source: "system" })
@@ -699,7 +715,7 @@ export class Bots {
 			const lines = this.#lines.linesAt(id);
 			return !lines.length || lines.some((l) => l.bot === bot) ? undefined : { id, at, byPerson, who: `the person to ${lines.map((l) => this.nameOf(l.bot)).join(", ")}`, text: lines[0]!.text, line: lines[0]!.id };
 		}
-		if (kind === "answer") { const { reply: text, news } = this.#turn(this.#lines.get(what)!, logs), timed = this.times.run(news)?.schedule.title; return text && by !== bot ? { id, at, byPerson, who: timed === undefined ? who : `${who} on the schedule "${timed}"`, text, line: what } : undefined; }
+		if (kind === "answer") { const text = this.answerOf(what, logs), timed = this.times.run(this.#lines.get(what)!.news ?? undefined)?.schedule.title; return text && by !== bot ? { id, at, byPerson, who: timed === undefined ? who : `${who} on the schedule "${timed}"`, text, line: what } : undefined; }
 		if (kind === "begun" || kind === "ended") { const goal = this.team!.goal(what)!; return { id, at, byPerson, who, text: `(the goal "${goal.title}" ${kind === "begun" ? "was begun" : { open: "is open", done: "was reached", missed: "ended without being reached", stopped: "was stopped" }[goal.state]})` }; }
 		const task = this.team!.task(what)!;
 		if (task.by === bot || task.bot === bot) return undefined;

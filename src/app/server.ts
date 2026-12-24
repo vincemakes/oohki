@@ -203,8 +203,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 				if (!turn || turn.timed || turn.steps.some((s) => s.agreed || s.tool === "schedule")) holds.add(bot);
 				if (turn) this.#turn(bot, turn); else this.#gone(id);
 				// It was said to several, and one of them need not do it any more; or to nobody now.
-				const said = turn ? undefined : bots.postOf(id), post = said && oohki.post(said);
-				if (said) this.send(post ? { type: "post", post } : { type: "unpost", id: said.id });
+				for (const p of turn ? [] : bots.postsOf(id)) { const post = oohki.post(p); this.send(post ? { type: "post", post } : { type: "unpost", id: p.id }); }
 			}
 			for (const p of bots.posts({ after: this.#posted })) { this.#posted = p.id; const post = oohki.post(p); if (post) this.send({ type: "post", post }); }
 			for (const bot of new Set([...memory, ...holds])) this.holds(bot);

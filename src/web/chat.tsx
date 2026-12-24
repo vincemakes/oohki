@@ -8,7 +8,7 @@ import { ask, older, reach } from "./live.ts";
 import { Named, withNames } from "./made.tsx";
 import { when } from "./mood.ts";
 import { plain } from "./plain.ts";
-import { isLong, isTold, staysBefore, str } from "./said.ts";
+import { isAnswer, isLong, isTold, staysBefore, str } from "./said.ts";
 import { OneStep, Some, together, What } from "./steps.tsx";
 import { t } from "./texts.ts";
 import { Due, Timed } from "./times.tsx";
@@ -39,7 +39,7 @@ export function Thread({ bot, goals, line, canReveal, choose, settings, go }: { 
 const OneTurn = memo(function OneTurn({ turn, asks, found, bot, name, canReveal, choose, settings, go }: { readonly go: Go; readonly turn: PageTurn; readonly asks: boolean; readonly found: boolean; readonly bot: string; readonly name: string; readonly canReveal: boolean; readonly choose: () => void; readonly settings: () => void }): ReactNode {
 	const { state, steps, reply, problem } = turn, line = turn.id, busy = state === "working" || state === "waiting";
 	// The way to the answer is beside the conversation, not in it. Where no answer came, the last that was said stands for it.
-	const last = busy || reply ? undefined : steps.findLast((s) => s.before), isSaid = (s: PageStep): boolean => staysBefore(s) || s === last, isHere = (s: PageStep): boolean => isTold(s) || isSaid(s);
+	const last = busy || reply ? undefined : steps.findLast((s) => s.before), isSaid = (s: PageStep): boolean => staysBefore(s) || s === last || isAnswer(turn, s), isHere = (s: PageStep): boolean => isTold(s) || isSaid(s);
 	/** What came of it, cut where the person has said something meanwhile. */
 	const meanwhile = turn.meanwhile ?? [], cuts = [...new Set(meanwhile.map((m) => m.steps))], from = cuts.at(-1) ?? 0, here = steps.slice(from).filter(isHere);
 	const one = (s: PageStep): ReactNode => <Told key={s.id} step={s} line={line} bot={bot} name={name} canReveal={canReveal} />;
@@ -63,8 +63,8 @@ const OneTurn = memo(function OneTurn({ turn, asks, found, bot, name, canReveal,
 			{(busy || here.length > 0 || reply || problem) && (
 				<div className="oo"><oohki-avatar size={26} state={state === "working" ? "working" : state === "waiting" ? "ask" : "idle"} /><div className="stack">
 					{shown(here)}
-					{/* A few words may still turn out to be said on the way. */}
-					{reply && (!busy || isLong(reply)) && <Said names={turn.names}>{reply}</Said>}
+					{/* A few words may still turn out to be said on the way. Right after the person's they are for them. */}
+					{reply && (!busy || isLong(reply) || cuts.at(-1) === steps.length) && <Said names={turn.names}>{reply}</Said>}
 					{state === "working" && <div className="sys busy" role="img" aria-label={t.working}><i className="dots"><b /><b /><b /></i>{turn.trying && t.trying}</div>}
 					{problem && <Trouble problem={problem} bot={bot} line={line} own={turn.news === undefined || !!turn.given || !!turn.timed} choose={choose} settings={settings} />}
 				</div></div>

@@ -420,7 +420,7 @@ export class Oohki {
 	post({ id, at, kind, what, by }: Post): PagePost | undefined {
 		const said = kind === "said" ? this.bots.saidAt(id) : [], who = by === null ? undefined : this.#hand(by);
 		if (kind === "said") { const goal = said.flatMap((l) => l.goal ?? [])[0]; return said.length ? { id, at, kind, text: said[0]!.text, to: said.map((l) => ({ ...this.#hand(l.bot), line: l.line })), ...(goal === undefined ? {} : { goal: this.#team.goal(goal)!.title }) } : undefined; }
-		if (kind === "answer") { const turn = this.bots.turn(what)!, timed = this.#timed(turn)?.timed; return { id, at, kind, by: who!, line: what, text: turn.reply, ...this.#named(by!, turn.reply, this.#goalOf(turn.news)), state: turn.state, ...(timed ? { timed } : {}) }; }
+		if (kind === "answer") { const turn = this.bots.turn(what), text = this.bots.answerOf(what); if (!turn || text === undefined) return undefined; const timed = this.#timed(turn)?.timed; return { id, at, kind, by: who!, line: turn.readIn ?? what, text, ...this.#named(by!, text, this.#goalOf(turn.readIn === undefined ? turn.news : this.bots.turn(turn.readIn)!.news)), state: turn.readIn === undefined ? turn.state : "done", ...(timed ? { timed } : {}) }; }
 		if (kind === "given" || kind === "report") return { id, at, kind, by: who!, task: this.#task(this.#team.task(what)!, kind === "report") };
 		const g = this.#team.goal(what)!;
 		return kind === "begun" ? { id, at, kind, by: who!, title: g.title } : { id, at, kind, end: this.#end(g) };
