@@ -80,3 +80,9 @@ test("one stands still: what the other has done is seen where the chief was told
 	clock.now += 1_000; await a.ask("say", { text: plan({ tool: "give_task", input: { to: "Writer", title: "Page", task: "Make it.", goal: 1, instead_of: 1 } }) }); const g = await goal(p, (g) => g.rests); assert.deepEqual(g.tasks.map((t) => [t.name, t.state]), [["Builder", "stopped"], ["Writer", "done"], ["Writer", "done"]]);
 	const first = await until(() => [...p.turns.values()].find((t) => t.given?.instead)); assert.deepEqual([first.state, first.given!.instead, first.given!.by.name, first.steps[0]!.state], ["stopped", "Writer", "Oohki", "stopped"]); await until(() => p.turns.get(told.id)!.back![0]!.state === "stopped"); assert.deepEqual(rows(), [["Page", "Builder", "stopped", undefined], ["Text", "Writer", "done", "Done."]]); await a.close();
 });
+
+test("the time is over while a card waits: the goal ends, and nobody is told that they stopped it", async () => {
+	const clock = { now: Date.UTC(2026, 11, 24, 9) }, a = await connected(does(() => ({ tool: "end_goal", input: { goal: 1, checks: [{ met: false, how: "There is none." }] } })), { now: () => clock.now }), p = await a.page(), { bots } = a.oohki, { id } = await a.ask("say", { text: plan({ ...begin, input: { ...GOAL, hours: 1 } }, give(plan(LOOK))) });
+	await a.ask("answer", { card: (await cardOf(p, id)).card!, yes: true }); const { line } = (await goal(p, (g) => g.tasks[0]?.state === "waiting")).tasks[0]!; await until(() => bots.turn(id)!.state === "done"); clock.now += 3_660_000; bots.look(); clock.now += 660_000; bots.look();
+	await goal(p, (g) => g.state === "missed" && g.tasks[0]!.state === "limit"); const turn = await until(() => { const t = p.turns.get(line!); return t?.state === "limit" ? t : undefined; }); assert.equal(turn.steps[0]!.state, "stopped"); assert.equal(turn.given!.instead, undefined); await a.close();
+});

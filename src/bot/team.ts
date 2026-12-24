@@ -401,10 +401,16 @@ export class Team {
 		for (const goal of lines.goals()) if (goal.until !== null && this.rests(goal)) this.#goOn(goal);
 	}
 
-	/** What has not begun when the time is over is not begun. */
+	/** What has not begun when the time is over is not begun, and what stands still is not waited for: for a card as long as they were told they have, for the rest as long as always. */
 	#tooLate(): void {
 		const { lines, now, changed } = this.#hub;
 		for (const goal of lines.goals()) if (goal.state === "open" && this.#isOver(goal)) for (const task of lines.tasksFor(goal.id)) {
+			const is = task.state === "open" ? this.#still.get(task.id) : undefined;
+			if (is && now() - is.since >= (is.theirs ? 2 : 1) * PATIENCE) {
+				lines.endTask(task.id, "limit", `Its time was over while it stood still: ${is.why}.${is.says ? `\n${is.says}` : ""}`, now());
+				this.#endLines(task);
+				continue;
+			}
 			const mine = task.state === "open" ? lines.linesOf("task", task.id) : [];
 			// The one a Bot has before it may be begun at this moment.
 			if (!mine.length || mine.some((l) => l.state !== "queued" || lines.next(l.bot)?.id === l.id)) continue;

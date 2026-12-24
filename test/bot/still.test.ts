@@ -69,3 +69,11 @@ test("with a time it is the same: the chief hears of it before the card is answe
 	const c = set(); c.bots.say("chief", plan([begin({ ...TWO, hours: 48 }), give("Builder", plan([CARD], "Without it.")), give("Writer", plan([], READY))])); await c.yes(); await until(() => c.bots.turns("chief")[0]!.state === "done"); await stands(c); await ended(c, 2); await later(c, 6); assert.equal(told(c).length, 1); assert.match(told(c)[0]!, /The text is ready\.[^]*Builder, stands still[^]*You all have until/);
 	await later(c, 6); await ended(c, 1); await until(() => told(c).length === 2); assert.match(told(c)[1]!, /Without it\./); assert.equal(c.bots.turns("builder")[0]!.steps[0]!.unanswered, true); await c.bots.close();
 });
+
+test("the time of a goal is over while one stands still: that is not waited for either, and the chief ends the goal", async () => {
+	for (const [why, minutes] of [[REFUSE, 6], [CARD, 11]] as const) {
+		const c = set({ down: true, next: (line, step) => !step && /time is over/i.test(line) ? { tool: "end_goal", input: { goal: 1, checks: [{ met: false, how: "There is none." }, { met: false, how: "Nobody could." }] } } : "seen" });
+		c.bots.say("chief", plan([begin({ ...TWO, hours: 1 })])); await c.yes(); await c.bots.quiet(); c.clock.now += 58 * MINUTE; c.bots.say("chief", plan([give("Builder", plan([why]), { goal: 1 })])); await stands(c); await until(() => c.bots.turns("chief").at(-1)!.state === "done"); await later(c, minutes - 2); assert.deepEqual([c.goal().state, c.bots.team!.task(1)!.state], ["open", "open"], "it may still be about to go on");
+		await until(async () => { await later(c, 3); return c.goal().state === "missed"; }); await c.bots.quiet(); const task = c.bots.team!.task(1)!; assert.equal(task.state, "limit"); assert.match(task.says!, why === CARD ? /time was over.*waits for the person's yes/ : /time was over.*could not go on \(quota\)/); assert.ok(c.bots.turns("builder")[0]!.steps.every((x) => !x.card)); await c.bots.close();
+	}
+});
