@@ -14,7 +14,7 @@ import { Memory, showFact, type Fact } from "./memory.ts";
 import { named } from "./named.ts";
 import { clock, day, LAST_TURNS, writePrompt } from "./prompt.ts";
 import type { Passage } from "./recall.ts";
-import { Schedules } from "./schedule.ts";
+import { isNothing, Schedules } from "./schedule.ts";
 import { Team, type TeamOptions } from "./team.ts";
 import { standardTools, type BotTool } from "./tools.ts";
 import { inStretch, outcomeOf, readTurn, textIn, type Turn } from "./turns.ts";
@@ -506,7 +506,7 @@ export class Bots {
 		if (!outcome) throw new Error("the run ended without saying how");
 		if (outcome.kind === "aborted" && this.#lines.get(line.id)?.problem?.code === SWITCHED.code && !this.#stops.has(line.id)) return SWITCHED;
 		if (outcome.kind === "error") return this.#programs.get(session)?.trouble() ?? this.#troubles.get(session)?.() ?? { code: outcome.error.code, message: outcome.error.message };
-		this.#lines.done(line.id, mine().at(-1)!.seq, this.#now(), this.#known(line.bot));
+		this.#lines.done(line.id, mine().at(-1)!.seq, this.#now(), this.#known(line.bot), !!this.times.run(line.news ?? undefined) && isNothing(this.#turn(line).reply));
 		return null;
 	}
 
@@ -544,7 +544,7 @@ export class Bots {
 			const lines = this.#lines.linesAt(id);
 			return !lines.length || lines.some((l) => l.bot === bot) ? undefined : { id, at, byPerson, who: `the person to ${lines.map((l) => this.nameOf(l.bot)).join(", ")}`, text: lines[0]!.text, line: lines[0]!.id };
 		}
-		if (kind === "answer") { const text = by === bot ? "" : this.#turn(this.#lines.get(what)!, logs).reply; return text ? { id, at, byPerson, who, text, line: what } : undefined; }
+		if (kind === "answer") { const { reply: text, news } = this.#turn(this.#lines.get(what)!, logs), timed = this.times.run(news)?.schedule.title; return text && by !== bot ? { id, at, byPerson, who: timed === undefined ? who : `${who} on the schedule "${timed}"`, text, line: what } : undefined; }
 		if (kind === "begun" || kind === "ended") { const goal = this.team!.goal(what)!; return { id, at, byPerson, who, text: `(the goal "${goal.title}" ${kind === "begun" ? "was begun" : { open: "is open", done: "was reached", missed: "ended without being reached", stopped: "was stopped" }[goal.state]})` }; }
 		const task = this.team!.task(what)!;
 		if (task.by === bot || task.bot === bot) return undefined;

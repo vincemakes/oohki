@@ -203,7 +203,7 @@ export class Schedules {
 					if (typeof plan === "string") return no(plan);
 					// It could not be set when it was called, so they were not asked; and now it could.
 					if (!agreed(ctx.sessionId!, ctx.callId!)) return no("The person was not asked. Put it to them again.");
-					const { was, next: _, ...wanted } = plan, made = was ? { ...was, ...wanted, upto: now() } : lines.addSchedule({ ...wanted, step: inStretch(ctx.sessionId!, ctx.executionId!), bot, upto: now() });
+					const { was, next: _, ...wanted } = plan, made = was ? { ...was, ...wanted, upto: now() } : lines.addSchedule({ ...wanted, step: inStretch(ctx.sessionId!, ctx.executionId!), bot, upto: now(), chat: lines.inChat(lines.next(bot)!) });
 					this.#set(made);
 					return yes(`They said yes. Schedule ${made.id}, "${made.title}": ${this.#stands(made)} It runs while this computer is awake and Oohki is open; what is slept through is made up for once.`);
 				},

@@ -105,6 +105,8 @@ export interface Schedule {
 	readonly state: "on" | "paused" | "over" | "removed";
 	/** Every time up to this one has been done, made up for, or is not wanted. */
 	readonly upto: number;
+	/** It was asked for in the team chat: what comes of it is said there. */
+	readonly chat: boolean;
 }
 
 export interface Check { readonly met: boolean; readonly how: string; readonly file?: string }
@@ -168,7 +170,7 @@ const goalOf = (r: Row): Goal => ({
 });
 const scheduleOf = (r: Row): Schedule => ({
 	id: r["id"] as number, step: r["step"] as string, bot: r["bot"] as string, title: r["title"] as string, task: r["task"] as string, time: r["time"] as string, days: JSON.parse(r["days"] as string) as string[], date: r["date"] as string | null,
-	state: r["state"] as Schedule["state"], upto: r["upto"] as number,
+	state: r["state"] as Schedule["state"], upto: r["upto"] as number, chat: r["chat"] === 1,
 });
 const stretchOf = (r: Row): Stretch => ({ id: r["id"] as string, bot: r["bot"] as string, prompt: r["prompt"] as string, at: r["at"] as number, knew: r["knew"] as string | null, closed: r["closed"] === 1 });
 const postOf = (r: Row): Post => ({ id: r["id"] as number, kind: r["kind"] as Post["kind"], what: r["what"] as number, by: r["by"] as string | null, at: r["at"] as number });
@@ -211,11 +213,12 @@ export class Lines {
 				CREATE TABLE IF NOT EXISTS post (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, what INTEGER NOT NULL, by TEXT, at INTEGER NOT NULL, UNIQUE (kind, what)) STRICT;
 				CREATE TABLE IF NOT EXISTS schedule (
 					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, bot TEXT NOT NULL, title TEXT NOT NULL, task TEXT NOT NULL, time TEXT NOT NULL, days TEXT NOT NULL, date TEXT,
-					state TEXT NOT NULL DEFAULT 'on', upto INTEGER NOT NULL) STRICT;
+					state TEXT NOT NULL DEFAULT 'on', upto INTEGER NOT NULL, chat INTEGER NOT NULL DEFAULT 0) STRICT;
 				COMMIT;`);
 			// From before anything but the person could say a line, from before Bots worked together, and from before the team chat.
 			const has = new Set((this.#db.prepare("PRAGMA table_info(line)").all() as Row[]).map((c) => c["name"]));
 			for (const [name, type] of [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"]] as const) if (!has.has(name)) this.#db.exec(`ALTER TABLE line ADD COLUMN ${name} ${type}`);
+			if (!(this.#db.prepare("PRAGMA table_info(schedule)").all() as Row[]).some((c) => c["name"] === "chat")) this.#db.exec("ALTER TABLE schedule ADD COLUMN chat INTEGER NOT NULL DEFAULT 0");
 			this.#db.exec("CREATE UNIQUE INDEX IF NOT EXISTS news_of_bot ON line (bot, news); CREATE INDEX IF NOT EXISTS line_of_task ON line (task) WHERE task IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_goal ON line (goal) WHERE goal IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_post ON line (post) WHERE post IS NOT NULL");
 		} catch (e) {
 			this.#db.close();
@@ -257,12 +260,13 @@ export class Lines {
 		this.#db.prepare("UPDATE line SET state = 'failed', problem = ? WHERE id = ?").run(JSON.stringify(problem), id);
 	}
 
-	/** `knew`: what is kept now, which its stretch has seen come about. */
-	done(id: number, upto: number, at: number, knew: string): void {
+	/** `knew`: what is kept now, which its stretch has seen come about. `quiet`: there was nothing to tell, so nothing is said in the
+	 *  team chat. */
+	done(id: number, upto: number, at: number, knew: string, quiet = false): void {
 		this.#whole(() => {
 			this.#db.prepare("UPDATE stretch SET knew = ? WHERE id = (SELECT session FROM line WHERE id = ?)").run(knew, id);
 			this.#db.prepare("UPDATE line SET state = 'done', upto = ?, ended_at = ?, problem = NULL WHERE id = ?").run(upto, at, id);
-			this.#answered(id, at);
+			if (!quiet) this.#answered(id, at);
 		});
 	}
 
@@ -394,8 +398,11 @@ export class Lines {
 			return lines.map((id) => this.get(id)!);
 		});
 	}
-	/** Whether it began with something said there: then the answer is given there too. */
-	inChat(line: Line): boolean { return (line.from.root === null ? line : this.get(line.from.root))?.post != null; }
+	/** Whether it began with something said there: then the answer is given there too. What is done at a set time began where that was asked for. */
+	inChat(line: Line): boolean {
+		const root = line.from.root === null ? line : this.get(line.from.root), [, timed] = /^time (\d+) /.exec(root?.news ?? "") ?? [];
+		return timed === undefined ? root?.post != null : this.schedule(Number(timed))!.chat;
+	}
 	/** Whether what comes of it is an answer to the person, and not a report to another Bot. */
 	isAnswer({ from: { task } }: Line): boolean { return task === null || this.task(task)!.asked; }
 	#answered(id: number, at: number): void { const line = this.get(id)!; if (this.isAnswer(line) && this.inChat(line)) this.#post("answer", id, line.bot, at); }
@@ -414,8 +421,8 @@ export class Lines {
 	schedules(): Schedule[] { return (this.#db.prepare("SELECT * FROM schedule WHERE state IN ('on', 'paused') ORDER BY id").all() as Row[]).map(scheduleOf); }
 	schedule(id: number): Schedule | undefined { const r = this.#db.prepare("SELECT * FROM schedule WHERE id = ?").get(id) as Row | undefined; return r && scheduleOf(r); }
 	/** The same step sets it once. */
-	addSchedule({ step, bot, title, task, time, days, date, upto }: Omit<Schedule, "id" | "state">): Schedule {
-		this.#db.prepare("INSERT INTO schedule (step, bot, title, task, time, days, date, upto) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (step) DO NOTHING").run(step, bot, title, task, time, JSON.stringify(days), date, upto);
+	addSchedule({ step, bot, title, task, time, days, date, upto, chat }: Omit<Schedule, "id" | "state">): Schedule {
+		this.#db.prepare("INSERT INTO schedule (step, bot, title, task, time, days, date, upto, chat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (step) DO NOTHING").run(step, bot, title, task, time, JSON.stringify(days), date, upto, chat ? 1 : 0);
 		return scheduleOf(this.#db.prepare("SELECT * FROM schedule WHERE step = ?").get(step) as Row);
 	}
 	setSchedule({ id, title, task, time, days, date, state, upto }: Schedule): void {

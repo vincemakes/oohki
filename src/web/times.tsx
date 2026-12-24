@@ -42,7 +42,7 @@ export function Times({ bot: { id: bot, holds: { times } }, go }: { readonly bot
 	const s = t.times;
 	return times.length > 0 && <>
 		<h3>{s.title}<small>{times.length}</small></h3>
-		{times.map(({ id, title, task, paused, next, runs, ...at }) => {
+		{times.map(({ id, title, task, paused, chat, next, runs, ...at }) => {
 			const set = (what: "run" | "on" | "pause" | "remove") => () => ask("time", { bot, id, what });
 			return (
 				<details key={id} className="time">
@@ -52,6 +52,7 @@ export function Times({ bot: { id: bot, holds: { times } }, go }: { readonly bot
 						<pre className="task">{plain(task)}</pre>
 						{runs.map((r) => <button key={r.line} className="run" onClick={() => go(bot, r.line)}>{when(r.at)} {"\u00b7"} {r.quiet ? s.quiet : t.states[r.state]}</button>)}
 						{!runs.length && <p>{s.never}</p>}
+						{chat && <p>{s.chat}</p>}
 						<footer><Do off={runs.some((r) => LIVE.has(r.state))} what={set("run")}>{s.run}</Do><Do off={paused && next === undefined} what={set(paused ? "on" : "pause")}>{paused ? s.on : s.pause}</Do><Do what={set("remove")}>{s.remove}</Do></footer>
 					</div>
 				</details>

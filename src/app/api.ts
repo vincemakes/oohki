@@ -29,8 +29,8 @@ export type PageTurn = Omit<Turn, "steps"> & { readonly chat?: true; readonly st
 
 /** `time`: "09:00". `days`: "mon" and so on, none is every day. `date`: once, on this day. `next`: when that is, or would be if it is paused; not there when it has passed. */
 export interface PageWhen { readonly time: string; readonly days: readonly string[]; readonly date: string | null; readonly next?: number }
-/** What a Bot does at a set time, and what came of it lately, the newest first. `quiet`: there was nothing to tell. */
-export interface PageTime extends PageWhen { readonly id: number; readonly title: string; readonly task: string; readonly paused: boolean; readonly runs: readonly { readonly line: number; readonly at: number; readonly state: PageTurn["state"]; readonly quiet: boolean }[] }
+/** What a Bot does at a set time, and what came of it lately, the newest first. `quiet`: there was nothing to tell. `chat`: what comes of it is said in the team chat. */
+export interface PageTime extends PageWhen { readonly id: number; readonly title: string; readonly task: string; readonly paused: boolean; readonly chat?: true; readonly runs: readonly { readonly line: number; readonly at: number; readonly state: PageTurn["state"]; readonly quiet: boolean }[] }
 /** `due`: null when the person wanted it at that moment. `missed`: how many before it were slept through. */
 export interface PageTimed { readonly title: string; readonly due: number | null; readonly late: boolean; readonly missed: number; readonly quiet: boolean }
 
@@ -48,7 +48,7 @@ export interface PageGoal extends Pick<Goal, "id" | "title" | "what" | "doneWhen
 /** One thing in the team chat. `to`: whom the person asked, and the line that each of them got. */
 export type PagePost = { readonly id: number; readonly at: number } & (
 	| { readonly kind: "said"; readonly text: string; readonly to: readonly (PageHand & { readonly line: number })[]; readonly goal?: string }
-	| { readonly kind: "answer"; readonly by: PageHand; readonly line: number; readonly text: string; readonly state: PageTurn["state"] }
+	| { readonly kind: "answer"; readonly by: PageHand; readonly line: number; readonly text: string; readonly state: PageTurn["state"]; readonly timed?: PageTimed }
 	| { readonly kind: "given" | "report"; readonly by: PageHand; readonly task: PageTask }
 	| { readonly kind: "begun"; readonly by: PageHand; readonly title: string }
 	| { readonly kind: "ended"; readonly end: PageEnd });

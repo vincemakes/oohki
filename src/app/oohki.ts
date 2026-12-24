@@ -146,7 +146,7 @@ export class Oohki {
 		const { times } = this.bots;
 		return times.of(bot).map((s) => {
 			const { id, title, task, time, days, date } = s, next = times.next(s);
-			return { id, title, task, time, days, date, paused: s.state === "paused", ...(next === undefined ? {} : { next }), runs: times.runs(id).map(({ line, at, state, quiet }) => ({ line, at, state, quiet })) };
+			return { id, title, task, time, days, date, paused: s.state === "paused", ...(s.chat ? { chat: true } : {}), ...(next === undefined ? {} : { next }), runs: times.runs(id).map(({ line, at, state, quiet }) => ({ line, at, state, quiet })) };
 		});
 	}
 
@@ -266,7 +266,7 @@ export class Oohki {
 	post({ id, at, kind, what, by }: Post): PagePost | undefined {
 		const said = kind === "said" ? this.bots.saidAt(id) : [], who = by === null ? undefined : this.#hand(by);
 		if (kind === "said") { const goal = said.flatMap((l) => l.goal ?? [])[0]; return said.length ? { id, at, kind, text: said[0]!.text, to: said.map((l) => ({ ...this.#hand(l.bot), line: l.line })), ...(goal === undefined ? {} : { goal: this.#team.goal(goal)!.title }) } : undefined; }
-		if (kind === "answer") { const turn = this.bots.turn(what)!; return { id, at, kind, by: who!, line: what, text: turn.reply, state: turn.state }; }
+		if (kind === "answer") { const turn = this.bots.turn(what)!, timed = this.#timed(turn)?.timed; return { id, at, kind, by: who!, line: what, text: turn.reply, state: turn.state, ...(timed ? { timed } : {}) }; }
 		if (kind === "given" || kind === "report") return { id, at, kind, by: who!, task: this.#task(this.#team.task(what)!, kind === "report") };
 		const g = this.#team.goal(what)!;
 		return kind === "begun" ? { id, at, kind, by: who!, title: g.title } : { id, at, kind, end: { id: g.id, title: g.title, state: g.state, doneWhen: g.doneWhen, checks: g.checks ?? [] } };

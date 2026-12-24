@@ -19,7 +19,9 @@ answer. Then each line is paid for once per Bot, Bots answer each other without 
 3. **A Bot has one conversation, not one for the chat and one for the person alone.** What is said in the chat is a stored
    line of that Bot like any other (0001). What it learnt here it knows there.
 4. **What was asked in the chat is answered in the chat; what was asked alone stays there.** So do the answers that
-   follow from it, after a report for example. Tasks, reports and goals are seen in the chat wherever they began.
+   follow from it, after a report for example. Tasks, reports and goals are seen in the chat wherever they began. What is
+   done at a set time (0010) is answered where it was asked for: set in the chat, each run is answered in the chat; set
+   alone, it stays there. To change it elsewhere does not move it. A run with nothing to tell says nothing in the chat.
 5. **The chat is a list of pointers.** A post says: this line was said, this one answered, this task given or ended, this
    goal begun or ended. It is written in the same step as what it points at, once for each. It holds no text. What is
    taken back is gone from the chat because it is gone.

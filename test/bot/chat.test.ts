@@ -93,6 +93,15 @@ test("what the person asks somebody for in a goal is a part of it: it is not end
 	await until(() => s.bots.turn(on!)!.state === "stopped"); assert.equal(s.bots.turn(other!)!.state, "working", "the chief's own line is not a part of it"); await s.bots.stop("chief", other!); await s.bots.quiet(); assert.equal(s.bots.turns("chief").length, 2, "nobody has to hear of what was stopped"); await s.bots.close();
 });
 
+test("what is done at a set time is said where it was asked for, and a run with nothing to tell says nothing there", async () => {
+	const DAY = 86_400_000, c = crew({ clock: { now: Date.UTC(2026, 11, 23, 21) } }), sets = (title: string, says: string): string => plan([{ tool: "schedule", input: { title, task: `Look.\nsay: ${says}`, time: "09:00" } }], "It is set."), kinds = (): string[] => c.bots.posts().map((p) => `${p.kind} ${p.by ?? "person"}`), later = async (): Promise<void> => { c.clock.now += DAY; c.bots.times.look(); await c.bots.quiet(); };
+	for (const [title, says] of [["News", "Two new things."], ["Weather", "NOTHING_NEW"]] as const) { c.bots.post(`@Builder\n${sets(title, says)}`); await c.yes("builder"); await c.bots.quiet(); } c.bots.say("writer", sets("Diary", "A secret.")); await c.yes("writer"); await c.bots.quiet();
+	assert.deepEqual(c.bots.times.of("builder").map((s) => s.chat), [true, true]); assert.equal(c.bots.times.of("writer")[0]!.chat, false); const before = kinds().length; await later();
+	assert.deepEqual(kinds().slice(before), ["answer builder"], "neither what was set alone, nor that there is nothing"); const run = c.bots.turn(c.bots.posts().at(-1)!.what)!; assert.equal(run.reply, "Two new things."); assert.equal(c.bots.inChat(run.id), true); assert.equal(c.bots.inChat(c.bots.turns("writer").at(-1)!.id), false); assert.deepEqual(c.bots.turns("builder").slice(-2).map((t) => t.reply), ["Two new things.", "NOTHING_NEW"]);
+	await post(c, "@Writer What is new?"); const told = under(askedOf(c, "Writer").at(-1)!); assert.match(told, /Builder on the schedule "News": Two new things\./); assert.doesNotMatch(told, /on the schedule "Weather"/); await post(c, "@Builder And you?"); assert.doesNotMatch(under(askedOf(c, "Builder").at(-1)!), /secret/);
+	c.bots.say("builder", plan([{ tool: "schedule", input: { number: 1, time: "10:00" } }])); await c.yes("builder"); await c.bots.quiet(); assert.equal(c.bots.times.get(1)!.chat, true, "changed elsewhere it is still said there"); await c.bots.close();
+});
+
 test("nothing that is told of the chat counts as the person's word to this Bot: it cannot keep it as theirs", async () => {
 	const c = crew(); await post(c, "@Writer I never eat meat."); const [id] = await post(c, `@Builder\n${plan([{ tool: "remember", input: { quote: "I never eat meat." } }])}`); assert.match(under(askedOf(c, "Builder")[0]!), /I never eat meat/); assert.match(c.bots.turn(id!)!.steps[0]!.result!, /Not kept\. Quote one whole sentence they typed/); assert.deepEqual(c.bots.facts("builder"), []); await c.bots.close();
 });
