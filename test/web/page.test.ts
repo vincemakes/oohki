@@ -164,6 +164,12 @@ test("with only the figures shown, the button that brings the names back is abov
 	await page.getByRole("button", { name: "Show only the figures" }).click(); const names = page.getByRole("button", { name: "Show the names too" }), [b, m] = [await at(names), await at(page.locator("main"))]; assert.ok(b.x >= m.x && b.x < m.x + 20 && b.y < 30, `${b.x - m.x}, ${b.y}`); await names.click(); await names.waitFor({ state: "detached" }); await end();
 });
 
+test("with only the figures shown, the chief has a star and a dot for what is new, each in a place of its own", async () => {
+	const { page, a, end } = await set(() => "ok"); await page.setViewportSize({ width: 1300, height: 800 }); const { id } = await a.ask("hire", { name: "Ledger", does: "", colour: "green" }); await page.getByRole("button", { name: /^Ledger/ }).first().click(); await page.getByRole("textbox", { name: "Message Ledger" }).waitFor();
+	await page.getByRole("button", { name: "Show only the figures" }).click(); assert.ok(id); await a.ask("say", { text: "Good morning" }); const chief = page.locator(".slim .chief"); await chief.locator(".dot").waitFor();
+	const [star, dot, all] = await chief.evaluate((e) => [e.querySelector(".icon")!, e.querySelector(".dot")!, e].map((x) => x.getBoundingClientRect().toJSON() as DOMRect) as [DOMRect, DOMRect, DOMRect]); assert.ok(star.right <= dot.left || dot.right <= star.left || star.bottom <= dot.top || dot.bottom <= star.top, JSON.stringify({ star, dot })); assert.ok(star.left >= all.left && dot.right <= all.right, JSON.stringify({ star, dot, all })); await end();
+});
+
 test("many steps that went well are one line; one that did not is never hidden in it", async () => {
 	const person = fs.realpathSync(newHome()), dir = path.join(person, "Bills"); fs.mkdirSync(dir); for (const f of ["a", "b", "c"]) fs.writeFileSync(path.join(dir, `${f}.txt`), f);
 	const read = (f: string) => ({ tool: "read_file", input: { path: `${dir}/${f}.txt` } }), calls = [{ tool: "read_file", input: { path: dir } }, read("a"), read("b"), read("b"), read("c"), read("gone"), read("a"), read("c")]; let n = 0;
