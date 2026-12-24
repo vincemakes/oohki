@@ -3,7 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
-import { Bots, canBox, isNothing, LATE, MOST_FOR_GOAL, NoModelError, repoOf, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type Plan, type Post, type Task, type Team, type Turn } from "../bot/index.ts";
+import { defineTool } from "@vincemakes/kiso-core";
+import { Bots, canBox, RUNS, isNothing, LATE, MOST_FOR_GOAL, NoModelError, repoOf, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type BotTool, type Plan, type Post, type Task, type Team, type Turn, type Words } from "../bot/index.ts";
 import { claudeCode } from "../harness/claude.ts";
 import { claudeBot, MODELS, type ClaudeBot, type Model } from "../harness/claude-bot.ts";
 import { codex } from "../harness/codex.ts";
@@ -16,6 +17,7 @@ import { CLAUDE, connection, isFree, listModels, ModelError, pageSources, placeO
 import { namesIn } from "./names.ts";
 import { isPriced, type Price } from "./prices.ts";
 import { Room, roomFor } from "./room.ts";
+import { meant } from "./runs.ts";
 import { Serving } from "./serving.ts";
 import { Sites, type SiteOf } from "./sites.ts";
 import { Services, type Service, type ServicesOptions } from "./services.ts";
@@ -99,9 +101,9 @@ export class Oohki {
 		this.services = new Services({ keys, kept: this.#settings.services ?? [], keep: (services) => this.#keep({ ...this.#settings, services }), changed: () => this.bots.reconnected(), agreed: (session, call) => this.bots.agreed(session, call), filesOf: (bot) => this.bots.filesOf(bot), patience });
 		this.skills = new Skills(home, () => this.bots.reconnected());
 		this.bots = new Bots({
-			home, ...rest, team: { chief: CHIEF.id, hire: (who) => this.#cast(who), does: (bot) => this.who(bot).does, job: (bot) => this.who(bot).job, awaits: (line) => this.works.awaits(line), asks: (line) => this.works.asks(line), halt: (line) => this.works.halt(line), note: () => this.room.tight, repos: (names) => this.uploads.trouble(names) },
+			home, ...rest, team: { chief: CHIEF.id, hire: (who) => this.#cast(who), does: (bot) => this.who(bot).does, job: (bot) => this.who(bot).job, runs: (bot, words) => { const m = this.#meant(bot, words); return typeof m === "string" ? m : undefined; }, awaits: (line) => this.works.awaits(line), asks: (line) => this.works.asks(line), halt: (line) => this.works.halt(line), note: () => this.room.tight, repos: (names) => this.uploads.trouble(names) },
 			limits: () => this.room.told, full: () => this.room.full,
-			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => [...(harnesses.length ? [this.works.tool(bot.id)] : []), this.uploads.tool(bot.id), ...(stage ? [tryPage({ bot: bot.id, reach: (given) => this.bots.reaches(bot.id, given)?.full, looks: path.join(this.bots.placeOf(bot.id).own, ".looks"), stage, ...(canBox ? { serving: this.#serving, opened: (...how) => this.#tried(bot.id, ...how) } : {}) })] : []), ...this.services.tools(bot.id), ...this.skills.tools()],
+			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => [...(bot.id === CHIEF.id ? [this.#puts()] : []), ...(harnesses.length ? [this.works.tool(bot.id)] : []), this.uploads.tool(bot.id), ...(stage ? [tryPage({ bot: bot.id, reach: (given) => this.bots.reaches(bot.id, given)?.full, looks: path.join(this.bots.placeOf(bot.id).own, ".looks"), stage, ...(canBox ? { serving: this.#serving, opened: (...how) => this.#tried(bot.id, ...how) } : {}) })] : []), ...this.services.tools(bot.id), ...this.skills.tools()],
 		});
 		this.works = new Works({ home, harnesses, reach: (bot, folder) => this.bots.reaches(bot, folder), agreed: (session, call) => this.bots.agreed(session, call), tell: (bot, news, text, of) => this.bots.tell(bot, news, text, of), lineOf: (bot) => this.bots.lineOf(bot), wanted: (line, folder) => this.bots.team?.wanted(line, folder) ?? true });
 		if (!this.bots.list().some((b) => b.id === CHIEF.id)) this.bots.create(CHIEF);
@@ -137,7 +139,7 @@ export class Oohki {
 		for (let n = 2; !this.bots.isFree(id); n++) id = `${plain}-${n}`;
 		this.bots.create({ id, name, role: roleOf(does, made === name ? "" : made) });
 		this.#keep({ ...this.#settings, looks: { ...this.#settings.looks, [id]: { job: made, does, colour } }, ...(model ? { models: { ...this.#settings.models, [id]: model } } : {}) });
-		for (const n of this.#newcomers) n(this.who(id));
+		this.#changed(id);
 		return this.who(id);
 	}
 	/** One line for the name, no more than fits, that nobody else has: a Bot is called by it. And a colour there is. */
@@ -149,7 +151,8 @@ export class Oohki {
 		if (!(now && same(now.name)) && this.bots.list().some((b) => b.id !== now?.id && same(b.name))) throw new NotABotError(`There is a Bot called ${called} already.`);
 		return { name: called, does: one(does, 400), colour };
 	}
-	/** Told of every new Bot: the chief finds some too, once the person has said yes. */
+	#changed(id: string): void { for (const n of this.#newcomers) n(this.who(id)); }
+	/** Told of every new Bot, for the chief finds some too, and of one that runs on something else because the chief was told so. */
 	watchHired(newcomer: (bot: PageWho) => void): () => void { this.#newcomers.add(newcomer); return () => { this.#newcomers.delete(newcomer); }; }
 	/** The colours that the next Bots get, one after another: those that nobody has yet, then all of them again. */
 	#free(n = 1): Colour[] {
@@ -232,16 +235,45 @@ export class Oohki {
 		if (model) this.#keep({ ...this.#settings, cast });
 		return this.bots.list().find((b) => b.id === id)!;
 	}
+	/** What the chief was told for a Bot, of what can be had without asking a service. */
+	#meant(bot: string | undefined, words: Words): Chosen | string {
+		const used = [this.#settings.model, ...Object.values(this.#settings.models ?? {})].flatMap((runs) => runs && runs.source !== CLAUDE.id ? [{ runs, offer: { id: runs.model } }] : []);
+		return meant(words, bot === undefined ? this.#settings.model : this.#chosen(bot), [...(this.#claude ? this.#offers.map((offer): { runs: Chosen; offer: PageOffer } => ({ runs: { source: CLAUDE.id, model: offer.id }, offer })) : []), ...used]);
+	}
+	/** For the chief: the person says what a Bot runs on, and need not look for where that is chosen. */
+	#puts(): BotTool {
+		return {
+			tool: defineTool<{ bot?: string } & Words>({
+				name: "set_model", description: "Change what one of the Bots runs on, or you yourself, when the person says so. It holds from its next line on.",
+				parameters: { type: "object", required: ["bot"], additionalProperties: false, properties: { bot: { type: "string", description: "Its name." }, ...RUNS } },
+				idempotent: true,
+				execute: async ({ bot, model, effort }) => {
+					const no = (content: string) => ({ content, isError: true, errorKind: "precondition" as const }), id = this.#team.find(bot)?.id;
+					if (id === undefined) return no(`There is no Bot "${String(bot ?? "").slice(0, 60)}".`);
+					if (!model && !effort) return no("Say which model, or how hard it thinks.");
+					const runs = this.#meant(id, { model: model || undefined, effort: effort || undefined });
+					if (typeof runs === "string") return no(runs);
+					this.#choose(runs, id);
+					this.#changed(id);
+					const name = runs.source === CLAUDE.id ? this.#offers.find((o) => o.id === runs.model)?.name : undefined;
+					return { content: `${this.who(id).name} runs on ${name ?? runs.model}${runs.effort ? `, effort ${runs.effort},` : ""} from its next line on.`, isError: false };
+				},
+			}),
+			asks: () => false,
+		};
+	}
+
 	/** A goal's card that waits for the person, and the line it is in. */
 	#waiting(bot: string, card: string): { readonly line: number; readonly plan: Plan } | undefined {
 		for (const { id, steps } of this.bots.turns(bot, { limit: PENDING })) for (const s of steps) if (s.card === card && s.tool === "begin_goal" && s.state === "waiting") { const plan = this.#team.plan(s.input); return typeof plan === "string" ? undefined : { line: id, plan }; }
 		return undefined;
 	}
-	/** What one who is in on it has of its own after the yes: as the person chose it on the card, else as it is now. */
-	#would(card: string | undefined, { name, bot }: Plan["team"][number]): Chosen | null {
+	/** What one who is in on it has of its own after the yes: as the person chose it on the card, else as they told the chief, else as it is now. */
+	#would(card: string | undefined, { name, bot, runs }: Plan["team"][number]): Chosen | null {
 		const { picks, models } = this.#settings, picked = picks && picks.card === card ? picks.of[name.toLowerCase()] : undefined;
 		if (picked !== undefined) return picked;
-		return (bot === undefined ? undefined : models?.[bot]) ?? null;
+		const said = runs && this.#meant(bot, runs);
+		return (typeof said === "object" ? said : bot === undefined ? undefined : models?.[bot]) ?? null;
 	}
 	/** Answer a card. Returns which Bots run on something else with it. Undefined: the answer came too late. */
 	async answer(bot: string, card: string, yes: boolean): Promise<string[] | undefined> {
@@ -472,6 +504,7 @@ export class Oohki {
 			return { place: input["url"].replace(/^https?:\/\//i, ""), ...(site ? { site } : {}) };
 		}
 		if (tool === "hand_over" || tool === "begin_goal") return { place: String(input["title"] ?? "") };
+		if (tool === "set_model") return { place: [`${String(input["bot"] ?? "")}:`, input["model"], input["effort"]].filter(Boolean).join(" ") };
 		if (tool === "give_task") return { place: `${String(input["to"] ?? "")}: ${String(input["title"] ?? "")}` };
 		if (tool === "schedule") return { place: String(input["title"] ?? this.bots.times.get(Number(input["number"]))?.title ?? "") };
 		if (tool === "upload") { const name = repoOf(String(input["to"] ?? "")) ?? String(input["to"] ?? ""); return { place: name, ...(state === "waiting" ? { repo: this.uploads.known(name) ?? { name } } : {}) }; }

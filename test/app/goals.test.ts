@@ -61,6 +61,14 @@ test("on what each of them works is chosen on the card: for a new one from its f
 	await a.close(); a = await app({ home: a.home, keys: a.keys, claude: s.claude }); p = await a.page(); await goal(p, (g) => g.rests); assert.deepEqual(a.oohki.who("builder").model, HARD); assert.deepEqual(handed().slice(before).sort(), [["opus", "high"], ["sonnet", undefined]]); await a.close(); web.close();
 });
 
+test("what the person said of a Bot's model is on the card as the chief wrote it down; they can still choose another; and what there is not is no card", async () => {
+	const s = talker(), a = await connected(does(), { claude: s.claude }), p = await a.page(); await a.ask("models", { source: "claude" }); for (const name of ["Player", "Reader"]) { await a.ask("hire", { name, does: "x", colour: "blue" }); await a.ask("connect", { bot: name.toLowerCase(), source: "claude", model: "sonnet", effort: "low" }); }
+	const put = (team: object[]) => a.ask("say", { text: plan({ tool: "begin_goal", input: { ...GOAL, team } }) }), builder = { name: "Builder", does: "builds" }, bad = await ended(p, (await put([{ ...builder, model: "opus 5.6" }])).id); assert.equal(bad.steps[0]!.state, "failed"); assert.equal(bad.steps[0]!.card, undefined);
+	const step = await cardOf(p, (await put([{ ...builder, model: "Opus 5.5", effort: "high" }, { name: "Player", effort: "max" }, { name: "Reader" }, { name: "Writer", does: "writes", model: "sonnet" }])).id), card = step.card!; assert.deepEqual(step.plan!.team.map((b) => [b.model?.model, b.model?.effort]), [["opus", "high"], ["sonnet", "max"], ["sonnet", "low"], ["sonnet", undefined]]);
+	assert.ok((await a.ask("share", { bot: "oohki", card, name: "Reader" })).ok); assert.ok((await a.ask("share", { bot: "oohki", card, name: "Writer" })).ok); await a.ask("answer", { card, yes: true }); await until(() => a.oohki.faces().length === 5);
+	assert.deepEqual(["builder", "player", "reader", "writer"].map((id) => a.oohki.who(id).model), [{ source: "claude", model: "opus", effort: "high" }, { source: "claude", model: "sonnet", effort: "max" }, null, null]); await a.close();
+});
+
 test("called off, what is under way ends and the goal says so", async () => {
 	const a = await connected(does()), p = await a.page(), { id } = await a.ask("say", { text: plan(begin, give(plan(LOOK))) }); await a.ask("answer", { card: (await cardOf(p, id)).card!, yes: true }); const { tasks } = await goal(p, (g) => g.tasks[0]?.state === "waiting");
 	assert.equal((await a.ask("callOff", { goal: 1 })).ok, true); assert.equal((await a.ask("callOff", { goal: 1 })).ok, false); const g = await goal(p, (g) => g.state === "stopped"); assert.equal(g.tasks[0]!.state, "stopped"); await ended(p, tasks[0]!.line!, "stopped"); await a.oohki.bots.quiet(); assert.equal([...p.turns.values()].some((t) => t.back), false); await a.close();

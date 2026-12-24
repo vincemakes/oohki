@@ -21,6 +21,9 @@ How hard a model thinks could not be chosen anywhere, though Claude Code can be 
    key the list comes from the service, and no effort can be chosen.
 3. **What is chosen on the card is kept with the card until the yes**, also when the page is loaded anew. It is written
    down for the Bots to come before the yes is, so one that is made after a crash still gets it. A no changes nothing.
+   **What the person has said of it to the chief is on the card already**, and at any other time the chief sets it when
+   they say so, without a card. It can choose only what needs no asking: what Claude Code offers, and what is in use.
+   What there is not it is told, with what there is, and it says so instead of taking the next best.
 4. **A goal can name folders of the person's**, ten at most. They stand on the card. With its yes all who are in on it,
    and the chief, can read in them until the goal ends, and change nothing there. Then they are shut, without anything
    that has to be cleaned up: what is open is looked up from the goals that are open.

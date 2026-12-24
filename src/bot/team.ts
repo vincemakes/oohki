@@ -30,6 +30,8 @@ const SAYS = 2_000;
 const PATIENCE = 300_000;
 
 export interface Wanted { readonly name: string; readonly does?: string }
+/** What a Bot shall run on, as the person said it. */
+export interface Words { readonly model?: string | undefined; readonly effort?: string | undefined }
 export interface TeamOptions {
 	/** Who begins goals and finds Bots for them. */
 	readonly chief: string;
@@ -39,6 +41,8 @@ export interface TeamOptions {
 	readonly does: (bot: string) => string;
 	/** What it was made as. The person may call it something else since. */
 	readonly job?: (bot: string) => string;
+	/** Why a Bot cannot run on that, if so. Without a Bot: a new one. Absent: nobody here chooses that. */
+	readonly runs?: (bot: string | undefined, words: Words) => string | undefined;
 	/** Whether something that was begun in this line goes on elsewhere, and will be told of. */
 	readonly awaits?: (line: number) => boolean;
 	/** Whether all of that waits for the person's yes. */
@@ -93,11 +97,13 @@ const THEIRS = ", and only the person can change that", WHY: Readonly<Record<str
 };
 /** Of these, what another way can be found around at once. A limit is what the person wants, and holds for all. */
 const LASTING = new Set(["quota", "auth", "no_model", "signed_out", "missing"]);
+/** Of what a Bot runs on. */
+export const RUNS = { model: string("What it runs on. Only when the person named a model for it, as they wrote it."), effort: string("How hard it thinks: low, medium, high, xhigh or max. Only when they said so.") };
 const NO_YES: Still = { why: "it waits for the person's yes", theirs: true };
-type Begin = { title?: string; what?: string; done_when?: unknown[]; team?: { name?: string; does?: string }[]; hours?: number; sites?: unknown[]; repos?: unknown[]; folders?: unknown[] };
+type Begin = { title?: string; what?: string; done_when?: unknown[]; team?: { name?: string; does?: string; model?: string; effort?: string }[]; hours?: number; sites?: unknown[]; repos?: unknown[]; folders?: unknown[] };
 type End = { goal?: number; checks?: { met?: boolean; how?: string; file?: string }[] };
 /** A goal as it would be begun. */
-export interface Plan { readonly title: string; readonly what: string; readonly doneWhen: readonly string[]; /** How long they go on by themselves, if there is a time. */ readonly hours: number | null; readonly sites: readonly string[]; /** On GitHub, `owner/name`. */ readonly repos: readonly string[]; /** To read in, whole paths. */ readonly folders: readonly string[]; readonly team: readonly { readonly name: string; readonly does: string; readonly bot?: string }[] }
+export interface Plan { readonly title: string; readonly what: string; readonly doneWhen: readonly string[]; /** How long they go on by themselves, if there is a time. */ readonly hours: number | null; readonly sites: readonly string[]; /** On GitHub, `owner/name`. */ readonly repos: readonly string[]; /** To read in, whole paths. */ readonly folders: readonly string[]; readonly team: readonly { readonly name: string; readonly does: string; readonly bot?: string; readonly runs?: Words }[] }
 
 export class Team {
 	readonly #with: TeamOptions;
@@ -190,11 +196,13 @@ export class Team {
 		if (shut !== undefined) return shut;
 		if (wants.length > MOST_FOLDERS) return `Name ${MOST_FOLDERS} folders at most.`;
 		if (!named.length || named.length > MOST_BOTS) return `Say who works on it: one to ${MOST_BOTS} Bots.`;
-		const bots = named.map((w): Plan["team"][number] => { const bot = this.find(w?.name), does = one(w?.does, 400); return bot ? { name: bot.name, does: this.#with.does(bot.id), bot: bot.id } : { name: one(w?.name, 30), does }; });
+		const bots = named.map((w): Plan["team"][number] => { const bot = this.find(w?.name), does = one(w?.does, 400), model = one(w?.model, 80) || undefined, effort = one(w?.effort, 20) || undefined, runs = this.#with.runs && (model ?? effort) !== undefined ? { runs: { model, effort } } : {}; return bot ? { name: bot.name, does: this.#with.does(bot.id), bot: bot.id, ...runs } : { name: one(w?.name, 30), does, ...runs }; });
 		const strange = bots.find((b) => !b.bot && (!b.name || !b.does));
 		if (strange) return `There is no Bot "${strange.name}" yet. To have one made, say what it is there for.`;
 		if (bots.some((b) => b.bot === this.#with.chief)) return "You lead it, so you are not one of those who do it.";
 		if (new Set(bots.map((b) => b.name.toLowerCase())).size < bots.length) return "One of them is named twice.";
+		const cannot = bots.flatMap((b) => { const why = b.runs && this.#with.runs?.(b.bot, b.runs); return why ? [`${b.name}: ${why}`] : []; })[0];
+		if (cannot !== undefined) return cannot;
 		return { title: one(title, 80), what: String(what).trim().slice(0, 2_000), doneWhen: conditions, hours: hours ?? null, sites: [...new Set(open as string[])], repos: places, folders: [...new Set(wants.flatMap(({ is }) => "full" in is ? [is.full] : []))], team: bots };
 	}
 	/** The same, and whether its repositories can be uploaded to: better heard now than when the person is away. */
@@ -312,7 +320,7 @@ export class Team {
 					properties: {
 						title: string("A few words of the person's language."), what: string("What they want, with every condition they set, in their words."),
 						done_when: { type: "array", items: { type: "string" }, description: `Up to ${MOST_CONDITIONS} conditions, each one that can be checked.` },
-						team: { type: "array", items: { type: "object", required: ["name"], additionalProperties: false, properties: { name: string("Of a Bot there is, or a new one: its job, in a word if it can be."), does: string("Of a new one: what it is there for, also after this goal.") } }, description: "As few as it takes, without you. One of them checks and does not only make." },
+						team: { type: "array", items: { type: "object", required: ["name"], additionalProperties: false, properties: { name: string("Of a Bot there is, or a new one: its job, in a word if it can be."), does: string("Of a new one: what it is there for, also after this goal."), ...(this.#with.runs ? RUNS : {}) } }, description: "As few as it takes, without you. One of them checks and does not only make." },
 						hours: number("Only when they gave a time for it: how long you all go on without them. Then there is no limit to the tasks."),
 						sites: { type: "array", items: { type: "string" }, description: "What is read or loaded from again and again, such as registry.npmjs.org. After the yes these are not asked for." },
 						folders: { type: "array", items: { type: "string" }, description: "Folders of theirs, from ~ or /, that you all have to read in for it. After the yes these are open to all of you until it ends: do not ask for them one by one before." },
