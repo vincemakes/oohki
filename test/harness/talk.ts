@@ -1,7 +1,7 @@
 // Stands in for Claude Code as a Bot's model: speaks as version 2.1.303 was seen to speak with its output streamed and a server
 // of tools on the same pipe. It does what a line tells it to, `do: [step, …]`, or says what it heard. A step is {text} | {read} |
 // {write, content} | {run, loose?, net?, takes?} | {ours, input} | {search} | {fetch} | {tool} | {helper: [step, …]} |
-// {atOnce: [step, …]} | {wait: file} | {limit: words}, once, | {dies: code}; {says} is its last word. {site, at} is to fetch too: an
+// {atOnce: [step, …]} | {wait: file} | {limit: words, resets?}, once, | {dies: code}; {says} is its last word. {site, at} is to fetch too: an
 // address in two parts is one that the person did not write.
 import fs from "node:fs";
 import path from "node:path";
@@ -71,7 +71,7 @@ try {
 		else if (s["says"]) last = s["says"];
 		else if (s["wait"]) await until(s["wait"]);
 		else if (s["limit"] && fs.existsSync(at("limited"))) continue;
-		else if (s["limit"]) { fs.writeFileSync(at("limited"), ""); send({ type: "assistant", message: { content: [{ type: "text", text: s["limit"] }] }, error: "rate_limit" }); result({ is_error: true, result: s["limit"] }); await new Promise(() => {}); }
+		else if (s["limit"]) { fs.writeFileSync(at("limited"), ""); if (s["resets"]) send({ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: s["resets"], rateLimitType: "five_hour" }, session_id: id }); send({ type: "assistant", message: { content: [{ type: "text", text: s["limit"] }] }, error: "rate_limit" }); result({ is_error: true, result: s["limit"] }); await new Promise(() => {}); }
 		else if (s["dies"]) process.exit(s["dies"]);
 		else { const all = (s["atOnce"] ?? [s]) as Step[], tools = all.map((x) => use(x, null)); for (const [i, x] of all.entries()) await does(x, tools[i]!, null); }
 	}
