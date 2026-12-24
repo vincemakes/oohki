@@ -65,8 +65,8 @@ test("a Bot is found by the name it has, and only then by the one it had", async
 
 test("nobody is let go while others wait for them, or they for others", async () => {
 	const c = crew(); c.bots.say("writer", plan([give("Builder", plan([WAIT]))]));
-	const line = await until(() => c.bots.turns("builder")[0]?.steps.length && c.bots.turns("writer")[0]!.state === "done" ? c.bots.turns("builder")[0] : undefined); assert.equal(c.bots.dismiss("writer"), false); assert.equal(c.bots.dismiss("builder"), false);
-	await c.bots.stop("builder", line.id); await c.bots.quiet(); assert.equal(c.bots.dismiss("builder"), true); await c.bots.close();
+	const line = await until(() => c.bots.turns("builder")[0]?.steps.length && c.bots.turns("writer")[0]!.state === "done" ? c.bots.turns("builder")[0] : undefined); assert.equal(c.bots.dismiss("writer").length, 0); assert.equal(c.bots.dismiss("builder").length, 0);
+	await c.bots.stop("builder", line.id); await c.bots.quiet(); assert.equal(c.bots.dismiss("builder").length, 1); await c.bots.close();
 });
 
 test("without a team no Bot is offered any of it", async () => {

@@ -112,7 +112,7 @@ test("an address that the person gave to another Bot there is asked about, like 
 });
 
 test("what a Bot said there stays when it is let go, under its name", async () => {
-	const c = crew(); await post(c, "@Writer A slogan."); assert.equal(c.bots.dismiss("writer"), true); assert.deepEqual(chat(c), ["person to Writer: @Writer A slogan.", "Writer answer: did: @Writer A slogan."]); await post(c, "@Builder Hi."); assert.match(under(askedOf(c, "Builder")[0]!), /the person to Writer: .*Writer: did:/s); await c.bots.close();
+	const c = crew(); await post(c, "@Writer A slogan."); assert.equal(c.bots.dismiss("writer").length, 1); assert.deepEqual(chat(c), ["person to Writer: @Writer A slogan.", "Writer answer: did: @Writer A slogan."]); await post(c, "@Builder Hi."); assert.match(under(askedOf(c, "Builder")[0]!), /the person to Writer: .*Writer: did:/s); await c.bots.close();
 });
 
 test("a long line of the person's is cut with where the rest is; what is short comes whole", () => {

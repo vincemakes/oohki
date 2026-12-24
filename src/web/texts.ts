@@ -73,7 +73,13 @@ const en = {
 	keeps: "What it remembers", youSaid: (day: string) => `You said this ${day}`, onDay: (day: string) => `on ${day}`, keepsHow: "These are your own words. Change or drop one here, or just say so.",
 	change: "Change", changeIt: (quote: string) => `Change \u201c${quote}\u201d`, dropKept: "Drop", dropIt: (quote: string) => `Drop \u201c${quote}\u201d`, inYourWords: "In your words", save: "Save", keepsNone: "Nothing yet. Tell it something worth keeping, and it is kept here in your own words.",
 	runsOn: "Runs on", asOthers: "The same as the others",
-	letGo: "Let go", letGoSure: (name: string) => `Let ${name} go? Its conversation and its files are put aside, not deleted.`, letGoBusy: "It is at work. Stop it first.",
+	more: (of: string) => `More for ${of}`, edit: "Edit", rename: "Rename", delete: "Delete",
+	/** Before a Bot or a team goes. */
+	goes: {
+		sure: (name: string) => `Delete ${name}?`, do: "Delete",
+		bot: "Its conversation, its memory and its schedules go with it. The files are kept in Oohki\u2019s folder.", busy: "It is at work, or in a goal that is still open. End that first.",
+		team: (names: readonly string[]) => `${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)} go` : `${names[0]} goes`} with it, and so does all that was said there. The files are kept in Oohki\u2019s folder.`, teamBusy: "Somebody there is at work, or a goal is still open. End that first.",
+	},
 	yes: "Yes", no: "No",
 	asks: {
 		anySite: "Yes, to any site", anySiteWhy: "To any site is for all your Bots, until you change it in Settings.",

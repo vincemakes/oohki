@@ -210,8 +210,8 @@ export class Bots {
 	get chiefs(): string[] { return [...this.#teams.keys()]; }
 	/** The first. */
 	get team(): Team | undefined { return this.#teams.get(this.#options.team?.chief ?? ""); }
-	/** Who leads the team that a Bot is in, or was in when it was let go. */
-	chiefOf(bot: string): string { const team = (this.#bots.get(bot) ?? this.#gone(bot))?.team; return team !== undefined && this.#teams.has(team) ? team : this.#options.team?.chief ?? ""; }
+	/** Who leads the team that a Bot is in, or was in when it was let go. That chief may be gone as well. One that is there is never without. */
+	chiefOf(bot: string): string { const here = this.#bots.get(bot), team = (here ?? this.#gone(bot))?.team; return team !== undefined && (!here || this.#teams.has(team)) ? team : this.#options.team?.chief ?? ""; }
 	teamOf(bot: string): Team | undefined { return this.#teams.get(this.chiefOf(bot)); }
 	/** The one that has a goal. */
 	teamOn(goal: number): Team | undefined { const line = this.#lines.goal(goal)?.line; return line === undefined ? undefined : this.teamOf(this.#lines.get(line)!.bot); }
@@ -241,15 +241,22 @@ export class Bots {
 		return bot;
 	}
 
-	/** Let a Bot go. False while it is at work, or others wait for it or it for them, and for a chief. Its folder is put aside and not deleted,
-	 *  and its id is not given to another: the lines said to it are still stored under it. */
-	dismiss(id: string): boolean {
-		if (this.#busy.has(this.#bot(id).id) || this.#teams.has(id) || this.teamOf(id)?.needs(id)) return false;
-		this.times.leave(id);
+	/** Let a Bot go, and with a chief its whole team. Who went is returned: nobody while one of them is at work, or waits for another or for
+	 *  the end of a goal, and never the first chief. Their folders are put aside and not deleted, and no id is given to another: the lines
+	 *  said to them are still stored under it. */
+	dismiss(id: string): readonly string[] {
+		const leads = this.#teams.has(this.#bot(id).id), team = this.teamOf(id);
+		// The chief last. Should Oohki go down in between, nobody is left without one.
+		const its = leads ? [...this.#of(id).map((b) => b.id).filter((b) => b !== id), id] : [id];
+		if (id === this.#options.team?.chief || its.some((b) => this.#busy.has(b) || team?.needs(b))) return [];
 		fs.mkdirSync(path.join(this.#home, "dismissed"), { recursive: true });
-		fs.renameSync(path.join(this.#home, "bots", id), path.join(this.#home, "dismissed", id));
-		for (const map of [this.#bots, this.#memory, this.#reach, this.#hands, this.#sites]) map.delete(id);
-		return true;
+		for (const bot of its) {
+			this.times.leave(bot);
+			fs.renameSync(path.join(this.#home, "bots", bot), path.join(this.#home, "dismissed", bot));
+			for (const map of [this.#bots, this.#memory, this.#reach, this.#hands, this.#sites]) map.delete(bot);
+		}
+		this.#teams.delete(id);
+		return its;
 	}
 
 	/** Whether a new Bot may have this id. */

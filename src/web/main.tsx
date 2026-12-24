@@ -9,7 +9,8 @@ import { Icon } from "./icons.tsx";
 import { ALL, ask, inTeam, listen, look, moved, stand, start, watch, type Place } from "./live.ts";
 import { ChooseModel, RunsOn } from "./model.tsx";
 import { justNow, moodOf } from "./mood.ts";
-import { Panel } from "./panel.tsx";
+import { Delete } from "./more.tsx";
+import { Panel, type Tab } from "./panel.tsx";
 import { lastIn, lastOf, useSeen } from "./seen.ts";
 import { Services } from "./services.tsx";
 import { Settings } from "./settings.tsx";
@@ -37,9 +38,11 @@ const noRoomForSide = matchMedia("(max-width:860px)"), noRoomForPanel = matchMed
 
 function App(): ReactNode {
 	const known = useSyncExternalStore(watch, look), side = useBeside("oohki-side-hidden", noRoomForSide), panel = useBeside("oohki-panel-hidden", noRoomForPanel);
-	const [at, setAt] = useState<Place>(start), [dialog, setDialog] = useState<"settings" | "model" | "own" | "hire" | "team" | "services" | "skills" | null>(null);
-	/** The team that a form is about. None: a new one. */
+	const [at, setAt] = useState<Place>(start), [dialog, setDialog] = useState<"settings" | "model" | "own" | "hire" | "team" | "delete" | "services" | "skills" | null>(null);
+	/** The team that a form is about, or the Bot. None: a new one. */
 	const [about, setAbout] = useState<string>();
+	/** What is seen beside a Bot. Beside another one begins with its work. */
+	const [beside, setBeside] = useState<{ readonly bot: string; readonly tab: Tab }>();
 	const several = known.teams.length > 1, all = several && at.bot === ALL, chat = known.teams.map((x) => inTeam(known, x.id)).find((x) => x.place === at.bot), bot = chat?.bots[0] ?? known.bots.find((b) => b.id === at.bot) ?? known.bots[0];
 	const mine = bot && inTeam(known, bot.team), together = !!chat && chat.bots.length > 1, place = all ? ALL : together ? chat.place : bot?.id, seen = useSeen(place, all || !bot ? 0 : together ? lastIn(chat.chat) : lastOf(bot));
 	const own = !!bot?.model, choose = useCallback((): void => setDialog(own ? "own" : "model"), [own]), settings = useCallback((): void => setDialog("settings"), []), away = (): void => { if (side.over) side.show(false); if (panel.over) panel.show(false); };
@@ -61,12 +64,12 @@ function App(): ReactNode {
 	/** One that is gone has no conversation any more. */
 	goes.current = (id, line) => { if (known.bots.some((b) => b.id === id)) go(id, line); };
 	const asks = together && asksIn(mine), busy = together ? busyIn(mine) : 0, team = asks ? "needsYou" : known.link !== "open" ? "away" : busy ? "working" : "ready";
-	const form = (what: "hire" | "team", id?: string): void => { setAbout(id); setDialog(what); };
+	const form = (what: "hire" | "team" | "delete", id?: string): void => { setAbout(id); setDialog(what); };
 	/** Beside the three buttons of the window, above the conversation. In the column it would be under them: this area moves the window, and what is said last of a place holds. */
 	const unfold = !side.shown && <button className="tool unfold" aria-label={t.showSide} title={t.showSide} onClick={() => side.show(true)}><Icon name="column" /></button>;
 	return (
 		<div className={`app ${all ? "ink" : together ? several ? mine.bots[0]!.colour : "ink" : bot.colour}`}>
-			<Side known={known} at={place!} full={side.shown} over={side.over} seen={seen} go={go} hide={() => side.show(false)} hire={(id) => form("hire", id)} form={(id) => form("team", id)} settings={settings} />
+			<Side known={known} at={place!} full={side.shown} over={side.over} seen={seen} go={go} hide={() => side.show(false)} hire={(id) => form("hire", id)} form={(id) => form("team", id)} edit={(id) => { go(id); setBeside({ bot: id, tab: "who" }); panel.show(true); }} drop={(id) => form("delete", id)} settings={settings} />
 			{all && <main className="main">
 				<div className="band">{unfold}<div className="pill"><Lines known={known} size={24} /><b>{t.teams.all}</b><span className="stat" role="status"><i /><span>{standing(known, known.bots)}</span></span></div></div>
 				<Teams known={known} go={go} hire={(id) => form("hire", id)} />
@@ -86,13 +89,14 @@ function App(): ReactNode {
 				<Composer key={`to ${bot.id}`} id={bot.id} known={known} label={t.placeholder(bot.name)} send={(text) => ask("say", { bot: bot.id, text })} stop={under && (() => ask("stop", { bot: bot.id, line: under.id }))} peeker={!first && <Figure mood={mood} size={58} />}
 					beside={<RunsOn key={bot.id} known={known} now={bot.model ?? known.model} whose={bot.name} {...(bot === known.bots[0] && !own ? { means: t.model.all, whom: {} } : { means: t.model.only(bot.name), own, whom: { bot: bot.id } })} />} />
 			</main>}
-			{!all && !together && panel.shown && <Panel key={`of ${bot.id}`} known={mine} bot={bot} mood={mood} over={panel.over} go={go} choose={() => setDialog("own")} hide={() => panel.show(false)} />}
+			{!all && !together && panel.shown && <Panel key={`of ${bot.id}`} known={mine} bot={bot} mood={mood} over={panel.over} tab={beside?.bot === bot.id ? beside.tab : "work"} setTab={(tab) => setBeside({ bot: bot.id, tab })} go={go} choose={() => setDialog("own")} hide={() => panel.show(false)} />}
 			{(side.over && side.shown || !all && !together && panel.over && panel.shown) && <div className="scrim" onClick={away} />}
 			{dialog === "settings" && <Settings known={known} choose={() => setDialog("model")} services={() => setDialog("services")} skills={() => setDialog("skills")} close={() => setDialog((now) => now === "settings" ? null : now)} />}
 			{dialog === "skills" && <Skills known={known} close={() => setDialog(null)} />}
 			{dialog === "services" && <Services known={known} close={() => setDialog(null)} />}
 			{(dialog === "model" || dialog === "own") && <ChooseModel known={known} bot={dialog === "own" ? bot : undefined} close={() => setDialog(null)} />}
 			{dialog === "hire" && about && <Hire team={about} bots={inTeam(known, about).bots} close={() => setDialog(null)} hired={go} />}
+			{dialog === "delete" && about && <Delete known={known} id={about} close={() => setDialog(null)} />}
 			{dialog === "team" && <TeamForm known={known} team={about === undefined ? undefined : inTeam(known, about)} close={() => setDialog(null)} made={go} />}
 		</div>
 	);

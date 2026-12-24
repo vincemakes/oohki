@@ -64,8 +64,16 @@ test("of a task that stands still, and of one that had ended when Oohki went dow
 	await d.bots.quiet(); assert.equal(d.bots.turns("cook")[0]!.state, "failed"); d.bots.look(); d.clock.now += 6 * 60_000; d.bots.look(); await until(() => told().length === 2); assert.match(told()[1]!, /which you gave to Cook, stands still since .*: it could not go on: its model service cannot be reached\./); await d.bots.quiet(); assert.equal(d.bots.turns("chief").length, 0); await d.bots.close();
 });
 
-test("a chief is not let go, one that was let go still belongs where it was, and its name says so", async () => {
-	const c = two(); await post(c, "@Cook Soup.", "juno"); assert.deepEqual(["chief", "juno"].map((b) => c.bots.dismiss(b)), [false, false]); assert.equal(c.bots.dismiss("cook"), true); assert.deepEqual([c.bots.chiefOf("cook"), c.bots.nameOf("cook")], ["juno", "Cook"]); assert.equal(chat(c, "juno").length, 2); await c.bots.close();
+test("one that was let go still belongs where it was, and its name says so", async () => {
+	const c = two(); await post(c, "@Cook Soup.", "juno"); assert.deepEqual(c.bots.dismiss("cook"), ["cook"]); assert.deepEqual([c.bots.chiefOf("cook"), c.bots.nameOf("cook")], ["juno", "Cook"]); assert.equal(chat(c, "juno").length, 2); await c.bots.close();
+});
+
+test("with its chief a team goes, all of it or nobody: not while one is at work or a goal is open, and never the first", async () => {
+	const c = two(), there = () => c.bots.list().map((b) => b.id).sort(), all = there(); assert.deepEqual(c.bots.dismiss("chief"), []); const busy = c.bots.say("cook", plan([WAIT])); await until(() => c.bots.turns("cook")[0]?.steps.length); assert.deepEqual(c.bots.dismiss("juno"), [], "one of them is at work"); await c.bots.stop("cook", busy); await c.bots.quiet();
+	c.bots.say("juno", plan([begin({ team: [{ name: "Cook" }] })])); await c.yes("juno"); await c.bots.quiet(); const goal = c.bots.teamOf("juno")!.goals()[0]!; assert.equal(goal.state, "open"); assert.deepEqual([c.bots.dismiss("juno"), c.bots.dismiss("cook")], [[], []], "a goal is open"); assert.deepEqual(there(), all, "nobody has gone"); c.bots.teamOf("juno")!.stop(goal.id); await c.bots.quiet();
+	await post(c, "Soup.", "juno"); const gone = c.bots.dismiss("juno"); assert.deepEqual([gone.length, gone.at(-1)], [3, "juno"]); assert.deepEqual([c.bots.chiefs, there()], [["chief"], all.filter((b) => !gone.includes(b))]); assert.ok(gone.every((b) => fs.existsSync(path.join(c.home, "dismissed", b, "bot.json")) && !c.bots.isFree(b)));
+	assert.deepEqual([c.bots.chiefOf("cook"), c.bots.teamOf("cook"), c.bots.teamOn(goal.id)], ["juno", undefined, undefined], "what they left is not the first team's"); await post(c, "Good morning."); await c.bots.close();
+	const d = crew({ home: c.home }); assert.deepEqual([d.bots.chiefs, chat(d, "chief")], [["chief"], ["person said", "chief answer"]]); assert.equal(d.bots.team!.goals().length, 0); await d.bots.close();
 });
 
 test("what is there from before there were several teams is the first one's", async () => {

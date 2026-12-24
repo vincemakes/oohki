@@ -117,9 +117,9 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		halt: ({ bot, work }) => ({ ok: works.stop(to(bot), number(work)) }),
 		show: ({ bot, work }) => ({ ok: oohki.showWork(to(bot), number(work)) }),
 		dismiss: ({ bot }) => {
-			const who = to(text(bot)), ok = !works.of(who).length && bots.dismiss(who);
-			if (ok) for (const l of live) l.send({ type: "left", bot: who });
-			return { ok };
+			const gone = oohki.dismiss(to(text(bot)));
+			for (const l of live) for (const id of gone) l.send({ type: "left", bot: id });
+			return { ok: gone.length > 0 };
 		},
 		callOff: ({ goal }) => ({ ok: bots.teamOn(number(goal))?.stop(number(goal)) ?? false }),
 		further: ({ goal }) => ({ ok: bots.teamOn(number(goal))?.further(number(goal)) ?? false }),

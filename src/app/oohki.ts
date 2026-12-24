@@ -166,6 +166,11 @@ export class Oohki {
 		this.#changed(id);
 		return this.who(id);
 	}
+	/** With a chief its whole team goes. Who went, the chief last: nobody while one of them is at work. */
+	dismiss(id: string): readonly string[] {
+		const its = this.#leads(id) ? this.faces().filter((f) => f.team === id).map((f) => f.id) : [id];
+		return its.some((bot) => this.works.of(bot).length) ? [] : this.bots.dismiss(id);
+	}
 	#idFor(name: string): string {
 		const plain = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30) || "bot";
 		let id = plain;
