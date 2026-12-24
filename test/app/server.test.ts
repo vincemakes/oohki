@@ -126,7 +126,7 @@ test("a step names its file as the person would; an opened folder can be closed 
 	const calls = [{ tool: "read_file", input: { path: dir } }, { tool: "read_file", input: { path: path.join(dir, "a.txt") } }, { tool: "write_file", input: { path: "sum.txt", content: "12" } }]; let n = 0;
 	const a = await connected(() => calls[n++] ?? "ok", { person, reveal: (p) => { shown.push(p); } }), p = await a.page(), { id } = await a.ask("say", { text: "add up" });
 	const card = await until(() => p.turns.get(id)?.steps.find((s) => s.card)); assert.deepEqual([card.place, card.folder], ["~/Bills", "~/Bills"]); await a.ask("answer", { card: card.card!, yes: true }); const done = await ended(p, id);
-	assert.deepEqual(done.steps.map((s) => s.place), ["~/Bills", "~/Bills/a.txt", "sum.txt"]); assert.deepEqual(done.steps.map((s) => s.folder), ["~/Bills", undefined, undefined], "where they said yes to it");
+	assert.deepEqual(done.steps.map((s) => s.place), ["~/Bills", "~/Bills/a.txt", "sum.txt"]); assert.ok(done.steps.every((s) => s.folder === undefined), "what is open is told by the Bot, not by a step");
 	assert.equal((await a.ask("close", { line: id, folder: "~/Bills" })).ok, true); await until(() => p.events.findLast((e) => e.type === "holds")?.holds.open.length === 0); assert.deepEqual(a.oohki.bots.opened("oohki"), []); assert.equal((await a.ask("close", { line: id, folder: "~/Bills" })).ok, false);
 	assert.equal((await a.ask("files", {})).ok, true); assert.deepEqual(shown, [a.oohki.bots.filesOf("oohki")]); await a.close();
 });

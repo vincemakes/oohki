@@ -268,7 +268,7 @@ export class Oohki {
 	}
 
 	/** What a step would touch, in the person's words for it. */
-	#places(bot: string, { tool, input, state, agreed }: Turn["steps"][number]): Partial<PageStep> {
+	#places(bot: string, { tool, input, state }: Turn["steps"][number]): Partial<PageStep> {
 		if (tool === "read_page" && typeof input["url"] === "string") {
 			const site = siteOf(input["url"]);
 			return { place: input["url"].replace(/^https?:\/\//i, ""), ...(site ? { site } : {}) };
@@ -283,21 +283,18 @@ export class Oohki {
 		const changes = tool === "run" && Array.isArray(input["changes"]) ? input["changes"].map((p) => this.bots.place(bot, String(p)).shown) : [];
 		if (changes.length) return { changes };
 		if (!PLACED.has(tool) || typeof input["path"] !== "string") return {};
-		const { full, shown, folder } = this.bots.place(bot, input["path"]), opens = (tool === "read_file" && (state === "waiting" || agreed)) || (tool === "open_folder" && (state === "waiting" || state === "done"));
+		const { full, shown, folder } = this.bots.place(bot, input["path"]), opens = state === "waiting" && (tool === "read_file" || tool === "open_folder");
 		return { place: shown, ...(opens ? { folder } : {}), ...(tool === "write_file" && state === "waiting" && fs.existsSync(full) ? { replaces: true } : {}) };
 	}
 
 	show(bot: string, turn: Turn): PageTurn {
 		const told = turn.news === undefined ? undefined : this.works.get(Number(/^work (\d+)$/.exec(turn.news)?.[1]));
 		// What the Bot is told is written for a Bot. The person sees the work itself.
-		/** Several calls may have waited for one folder. It is opened once. */
-		const opened = new Set<string>();
 		return { ...turn, ...(told ? { said: told.title, work: this.#work(told) } : turn.news === undefined ? {} : this.#together(turn.news)), steps: turn.steps.map((step): PageStep => {
 			const change = step.execution ? this.bots.memoryChange(step.execution) : undefined;
-			const { folder, ...places } = this.#places(bot, step);
 			const about = step.state === "waiting" ? this.bots.fact(bot, Number(step.input["fact"] ?? step.input["replaces"]))?.quote : undefined;
 			return {
-				...step, ...(about ? { concerns: about } : {}), ...places, ...(folder !== undefined && (step.state === "waiting" || !opened.has(folder)) && opened.add(folder) ? { folder } : {}), ...this.#aim(step),
+				...step, ...(about ? { concerns: about } : {}), ...this.#places(bot, step), ...this.#aim(step),
 				...(change && step.state === "done" ? { memory: { undone: change.undone, undoable: change.undoable, ...(change.added ? { added: change.added.quote + (change.added.note ? ` (${change.added.note})` : "") } : {}), ...(change.removed ? { removed: change.removed.quote } : {}) } } : {}),
 			};
 		}) };

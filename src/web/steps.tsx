@@ -1,0 +1,48 @@
+// What a Bot did for a line, step by step.
+import { Fragment, type ReactNode } from "react";
+import type { PageStep, PageTurn } from "../app/api.ts";
+import { Icon, type IconName } from "./icons.tsx";
+import { bare, says, str } from "./said.ts";
+import { t } from "./texts.ts";
+
+const ICON: Readonly<Record<string, IconName>> = { read_file: "file", write_file: "change", edit_file: "change", open_folder: "folder", run: "run", read_page: "web", recall: "back", remember: "keep", forget: "keep", hand_over: "give", give_task: "give", begin_goal: "aim", end_goal: "aim", hire_bot: "plus", search_web: "web", reach: "web", helper: "give" };
+/** Those that show nothing more than their one line says. */
+const PLAIN = new Set(["remember", "forget", "recall", "read_file"]);
+
+/** What a tool was given, as far as one wants to read it. */
+export function What({ tool, input }: { readonly tool: string; readonly input: PageStep["input"] }): ReactNode {
+	const edits = tool === "edit_file" && Array.isArray(input["edits"]) ? input["edits"] as { oldText?: unknown; newText?: unknown }[] : undefined;
+	if (edits) return edits.map((e, i) => <pre key={i}><del>{str(e?.oldText)}</del>{"\n"}<ins>{str(e?.newText)}</ins></pre>);
+	return <pre>{tool === "write_file" ? str(input["content"]) : tool === "run" ? str(input["command"]) : tool === "read_page" ? str(input["url"]) : tool === "hand_over" || tool === "helper" ? str(input["task"]) : tool === "reach" ? str(input["host"]) : tool === "search_web" ? str(input["query"]) : tool === "give_task" ? str(input["task"]) : tool === "hire_bot" ? str(input["does"]) : JSON.stringify(input, null, 2)}</pre>;
+}
+
+/** One line, and behind it what came of the step. */
+export function OneStep({ step, waits = false }: { readonly step: PageStep; readonly waits?: boolean }): ReactNode {
+	const { tool, input, state, result } = step, line = <><Icon name={ICON[tool] ?? "more"} /><span>{says(step, { waits })}</span></>, given = !PLAIN.has(tool) && !(tool === "read_page" && result);
+	return result || given ? <details className={`step ${state}`}><summary>{line}</summary>{given && <What tool={tool} input={input} />}{result && <pre>{result}</pre>}</details> : <div className={`step ${state}`}>{line}</div>;
+}
+
+/** From so many steps in a row that went well and ask for nothing, one line says them all. */
+const MANY = 3;
+const isQuiet = (s: PageStep): boolean => s.state === "done" && !!t.many[s.tool];
+/** Steps that can stand in one line. What was said on the way begins a new one: it belongs before what followed. */
+export function together(steps: readonly PageStep[], isSaid: (s: PageStep) => boolean): PageStep[][] {
+	const all: PageStep[][] = [];
+	for (const s of steps) { const last = all.at(-1); if (last && !isSaid(s) && isQuiet(s) && isQuiet(last[0]!)) last.push(s); else all.push([s]); }
+	return all;
+}
+function inShort(steps: readonly PageStep[]): string {
+	const things = new Map<string, Set<string | number>>();
+	for (const s of steps) { const seen = things.get(s.tool) ?? new Set(); seen.add(s.place ?? s.id); things.set(s.tool, seen); }
+	// The folder that was looked into on the way to its files is not one of them.
+	const files = (seen: Set<string | number>): number => [...seen].filter((p) => ![...seen].some((q) => String(q).startsWith(`${p}/`))).length;
+	const said = [...things].map(([tool, seen]) => t.many[tool]!(tool === "read_file" ? files(seen) : seen.size)).join(", ");
+	return said[0]!.toUpperCase() + said.slice(1);
+}
+/** `one`: how a step is drawn. */
+export const Some = ({ steps, one }: { readonly steps: readonly PageStep[]; readonly one: (s: PageStep) => ReactNode }): ReactNode => steps.length < MANY ? steps.map(one) : <details className="step"><summary><Icon name="more" /><span>{inShort(steps)}</span></summary><div className="all">{steps.map(one)}</div></details>;
+
+/** All of them, with what the Bot said between them. */
+export function Steps({ turn }: { readonly turn: PageTurn }): ReactNode {
+	return <div className="steps">{together(turn.steps, (s) => !!s.before).map((some) => <Fragment key={some[0]!.id}>{some[0]!.before && <p>{bare(some[0]!.before)}</p>}<Some steps={some} one={(s) => <OneStep key={s.id} step={s} waits={turn.state === "waiting"} />} /></Fragment>)}</div>;
+}

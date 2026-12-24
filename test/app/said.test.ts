@@ -1,0 +1,24 @@
+// What is said of a line and its steps, without a page.
+import test from "node:test";
+import assert from "node:assert/strict";
+import type { PageStep } from "../../src/app/api.ts";
+import { isLong, isTold, says, staysBefore } from "../../src/web/said.ts";
+import { t } from "../../src/web/texts.ts";
+
+const step = (tool: string, state: PageStep["state"], more: Partial<PageStep> = {}): PageStep => ({ id: 1, tool, input: {}, state, ...more });
+const place = "~/Bills/a.txt", A_LOT = "The mill is cheaper. ".repeat(9);
+
+test("a step says what has happened, and never that something was done which was not", () => {
+	const read = (state: PageStep["state"], waits = false): string => says(step("read_file", state, { place }), { waits });
+	assert.deepEqual([read("done"), read("running"), read("running", true), read("waiting")], ["Read ~/Bills/a.txt", "Reading ~/Bills/a.txt", "Will read ~/Bills/a.txt", "Wants to read ~/Bills/a.txt"]);
+	assert.deepEqual([read("refused"), read("failed"), read("stopped")], ["Did not read ~/Bills/a.txt. You said no", "Tried to read ~/Bills/a.txt. Did not work", "Did not finish reading ~/Bills/a.txt"]); assert.match(read("unknown"), /^Tried to read .* Nobody knows/);
+	assert.equal(says(step("run", "stopped", { input: { command: "sleep 30\necho x" } })), "Did not finish running sleep 30"); assert.equal(says(step("hand_over", "refused", { place: "Write it" })), "Did not hand over “Write it”. You said no"); assert.equal(says(step("unheard_of", "done")), "Used unheard_of");
+	for (const tool of Object.keys(t.did)) for (const state of ["done", "running", "waiting", "refused", "failed", "stopped", "unknown"] as const) assert.match(says(step(tool, state, { place: "it" })), /^[A-Z][^]*it/, `${tool} ${state}`);
+});
+
+test("the conversation holds what asks, what has come of it, and what may be the answer", () => {
+	for (const s of [step("read_file", "waiting", { card: "c" }), step("write_file", "done", { place }), step("remember", "done", { memory: { undone: false, undoable: true, added: "x" } }), step("hand_over", "done"), step("run", "unknown"), step("run", "done", { changes: ["~/Bills"] })]) assert.equal(isTold(s), true, `${s.tool} ${s.state}`);
+	for (const s of [step("read_file", "done", { place }), step("run", "failed"), step("write_file", "refused"), step("read_page", "running"), step("recall", "done")]) assert.equal(isTold(s), false, `${s.tool} ${s.state}`);
+	assert.deepEqual([staysBefore(step("run", "done", { before: "Let me add that up." })), staysBefore(step("write_file", "done", { before: "I'll write it down." })), staysBefore(step("run", "done")), staysBefore(step("run", "done", { before: A_LOT })), staysBefore(step("remember", "done", { before: "It is the mill." })), staysBefore(step("run", "waiting", { card: "c", before: "I need this." }))], [false, false, false, true, true, false], "what is said does not go away again with a yes");
+	assert.equal(isLong("One line."), false); assert.equal(isLong("One line.\n\nAnd another."), true); assert.equal(isLong("\u6211".repeat(60)), true, "sixty letters of this kind are a paragraph"); assert.equal(isLong("\u6211".repeat(30)), false);
+});

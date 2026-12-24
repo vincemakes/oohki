@@ -87,6 +87,7 @@ div.step, .step summary { display:flex; align-items:flex-start; gap:8px; } .step
 details[open] > summary > .icon:has(path[d="M9 6l6 6-6 6"]) { transform:rotate(90deg); }
 pre { font:12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space:pre-wrap; overflow-wrap:anywhere; max-height:240px; overflow:auto; }
 pre del { color:var(--mute); } pre ins { text-decoration:none; font-weight:600; }
+.steps { display:flex; flex-direction:column; gap:7px; margin:0 0 10px 17px; padding:2px 0 2px 14px; border-left:1px solid var(--line); min-width:0; } .steps p { font-size:13px; color:var(--ink2); overflow-wrap:anywhere; }
 .step pre { margin:7px 0 7px 24px; background:var(--soft); border-radius:10px; padding:9px 12px; }
 
 
@@ -102,8 +103,7 @@ pre del { color:var(--mute); } pre ins { text-decoration:none; font-weight:600; 
 .btn { height:32px; padding:0 14px; border-radius:999px; border:1px solid var(--line); background:transparent; font-size:13px; font-weight:500; white-space:nowrap; flex:none; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
 .btn:hover { border-color:var(--mute); } .btn:disabled { opacity:.45; }
 .btn.acc { background:var(--pc); color:var(--on); border-color:var(--pc); } .btn.acc:hover { filter:brightness(1.06); }
-.beside { display:flex; align-items:flex-start; gap:10px; max-width:100%; } .beside .step { min-width:0; }
-.step .btn, .sys .btn, .item .btn, .beside .btn { height:24px; margin:-2px 0; padding:0 10px; font-size:12px; }
+.step .btn, .sys .btn, .item .btn { height:24px; margin:-2px 0; padding:0 10px; font-size:12px; }
 
 .composer { width:100%; max-width:796px; margin:0 auto; padding:0 28px; flex:none; position:relative; }
 .peeker { position:absolute; right:56px; bottom:100%; line-height:0; pointer-events:none; }
