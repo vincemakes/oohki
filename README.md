@@ -51,6 +51,10 @@ and which Bots work on it. After your yes they give each other tasks, tell each 
 themselves, for up to 24 tasks; then it waits for you. You see who is on what, and can stop it at any time. What needs
 your yes otherwise still does. Several Bots use more of your model or your plan than one.
 
+With several Bots there is a team chat. What you say there goes to the Bots you name with @, or to the chief, and only they
+answer. You see there what they give each other, what came of it, and what waits for your yes. A Bot reads what was said
+meanwhile when you next name it, so following along costs nothing. What you say to a Bot alone stays between you two.
+
 Models with a key cost money. In the settings you say how much may be spent in a day and in a month, for all Bots together;
 at first that is $5 and $50. Oohki looks at it before every request, and at the limit your line waits until you allow more.
 It counts with the prices the services list, so your bill can differ a little, and what is under way when the limit is
