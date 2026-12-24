@@ -37,6 +37,11 @@ export function when(at: number): string {
 	const d = new Date(at), ago = daysAgo(d);
 	return `${ago === 0 ? t.today : ago === 1 ? t.yesterday : ago === -1 ? t.tomorrow : d.toLocaleDateString(t.lang, { day: "numeric", month: "long", ...(ago > 300 ? { year: "numeric" } : {}) })} ${clock(d)}`;
 }
+/** "today", or the date, for a day as it is written down: "2026-12-24". */
+export function dayOf(written: string): string {
+	const [y, m, d] = written.split("-").map(Number) as [number, number, number], day = new Date(y, m - 1, d), ago = daysAgo(day);
+	return ago === 0 ? t.today.toLowerCase() : ago === 1 ? t.yesterday.toLowerCase() : t.onDay(day.toLocaleDateString(t.lang, { day: "numeric", month: "long", ...(ago > 300 ? { year: "numeric" } : {}) }));
+}
 /** How long something took. */
 export const lasted = (ms: number): string => { const m = Math.round(ms / 60_000); return m < 1 ? t.seconds(Math.max(1, Math.round(ms / 1000))) : m < 60 ? t.minutes(m) : t.hours(Math.floor(m / 60), m % 60); };
 /** For the end of a row: as short as can be. */

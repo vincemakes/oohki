@@ -193,7 +193,7 @@ export class Oohki {
 	#chosen(bot: string): Chosen | undefined { return this.#settings.models?.[bot] ?? this.#settings.model; }
 
 	holds(bot: string): PageHolds {
-		return { kept: this.bots.facts(bot).map(({ n, quote, note }) => ({ n, quote, ...(note ? { note } : {}) })), open: this.bots.opened(bot).map((d) => this.bots.place(bot, d).shown), sites: this.bots.sites(bot), times: this.#times(bot) };
+		return { kept: this.bots.facts(bot).map(({ n, quote, note, said }) => ({ n, quote, ...(note ? { note } : {}), said })), open: this.bots.opened(bot).map((d) => this.bots.place(bot, d).shown), sites: this.bots.sites(bot), times: this.#times(bot) };
 	}
 
 	#times(bot: string): PageTime[] {
@@ -398,7 +398,7 @@ export class Oohki {
 	}
 	#goal(g: Goal): PageGoal {
 		const { id, title, what, doneWhen, state, line, at, most, until, endedAt } = g, tasks = this.#team.tasksFor(id);
-		return { id, title, what, doneWhen, state, line, at, most, until, ...(endedAt === null ? {} : { endedAt }), rests: this.#team.rests(g), used: tasks.length, team: g.team, tasks: tasks.map((t) => this.#task(t)) };
+		return { id, title, what, doneWhen, state, line, at, most, until, ...(endedAt === null ? {} : { endedAt }), rests: this.#team.rests(g), used: tasks.length, team: g.team, folders: g.folders.map((f) => this.bots.place(CHIEF.id, f).shown), sites: g.sites, repos: g.repos, tasks: tasks.map((t) => this.#task(t)) };
 	}
 	goals(): PageGoal[] { const all = this.#team.goals(), over = all.filter((g) => g.state !== "open").slice(-ENDED); return all.filter((g) => g.state === "open" || over.includes(g)).map((g) => this.#goal(g)); }
 	/** Newest `limit` of what is in the team chat, or those before one of it. */

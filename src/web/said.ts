@@ -17,11 +17,12 @@ export const str = (v: unknown): string => typeof v === "string" ? plain(v) : v 
 
 const small = (words: string): string => words[0]!.toLowerCase() + words.slice(1);
 const NAMED = new Set(["hand_over", "begin_goal", "end_goal", "recall", "remember", "forget"]);
-/** One step in one line. `waits`: the person is asked about another one first. `short`: a file by its name, a page by its site. */
-export function says({ tool, input, state, unanswered, place, site, memory, concerns }: PageStep, { waits = false, short = false } = {}): string {
+/** One step in one line. `waits`: the person is asked about another one first. `short`: a file by its name, a page by its site. `asked`: only what it was to do. */
+export function says({ tool, input, state, unanswered, place, site, memory, concerns }: PageStep, { waits = false, short = false, asked = false } = {}): string {
 	const words = t.did[tool], [done, todo, doing] = words ?? t.did["use_tool"]!;
 	const all = place === undefined ? str(memory?.added ?? memory?.removed ?? input["quote"] ?? concerns ?? input["query"] ?? input["command"]).split("\n")[0]! : plain(place), brief = !short ? all : tool === "run" ? called(str(input["command"])) : site !== undefined ? plain(site) : /^((read|write|edit)_file|try_page)$/.test(tool) ? all.split("/").findLast(Boolean) ?? all : all;
 	const kept = short ? cut(brief, BRIEF - wide(doing) - 1) : brief, what = !words ? tool : NAMED.has(tool) ? `\u201c${kept}\u201d` : kept;
+	if (asked) return `${todo} ${what}`;
 	return state === "done" ? `${done} ${what}` : state === "running" && !waits ? `${doing} ${what}` : t.step[state === "running" ? "next" : unanswered ? "unanswered" : state](`${small(todo)} ${what}`, `${small(doing)} ${what}`);
 }
 

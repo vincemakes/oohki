@@ -37,11 +37,10 @@ export function Timed({ step, card, bot, name }: { readonly step: PageStep; read
 }
 
 const LIVE = new Set<PageTime["runs"][number]["state"]>(["queued", "working", "waiting", "failed"]);
-/** All it does at a set time. Nothing at all when there is nothing. */
+/** All it does at a set time, for the list of what comes next. Nothing at all when there is nothing. */
 export function Times({ bot: { id: bot, holds: { times } }, go }: { readonly bot: PageBot; readonly go: (bot: string, line?: number) => void }): ReactNode {
 	const s = t.times;
 	return times.length > 0 && <>
-		<h3>{s.title}<small>{times.length}</small></h3>
 		{times.map(({ id, title, task, paused, chat, next, runs, ...at }) => {
 			const set = (what: "run" | "on" | "pause" | "remove") => () => ask("time", { bot, id, what });
 			return (
