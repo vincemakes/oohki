@@ -61,6 +61,10 @@ under "Name and look". It is the program as you installed it, signed in by you; 
 keeps its role, its memory and its cards. It counts against your plan, and when that has reached its limit the Bot stops
 and says so.
 
+In the settings you can connect services that speak the [Model Context Protocol](https://modelcontextprotocol.io), by
+their address or as a program on your computer: issues, notes, a calendar. All your Bots can use them then. What only reads
+there, by the service's own word, they use without asking; anything else gets a card each time.
+
 For something larger, tell the chief what you want to reach. It puts a goal to you: how one can tell that it is reached,
 and which Bots work on it. After your yes they give each other tasks, tell each other what came of them, and go on by
 themselves, for up to 24 tasks; then it waits for you. You see who is on what, and can stop it at any time. What needs

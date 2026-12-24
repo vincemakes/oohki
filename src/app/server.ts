@@ -5,6 +5,7 @@ import http from "node:http";
 import path from "node:path";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { LONGEST, MOST_DOLLARS, MOST_GB, type Answers, type Colour, type LiveEvent, type PageTurn, type Requests } from "./api.ts";
+import { ServiceError } from "./link.ts";
 import { ModelError } from "./models.ts";
 import { NotABotError, type Oohki } from "./oohki.ts";
 
@@ -78,6 +79,11 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			return { ok: true };
 		},
 		room: ({ memory, disk }) => { oohki.allow({ memory: gigabytes(memory), disk: gigabytes(disk) }); return { ok: true }; },
+		addService: ({ name, address, key, command, secrets }) => oohki.services.add({ name: text(name), address: maybe(address), key: maybe(key), command: maybe(command), secrets: maybe(secrets) }),
+		signIn: async ({ id }) => ({ ok: await oohki.services.signIn(text(id)) }),
+		turnService: async ({ id, on }) => ({ ok: await oohki.services.turn(text(id), sure(on)) }),
+		removeService: async ({ id }) => ({ ok: await oohki.services.remove(text(id)) }),
+		checkServices: async () => { await oohki.services.check(); return { ok: true }; },
 		older: ({ bot, before }) => oohki.page(to(bot), PAGE, number(before)),
 		find: ({ text: t }) => ({ found: oohki.find(text(t), FOUND) }),
 		hire: ({ name, does, colour }) => { return { id: oohki.hire({ name: text(name), does: text(does), colour: text(colour) as Colour }).id }; },
@@ -123,7 +129,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			const goals = oohki.goals();
 			this.#goals = JSON.stringify(goals);
 			this.#posted = bots.posts({ limit: 1 })[0]?.id ?? 0;
-			this.send({ type: "state", bots: all, chat: oohki.chat(PAGE), goals, model: oohki.model, money: oohki.money, room: oohki.room.page, sources: oohki.sources, keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined });
+			this.send({ type: "state", bots: all, chat: oohki.chat(PAGE), goals, model: oohki.model, money: oohki.money, room: oohki.room.page, services: oohki.services.page, sources: oohki.sources, keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined });
 		}
 		/** Said again only when it is not what was said last. */
 		holds(bot: string): void {
@@ -182,7 +188,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		}
 		end(): void { if (this.#timer) clearTimeout(this.#timer); this.#res.end(); }
 	}
-	const unwatch = [bots.watch((line) => { for (const l of live) l.changed(line); }), works.watch((w) => { for (const l of live) l.works(w.bot); }), oohki.watchHired((bot) => { for (const l of live) l.send({ type: "bot", bot }); }), oohki.spending.watch(() => { for (const l of live) l.spent(); }), oohki.room.watch(() => { for (const l of live) l.send({ type: "room", room: oohki.room.page }); })];
+	const unwatch = [bots.watch((line) => { for (const l of live) l.changed(line); }), works.watch((w) => { for (const l of live) l.works(w.bot); }), oohki.watchHired((bot) => { for (const l of live) l.send({ type: "bot", bot }); }), oohki.spending.watch(() => { for (const l of live) l.spent(); }), oohki.room.watch(() => { for (const l of live) l.send({ type: "room", room: oohki.room.page }); }), oohki.services.watch(() => { for (const l of live) l.send({ type: "services", services: oohki.services.page }); })];
 
 	const answer = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
 		const own = `127.0.0.1:${(server.address() as { port: number }).port}`, hosts = [own, own.replace("127.0.0.1", "localhost")];
@@ -230,7 +236,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 
 	const server = http.createServer((req, res) => {
 		answer(req, res).catch((e: unknown) => {
-			const { status, code } = e instanceof Refused ? e : e instanceof ModelError ? { status: 422, code: e.code } : e instanceof NotABotError ? { status: 400, code: "bad_request" } : { status: 500, code: "internal" };
+			const { status, code } = e instanceof Refused ? e : e instanceof ModelError || e instanceof ServiceError ? { status: 422, code: e.code } : e instanceof NotABotError ? { status: 400, code: "bad_request" } : { status: 500, code: "internal" };
 			if (status === 500) console.error(e);
 			if (res.headersSent) { res.end(); return; }
 			// What is left of a refused upload is not read.

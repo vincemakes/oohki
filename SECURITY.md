@@ -43,6 +43,9 @@ understood. You are credited with the finding unless you prefer otherwise.
 - **Bots that work together** doing more than was agreed to: a goal begun without a yes, more tasks than its bound, a task
   from another Bot taken for your word, or a Bot getting at another's folder or memory
   ([ADR-0008](docs/adrs/0008-bots-work-on-a-goal-together.md)).
+- **A connected service** being told more than its own key, one of its tools that did not say it only reads being used
+  without a yes, or a Bot connecting a service itself
+  ([ADR-0018](docs/adrs/0018-services-through-two-small-tools.md)).
 - **Text the Bot has read** leading to one of the above.
 
 ## What is out of scope

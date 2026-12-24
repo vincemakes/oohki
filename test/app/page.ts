@@ -62,7 +62,7 @@ export interface App { oohki: Oohki; served: Served; home: string; keys: Keys; a
 const NOBODY = { env: { PATH: "/nowhere", SHELL: "/usr/bin/false" } };
 /** No program to hand work to or to run on, unless a test brings a stand-in: the one on this computer is the owner's.
  *  `assets`: a built page, for a real browser. Without it the files hold only their names. */
-export async function app({ home = newHome(), keys = new KeysUntilExit(), assets = "", port = 0, ...more }: { home?: string; keys?: Keys; assets?: string; port?: number } & Pick<ConstructorParameters<typeof Oohki>[0], "person" | "reveal" | "hosts" | "harnesses" | "claude" | "now" | "stage" | "github" | "openers"> = {}): Promise<App> {
+export async function app({ home = newHome(), keys = new KeysUntilExit(), assets = "", port = 0, ...more }: { home?: string; keys?: Keys; assets?: string; port?: number } & Pick<ConstructorParameters<typeof Oohki>[0], "person" | "reveal" | "hosts" | "harnesses" | "claude" | "now" | "stage" | "github" | "openers" | "patience"> = {}): Promise<App> {
 	if (!assets) { assets = path.join(home, "assets"); fs.mkdirSync(assets, { recursive: true }); for (const f of ["index.html", "app.js", "app.css"]) fs.writeFileSync(path.join(assets, f), `the ${f}`); }
 	const oohki = new Oohki({ home: path.join(home, "oohki"), keys, harnesses: [], claude: null, github: NOBODY, ...more }), served = await serve({ oohki, assets, port });
 	oohki.start();

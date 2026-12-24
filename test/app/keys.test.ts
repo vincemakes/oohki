@@ -66,6 +66,10 @@ test("the Mac's keychain: a key comes back as it was, a new one replaces it, no 
 	const seen: string[] = []; let on = true; const look = (async () => { while (on) seen.push(await new Promise<string>((r) => execFile("ps", ["-axwwo", "args"], { maxBuffer: 1 << 26 }, (_, o) => r(o)))); })();
 	for (const k of [KEY, odd, KEY]) { await keys.set("openai", k); assert.equal(await keys.get("openai"), k); } await keys.set(`other https://x.example/"a b"`, odd); on = false; await look;
 	assert.equal(await keys.get(`other https://x.example/"a b"`), odd); assert.equal(await keys.get("openai"), KEY); assert.ok(seen.length); assert.ok(!seen.join().includes(KEY) && !seen.join().includes(Buffer.from(KEY).toString("hex")));
+	// A sign-in is longer than the tool takes at once.
+	const long = randomBytes(2_600).toString("hex"), entries = (): number => execFileSync("security", ["dump-keychain", file], { encoding: "utf8" }).split("Oohki model key").length - 1, few = entries();
+	await keys.set("openai", long); assert.equal(await keys.get("openai"), long); assert.ok(entries() > few); run("add-generic-password", "-U", "-s", "Oohki model key", "-a", "openai part 2", "-w", "from another time", file); assert.equal(await keys.get("openai"), undefined, "half of one is none");
+	await keys.set("openai", long); await keys.set("openai", KEY); assert.equal(await keys.get("openai"), KEY); assert.equal(entries(), few, "and nothing is left of it"); await keys.remove("openai"); await keys.remove("openai"); assert.equal(await keys.get("openai"), undefined);
 	assert.equal(execFileSync("security", ["list-keychains"], { encoding: "utf8" }), before, "the person's own list of keychains is as it was");
 });
 

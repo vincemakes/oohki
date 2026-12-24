@@ -120,11 +120,15 @@ export interface RoomLimits { readonly memory: number | null; readonly disk: num
 export const MOST_GB = 10_000;
 /** What they take of it now. */
 export interface PageRoom { readonly memory: number; readonly disk: number; readonly limits: RoomLimits }
+/** A service the person has connected. `state`: `idle`, nobody has asked for it since Oohki began; `sign`, it waits for them to sign in, at `signIn` once they have begun. `reads`: used without asking. */
+export interface PageService { readonly id: string; readonly name: string; readonly address?: string; readonly command?: string; readonly on: boolean; readonly state: "off" | "idle" | "opening" | "ready" | "sign" | "failed"; readonly problem?: string; readonly signIn?: string; readonly tools?: readonly { readonly name: string; readonly says: string; readonly reads: boolean }[] }
+/** `address` and its `key`, or `command` and its `secrets`: a line for each, as NAME=value. */
+export interface NewService { readonly name: string; readonly address?: string | undefined; readonly key?: string | undefined; readonly command?: string | undefined; readonly secrets?: string | undefined }
 export interface PageModel { readonly source: string; readonly model: string; readonly address?: string }
 
 export type LiveEvent =
 	/** `bots`: the chief first. */
-	| { readonly type: "state"; readonly bots: readonly PageBot[]; readonly chat: PageChat; /** Those that are open, and the last that have ended. Oldest first. */ readonly goals: readonly PageGoal[]; readonly model: PageModel | null; readonly money: PageMoney; readonly room: PageRoom; readonly sources: readonly PageSource[]; /** Whether a key stays when Oohki ends. */ readonly keysLast: boolean; /** Whether the Bot's folder can be shown on this computer. */ readonly canReveal: boolean }
+	| { readonly type: "state"; readonly bots: readonly PageBot[]; readonly chat: PageChat; /** Those that are open, and the last that have ended. Oldest first. */ readonly goals: readonly PageGoal[]; readonly model: PageModel | null; readonly money: PageMoney; readonly room: PageRoom; readonly services: readonly PageService[]; readonly sources: readonly PageSource[]; /** Whether a key stays when Oohki ends. */ readonly keysLast: boolean; /** Whether the Bot's folder can be shown on this computer. */ readonly canReveal: boolean }
 	| { readonly type: "turn"; readonly bot: string; readonly turn: PageTurn }
 	| { readonly type: "gone"; readonly id: number }
 	/** New in the team chat, or another now; */
@@ -141,7 +145,8 @@ export type LiveEvent =
 	/** Something was spent, or the limit is another. */
 	| { readonly type: "money"; readonly money: PageMoney }
 	/** They take more or less of the computer, or may. */
-	| { readonly type: "room"; readonly room: PageRoom };
+	| { readonly type: "room"; readonly room: PageRoom }
+	| { readonly type: "services"; readonly services: readonly PageService[] };
 
 /** `bot`: whom it is for. Nobody named is the chief. */
 interface To { readonly bot?: string }
@@ -176,6 +181,16 @@ export interface Requests {
 	"share": { readonly bot: string };
 	"limit": Limits;
 	"room": RoomLimits;
+	/** Connect a service, */
+	"addService": NewService;
+	/** sign in to it, */
+	"signIn": { readonly id: string };
+	/** switch it on or off, */
+	"turnService": { readonly id: string; readonly on: boolean };
+	/** take it away, */
+	"removeService": { readonly id: string };
+	/** or see whether they are all there. */
+	"checkServices": Readonly<Record<never, never>>;
 	"older": To & { readonly before: number };
 	"find": { readonly text: string };
 	"hire": Omit<PageFace, "id">;
@@ -221,6 +236,11 @@ export interface Answers {
 	"share": { readonly ok: boolean };
 	"limit": { readonly ok: boolean };
 	"room": { readonly ok: boolean };
+	"addService": { readonly id: string };
+	"signIn": { readonly ok: boolean };
+	"turnService": { readonly ok: boolean };
+	"removeService": { readonly ok: boolean };
+	"checkServices": { readonly ok: boolean };
 	"older": { readonly turns: readonly PageTurn[]; readonly more: boolean };
 	"find": { readonly found: readonly PageFound[] };
 	"hire": { readonly id: string };

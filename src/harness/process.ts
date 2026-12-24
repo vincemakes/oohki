@@ -14,7 +14,7 @@ function on(where: string, name: string): string | undefined {
 }
 
 /** Started from the Dock, Oohki is told of the system's folders only. Where the person's own programs are, their shell knows. */
-function shellPath(env: NodeJS.ProcessEnv): Promise<string> {
+export function shellPath(env: NodeJS.ProcessEnv): Promise<string> {
 	return new Promise((done) => {
 		let out = "";
 		const child = spawn(env["SHELL"] ?? "/bin/sh", ["-ilc", `printf '\\n%s\\n' "oohki:$PATH"`], { env, detached: true, stdio: ["ignore", "pipe", "ignore"], timeout: 5_000, killSignal: "SIGKILL" });
@@ -64,8 +64,8 @@ export interface Guarded {
 	readonly over: Promise<{ readonly code: number | null; readonly complained: string; readonly why?: string | undefined }>;
 }
 
-/** Runs a program that speaks in lines of JSON. */
-export function guarded(program: string, args: readonly string[], { cwd, env, hear }: { readonly cwd: string; readonly env: Record<string, string>; readonly hear: (message: Record<string, any>) => void }): Guarded {
+/** Runs a program that speaks in lines of JSON. `most`: with a line longer than this it is ended. */
+export function guarded(program: string, args: readonly string[], { cwd, env, hear, most = Number.POSITIVE_INFINITY }: { readonly cwd: string; readonly env: Record<string, string>; readonly hear: (message: Record<string, any>) => void; readonly most?: number }): Guarded {
 	const child: ChildProcess = spawn("/bin/sh", ["-c", AROUND, "sh", program, ...args], { cwd, env, detached: true, stdio: ["pipe", "pipe", "pipe", "pipe"] });
 	const [to, out, err, line] = child.stdio as unknown as [Writable, Readable, Readable, Duplex];
 	let rest = "", complained = "", why: string | undefined, guard: number | undefined;
@@ -73,6 +73,7 @@ export function guarded(program: string, args: readonly string[], { cwd, env, he
 	line.setEncoding("utf8").once("data", (s: string) => { guard = Number.parseInt(s, 10); guards.add(guard); });
 	for (const s of [to, out, err, line]) s.on("error", () => {});
 	out.setEncoding("utf8").on("data", (s: string) => {
+		if (!s.includes("\n")) { rest += s; if (rest.length > most) { why ??= "It wrote a line without an end."; rest = ""; out.destroy(); end(); } return; }
 		const lines = (rest + s).split("\n");
 		rest = lines.pop()!;
 		for (const l of lines) { let m: unknown; try { m = JSON.parse(l); } catch { continue; } if (typeof m === "object" && m !== null) hear(m as Record<string, any>); }

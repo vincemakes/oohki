@@ -41,15 +41,24 @@ export interface Place { readonly source: Source; readonly at: string; /** Names
 
 const PRIVATE = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+|[a-z0-9-]+\.local)$/i;
 
+/** Whether a host is this computer or in the person's own network. */
+export const isNear = (host: string): boolean => PRIVATE.test(host);
+/** An address that the person has typed. */
+export function addressOf(typed: string): URL {
+	let url: URL;
+	try { url = new URL(typed.trim()); } catch { throw new ModelError("bad_address", "That is not a web address."); }
+	if (url.username || url.password) throw new ModelError("bad_address", "Give the address alone, without a name or a key.");
+	if (url.protocol !== "https:" && !(url.protocol === "http:" && isNear(url.hostname)))
+		throw new ModelError("bad_address", "Outside your own network the address must start with https://, or anyone on the way can read along.");
+	return url;
+}
+
 export function placeOf(id: string, address?: string): Place {
 	const source = SOURCES.find((s) => s.id === id);
 	if (!source) throw new ModelError("no_source", "Choose where the model comes from.");
 	if (source.address === undefined) return { source, at: source.at, account: source.id };
-	let url: URL;
-	try { url = new URL((address ?? source.at).trim()); } catch { throw new ModelError("bad_address", "That is not a web address."); }
-	if (url.username || url.password || url.search || url.hash) throw new ModelError("bad_address", "Give the address alone, without a name, a key or a question mark.");
-	if (url.protocol !== "https:" && !(url.protocol === "http:" && PRIVATE.test(url.hostname)))
-		throw new ModelError("bad_address", "Outside your own network the address must start with https://, or anyone on the way can read along.");
+	const url = addressOf(address ?? source.at);
+	if (url.search || url.hash) throw new ModelError("bad_address", "Give the address alone, without a question mark.");
 	const at = url.href.replace(/\/+$/, "");
 	return { source, at, account: `${source.id} ${at}` };
 }
@@ -57,7 +66,7 @@ export function placeOf(id: string, address?: string): Place {
 export interface Listed { readonly id: string; readonly window?: number; readonly price?: Price }
 
 /** On the person's own computers nobody sends a bill. */
-export const isFree = ({ source, at }: Place): boolean => source.id === "local" || PRIVATE.test(new URL(at).hostname);
+export const isFree = ({ source, at }: Place): boolean => source.id === "local" || isNear(new URL(at).hostname);
 
 /** Asks the place which models there are. It costs nothing, and it shows whether the key is good. */
 export async function listModels({ source, at }: Place, key: string | undefined): Promise<Listed[]> {
