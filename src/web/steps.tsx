@@ -5,7 +5,7 @@ import { Icon, type IconName } from "./icons.tsx";
 import { bare, says, str } from "./said.ts";
 import { t } from "./texts.ts";
 
-const ICON: Readonly<Record<string, IconName>> = { read_file: "file", write_file: "change", edit_file: "change", open_folder: "folder", run: "run", read_page: "web", recall: "back", remember: "keep", forget: "keep", hand_over: "give", give_task: "give", begin_goal: "aim", end_goal: "aim", hire_bot: "plus", search_web: "web", reach: "web", helper: "give" };
+const ICON: Readonly<Record<string, IconName>> = { read_file: "file", write_file: "change", edit_file: "change", open_folder: "folder", run: "run", read_page: "web", try_page: "aim", recall: "back", remember: "keep", forget: "keep", hand_over: "give", give_task: "give", begin_goal: "aim", end_goal: "aim", hire_bot: "plus", search_web: "web", reach: "web", helper: "give" };
 /** Those that show nothing more than their one line says. */
 const PLAIN = new Set(["remember", "forget", "recall", "read_file"]);
 

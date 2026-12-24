@@ -20,13 +20,13 @@ const NAMED = new Set(["hand_over", "begin_goal", "end_goal", "recall", "remembe
 /** One step in one line. `waits`: the person is asked about another one first. `short`: a file by its name, a page by its site. */
 export function says({ tool, input, state, unanswered, place, site, memory, concerns }: PageStep, { waits = false, short = false } = {}): string {
 	const words = t.did[tool], [done, todo, doing] = words ?? t.did["use_tool"]!;
-	const all = place === undefined ? str(memory?.added ?? memory?.removed ?? input["quote"] ?? concerns ?? input["query"] ?? input["command"]).split("\n")[0]! : plain(place), brief = !short ? all : site !== undefined ? plain(site) : /^(read|write|edit)_file$/.test(tool) ? all.split("/").findLast(Boolean) ?? all : all;
+	const all = place === undefined ? str(memory?.added ?? memory?.removed ?? input["quote"] ?? concerns ?? input["query"] ?? input["command"]).split("\n")[0]! : plain(place), brief = !short ? all : site !== undefined ? plain(site) : /^((read|write|edit)_file|try_page)$/.test(tool) ? all.split("/").findLast(Boolean) ?? all : all;
 	const what = !words ? tool : NAMED.has(tool) ? `\u201c${brief}\u201d` : brief;
 	return state === "done" ? `${done} ${what}` : state === "running" && !waits ? `${doing} ${what}` : t.step[state === "running" ? "next" : unanswered ? "unanswered" : state](`${small(todo)} ${what}`, `${small(doing)} ${what}`);
 }
 
 /** Only on the way to an answer: it changed nothing of the person's, and nobody has to know of it to understand the answer. */
-const LOOKS = new Set(["read_file", "open_folder", "run", "read_page", "recall", "search_web", "reach", "helper", "use_tool"]), isOnTheWay = (s: PageStep): boolean => LOOKS.has(s.tool) && !s.changes;
+const LOOKS = new Set(["read_file", "open_folder", "run", "read_page", "recall", "search_web", "reach", "helper", "use_tool", "try_page"]), isOnTheWay = (s: PageStep): boolean => LOOKS.has(s.tool) && !s.changes;
 /** The steps that belong into the conversation: what asks the person, what has come of the work, and what nobody knows the end of. */
 export const isTold = (s: PageStep): boolean => !!(s.card || s.memory || s.ended) || s.state === "unknown" || s.state === "done" && !isOnTheWay(s);
 
