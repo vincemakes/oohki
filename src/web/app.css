@@ -62,9 +62,11 @@ oohki-avatar { --body:var(--pc); --eyes:var(--pe); flex:none; }
 .when { text-align:center; color:var(--mute); font-size:12px; margin-top:4px; }
 .me { align-self:flex-end; max-width:76%; background:var(--ink); color:var(--bg); padding:10px 14px; border-radius:18px 18px 4px 18px; font-size:14.5px; white-space:pre-wrap; overflow-wrap:anywhere; }
 .me.found { animation:found 1.8s ease-out; } @keyframes found { 0%, 55% { outline:3px solid var(--pc); outline-offset:3px; } 100% { outline:3px solid transparent; outline-offset:3px; } }
-.oo { display:flex; gap:8px; align-items:flex-end; min-width:0; max-width:92%; }
-.stack { flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:9px; }
-.t { background:var(--soft); padding:10px 14px; border-radius:18px; font-size:14.5px; line-height:1.58; overflow-wrap:anywhere; max-width:100%; } .stack > .t:last-child { border-bottom-left-radius:4px; }
+/* The figure stands at the first line of what it says, also when a step is told above that; without anything said yet, at the top. */
+.oo { position:relative; padding-left:41px; min-width:0; max-width:92%; anchor-scope:--says; --down:8px; } .oo > oohki-avatar { position:absolute; left:0; top:var(--down); top:calc(anchor(--says top, 0px) + var(--down)); }
+.stack > :nth-child(1 of .by, .t, .card) { anchor-name:--says; } .oo:has(> .stack > .by), .oo:not(:has(> .stack > :is(.t, .card))) { --down:-3px; }
+.stack { min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:9px; }
+.t { background:var(--soft); padding:10px 14px; border-radius:18px; font-size:14.5px; line-height:1.58; overflow-wrap:anywhere; max-width:100%; } .stack > :nth-child(1 of .t) { border-top-left-radius:4px; }
 .t > :first-child, .t > div > :first-child { margin-top:0; } .t > :last-child, .t > div > :last-child { margin-bottom:0; }
 .t a { color:inherit; text-underline-offset:2px; text-decoration-color:var(--mute); }
 .t p, .t ul, .t ol, .t pre, .t table, .t blockquote { margin:0 0 .75em; }

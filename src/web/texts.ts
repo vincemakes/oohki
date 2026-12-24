@@ -43,6 +43,7 @@ const en = {
 		guessed: (models: string, read: number, written: number) => `The price of ${models} is not known here. A million tokens are counted as $${read} when read and $${written} when written.`,
 		mostMemory: "Most memory", mostDisk: "Most disk", takes: (gb: number) => `${gb} GB now`,
 		room: "For all Bots together: what they run, and what they keep in Oohki\u2019s folder. Over the memory the largest command is ended, over the disk every command that still writes.",
+		web: "Any website without asking", webMore: "Your Bots read every public page and download from it. Whatever they can read could be sent there. Your folders, uploads and services are still asked for.",
 		login: "Open when you log in", loginMore: "It waits in the Dock and opens no window by itself.", loginAsks: "Your Mac has this switched off. Allow Oohki in System Settings, General, Login Items.", loginRefused: "Your Mac did not take it. You can add Oohki yourself in System Settings, General, Login Items." },
 	local: "Local", you: "You", on: "On it:", sayHi: "Say what you need",
 	/** What it waits for, in a few words. */
@@ -66,13 +67,14 @@ const en = {
 	made: { title: "What was made", all: (n: number) => n === 1 ? "One more" : `${n} more`, beyond: (n: number) => `${n} older ones are not listed.`, gone: "It is not there any more", opening: "Opening\u2026", wrong: "It did not start. Tell the bot.", how: { window: "Open it in a window of its own", program: "Open it", folder: "Show where it is" } as Readonly<Record<How, string>> },
 	waitsForYou: "Waits for you",
 	opened: "Folders it may read", openedMore: "Reads, and asks before it changes anything", openedHow: "Close one and it can no longer look inside.", openedNone: "None. It asks when it needs one, and you say yes or no.", close: "Close", closeIt: (what: string) => `Close ${what}`,
-	sites: "Websites it may read", sitesMore: "Any page there", sitesHow: "Close one and it asks again.",
+	sites: "Websites it may read", sitesMore: "Any page there", sitesHow: "Close one and it asks again.", sitesAll: "Any public site. You can change that in Settings.",
 	keeps: (name: string) => `${name} remembers`, keepsHow: "These are your own words. Change or drop one here, or just say so.",
 	change: "Change", changeIt: (quote: string) => `Change \u201c${quote}\u201d`, dropKept: "Drop", dropIt: (quote: string) => `Drop \u201c${quote}\u201d`, inYourWords: "In your words", save: "Save", keepsNone: "Nothing yet. Tell it something worth keeping, and it is kept here in your own words.",
 	runsOn: "Runs on", asOthers: "The same as the others",
 	letGo: "Let go", letGoSure: (name: string) => `Let ${name} go? Its conversation and its files are put aside, not deleted.`, letGoBusy: "It is at work. Stop it first.",
 	yes: "Yes", no: "No",
 	asks: {
+		anySite: "Yes, to any site", anySiteWhy: "To any site is for all your Bots, until you change it in Settings.",
 		remember: (name: string) => `${name} wants to keep this`,
 		rememberWhy: "Part of it is not in your own words, or it changes or brings back something from before.",
 		forget: (name: string) => `${name} wants to forget this`,

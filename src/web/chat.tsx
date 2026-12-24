@@ -24,7 +24,7 @@ export const isSpent = (code: string | undefined): boolean => code?.startsWith("
 export function Thread({ bot, goals, line, canReveal, choose, settings, go }: { readonly bot: PageBot; readonly goals: readonly PageGoal[]; readonly go: Go; readonly line: number | undefined; readonly canReveal: boolean; readonly choose: () => void; readonly settings: () => void }): ReactNode {
 	const { id, turns, works } = bot, asks = turns.some((x) => x.state === "waiting");
 	return (
-		<Grows first={turns[0]?.id} last={turns.at(-1)?.id} parts={[turns, works, goals]} more={bot.more} older={(before) => older(id, before)} find={line === undefined ? undefined : `line-${line}`} reach={() => reach(id, line!)}>
+		<Grows first={turns[0]?.id} said={turns.findLast((x) => x.news === undefined)?.id} parts={[turns, works, goals]} more={bot.more} older={(before) => older(id, before)} find={line === undefined ? undefined : `line-${line}`} reach={() => reach(id, line!)}>
 			{turns.map((turn, i) => {
 				const last = turns[i - 1];
 				return <Fragment key={turn.id}>{(!last || turn.at - last.at > HOUR) && <div className="when">{when(turn.at)}</div>}<OneTurn turn={turn} asks={!!turn.soon && asks} found={turn.id === line} bot={id} name={bot.name} canReveal={canReveal} choose={choose} settings={settings} go={go} /></Fragment>;
@@ -117,15 +117,17 @@ export function Trouble({ problem, bot, line, own, choose, settings }: { readonl
 	);
 }
 
+/** Beside a yes for one site: for all of them, so that nobody is asked again and again. */
+export const AnySite = (): ReactNode => <Do what={() => ask("web", { on: true })}>{t.asks.anySite}</Do>;
 /** A step that belongs into the conversation. */
-export function Told({ step, line, bot, name, canReveal }: { readonly step: PageStep; readonly canReveal: boolean; readonly line: number; readonly bot: string; readonly name: string }): ReactNode {
+export const Told = memo(function Told({ step, line, bot, name, canReveal }: { readonly step: PageStep; readonly canReveal: boolean; readonly line: number; readonly bot: string; readonly name: string }): ReactNode {
 	const { tool, input, card, memory } = step, inMemory = tool === "remember" || tool === "forget";
 	if (card && step.sets) return <Timed step={step} card={card} bot={bot} name={name} />;
 	if (card && step.plan) return <Aim plan={step.plan} card={card} bot={bot} name={name} />;
 	if (step.ended) return <GoalEnd end={step.ended} canReveal={canReveal} />;
 	if (card && tool === "hand_over") return <HandOver step={step} line={line} bot={bot} name={name} />;
 	if (card) {
-		const place = plain(step.place ?? ""), lines = Math.max(...(tool === "use_service" ? Object.values((input["input"] ?? {}) as object) : [input["content"] ?? input["command"] ?? input["how"]]).map((x) => str(x).split("\n").length), 0), [title, why] = step.folder ? [t.asks.open(name, plain(step.folder)), t.asks.openWhy] : tool === "write_file" ? [(step.replaces ? t.asks.replace : t.asks.write)(name, place), ""] : tool === "edit_file" ? [t.asks.change(name, place), ""]
+		const place = plain(step.place ?? ""), lines = Math.max(...(tool === "use_service" ? Object.values((input["input"] ?? {}) as object) : [input["content"] ?? input["command"] ?? input["how"]]).map((x) => str(x).split("\n").length), 0), toSite = tool === "read_page" || tool === "reach" || tool === "run" && input["network"] === true && input["loose"] !== true && !step.changes, [title, why] = step.folder ? [t.asks.open(name, plain(step.folder)), t.asks.openWhy] : tool === "write_file" ? [(step.replaces ? t.asks.replace : t.asks.write)(name, place), ""] : tool === "edit_file" ? [t.asks.change(name, place), ""]
 			: tool === "read_page" ? [t.asks.read(name, step.site ?? place), t.asks.readWhy]
 			: tool === "run" ? [t.asks.run(name), [step.changes ? t.asks.runChanges(plain(step.changes.join(", "))) : "", input["network"] === true ? t.asks.runNetwork : "", input["loose"] === true ? t.asks.runLoose : ""].filter(Boolean).join(" ")]
 			: tool === "reach" ? [t.asks.reach(name, place), t.asks.reachWhy]
@@ -136,7 +138,7 @@ export function Told({ step, line, bot, name, canReveal }: { readonly step: Page
 			: tool === "remember" ? [t.asks.remember(name), t.asks.rememberWhy] : tool === "forget" ? [t.asks.forget(name), t.asks.forgetWhy] : [t.asks.other(name, tool === "use_tool" ? place : tool), ""];
 		return (
 			<div className="card">
-				<header><b>{title}{why && <small>{why}</small>}</b><em className="ask">{t.needsYou}</em></header>
+				<header><b>{title}{why && <small>{why}{toSite && ` ${t.asks.anySiteWhy}`}</small>}</b><em className="ask">{t.needsYou}</em></header>
 				<div className="body">
 					{tool === "remember" && <><q>{str(input["quote"])}</q>{str(input["note"]) && <p><small>{t.itsNote}</small> {str(input["note"])}</p>}</>}
 					{step.concerns && <p>{tool === "remember" && <small>{t.insteadOf} </small>}<q>{step.concerns}</q></p>}
@@ -144,7 +146,7 @@ export function Told({ step, line, bot, name, canReveal }: { readonly step: Page
 					{step.folder ? step.place !== step.folder && <pre>{place}</pre> : !inMemory && <What tool={tool} input={input} />}
 					{lines > SEEN && <p><small>{t.lines(lines)}</small></p>}
 				</div>
-				<footer><Do acc what={() => ask("answer", { bot, card, yes: true })}>{t.yes}</Do><Do what={() => ask("answer", { bot, card, yes: false })}>{t.no}</Do></footer>
+				<footer><Do acc what={() => ask("answer", { bot, card, yes: true })}>{t.yes}</Do>{toSite && <AnySite />}<Do what={() => ask("answer", { bot, card, yes: false })}>{t.no}</Do></footer>
 			</div>
 		);
 	}
@@ -158,4 +160,4 @@ export function Told({ step, line, bot, name, canReveal }: { readonly step: Page
 		);
 	}
 	return <OneStep step={step} />;
-}
+});

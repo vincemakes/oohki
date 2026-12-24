@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Step } from "../../src/bot/index.ts";
 import { brain } from "./brain.ts";
+import { until } from "../bot/scripted.ts";
 import { talker } from "./stand.ts";
 
 const line = (...steps: object[]): string => `Please.\ndo: ${JSON.stringify(steps)}`;
@@ -55,6 +56,19 @@ test("it reads pages with its own tool; which of them are asked for is as with e
 	const b = brain({ yes: (s) => s.input["url"] !== "https://bad.example/x" }), t = await b.say(`Look at https://theirs.example/a.\n${line({ fetch: "https://theirs.example/a" }, { site: "made.example", at: "/up" }, { site: "made.example", at: "/again" }, { site: "bad.example", at: "/x" }, { fetch: "http://192.168.1.1/" }, { fetch: "http://localhost:8080/" }, { fetch: "https://docs.python.org/3/" }, { helper: [{ site: "other.example", at: "/x" }] })}`);
 	assert.deepEqual(short(t.steps), ["read_page done", "read_page done", "read_page done", "read_page refused", "read_page failed", "read_page failed", "read_page done", "helper done", "read_page done"]); assert.deepEqual(b.asked.map((s) => s.input["url"]), ["https://made.example/up", "https://bad.example/x", "https://other.example/x"]); assert.deepEqual(b.bots.sites("nest").sort(), ["made.example", "other.example"]);
 	assert.deepEqual(b.stand.all("fetched"), ["https://theirs.example/a", "https://made.example/up", "https://made.example/again", "https://docs.python.org/3/", "https://other.example/x"]); assert.match(t.steps[4]!.result!, /only the web is read/); assert.doesNotMatch(t.steps[4]!.result!, /side effects/); await b.close();
+});
+
+test("the whole web opened by the person: neither a page nor what a command wants to reach is asked for; what leaves the sandbox, their folders and their network still are, or are shut", async () => {
+	const b = brain({ web: () => true, yes: () => false }), docs = path.join(b.person, "Docs"); fs.mkdirSync(docs);
+	const t = await b.say(line({ site: "made.example", at: "/up" }, { helper: [{ site: "other.example", at: "/x" }] }, { run: "get", net: "files.example" }, { fetch: "http://192.168.1.1/" }, { run: "look", net: "192.168.1.1" }, { run: "rm", loose: true }, { ours: "open_folder", input: { path: docs, why: "x" } }));
+	assert.deepEqual(short(t.steps), ["read_page done", "helper done", "read_page done", "run done", "read_page failed", "run done", "reach refused", "run refused", "open_folder refused"]); assert.deepEqual(b.asked.map((s) => s.tool), ["reach", "run", "open_folder"]); assert.deepEqual(b.stand.all("fetched"), ["https://made.example/up", "https://other.example/x"]); await b.close();
+});
+
+test("when they open the whole web, what waits for a site goes on, and a command that would leave the sandbox waits still", async () => {
+	for (const [step, tool, goes] of [[{ site: "made.example", at: "/up" }, "read_page", true], [{ run: "get", net: "files.example" }, "reach", true], [{ run: "look", net: "192.168.1.1" }, "reach", false], [{ run: "rm", loose: true }, "run", false]] as const) {
+		let open = false; const b = brain({ web: () => open }), id = b.bots.say("nest", line(step)), waits = () => b.bots.turn(id)!.steps.find((s) => s.card); assert.equal((await until(waits)).tool, tool);
+		open = true; await b.bots.webOpened(); if (goes) { await until(() => b.bots.turn(id)!.state === "done"); assert.ok(b.bots.turn(id)!.steps.every((s) => s.state === "done")); } else assert.equal(waits()?.tool, tool); await b.close();
+	}
 });
 
 test("a no is a no: nothing is done, it is told, and it goes on", async () => {

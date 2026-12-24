@@ -43,6 +43,12 @@ test("an address the Bot made up is the person's to allow; then the whole site i
 	assert.deepEqual(states(await does(again, [page("http://news.example/b")], false)), ["refused"]); w.close(); await again.bots.close();
 });
 
+test("the whole web opened by the person: no site is asked for, also not where it leads; this computer and its network stay shut, and shut again it asks", async () => {
+	let open = true; const w = await web({ "news.example/b": "<p>b", "news.example/on": (res) => { res.writeHead(302, { location: "http://other.example/" }).end(); }, "other.example/": "<p>o" }), s = worker({ hosts: w.hosts, web: () => open });
+	const r = await does(s, [page("http://news.example/b"), page("http://news.example/on"), page("http://192.168.1.1/"), page("http://localhost:8080/")]); assert.deepEqual(states(r), ["done", "done", "failed", "failed"]); assert.match(r.results[1]!, /^http:\/\/other\.example\/\n+o$/); assert.match(r.results[2]!, /Only the web is read/); assert.deepEqual([r.asked.length, s.bots.sites("nest")], [0, []]);
+	open = false; assert.deepEqual(states(await does(s, [page("http://news.example/b")], false)), ["refused"]); w.close(); await s.bots.close();
+});
+
 test("an address in a file, in an attribute or under a link without words is not one the person gave", async () => {
 	const w = await web({ "news.example/": `<p>x<!-- <a href="http://other.example/1">a</a> --><span data-x="http://other.example/2">y</span><a href="http://other.example/3" hidden>z</a><a href="http://other.example/4"> </a><dialog><a href="http://other.example/5">z</a></dialog>` }), s = worker({ hosts: w.hosts });
 	const r = await doesFor(s, "news.example", [{ tool: "write_file", input: { path: "a.txt", content: "http://other.example/0" } }, { tool: "read_file", input: { path: "a.txt" } }, page("http://news.example/"), ...[0, 1, 2, 3, 4, 5].map((n) => page(`http://other.example/${n}`))], false, false, false, false, false, false); assert.deepEqual(states(r).slice(3), Array(6).fill("refused")); assert.deepEqual(w.hits, ["news.example/"]); w.close(); await s.bots.close();

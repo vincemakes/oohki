@@ -59,6 +59,13 @@ test("a card is there after a reload and after a restart; a yes counts once", as
 	await b.close(); a.service.close();
 });
 
+test("of a line with steps only what is another now is sent again, and every page has all of it", async () => {
+	let n = 0; const said = "Book the small hotel.", a = await connected(() => ++n < 5 ? { tool: "write_file", input: { path: `n${n}.txt`, content: "word ".repeat(400) } } : n === 5 ? { tool: "remember", input: { quote: said, note: "the one by the lake" } } : "Done."), first = await a.page(), { id } = await a.ask("say", { text: said });
+	const card = await until(() => first.turns.get(id)?.steps.find((s) => s.card)?.card), late = await a.page(); await a.ask("answer", { card, yes: true }); const all = JSON.parse(JSON.stringify(a.oohki.show("oohki", (await ended(first, id), a.oohki.bots.turn(id)!)).steps)) as unknown[]; await ended(late, id);
+	for (const p of [first, late]) assert.deepEqual(p.turns.get(id)!.steps, all); assert.equal(all.length, 5);
+	const last = first.events.findLast((e) => e.type === "turn" && e.turn.id === id); assert.ok(last?.type === "turn"); assert.deepEqual(last.turn.steps.slice(0, 4), first.turns.get(id)!.steps.slice(0, 4).map((s) => s.id)); await a.close();
+});
+
 test("stop, take back, and undo of what was kept, all seen on the page", async () => {
 	const said = "I never fly at night.";
 	const a = await connected((m) => lastSaid(m) === said ? lastIsResult(m) ? "ok" : { tool: "remember", input: { quote: said } } : lastSaid(m) === "wait" ? { tool: "remember", input: { quote: "wait", note: "ask me" } } : "ok"), p = await a.page();
@@ -129,6 +136,13 @@ test("a step names its file as the person would; an opened folder can be closed 
 	assert.deepEqual(done.steps.map((s) => s.place), ["~/Bills", "~/Bills/a.txt", "sum.txt"]); assert.ok(done.steps.every((s) => s.folder === undefined), "what is open is told by the Bot, not by a step");
 	assert.equal((await a.ask("close", { line: id, folder: "~/Bills" })).ok, true); await until(() => p.events.findLast((e) => e.type === "holds")?.holds.open.length === 0); assert.deepEqual(a.oohki.bots.opened("oohki"), []); assert.equal((await a.ask("close", { line: id, folder: "~/Bills" })).ok, false);
 	assert.equal((await a.ask("files", {})).ok, true); assert.deepEqual(shown, [a.oohki.bots.filesOf("oohki")]); await a.close();
+});
+
+test("one yes to any site is for all Bots: what waits for one goes on, every page is told, and it holds after a restart", async () => {
+	const keys = new KeysUntilExit(), read = (m: { role: string; content: unknown }[]) => lastIsResult(m) ? "Read." : { tool: "read_page", input: { url: "http://127.0.0.1.example/x", why: "x" } }, a = await connected(read, { keys, hosts: { "127.0.0.1.example": "127.0.0.1:9" } }), p = await a.page(); assert.equal(p.state().web, false);
+	const { id: bot } = await a.ask("hire", { name: "Reader", does: "", colour: "blue" }), one = await a.ask("say", { text: "go" }), two = await a.ask("say", { bot, text: "go" }); for (const { id } of [one, two]) await until(() => p.turns.get(id)?.steps.some((s) => s.card));
+	assert.equal((await a.ask("web", { on: "yes" as never })).status, 400); assert.equal((await a.ask("web", { on: true })).ok, true); for (const { id } of [one, two]) assert.equal((await ended(p, id)).reply, "Read."); assert.ok(p.events.some((e) => e.type === "web" && e.web)); await a.served.close(); await a.oohki.bots.close();
+	const b = await app({ home: a.home, keys }), again = await b.page(); assert.equal(again.state().web, true); await b.ask("web", { on: false }); await until(() => again.events.some((e) => e.type === "web" && !e.web)); assert.equal(b.oohki.web, false); await b.close(); a.service.close();
 });
 
 test("several Bots: each has its own conversation, memory and folder, and one that is let go is put aside and not deleted", async () => {

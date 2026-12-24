@@ -28,6 +28,11 @@ the Bot runs on the person's computer, from where routers and local services can
    of the text.
 6. **No cookies, nothing of the person's in the request.** A page has limits in size, in time and in what its addresses
    may take, for a site can answer with anything.
+7. **The person can open the whole web at once**, for every Bot: on the card for a site, or in the settings, where it is
+   shut again. In the first ten minutes of a real goal six Bots asked 37 times, 36 of them for a public page. Cards at that
+   rate are pressed away unread and protect nobody, while the work stands still until somebody comes. It stays shut until
+   the person says so. What it does not open: this computer and its network (3), folders, uploads, connected services, and
+   commands that leave the sandbox or change folders that are not the Bot's.
 
 ## Consequences
 
@@ -37,4 +42,8 @@ the Bot runs on the person's computer, from where routers and local services can
   that into links, an address made up earlier can come back as one that somebody else wrote. This is not closed.
 - From a page on an allowed site, each new site is asked for. That is a card more than strictly needed.
 - After a restart, links on pages read before are asked for until the page is read again.
+- With the whole web open, whatever a Bot can read could leave in an address, and nobody would see it. What it can read is
+  still only its own folder and those that were opened to it.
+- A command with the network of a Bot on a model service can then also reach the person's home network without a card: the
+  sandbox of the system cannot tell it from the web. Reading a page can.
 - There is no search. It needs a service and a key of the person's.

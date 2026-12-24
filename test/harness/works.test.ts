@@ -52,6 +52,11 @@ test("what the program asks waits for the person, who is told what; yes and no g
 	const second = await until(() => d.works.of("nest")[0]?.asks.find((a) => a.kind === "run")); d.works.answer("nest", 1, second.id, false); assert.equal(d.works.asks(line), false, "it goes on"); await ended(d); assert.equal(d.stand.text("net"), "true\n"); assert.equal(d.stand.text("ran"), ""); await d.close();
 });
 
+test("the whole web opened by the person: a program does not ask for a site either, only for the rest; and what waits for one goes on", async () => {
+	let open = false; const d = desk({ yes: true, web: () => open }), repo = repository(path.join(d.person, "shop")); d.open(repo); await d.say(give({ folder: repo }, { net: "one.example" }, { net: "two.example" }, { run: "docker ps", loose: true }));
+	await until(() => d.works.of("nest")[0]?.asks[0]?.kind === "reach"); open = true; d.works.webOpened(); const next = await until(() => d.works.of("nest")[0]?.asks[0]); assert.equal(next.kind, "run"); assert.equal(d.stand.text("net"), "true\ntrue\n"); d.works.answer("nest", 1, next.id, false); await ended(d); await d.close();
+});
+
 test("in a folder of theirs without git every change is asked for; what changed is told; a repository is not entered by a side door", async () => {
 	const d = desk({ yes: true }), notes = path.join(d.person, "notes"); fs.mkdirSync(notes); fs.writeFileSync(path.join(notes, "old.txt"), "old"); fs.utimesSync(path.join(notes, "old.txt"), 1, 1); d.open(notes); await d.say(give({ folder: notes }, { write: "new.txt" }));
 	const ask = await until(() => d.works.of("nest")[0]?.asks[0]); assert.ok(!fs.existsSync(path.join(notes, "new.txt")), "written without a yes"); d.works.answer("nest", 1, ask.id, true); assert.deepEqual((await ended(d)).changed, { files: ["new.txt"], more: 0, commits: 0, loose: 0 }); assert.deepEqual(fs.readdirSync(notes).sort(), ["new.txt", "old.txt"]);

@@ -1,7 +1,7 @@
 // Work that was handed to another program: before the yes, while it runs, and when it has ended.
 import { useEffect, useState, type ReactNode } from "react";
 import type { Answers, PageBot, PageRunning, PageStep, PageWork } from "../app/api.ts";
-import { Do, Said, SEEN } from "./chat.tsx";
+import { AnySite, Do, Said, SEEN } from "./chat.tsx";
 import { ask } from "./live.ts";
 import { lasted } from "./mood.ts";
 import { plain } from "./plain.ts";
@@ -52,7 +52,7 @@ export function UnderWay({ bot, work }: { readonly bot: PageBot; readonly work: 
 							{a.before !== undefined && <pre><del>{plain(a.before)}</del></pre>}{a.after !== undefined && <Long text={a.after} />}
 							{a.input !== undefined && <Long text={a.input} />}
 						</div>
-						<footer><Do acc what={answer(true)}>{t.yes}</Do><Do what={answer(false)}>{t.no}</Do></footer>
+						<footer><Do acc what={answer(true)}>{t.yes}</Do>{a.kind === "reach" && <AnySite />}<Do what={answer(false)}>{t.no}</Do></footer>
 					</div>
 				);
 			})}

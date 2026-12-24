@@ -407,7 +407,7 @@ class Talk implements Adapter, Program {
 		return NOT_HERE.includes(tool) ? "This cannot be done here. Ask them in your answer: they answer with their next line." : undefined;
 	}
 
-	#mayReach(host: string): boolean { const site = siteOf(`https://${host}`); return this.#hosts.has(host) || site !== undefined && this.#with.place.sites().includes(site); }
+	#mayReach(host: string): boolean { const site = siteOf(`https://${host}`); return this.#hosts.has(host) || site !== undefined && (this.#with.place.web() || this.#with.place.sites().includes(site)); }
 
 	/** It waits. Whose call this is may not have been said yet. */
 	#wishes(id: string, tool: string, wish: Wish): void {

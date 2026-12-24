@@ -14,6 +14,10 @@ const FOUND = 30;
 const BODY = 1 << 20;
 /** The page is told of a line at most this often, however fast the model writes. */
 const EVERY_MS = 40;
+/** And when it takes long to say how they are, so many times as long is left between: the Bots need this process too. */
+const REST = 4;
+/** How a line stands that is not over yet. */
+const LIVE = new Set<PageTurn["state"]>(["queued", "working", "waiting"]);
 
 const FILES: Readonly<Record<string, readonly [file: string, type: string]>> = {
 	"/": ["index.html", "text/html; charset=utf-8"], "/app.js": ["app.js", "text/javascript; charset=utf-8"], "/app.css": ["app.css", "text/css; charset=utf-8"],
@@ -86,6 +90,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			for (const l of live) l.spent();
 			return { ok: true };
 		},
+		web: async ({ on }) => { const done = oohki.openWeb(sure(on)); for (const l of live) l.send({ type: "web", web: oohki.web }); await done; return { ok: true }; },
 		room: ({ memory, disk }) => { oohki.allow({ memory: gigabytes(memory), disk: gigabytes(disk) }); return { ok: true }; },
 		addService: ({ name, address, key, command, secrets }) => oohki.services.add({ name: text(name), address: maybe(address), key: maybe(key), command: maybe(command), secrets: maybe(secrets) }),
 		signIn: async ({ id }) => ({ ok: await oohki.services.signIn(text(id)) }),
@@ -130,6 +135,10 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		/** Per line what was last said about its steps in memory. One such step changes what can be undone in others. */
 		readonly #memory = new Map<number, string>();
 		readonly #holds = new Map<string, string>();
+		/** Of the lines under way, each step as it was said last. */
+		readonly #said = new Map<number, ReadonlyMap<number, string>>();
+		/** How long it took the last time. */
+		#took = 0;
 		#goals = "";
 		/** The last of the team chat that was sent. */
 		#posted: number;
@@ -141,7 +150,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			const goals = oohki.goals();
 			this.#goals = JSON.stringify(goals);
 			this.#posted = bots.posts({ limit: 1 })[0]?.id ?? 0;
-			this.send({ type: "state", bots: all, chat: oohki.chat(PAGE), goals, model: oohki.model, money: oohki.money, room: oohki.room.page, services: oohki.services.page, skills: oohki.skills.page, sources: oohki.sources, keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined });
+			this.send({ type: "state", bots: all, chat: oohki.chat(PAGE), goals, model: oohki.model, money: oohki.money, room: oohki.room.page, web: oohki.web, services: oohki.services.page, skills: oohki.skills.page, sources: oohki.sources, keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined });
 		}
 		/** Said again only when it is not what was said last. */
 		holds(bot: string): void {
@@ -158,6 +167,13 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			if (now !== "[]") this.#memory.set(turn.id, now);
 			return now !== before;
 		}
+		/** All of it the first time, then only what is another now. */
+		#turn(bot: string, turn: PageTurn): void {
+			const was = this.#said.get(turn.id), now = new Map(turn.steps.map((s) => [s.id, JSON.stringify(s)]));
+			if (LIVE.has(turn.state)) this.#said.set(turn.id, now); else this.#said.delete(turn.id);
+			this.send({ type: "turn", bot, turn: was ? { ...turn, steps: turn.steps.map((s) => was.get(s.id) === now.get(s.id) ? s.id : s) } : turn });
+		}
+		#gone(id: number): void { this.#said.delete(id); this.send({ type: "gone", id }); }
 		send(event: LiveEvent): void { if (!this.#res.writableEnded && !this.#res.write(`data: ${JSON.stringify(event)}\n\n`)) this.#full = true; }
 		changed(line: number): void {
 			this.#dirty.add(line);
@@ -166,7 +182,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		works(bot: string): void { this.#moved.add(bot); this.#soon(); }
 		remembers(bot: string): void { this.#corrected.add(bot); this.#soon(); }
 		spent(): void { this.#spent = true; this.#soon(); }
-		#soon(): void { this.#timer ??= setTimeout(() => { this.#timer = null; this.#flush(); }, EVERY_MS); }
+		#soon(): void { this.#timer ??= setTimeout(() => { this.#timer = null; const began = performance.now(); this.#flush(); this.#took = performance.now() - began; }, Math.max(EVERY_MS, REST * this.#took)); }
 		#flush(): void {
 			if (this.#full || this.#res.writableEnded) return;
 			const changed = [...this.#dirty], moved = [...this.#moved].filter(isBot);
@@ -182,10 +198,10 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 				if (bot === undefined || !isBot(bot)) continue;
 				const found = bots.turn(id), turn = found && oohki.show(bot, found);
 				// It is seen in the one it was read in, which is another now as well.
-				if (found?.readIn !== undefined) { this.send({ type: "gone", id }); continue; }
+				if (found?.readIn !== undefined) { this.#gone(id); continue; }
 				if (turn ? this.#noteMemory(turn) : this.#memory.delete(id)) memory.add(bot);
 				if (!turn || turn.timed || turn.steps.some((s) => s.agreed || s.tool === "schedule")) holds.add(bot);
-				this.send(turn ? { type: "turn", bot, turn } : { type: "gone", id });
+				if (turn) this.#turn(bot, turn); else this.#gone(id);
 				// It was said to several, and one of them need not do it any more; or to nobody now.
 				const said = turn ? undefined : bots.postOf(id), post = said && oohki.post(said);
 				if (said) this.send(post ? { type: "post", post } : { type: "unpost", id: said.id });
@@ -194,7 +210,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			for (const bot of new Set([...memory, ...holds])) this.holds(bot);
 			for (const id of memory.size ? this.#memory.keys() : []) {
 				const bot = bots.botOf(id)!, found = memory.has(bot) ? bots.turn(id) : undefined, turn = found && oohki.show(bot, found);
-				if (turn && this.#noteMemory(turn)) this.send({ type: "turn", bot, turn });
+				if (turn && this.#noteMemory(turn)) this.#turn(bot, turn);
 			}
 			if (changed.length || moved.length) this.#aims();
 		}
