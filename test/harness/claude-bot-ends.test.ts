@@ -28,6 +28,12 @@ test("a session that is gone is begun anew and told what was said", async () => 
 	fs.writeFileSync(b.stand.at(`session-${session}`), ""); assert.equal((await b.say("And back?")).state, "done"); assert.ok(b.stand.calls().at(-1)!.args.includes("--resume")); await b.close();
 });
 
+test("with the same tools it goes on after a restart; with other words for one it begins anew and is told what was said, for the program would keep the old ones", async () => {
+	const root = newHome(), tool = (description: string) => () => [{ tool: { name: "ring", description, parameters: { type: "object" as const, properties: {} }, execute: async () => ({ content: "ok", isError: false }) }, asks: () => false }], heard = (b: ReturnType<typeof brain>) => b.stand.all("heard") as { id: string; line: string }[], offered = (b: ReturnType<typeof brain>): string => (b.stand.all("offered").at(-1) as { name: string; description: string }[]).find((t) => t.name === "ring")!.description;
+	const a = brain({ root, tools: tool("Ring once.") }); await a.say("My train leaves at nine."); await a.close(); const b = brain({ root, tools: tool("Ring once.") }); await b.say("When does it leave?"); await b.close(); assert.equal(heard(b)[1]!.id, heard(b)[0]!.id);
+	const c = brain({ root, tools: tool("Ring twice.") }); await c.say("And back?"); assert.notEqual(heard(c)[2]!.id, heard(c)[0]!.id); assert.match(heard(c)[2]!.line, /They: My train leaves at nine\.[^]*And back\?$/); assert.equal(offered(c), "Ring twice."); await c.close();
+});
+
 test("a session that can neither be gone on with nor begun again gets another name, which is found again after a restart", async () => {
 	const root = newHome(), b = brain({ root }), session = (n: number): string => b.stand.all("heard")[n].id; await b.say("My train leaves at nine."); fs.writeFileSync(b.stand.at(`session-${session(0)}`), "broken"); assert.equal((await b.say("When does it leave?")).state, "done"); assert.notEqual(session(1), session(0)); assert.match(b.stand.all("heard")[1].line, /They: My train leaves at nine\./);
 	assert.equal((await b.say("And back?")).reply, "I heard: And back?"); assert.equal(b.stand.calls().length, 6, "it does not look for the first again"); await b.close(); const again = brain({ root }); assert.equal((await again.say("Thanks.")).reply, "I heard: Thanks."); assert.equal(session(3), session(1)); await again.close();

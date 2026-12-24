@@ -110,9 +110,12 @@ function modelsIn(told: unknown): readonly Model[] | undefined {
 /** One stretch. The program runs while a line is worked on, and goes on with the same session for the next. */
 class Talk implements Adapter, Program {
 	readonly #with: { readonly env: NodeJS.ProcessEnv; readonly where: () => ReturnType<typeof find>; readonly place: Place; readonly model: string; readonly effort?: string | undefined };
-	/** Its names for the session, always the same for a stretch, so that nothing has to be stored. The first is the one, unless
-	 *  what the program keeps under it is broken: then it neither goes on with it nor begins it again. */
-	readonly #sessions: readonly string[];
+	/** Its names for the session, always the same for a stretch and the tools it has, so that nothing has to be stored. The first
+	 *  is the one, unless what the program keeps under it is broken: then it neither goes on with it nor begins it again. The
+	 *  tools count, for the program keeps with a session what was said of them when it began: gone on with after an update, it
+	 *  would go by the old ones. */
+	#sessions: readonly string[] = [];
+	readonly #stretch: string;
 	#session = 0;
 	#offered: readonly BotTool[] = [];
 	#to: Guarded | undefined;
@@ -142,10 +145,7 @@ class Talk implements Adapter, Program {
 
 	constructor({ stretch, ...rest }: { readonly env: NodeJS.ProcessEnv; readonly where: () => ReturnType<typeof find>; readonly stretch: { readonly id: string; readonly at: number }; readonly place: Place; readonly model: string; readonly effort?: string | undefined }) {
 		this.#with = rest;
-		this.#sessions = ["", " 2", " 3"].map((n) => {
-			const h = createHash("sha256").update(`${stretch.id} ${stretch.at} ${rest.place.own}${n}`).digest("hex");
-			return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
-		});
+		this.#stretch = `${stretch.id} ${stretch.at} ${rest.place.own}`;
 	}
 
 	// ---- what the Bot's log sees ----------------------------------------------
@@ -185,6 +185,11 @@ class Talk implements Adapter, Program {
 	tools(given: readonly BotTool[]): BotTool[] {
 		const page = given.find((t) => t.tool.name === "read_page");
 		this.#offered = given.filter((t) => !HANDS.has(t.tool.name));
+		const told = JSON.stringify(this.#offered.map(({ tool: { name, description, parameters } }) => [name, description, parameters]));
+		this.#sessions = ["", " 2", " 3"].map((n) => {
+			const h = createHash("sha256").update(`${this.#stretch}${n} ${told}`).digest("hex");
+			return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+		});
 		return [...this.#offered.map((t): BotTool => ({
 			...t,
 			// Done only when it is really called: the program may still find by itself that this cannot be.
