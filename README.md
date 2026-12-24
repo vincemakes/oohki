@@ -88,6 +88,10 @@ answer. You see there what they give each other, what came of it, and what waits
 meanwhile when you next name it, so following along costs nothing. What you say to a Bot alone stays between you two.
 Say something to a Bot at work, and it answers as soon as the step it is at is done, takes it in, and goes on.
 
+For another part of your life make another team: it has a chief of its own, with its own Bots, team chat and goals. Teams
+see nothing of each other, and only you take something from one to another. What you have connected, your skills and your
+limits are there for all of them.
+
 Tell a Bot what it should do every morning, on some days of the week, or once on a date. It shows you what it will do and
 when, and after your yes it does that by itself, while your computer is awake and Oohki is open. What it sleeps through it
 makes up for once. If you want to hear from it only when there is something new, say so. Beside the conversation you see

@@ -2,14 +2,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { PageChat, PagePost } from "../../src/app/api.ts";
-import { posted } from "../../src/web/heard.ts";
 import { newHome, until } from "../bot/scripted.ts";
-import { connected, ended, lastIsResult, lastSaid, open, type Page } from "./page.ts";
+import { chatOf, connected, ended, lastIsResult, lastSaid, open } from "./page.ts";
 
 type Said = { role: string; content: unknown }[];
 const does = (m: Said) => { const said = lastSaid(m), n = m.slice(m.findLastIndex((x) => x.role === "user")).filter((x) => x.role === "tool").length; return (JSON.parse(/^do: (\[.*\])$/m.exec(said)?.[1] ?? "[]") as { tool: string; input: object }[])[n] ?? (/What the others say below/.test(said) ? "All is there." : `did: ${said.split("\n")[0]}`); };
 const plan = (...calls: object[]) => `do: ${JSON.stringify(calls)}`, LOOK = { tool: "read_file", input: { path: newHome() } };
-const chatOf = (p: Page): PageChat => p.events.reduce<PageChat>(posted, { posts: [], more: false }), shown = ({ posts }: PageChat): string[] => posts.map((p: PagePost) => p.kind === "said" ? `person to ${p.to.map((x) => x.name).join("+")}: ${p.text.split("\n")[0]}` : p.kind === "answer" ? `${p.by.name}: ${p.text}` : p.kind === "ended" ? `ended ${p.end.title} ${p.end.state}` : p.kind === "begun" ? `${p.by.name} began ${p.title}` : `${p.by.name} ${p.kind} ${p.task.title}${p.task.says ? `: ${p.task.says}` : ""}`);
+const shown = ({ posts }: PageChat): string[] => posts.map((p: PagePost) => p.kind === "said" ? `person to ${p.to.map((x) => x.name).join("+")}: ${p.text.split("\n")[0]}` : p.kind === "answer" ? `${p.by.name}: ${p.text}` : p.kind === "ended" ? `ended ${p.end.title} ${p.end.state}` : p.kind === "begun" ? `${p.by.name} began ${p.title}` : `${p.by.name} ${p.kind} ${p.task.title}${p.task.says ? `: ${p.task.says}` : ""}`);
 const team = async (answer: Parameters<typeof connected>[0] = does) => { const a = await connected(answer); await a.ask("hire", { name: "Builder", does: "builds", colour: "blue" }); await a.ask("hire", { name: "Writer", does: "writes", colour: "coral" }); return { a, p: await a.page() }; };
 
 test("what is said there, answered and reported is sent once and in its order, and a page that is opened later sees the same", async () => {

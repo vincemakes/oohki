@@ -1,0 +1,61 @@
+// Several teams as the page makes and sees them: a new one with its chief, a name for it, Bots for it, and everything in its own place.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { until } from "../bot/scripted.ts";
+import { talker } from "../harness/stand.ts";
+import { app, chatOf, connected, ended, lastSaid, type Page } from "./page.ts";
+
+type Said = { role: string; content: unknown }[];
+const plan = (...calls: object[]): string => `do: ${JSON.stringify(calls)}`, GOAL = { title: "Games", what: "Small games.", done_when: ["There is a page"], team: [{ name: "Builder", does: "builds" }] };
+const does = (m: Said) => { const said = lastSaid(m), n = m.slice(m.findLastIndex((x) => x.role === "user")).filter((x) => x.role === "tool").length; return (JSON.parse(/^do: (\[.*\])$/m.exec(said)?.[1] ?? "[]") as { tool: string; input: object }[])[n] ?? `did: ${said.split("\n")[0]}`; };
+const results = (m: Said): string => m.slice(m.findLastIndex((x) => x.role === "user")).filter((x) => x.role === "tool").map((x) => String(x.content)).join("\n");
+const HOME = { name: "Home", chief: "Nest", colour: "green" } as const, BUILDER = { name: "Builder", does: "builds", colour: "blue" } as const;
+const cardOf = (p: Page, id: number) => until(() => p.turns.get(id)?.steps.find((s) => s.card));
+
+test("a new team has a chief who can lead at once; the page hears of the chief first, and a page opened later sees the same", async () => {
+	const tools: string[] = [], a = await connected((m, given) => { tools.push(given); return does(m); }), p = await a.page(); assert.deepEqual(p.state().teams.map((x) => [x.id, x.name]), [["oohki", ""]]);
+	const { id } = await a.ask("team", HOME); assert.equal(id, "nest"); await until(() => p.events.some((x) => x.type === "team")); const [bot, team] = p.events.filter((x) => x.type === "bot" || x.type === "team"); assert.ok(bot?.type === "bot" && team?.type === "team");
+	assert.deepEqual([bot.bot.id, bot.bot.team, bot.bot.colour, bot.bot.does, team.team], ["nest", "nest", "green", "", { id: "nest", name: "Home" }]); await ended(p, (await a.ask("say", { bot: id, text: "Hello." })).id); for (const t of ["begin_goal", "hire_bot", "set_model", "give_task"]) assert.match(tools.at(-1)!, new RegExp(`"${t}"`));
+	const mine = (await a.ask("hire", { ...BUILDER, team: id })).id, first = (await a.ask("hire", BUILDER)).id; assert.deepEqual([a.oohki.who(mine).team, a.oohki.who(first).team, a.oohki.who(mine).name, a.oohki.who(first).name], ["nest", "oohki", "Builder", "Builder"], "a name is only taken in its own team");
+	const { ids } = await a.ask("post", { team: id, text: "@Builder Hello." }); await ended(p, ids[0]!); await a.ask("post", { text: "Good morning." }); await until(() => chatOf(p).posts.length === 2); assert.deepEqual(chatOf(p, id).posts.map((x) => x.kind === "said" ? x.to.map((y) => y.bot).join() : x.kind), [mine, "answer"]);
+	const later = await a.page(); assert.deepEqual(later.state().teams.map((x) => [x.id, x.name, x.chat.posts.length]), [["oohki", "", 2], ["nest", "Home", 2]]); assert.deepEqual(later.state().bots.map((b) => b.id).slice(0, 2), ["oohki", "nest"]); assert.deepEqual((await a.ask("posts", { team: id, before: chatOf(p, id).posts[1]!.id })).posts.map((x) => x.kind), ["said"]); await a.close();
+});
+
+test("two chiefs are never called the same, and what does not fit makes nothing", async () => {
+	const a = await app(); await a.ask("hire", BUILDER); assert.equal((await a.ask("team", HOME)).status, 200); const no = async (body: object) => { const r = await a.ask("team", { ...HOME, ...body } as never); return [r.status, r.error?.message]; };
+	assert.deepEqual(await no({ chief: " oohki " }), [400, "There is a Bot called oohki already."]); assert.deepEqual(await no({ chief: "NEST" }), [400, "There is a Bot called NEST already."]); assert.deepEqual(await no({ chief: " " }), [400, "A Bot needs a name."]); assert.deepEqual(await no({ chief: "Juno", colour: "beige" }), [400, "There is no such colour."]); assert.equal((await a.ask("team", { name: "x" } as never)).status, 400); assert.deepEqual(a.oohki.teams.map((x) => x.id), ["oohki", "nest"]);
+	const named = (id: string, name: string) => a.ask("change", { id, name, does: "", colour: "pink" }); assert.equal((await named("nest", "Oohki")).status, 400); assert.equal((await named("oohki", "Nest")).status, 400); assert.equal((await named("nest", "Builder")).status, 200, "the Builder there is works for the other"); assert.equal((await named("builder", "Oohki")).status, 400);
+	for (const [name, body] of [["hire", BUILDER], ["post", { text: "x" }], ["posts", { before: 9 }], ["nameTeam", { name: "x" }]] as const) assert.deepEqual([(await a.ask(name, { ...body, team: "builder" } as never)).status, (await a.ask(name, { ...body, team: "nobody" } as never)).status], [404, 404], name); await a.close();
+});
+
+test("a team can be given another name or none; chiefs stay, and after a restart all is as it was, the oldest first", async () => {
+	const a = await app(), p = await a.page(); for (const [name, chief] of [["Home", "Nest"], ["Studies", "Atlas"]] as const) await a.ask("team", { name, chief, colour: "coral" }); await a.ask("hire", { ...BUILDER, team: "atlas" });
+	await a.ask("nameTeam", { team: "oohki", name: "  Games\n and more " }); await until(() => p.events.some((e) => e.type === "team" && e.team.id === "oohki" && e.team.name === "Games and more")); await a.ask("nameTeam", { team: "nest", name: "" });
+	for (const bot of ["oohki", "nest", "atlas"]) assert.equal((await a.ask("dismiss", { bot })).ok, false); assert.equal((await a.ask("change", { id: "atlas", name: "Juno", does: "nothing", colour: "blue" })).ok, true); await a.close();
+	const b = await app({ home: a.home }), teams = b.oohki.teams; assert.deepEqual(teams, [{ id: "oohki", name: "Games and more" }, { id: "nest", name: "" }, { id: "atlas", name: "Studies" }]); assert.deepEqual(b.oohki.faces().map((f) => [f.id, f.name, f.team]), [["oohki", "Oohki", "oohki"], ["nest", "Nest", "nest"], ["atlas", "Juno", "atlas"], ["builder", "Builder", "atlas"]]);
+	assert.equal(b.oohki.bots.list().find((x) => x.id === "atlas")!.role, b.oohki.bots.list().find((x) => x.id === "nest")!.role, "a chief stays one under another name"); assert.equal((await b.ask("dismiss", { bot: "builder" })).ok, true); await b.close();
+});
+
+test("each chief has its own goal and its own card: what is chosen on one is not lost to the other, and each goal is stopped for itself", async () => {
+	const s = talker(), a = await connected(does, { claude: s.claude }), p = await a.page(), on = (model: string) => ({ source: "claude", model }); await a.ask("models", { source: "claude" }); await a.ask("team", HOME); const goals = () => p.events.findLast((e) => e.type === "goals" || e.type === "state")!.goals;
+	const begin = plan({ tool: "begin_goal", input: GOAL }), one = await cardOf(p, (await a.ask("say", { text: begin })).id), two = await cardOf(p, (await a.ask("say", { bot: "nest", text: begin })).id);
+	assert.ok((await a.ask("connect", { bot: "oohki", card: one.card!, name: "Builder", ...on("opus") })).ok); assert.ok((await a.ask("connect", { bot: "nest", card: two.card!, name: "Builder", ...on("sonnet") })).ok); assert.deepEqual((await a.page()).state().bots.slice(0, 2).map((b) => b.turns[0]!.steps[0]!.plan!.team[0]!.model!.model), ["opus", "sonnet"]);
+	assert.deepEqual((await Promise.all([a.ask("answer", { bot: "nest", card: two.card!, yes: true }), a.ask("answer", { bot: "oohki", card: one.card!, yes: true })])).map((x) => x.ok), [true, true]); await until(() => goals().length === 2);
+	assert.deepEqual(goals().map((g) => [g.chief, g.team.map((b) => a.oohki.who(b)).map((w) => [w.name, w.team, w.model!.model])]).sort(), [["nest", [["Builder", "nest", "sonnet"]]], ["oohki", [["Builder", "oohki", "opus"]]]]); await a.oohki.bots.quiet();
+	const mine = goals().find((g) => g.chief === "nest")!; assert.equal((await a.ask("callOff", { goal: mine.id })).ok, true); await until(() => goals().find((g) => g.id === mine.id)!.state === "stopped"); assert.equal(goals().find((g) => g.chief === "oohki")!.state, "open"); assert.equal((await a.ask("callOff", { goal: 99 })).ok, false); assert.equal((await a.ask("further", { goal: 99 })).ok, false);
+	assert.equal(chatOf(p, "nest").posts.at(-1)!.kind, "ended"); assert.ok(!chatOf(p).posts.some((x) => x.kind === "ended")); await a.close();
+});
+
+test("a chief puts only its own Bots on another model", async () => {
+	const said: string[] = [], a = await connected((m) => { said.push(results(m)); return does(m); }), p = await a.page(); await a.ask("team", HOME); await a.ask("hire", { name: "Ledger", does: "counts", colour: "blue" }); await a.ask("hire", { name: "Cook", does: "cooks", colour: "blue", team: "nest" });
+	const { steps } = await ended(p, (await a.ask("say", { bot: "nest", text: plan(...["Ledger", "Oohki", "Cook", "Nest"].map((bot) => ({ tool: "set_model", input: { bot, model: "small" } }))) })).id); assert.deepEqual(steps.map((x) => x.state), ["failed", "failed", "done", "done"]); assert.match(said.at(-1)!, /There is no Bot "Ledger"\./);
+	assert.deepEqual(["ledger", "oohki", "cook", "nest"].map((b) => a.oohki.who(b).model?.model), [undefined, undefined, "small", "small"]); await a.close();
+});
+
+test("what was kept while there was one chief is read as its own", async () => {
+	const a = await app(), file = path.join(a.home, "oohki", "settings.json"); await a.ask("hire", BUILDER); await a.close(); const kept = JSON.parse(fs.readFileSync(file, "utf8")) as object; assert.equal("teams" in kept, false);
+	fs.writeFileSync(file, JSON.stringify({ ...kept, picks: { card: "c-1", of: { builder: null } }, cast: {} })); const b = await app({ home: a.home }); assert.deepEqual(b.oohki.teams, [{ id: "oohki", name: "" }]); assert.equal(b.oohki.who("builder").team, "oohki"); await b.ask("team", HOME);
+	assert.deepEqual((JSON.parse(fs.readFileSync(file, "utf8")) as { picks: object }).picks, { oohki: { card: "c-1", of: { builder: null } } }); await b.close();
+});

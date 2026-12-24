@@ -1,5 +1,5 @@
 // What is heard from Oohki, and what is known of its Bots then. For the page, and for the window around it.
-import type { LiveEvent, PageBot, PageChat, PageHand, PageStep, PageTurn, PageTurnNow } from "../app/api.ts";
+import type { LiveEvent, PageBot, PageChat, PageHand, PageStep, PageTeam, PageTurn, PageTurnNow } from "../app/api.ts";
 
 /** Everything that comes, until the line breaks. */
 export async function* eventsOf(res: Response): AsyncGenerator<LiveEvent> {
@@ -40,21 +40,29 @@ export function heard(bots: readonly PageBot[], e: LiveEvent): readonly PageBot[
 			return [chief!, ...others.sort((a, b) => a.name.localeCompare(b.name))];
 		}
 		case "left": return bots.filter((b) => b.id !== e.bot);
-		case "model": case "sources": case "money": case "room": case "web": case "services": case "skills": case "goals": case "post": case "unpost": return bots;
+		case "model": case "sources": case "money": case "room": case "web": case "services": case "skills": case "goals": case "post": case "unpost": case "team": return bots;
 	}
 }
 
-/** The same of the team chat. */
-export function posted(chat: PageChat, e: LiveEvent): PageChat {
+/** The same of the teams, */
+export function gathered(teams: readonly PageTeam[], e: LiveEvent): readonly PageTeam[] {
+	if (e.type === "team") return teams.some((x) => x.id === e.team.id) ? teams.map((x) => x.id === e.team.id ? { ...x, ...e.team } : x) : [...teams, { ...e.team, chat: { posts: [], more: false } }];
+	const now = (e.type === "state" ? e.teams : teams).map((x) => { const chat = posted(x, teams.find((y) => y.id === x.id)?.chat, e); return chat === x.chat ? x : { ...x, chat }; });
+	return e.type !== "state" && now.every((x, i) => x === teams[i]) ? teams : now;
+}
+/** and of what is said in one. */
+function posted({ id: team, chat }: PageTeam, had: PageChat | undefined, e: LiveEvent): PageChat {
 	const { posts } = chat;
+	if ("team" in e && e.team !== team) return chat;
 	switch (e.type) {
 		case "state": {
-			const from = e.chat.posts[0]?.id, before = from !== undefined && posts.some((p) => p.id === from) ? posts.filter((p) => p.id < from) : [];
-			return before.length ? { posts: [...before, ...e.chat.posts], more: chat.more } : e.chat;
+			const from = posts[0]?.id, before = had && from !== undefined && had.posts.some((p) => p.id === from) ? had.posts.filter((p) => p.id < from) : [];
+			return before.length ? { posts: [...before, ...posts], more: had!.more } : chat;
 		}
 		case "post": { const at = posts.findIndex((p) => p.id === e.post.id); return at >= 0 ? { ...chat, posts: posts.with(at, e.post) } : e.post.id > (posts.at(-1)?.id ?? 0) ? { ...chat, posts: [...posts, e.post] } : chat; }
 		case "unpost": return { ...chat, posts: posts.filter((p) => p.id !== e.id) };
 		case "bot": {
+			if (e.bot.team !== team) return chat;
 			const { id, name, colour } = e.bot, as = <H extends PageHand>(h: H): H => h.bot === id ? { ...h, name, colour } : h;
 			return { ...chat, posts: posts.map((p) => p.kind === "said" ? { ...p, to: p.to.map(as) } : p.kind === "ended" ? p : "task" in p ? { ...p, by: as(p.by), task: as(p.task) } : { ...p, by: as(p.by) }) };
 		}

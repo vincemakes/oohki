@@ -52,6 +52,10 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 	const isBot = (id: string): boolean => bots.list().some((b) => b.id === id);
 	const to = (v: unknown): string => { const id = maybe(v) ?? oohki.bot; if (!isBot(id)) throw new Refused(404, "no_bot", "There is no such Bot."); return id; };
 
+	/** By the id of its chief. */
+	const team = (v: unknown): string => { const id = maybe(v) ?? oohki.bot; if (!bots.chiefs.includes(id)) throw new Refused(404, "no_team", "There is no such team."); return id; };
+	const called = (id: string): void => { for (const l of live) l.send({ type: "team", team: oohki.teams.find((x) => x.id === id)! }); };
+
 	const remembers = (who: string, change: (who: string) => boolean): { readonly ok: boolean } => { const ok = change(who); if (ok) for (const l of live) l.remembers(who); return { ok }; };
 
 	/** Something runs on something else now, or would after a yes to the card in this line. */
@@ -62,8 +66,8 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 
 	const handlers: Handlers = {
 		say: ({ bot, text: t }) => { const line = text(t); if (!line.trim()) throw new Refused(400, "bad_request", "nothing in this line"); return { id: bots.say(to(bot), line) }; },
-		post: ({ text: t, goal }) => { const line = text(t); if (!line.trim()) throw new Refused(400, "bad_request", "nothing in this line"); return { ids: bots.post(line, goal === undefined ? undefined : number(goal)) }; },
-		posts: ({ before }) => oohki.chat(PAGE, number(before)),
+		post: ({ team: of, text: t, goal }) => { const line = text(t); if (!line.trim()) throw new Refused(400, "bad_request", "nothing in this line"); return { ids: bots.post(line, goal === undefined ? undefined : number(goal), team(of)) }; },
+		posts: ({ team: of, before }) => oohki.chat(PAGE, number(before), team(of)),
 		answer: async ({ bot, card, yes, once = false }) => {
 			const changed = await oohki.answer(to(bot), text(card), sure(yes), sure(once));
 			for (const who of changed ?? []) for (const l of live) l.send({ type: "bot", bot: oohki.who(who) });
@@ -103,19 +107,22 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		showSkills: () => ({ ok: oohki.showSkills() }),
 		older: ({ bot, before }) => oohki.page(to(bot), PAGE, number(before)),
 		find: ({ text: t }) => ({ found: oohki.find(text(t), FOUND) }),
-		hire: ({ name, job, does, colour }) => { return { id: oohki.hire({ name: text(name), job: maybe(job) ?? "", does: text(does), colour: text(colour) as Colour }).id }; },
+		hire: ({ team: of, name, job, does, colour }) => ({ id: oohki.hire({ team: team(of), name: text(name), job: maybe(job) ?? "", does: text(does), colour: text(colour) as Colour }).id }),
+		// Its chief is told of by then: a team without one cannot be shown.
+		team: ({ name, chief, colour }) => { const id = oohki.makeTeam({ name: text(name), chief: text(chief), colour: text(colour) as Colour }); called(id); return { id }; },
+		nameTeam: ({ team: of, name }) => { const id = team(text(of)); oohki.nameTeam(id, text(name)); called(id); return { ok: true }; },
 		change: ({ id, name, does, colour }) => { const face = oohki.change({ id: to(id), name: text(name), does: text(does), colour: text(colour) as Colour }); for (const l of live) l.send({ type: "bot", bot: face }); return { ok: true }; },
 		look: async ({ bot, line, step }) => ({ look: await oohki.look(to(bot), number(line), number(step)) }),
 		allow: ({ bot, work, ask, yes, once = false }) => ({ ok: works.answer(to(bot), number(work), text(ask), sure(yes), sure(once)) }),
 		halt: ({ bot, work }) => ({ ok: works.stop(to(bot), number(work)) }),
 		show: ({ bot, work }) => ({ ok: oohki.showWork(to(bot), number(work)) }),
 		dismiss: ({ bot }) => {
-			const who = to(text(bot)), ok = who !== oohki.bot && !works.of(who).length && bots.dismiss(who);
+			const who = to(text(bot)), ok = !works.of(who).length && bots.dismiss(who);
 			if (ok) for (const l of live) l.send({ type: "left", bot: who });
 			return { ok };
 		},
-		callOff: ({ goal }) => ({ ok: bots.team!.stop(number(goal)) }),
-		further: ({ goal }) => ({ ok: bots.team!.further(number(goal)) }),
+		callOff: ({ goal }) => ({ ok: bots.teamOn(number(goal))?.stop(number(goal)) ?? false }),
+		further: ({ goal }) => ({ ok: bots.teamOn(number(goal))?.further(number(goal)) ?? false }),
 		showGoal: ({ goal }) => ({ ok: oohki.showGoal(number(goal)) }),
 		made: ({ bot, goal }) => oohki.made(goal === undefined ? { bot: to(bot) } : { goal: number(goal) }),
 		open: ({ bot, goal, path: at }) => oohki.open(goal === undefined ? { bot: to(bot) } : { goal: number(goal) }, text(at)),
@@ -150,7 +157,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			const goals = oohki.goals();
 			this.#goals = JSON.stringify(goals);
 			this.#posted = bots.posts({ limit: 1 })[0]?.id ?? 0;
-			this.send({ type: "state", bots: all, chat: oohki.chat(PAGE), goals, model: oohki.model, money: oohki.money, room: oohki.room.page, web: oohki.web, services: oohki.services.page, skills: oohki.skills.page, sources: oohki.sources, keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined });
+			this.send({ type: "state", teams: oohki.teams.map((x) => ({ ...x, chat: oohki.chat(PAGE, undefined, x.id) })), bots: all, goals, model: oohki.model, money: oohki.money, room: oohki.room.page, web: oohki.web, services: oohki.services.page, skills: oohki.skills.page, sources: oohki.sources, keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined });
 		}
 		/** Said again only when it is not what was said last. */
 		holds(bot: string): void {
@@ -203,9 +210,9 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 				if (!turn || turn.timed || turn.steps.some((s) => s.agreed || s.tool === "schedule")) holds.add(bot);
 				if (turn) this.#turn(bot, turn); else this.#gone(id);
 				// It was said to several, and one of them need not do it any more; or to nobody now.
-				for (const p of turn ? [] : bots.postsOf(id)) { const post = oohki.post(p); this.send(post ? { type: "post", post } : { type: "unpost", id: p.id }); }
+				for (const p of turn ? [] : bots.postsOf(id)) { const post = oohki.post(p); this.send(post ? { type: "post", team: p.team, post } : { type: "unpost", team: p.team, id: p.id }); }
 			}
-			for (const p of bots.posts({ after: this.#posted })) { this.#posted = p.id; const post = oohki.post(p); if (post) this.send({ type: "post", post }); }
+			for (const p of bots.posts({ after: this.#posted })) { this.#posted = p.id; const post = oohki.post(p); if (post) this.send({ type: "post", team: p.team, post }); }
 			for (const bot of new Set([...memory, ...holds])) this.holds(bot);
 			for (const id of memory.size ? this.#memory.keys() : []) {
 				const bot = bots.botOf(id)!, found = memory.has(bot) ? bots.turn(id) : undefined, turn = found && oohki.show(bot, found);

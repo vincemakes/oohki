@@ -57,7 +57,7 @@ export interface PageRepo { readonly name: string; readonly isPrivate?: boolean 
 export interface PagePlan { readonly title: string; readonly what: string; readonly doneWhen: readonly string[]; readonly most: number; /** With a time they are not counted. */ readonly hours: number | null; readonly sites: readonly string[]; readonly repos: readonly PageRepo[]; /** To read in. */ readonly folders: readonly string[]; readonly team: readonly { readonly name: string; readonly job: string; readonly does: string; readonly colour: string; readonly fresh: boolean; readonly model?: PageModel }[] }
 export interface PageEnd { readonly id: number; readonly title: string; readonly state: Goal["state"]; readonly doneWhen: readonly string[]; readonly checks: readonly Check[]; readonly names?: readonly PageNamed[] }
 /** What several Bots work on. `rests`: nothing goes on for it until the person says something. `used`: tasks so far, of `most`, or as many as it takes `until` then. */
-export interface PageGoal extends Pick<Goal, "id" | "title" | "what" | "doneWhen" | "state" | "line" | "at" | "most" | "until"> { readonly rests: boolean; readonly used: number; /** Who is in on it, without the chief. */ readonly team: readonly string[]; /** What is open to them until it ends: to read in, to read from, and to upload to. */ readonly folders: readonly string[]; readonly sites: readonly string[]; readonly repos: readonly string[]; readonly tasks: readonly PageTask[]; readonly endedAt?: number }
+export interface PageGoal extends Pick<Goal, "id" | "title" | "what" | "doneWhen" | "state" | "line" | "at" | "most" | "until"> { readonly rests: boolean; /** Whose it is. */ readonly chief: string; readonly used: number; /** Who is in on it, without the chief. */ readonly team: readonly string[]; /** What is open to them until it ends: to read in, to read from, and to upload to. */ readonly folders: readonly string[]; readonly sites: readonly string[]; readonly repos: readonly string[]; readonly tasks: readonly PageTask[]; readonly endedAt?: number }
 
 /** One thing in the team chat. `to`: whom the person asked, and the line that each of them got. */
 export type PagePost = { readonly id: number; readonly at: number } & (
@@ -67,6 +67,8 @@ export type PagePost = { readonly id: number; readonly at: number } & (
 	| { readonly kind: "begun"; readonly by: PageHand; readonly title: string }
 	| { readonly kind: "ended"; readonly end: PageEnd });
 export interface PageChat { readonly posts: readonly PagePost[]; /** There are some before these. */ readonly more: boolean }
+/** A chief and the Bots that work for it. No team sees anything of another. `id`: of its chief. `name`: empty until the person gives it one. */
+export interface PageTeam { readonly id: string; readonly name: string; readonly chat: PageChat }
 
 /** Work that was handed to another program. `by`: its name. `folder`: as the person would write it. */
 export interface PageWork extends Pick<Work, "id" | "title" | "ground" | "folder" | "state" | "halted" | "begun" | "ended" | "says" | "problem" | "used" | "changed"> {
@@ -104,8 +106,8 @@ export const COLOURS = ["ink", "blue", "coral", "green", "violet", "orange", "pi
 export type Colour = (typeof COLOURS)[number];
 /** Who a Bot is. `name`: what it is called, which the person can change. `job`: what it was made as, in a word, and that stays. `does`: what it is there for, in the person's words. */
 export interface PageFace { readonly id: string; readonly name: string; readonly job: string; readonly does: string; readonly colour: Colour }
-/** `model`: of its own. Null: the one all the others use. */
-export interface PageWho extends PageFace { readonly model: PageModel | null }
+/** `team`: the chief it works for, by its id; a chief's own is itself. `model`: of its own. Null: the one all the others use. */
+export interface PageWho extends PageFace { readonly team: string; readonly model: PageModel | null }
 /** `more`: there are turns before these. */
 export interface PageBot extends PageWho { readonly holds: PageHolds; readonly turns: readonly PageTurn[]; readonly more: boolean; /** Under way now. */ readonly works: readonly PageRunning[] }
 /** Where something was said. */
@@ -140,19 +142,21 @@ export type PageTurnNow = Omit<PageTurn, "steps"> & { readonly steps: readonly (
 
 export type LiveEvent =
 	/** `bots`: the chief first. */
-	| { readonly type: "state"; readonly bots: readonly PageBot[]; readonly chat: PageChat; /** Those that are open, and the last that have ended. Oldest first. */ readonly goals: readonly PageGoal[]; readonly model: PageModel | null; readonly money: PageMoney; readonly room: PageRoom; /** The whole web is open to all Bots. */ readonly web: boolean; readonly services: readonly PageService[]; readonly skills: PageSkills; readonly sources: readonly PageSource[]; /** Whether a key stays when Oohki ends. */ readonly keysLast: boolean; /** Whether the Bot's folder can be shown on this computer. */ readonly canReveal: boolean }
+	| { readonly type: "state"; /** The oldest first. */ readonly teams: readonly PageTeam[]; readonly bots: readonly PageBot[]; /** Those that are open, and the last that have ended. Oldest first. */ readonly goals: readonly PageGoal[]; readonly model: PageModel | null; readonly money: PageMoney; readonly room: PageRoom; /** The whole web is open to all Bots. */ readonly web: boolean; readonly services: readonly PageService[]; readonly skills: PageSkills; readonly sources: readonly PageSource[]; /** Whether a key stays when Oohki ends. */ readonly keysLast: boolean; /** Whether the Bot's folder can be shown on this computer. */ readonly canReveal: boolean }
 	| { readonly type: "turn"; readonly bot: string; readonly turn: PageTurnNow }
 	| { readonly type: "gone"; readonly id: number }
 	/** New in the team chat, or another now; */
-	| { readonly type: "post"; readonly post: PagePost }
+	| { readonly type: "post"; readonly team: string; readonly post: PagePost }
 	/** and no longer there, because it was taken back. */
-	| { readonly type: "unpost"; readonly id: number }
+	| { readonly type: "unpost"; readonly team: string; readonly id: number }
 	| { readonly type: "holds"; readonly bot: string; readonly holds: PageHolds }
 	| { readonly type: "works"; readonly bot: string; readonly works: readonly PageRunning[] }
 	| { readonly type: "goals"; readonly goals: readonly PageGoal[] }
 	/** A new Bot, or one that is another now. */
 	| { readonly type: "bot"; readonly bot: PageWho }
 	| { readonly type: "left"; readonly bot: string }
+	/** Another team, or another name. */
+	| { readonly type: "team"; readonly team: Omit<PageTeam, "chat"> }
 	| { readonly type: "model"; readonly model: PageModel }
 	/** Claude Code is another version now, with other models. */
 	| { readonly type: "sources"; readonly sources: readonly PageSource[] }
@@ -171,9 +175,9 @@ interface OnCard { readonly card?: string; readonly name?: string }
 export interface Requests {
 	"say": To & { readonly text: string };
 	/** Say it in the team chat, to whom it names. `goal`: it is asked for that one. */
-	"post": { readonly text: string; readonly goal?: number };
+	"post": { readonly team?: string; readonly text: string; readonly goal?: number };
 	/** Of the team chat, what was there before. */
-	"posts": { readonly before: number };
+	"posts": { readonly team?: string; readonly before: number };
 	/** `once`: where a yes would hold for more than this step, it is for this one. */
 	"answer": To & { readonly card: string; readonly yes: boolean; readonly once?: boolean };
 	"stop": To & { readonly line: number };
@@ -223,7 +227,11 @@ export interface Requests {
 	"older": To & { readonly before: number };
 	"find": { readonly text: string };
 	/** Without a name it is called by its job, and the other way round. */
-	"hire": Omit<PageFace, "id" | "job"> & { readonly job?: string };
+	"hire": Omit<PageFace, "id" | "job"> & { readonly job?: string; readonly team?: string };
+	/** A new team, with the chief it has from the beginning; */
+	"team": { readonly name: string; readonly chief: string; readonly colour: Colour };
+	/** another name for one that is there. */
+	"nameTeam": { readonly team: string; readonly name: string };
 	/** An empty name: by its job again. */
 	"change": Omit<PageFace, "job">;
 	/** What a waiting card to hand work over would mean: `line` and `step` say which. */
@@ -280,6 +288,8 @@ export interface Answers {
 	"older": { readonly turns: readonly PageTurn[]; readonly more: boolean };
 	"find": { readonly found: readonly PageFound[] };
 	"hire": { readonly id: string };
+	"team": { readonly id: string };
+	"nameTeam": { readonly ok: boolean };
 	"change": { readonly ok: boolean };
 	"look": { readonly look: Look | null };
 	"allow": { readonly ok: boolean };
