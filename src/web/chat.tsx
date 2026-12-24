@@ -68,7 +68,7 @@ const OneTurn = memo(function OneTurn({ turn, asks, found, bot, name, canReveal,
 					{problem && <Trouble problem={problem} bot={bot} line={line} own={turn.news === undefined || !!turn.given || !!turn.timed} choose={choose} settings={settings} />}
 				</div></div>
 			)}
-			{state === "stopped" && <div className="sys">{t.stopped}</div>}
+			{state === "stopped" && <div className="sys">{turn.given?.instead === undefined ? t.stopped : t.goal.instead(plain(turn.given.by.name), plain(turn.given.instead))}</div>}
 			{state === "limit" && <div className="sys">{t.limit}</div>}
 		</>
 	);

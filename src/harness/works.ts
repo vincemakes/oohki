@@ -137,6 +137,8 @@ export class Works {
 	get busy(): boolean { return [...this.#all.values()].some((w) => w.state === "running"); }
 	/** Whether something begun in this line has not been told of yet. */
 	awaits(line: number): boolean { return [...this.#all.values()].some((w) => w.line === line && !w.told); }
+	/** Whether all of that waits for the person's yes. */
+	asks(line: number): boolean { return [...this.#all.values()].every((w) => w.line !== line || w.told || !!this.#live.get(w.id)?.asks.length); }
 	/** End what was begun in it. */
 	halt(line: number): void { for (const w of this.#all.values()) if (w.line === line) this.stop(w.bot, w.id); }
 	watch(watcher: (work: Work) => void): () => void { this.#watchers.add(watcher); return () => { this.#watchers.delete(watcher); }; }

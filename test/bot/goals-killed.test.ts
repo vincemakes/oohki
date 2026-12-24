@@ -35,3 +35,8 @@ test("right after Stop is written down: nobody goes on with it, and what was und
 test("right after a line is taken back: what was given in it is not done either", async () => {
 	const c = crew({ home: await killed("dropped") }); c.bots.start(); await c.bots.quiet(); assert.deepEqual(c.bots.turns("chief"), []); assert.equal(c.bots.turns("tester")[0]!.state, "stopped"); assert.deepEqual(c.bots.team!.tasksFor(1).map((t) => t.state), ["done", "stopped"]); await c.bots.close();
 });
+
+test("right after a task is given to another instead: the first is not taken up again, and one report comes of it", async () => {
+	const c = crew({ home: await killed("instead"), next: () => "I know." }); c.bots.start(); await c.bots.quiet(); assert.deepEqual(c.bots.team!.tasksFor(1).map((t) => [t.bot, t.state, t.told, t.instead]), [["builder", "stopped", true, null], ["writer", "done", true, 1]]);
+	assert.deepEqual(c.bots.turns("builder").map((t) => t.state), ["stopped"]); assert.equal(c.log.some((a) => a.system.startsWith("You are Builder.")), false); assert.equal(c.bots.turns("chief").length, 3); assert.match(c.bots.turns("chief")[1]!.steps[0]!.result!, /Task 1 is taken back from Builder\. Given to Writer as task 2/); assert.match(c.bots.turns("chief")[2]!.said, /Written\./); await c.bots.close();
+});

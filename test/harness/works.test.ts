@@ -48,8 +48,8 @@ test("the Bot can be spoken to meanwhile, more than one runs, not more than thre
 
 test("what the program asks waits for the person, who is told what; yes and no go back to it", async () => {
 	const d = desk({ yes: true }), repo = repository(path.join(d.person, "shop")); d.open(repo); await d.say(give({ folder: repo }, { net: "registry.npmjs.org" }, { run: "docker ps", loose: true }));
-	const first = await until(() => d.works.of("nest")[0]?.asks[0]); assert.deepEqual([first.kind, first.what], ["reach", "registry.npmjs.org"]); assert.equal(d.works.answer("other", 1, first.id, true), false, "another Bot's"); assert.equal(d.works.answer("nest", 1, first.id, true), true); assert.equal(d.works.answer("nest", 1, first.id, false), false, "a yes counts once");
-	const second = await until(() => d.works.of("nest")[0]?.asks.find((a) => a.kind === "run")); d.works.answer("nest", 1, second.id, false); await ended(d); assert.equal(d.stand.text("net"), "true\n"); assert.equal(d.stand.text("ran"), ""); await d.close();
+	const first = await until(() => d.works.of("nest")[0]?.asks[0]); assert.deepEqual([first.kind, first.what], ["reach", "registry.npmjs.org"]); const line = d.works.get(1)!.line!; assert.deepEqual([d.works.awaits(line), d.works.asks(line)], [true, true]); assert.equal(d.works.answer("other", 1, first.id, true), false, "another Bot's"); assert.equal(d.works.answer("nest", 1, first.id, true), true); assert.equal(d.works.answer("nest", 1, first.id, false), false, "a yes counts once");
+	const second = await until(() => d.works.of("nest")[0]?.asks.find((a) => a.kind === "run")); d.works.answer("nest", 1, second.id, false); assert.equal(d.works.asks(line), false, "it goes on"); await ended(d); assert.equal(d.stand.text("net"), "true\n"); assert.equal(d.stand.text("ran"), ""); await d.close();
 });
 
 test("in a folder of theirs without git every change is asked for; what changed is told; a repository is not entered by a side door", async () => {

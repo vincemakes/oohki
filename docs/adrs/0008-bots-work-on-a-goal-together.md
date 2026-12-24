@@ -19,6 +19,11 @@ on without being told to. That is also how a computer can work through a night f
    files.
 3. **What was given in one answer is told of together, once.** The one who gave it is asked to think once and not once
    for each. A question to another Bot is a task too, so discussing and dividing work are one mechanism.
+   **What stands still does not hold that back.** When nothing has gone on for five minutes on all that is left of it,
+   because a service said no or a card is not answered, the one who gave it is told what there is, who stands still, since
+   when and why. That is told once. It may then go on without it, or give it to another in the place of the first
+   (`instead_of`): the first task ends in the same step, with its card, and the page says who has it now. A card alone,
+   with nothing else to tell, wakes nobody: the person has been called for it.
 4. **Bounds are kept by code.** A task may be given on once. It is never given to somebody who waits for it. One line of
    the person's leads to six tasks at most, counting those that follow from the reports.
 5. **For more than that there is a goal, and the person agrees to it.** The chief puts it to them on a card: what is
@@ -55,7 +60,10 @@ on without being told to. That is also how a computer can work through a night f
   they stop one by one and are kept; "Try again" on the goal takes them all up. It stays one person's work, begun by
   their yes, on their computer, in the unmodified program. That is how we read the terms today, and one more reason to
   ask before the first release.
-- One long task holds up the report on the others given with it.
+- One long task holds up the report on the others given with it, as long as something goes on for it. That one is stuck
+  beside it is not told until then either.
+- The five minutes are counted from when Oohki first sees it, looked at every half minute, and anew after a restart. If
+  the chief uses the service that said no, it cannot go on either, and the report waits in its own line.
 - A folder that is opened to one Bot is still shut to the others, but that Bot can carry what it read into a report or
   the shared folder. Who opens a folder to a Bot on a goal opens it, in effect, to that goal.
 - The chief's list of tools is longer by about 700 tokens, that of the others by 160. They are the same in every

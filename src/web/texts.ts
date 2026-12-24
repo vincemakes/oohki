@@ -110,7 +110,7 @@ const en = {
 		rests: "Waits for you. Answer here, or let it go on.", usedUp: (most: number) => `Has used its ${most} tasks. Let it go on for more.`, isOver: "Its time is over. Let it go on for a day more.", further: "Let it go on", atLimit: "At your limit",
 		states: { open: "Under way", done: "Reached", missed: "Ended, not reached", stopped: "You stopped it" } as Readonly<Record<PageGoal["state"], string>>,
 		more: (used: number, most: number) => `What it is about \u00b7 ${used} of ${most} tasks used`, moreUntil: (used: number, at: string) => `What it is about \u00b7 ${used === 1 ? "one task" : `${used} tasks`} so far \u00b7 until ${at}`, notMet: "Not met:",
-		from: (name: string, goal: string | undefined) => `From ${name}${goal ? ` \u00b7 for \u201c${goal}\u201d` : ""}`, all: "The whole task", says: (name: string) => `What ${name} says`, goes: (title: string) => `You let \u201c${title}\u201d go on.`, alone: (title: string) => `\u201c${title}\u201d goes on by itself.`, over: (title: string) => `The time for \u201c${title}\u201d is over.`,
+		from: (name: string, goal: string | undefined) => `From ${name}${goal ? ` \u00b7 for \u201c${goal}\u201d` : ""}`, all: "The whole task", says: (name: string) => `What ${name} says`, goes: (title: string) => `You let \u201c${title}\u201d go on.`, instead: (by: string, name: string) => `${by} gave this to ${name} instead.`, alone: (title: string) => `\u201c${title}\u201d goes on by itself.`, over: (title: string) => `The time for \u201c${title}\u201d is over.`,
 	},
 	/** What a Bot does at a set time. */
 	times: {

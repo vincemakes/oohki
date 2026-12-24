@@ -25,7 +25,8 @@ work when they are not.
    who work on it, for as long as it is open, to read and to load from. A site is that exact name and not what is below
    it.
 6. **When the time is over, no more tasks are given.** What is under way is finished, what had not begun is not begun,
-   and the chief is asked once to look at each condition and to end the goal. The person can give it a day more.
+   and what stands still is ended after five minutes, or ten when it waits for a card. Then the chief is asked once to
+   look at each condition and to end the goal. The person can give it a day more.
 7. **The time is a point on the clock and is stored with the goal.** One look every 30 seconds sees what only time
    brings. So a crash, a restart or a computer that slept changes nothing about it.
 8. **The person is called when the time is over, for a card, and when only they can help.** Not for each round.

@@ -238,7 +238,7 @@ export class Bots {
 	/** Take up what was left when Oohki last ended. */
 	start(): void { for (const id of this.#bots.keys()) { const line = this.#lines.next(id); if (line) this.#noteRead(line); } this.team?.settle(); for (const id of this.#bots.keys()) this.#wake(id); this.times.look(); this.#beat ??= setInterval(() => this.look(), BEAT).unref(); }
 
-	/** What only time brings: a goal's time is over, something is tried again, a card is not answered. */
+	/** What only time brings: a goal's time is over, something is tried again, a card is not answered, others have waited long enough. */
 	look(): void {
 		if (this.#closing) return;
 		this.team?.settle();

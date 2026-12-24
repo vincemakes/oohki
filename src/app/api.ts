@@ -24,7 +24,7 @@ export interface PageStep extends Step {
 	/** The goal that was ended here, and how it stood. */
 	readonly ended?: PageEnd;
 }
-/** `work`: that has ended, when this is where it was told. `given`: another Bot gave this to it. `back`: what came of the tasks it gave. `goes`: the title of a goal that the person let go on here. `byItself`: a goal with a time went on without them, or its time was over. `timed`: it was time for this. `chat`: what comes of it is seen in the team chat too. */
+/** `work`: that has ended, when this is where it was told. `given`: another Bot gave this to it. `back`: what came of the tasks it gave, and which of them stand still. `goes`: the title of a goal that the person let go on here. `byItself`: a goal with a time went on without them, or its time was over. `timed`: it was time for this. `chat`: what comes of it is seen in the team chat too. */
 export type PageTurn = Omit<Turn, "steps" | "meanwhile" | "readIn"> & { readonly meanwhile?: readonly (Meanwhile & { readonly chat?: true })[]; readonly chat?: true; readonly byItself?: "alone" | "over"; readonly steps: readonly PageStep[]; readonly work?: PageWork; readonly given?: PageGiven; readonly back?: readonly PageTask[]; readonly goes?: string; readonly timed?: PageTimed };
 
 /** `time`: "09:00". `days`: "mon" and so on, none is every day. `date`: once, on this day. `next`: when that is, or would be if it is paused; not there when it has passed. */
@@ -36,7 +36,8 @@ export interface PageTimed { readonly title: string; readonly due: number | null
 
 /** A Bot as it is named and coloured where another speaks of it. */
 export interface PageHand { readonly bot: string; readonly name: string; readonly colour: Colour }
-export interface PageGiven { readonly by: PageHand; readonly title: string; readonly task: string; readonly goal?: string }
+/** `instead`: who has it now, when it was taken back from this one. */
+export interface PageGiven { readonly by: PageHand; readonly title: string; readonly task: string; readonly goal?: string; readonly instead?: string }
 /** A task and whose it is. `line`: where it is worked on. `state`: `waiting` and `failed` want the person. */
 export interface PageTask extends PageHand { readonly id: number; readonly title: string; readonly state: PageTurn["state"]; readonly line?: number; readonly says?: string; /** Why it did not go on, as a code; */ readonly problem?: string; /** and when it is tried again without them. */ readonly again?: number }
 /** `fresh`: the yes makes this Bot. */
