@@ -15,9 +15,9 @@ const place = (): string => fs.realpathSync(newHome());
 suite("Codex", { concurrency: 3 }, () => {
 
 test("it does the work, says what it is at, and its last word and what it used come back", async () => {
-	const s = stand({ by: "codex" }), w = begin(s, todo({ write: "src/new.ts" }, { run: "npm test\nmore" }, { says: "All green." })), end = await w.end;
+	const s = stand({ by: "codex" }), w = begin(s, todo({ write: "src/new.ts" }, { run: "npm test\nmore" }, { run: `grep -c 'a b' "$HOME/\\x"` }, { says: "All green." })), end = await w.end;
 	assert.deepEqual(end, { how: "done", says: "All green.", used: { steps: 1, read: 120, kept: 3000, written: 40 } }); assert.equal(fs.readFileSync(path.join(w.folder, "src/new.ts"), "utf8"), "x"); assert.deepEqual(w.asks(), []);
-	assert.deepEqual(w.heard.flatMap((h) => h.type === "doing" && h.doing.kind !== "think" ? [h.doing] : []), [{ kind: "change", what: "src/new.ts" }, { kind: "run", what: "npm test" }]); const types = w.heard.map((h) => h.type); assert.ok(types.indexOf("session") < types.indexOf("doing", types.indexOf("process")), "how to go on is known before anything is done"); assert.equal(types.at(-1), "end"); assert.equal(types.filter((x) => x === "end").length, 1);
+	assert.deepEqual(w.heard.flatMap((h) => h.type === "doing" && h.doing.kind !== "think" ? [h.doing] : []), [{ kind: "change", what: "src/new.ts" }, { kind: "run", what: "npm test" }, { kind: "run", what: `grep -c 'a b' "$HOME/\\x"` }]); const types = w.heard.map((h) => h.type); assert.ok(types.indexOf("session") < types.indexOf("doing", types.indexOf("process")), "how to go on is known before anything is done"); assert.equal(types.at(-1), "end"); assert.equal(types.filter((x) => x === "end").length, 1);
 });
 
 test("a helper of its own that ends does not end the work", async () => {

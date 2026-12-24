@@ -172,7 +172,8 @@ function allowed({ folder, ground, shut, fixed, open, env }: Job, temporary: str
 const customs = (folder: string): string => fs.existsSync(path.join(folder, "AGENTS.md")) ? "\n\n(From Oohki: AGENTS.md in this folder says how they work here. Read it first.)" : "";
 
 /** Without the shell around it, where that can be told for certain. */
-const bare = (command: string): string => /^\S*\/(?:zsh|bash|sh) -l?c (?:'([^']*)'|([\w./-]+))$/.exec(command)?.slice(1).find((x) => x !== undefined) ?? command;
+const WRAPPED = /^\S*\/(?:zsh|bash|sh) -l?c (?:'([^']*)'|"((?:[^"\\$`]|\\["\\$`])*)"|([\w./-]+))$/;
+const bare = (command: string): string => { const [, plain, quoted, word] = WRAPPED.exec(command) ?? []; return plain ?? quoted?.replace(/\\(.)/g, "$1") ?? word ?? command; };
 
 function doing(item: Message, folder: string): Doing | undefined {
 	switch (item["type"]) {
