@@ -67,7 +67,7 @@ export class Oohki {
 		this.#harnesses = harnesses;
 		this.#claude = claude;
 		this.bots = new Bots({
-			home, ...rest, team: { chief: CHIEF.id, hire: ({ name, does }) => { const { id } = this.hire({ name, does, colour: this.#free() }); return this.bots.list().find((b) => b.id === id)!; }, does: (bot) => this.who(bot).does, awaits: (line) => this.works.awaits(line), halt: (line) => this.works.halt(line), note: () => this.room.tight },
+			home, ...rest, team: { chief: CHIEF.id, hire: ({ name, does }) => { const { id } = this.hire({ name, does, colour: this.#free() }); return this.bots.list().find((b) => b.id === id)!; }, does: (bot) => this.who(bot).does, awaits: (line) => this.works.awaits(line), asks: (line) => this.works.asks(line), halt: (line) => this.works.halt(line), note: () => this.room.tight },
 			limits: () => this.room.told, full: () => this.room.full,
 			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => harnesses.length ? [this.works.tool(bot.id)] : [],
 		});

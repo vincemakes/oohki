@@ -367,6 +367,8 @@ export class Lines {
 			return line && this.addNews(line.bot, line.news, line.text, line.at, line.from);
 		});
 	}
+	/** What a Bot was told under a name that begins like this. */
+	toldAs(bot: string, start: string): Line[] { return (this.#db.prepare("SELECT * FROM line WHERE bot = ? AND substr(news, 1, ?) = ? ORDER BY id").all(bot, start.length, start) as Row[]).map(lineOf); }
 	/** Every line that belongs to a task or serves a goal, also those taken back. */
 	linesOf(what: "task" | "goal", id: number): Line[] { return (this.#db.prepare(`SELECT * FROM line WHERE ${what} = ? ORDER BY id`).all(id) as Row[]).map(lineOf); }
 
