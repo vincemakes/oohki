@@ -116,10 +116,8 @@ const STEPS = new Set<Event["type"]>(["tool_call_end", "permission_requested", "
 const GO_ON = "(From Oohki, not from the person: the connection broke before you had finished. Go on with their last line. What the steps above show as done is done.)";
 const NOT_KNOWN = "Oohki went down during this step. It is not known whether it happened. Find out before you do it again; if you cannot find out, ask the person.";
 const SWITCHED: Problem = { code: "switched", message: "Another model was chosen while this one did not answer." };
-/** Model requests for one line. Reached, the line ends as "limit" and the person decides. */
+/** Requests to a model on a key for one line. Reached, the line ends as "limit" and the person decides. */
 const MOST_REQUESTS = 40;
-/** A program tells of each of its steps in a request of its own. */
-const MOST_STEPS = 200;
 /** With a goal that has a time: how long a card waits for an answer, */
 const PATIENCE = 600_000;
 /** and how long what could not go on waits until it is tried again, longer each time. A limit that does not say when it ends is not over in a minute. */
@@ -837,8 +835,8 @@ export class Bots {
 			...connection, store: this.#store, systemPrompt: stretch.prompt, tools: tools.map((t) => t.tool), toolTable: "off", extensions: [asking],
 			// Nothing runs because nobody spoke: what no rule allows waits for the person.
 			permissionPolicy: { rules: [], default: "defer" },
-			// A program keeps its own context small, and may work for long before there is something to tell.
-			...(program ? { maxTurns: MOST_STEPS, streamIdleMs: 0 } : { maxTurns: MOST_REQUESTS, contextPolicy: { tiers: { windowTokens, compactAt: () => "auto" } } }),
+			// A program keeps its own context small, and may work for long before there is something to tell. It ends when it is done: cut off after so many steps, it could not say what it had found, and all was done again.
+			...(program ? { streamIdleMs: 0 } : { maxTurns: MOST_REQUESTS, contextPolicy: { tiers: { windowTokens, compactAt: () => "auto" } } }),
 		});
 	}
 

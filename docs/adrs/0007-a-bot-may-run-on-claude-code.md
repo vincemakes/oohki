@@ -37,6 +37,10 @@ cannot simply be used as an address (0006, point 9). But the program can be run 
 8. **Each Bot can have its own choice**, and has the common one without it. Nothing changes over by itself: at a limit, or
    signed out, the line stops, says so, and is kept until the person tries again or chooses otherwise. For a goal with a
    time it is tried again by itself, on the same plan, when the program says there is more of it (0012).
+9. **It ends when it is done, not after so many steps.** There was a limit of 200. In the first long goal it met 5 lines of
+   121, with 18 % of all steps. None of them went round in a circle. They were cut off before they had said what they found,
+   so whoever had given the work knew only that it was not finished, and gave it again. What ends a line now is the person,
+   the time of its goal, or the plan.
 
 ## Consequences
 
@@ -60,6 +64,7 @@ cannot simply be used as an address (0006, point 9). But the program can be run 
 - With the web shut, a command asks for the internet site by site. A yes to a site holds until the line is answered.
 - A helper of its own is shown as one step. What the helper asks for is a card; what it need not ask for is not shown.
 - The log keeps the first 2,000 characters of what a step gave back. Claude Code has the whole.
+- One that does go round in a circle outside a goal with a time goes on until the person stops it or the plan is used up.
 - What starts with a slash, or names a file with an @, is a command to the program. A person's line is sent so that it is
   neither: it would read the named file without asking, also in a folder that is shut.
 - Its sandbox can be had on macOS, and on Linux with what it needs there. Elsewhere such a Bot does not begin.
