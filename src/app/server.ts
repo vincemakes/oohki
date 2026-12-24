@@ -84,6 +84,10 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		turnService: async ({ id, on }) => ({ ok: await oohki.services.turn(text(id), sure(on)) }),
 		removeService: async ({ id }) => ({ ok: await oohki.services.remove(text(id)) }),
 		checkServices: async () => { await oohki.services.check(); return { ok: true }; },
+		skills: async () => { await oohki.skills.look(); return { ok: true }; },
+		skill: ({ name }) => { const said = oohki.skills.read(text(name)); if (said === undefined) throw new Refused(404, "not_found", "no such skill"); return { text: said }; },
+		removeSkill: async ({ name }) => ({ ok: await oohki.skills.remove(text(name)) }),
+		showSkills: () => ({ ok: oohki.showSkills() }),
 		older: ({ bot, before }) => oohki.page(to(bot), PAGE, number(before)),
 		find: ({ text: t }) => ({ found: oohki.find(text(t), FOUND) }),
 		hire: ({ name, does, colour }) => { return { id: oohki.hire({ name: text(name), does: text(does), colour: text(colour) as Colour }).id }; },
@@ -129,7 +133,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			const goals = oohki.goals();
 			this.#goals = JSON.stringify(goals);
 			this.#posted = bots.posts({ limit: 1 })[0]?.id ?? 0;
-			this.send({ type: "state", bots: all, chat: oohki.chat(PAGE), goals, model: oohki.model, money: oohki.money, room: oohki.room.page, services: oohki.services.page, sources: oohki.sources, keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined });
+			this.send({ type: "state", bots: all, chat: oohki.chat(PAGE), goals, model: oohki.model, money: oohki.money, room: oohki.room.page, services: oohki.services.page, skills: oohki.skills.page, sources: oohki.sources, keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined });
 		}
 		/** Said again only when it is not what was said last. */
 		holds(bot: string): void {
@@ -188,7 +192,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		}
 		end(): void { if (this.#timer) clearTimeout(this.#timer); this.#res.end(); }
 	}
-	const unwatch = [bots.watch((line) => { for (const l of live) l.changed(line); }), works.watch((w) => { for (const l of live) l.works(w.bot); }), oohki.watchHired((bot) => { for (const l of live) l.send({ type: "bot", bot }); }), oohki.spending.watch(() => { for (const l of live) l.spent(); }), oohki.room.watch(() => { for (const l of live) l.send({ type: "room", room: oohki.room.page }); }), oohki.services.watch(() => { for (const l of live) l.send({ type: "services", services: oohki.services.page }); })];
+	const unwatch = [bots.watch((line) => { for (const l of live) l.changed(line); }), works.watch((w) => { for (const l of live) l.works(w.bot); }), oohki.watchHired((bot) => { for (const l of live) l.send({ type: "bot", bot }); }), oohki.spending.watch(() => { for (const l of live) l.spent(); }), oohki.room.watch(() => { for (const l of live) l.send({ type: "room", room: oohki.room.page }); }), oohki.services.watch(() => { for (const l of live) l.send({ type: "services", services: oohki.services.page }); }), oohki.skills.watch(() => { for (const l of live) l.send({ type: "skills", skills: oohki.skills.page }); })];
 
 	const answer = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
 		const own = `127.0.0.1:${(server.address() as { port: number }).port}`, hosts = [own, own.replace("127.0.0.1", "localhost")];

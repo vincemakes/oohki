@@ -1,5 +1,5 @@
 // The page's side of the server: what it knows, and what it asks for.
-import type { Answers, LiveEvent, PageBot, PageChat, PageGoal, PageModel, PageMoney, PageRoom, PageService, PageSource, Refusal, Requests } from "../app/api.ts";
+import type { Answers, LiveEvent, PageBot, PageChat, PageGoal, PageModel, PageMoney, PageRoom, PageService, PageSkills, PageSource, Refusal, Requests } from "../app/api.ts";
 import { eventsOf, heard, posted } from "./heard.ts";
 
 export interface Known {
@@ -13,6 +13,7 @@ export interface Known {
 	readonly money: PageMoney;
 	readonly room: PageRoom;
 	readonly services: readonly PageService[];
+	readonly skills: PageSkills;
 	readonly sources: readonly PageSource[];
 	readonly keysLast: boolean;
 	readonly canReveal: boolean;
@@ -63,7 +64,7 @@ async function findToken(): Promise<string> {
 	return kept && await isKnown(kept) ? kept : "";
 }
 
-let known: Known = { link: "opening", bots: [], chat: { posts: [], more: false }, goals: [], model: null, money: { today: 0, month: 0, limits: { day: null, month: null }, guessed: [] }, room: { memory: 0, disk: 0, limits: { memory: null, disk: null } }, services: [], sources: [], keysLast: true, canReveal: false };
+let known: Known = { link: "opening", bots: [], chat: { posts: [], more: false }, goals: [], model: null, money: { today: 0, month: 0, limits: { day: null, month: null }, guessed: [] }, room: { memory: 0, disk: 0, limits: { memory: null, disk: null } }, services: [], skills: { there: [], broken: [] }, sources: [], keysLast: true, canReveal: false };
 const watchers = new Set<() => void>();
 const now = (change: Partial<Known>): void => { known = { ...known, ...change }; for (const w of watchers) w(); };
 export const look = (): Known => known;
@@ -112,7 +113,7 @@ export async function reach(bot: string, line: number): Promise<void> {
 
 function hear(e: LiveEvent): void {
 	const bots = heard(known.bots, e), chat = posted(known.chat, e);
-	if (e.type !== "state") { now(chat !== known.chat ? { bots, chat } : e.type === "model" ? { model: e.model } : e.type === "money" ? { money: e.money } : e.type === "room" ? { room: e.room } : e.type === "services" ? { services: e.services } : e.type === "goals" ? { goals: e.goals } : { bots }); return; }
+	if (e.type !== "state") { now(chat !== known.chat ? { bots, chat } : e.type === "model" ? { model: e.model } : e.type === "money" ? { money: e.money } : e.type === "room" ? { room: e.room } : e.type === "services" ? { services: e.services } : e.type === "skills" ? { skills: e.skills } : e.type === "goals" ? { goals: e.goals } : { bots }); return; }
 	const { type: _, ...rest } = e;
 	now({ ...rest, link: "open", bots, chat });
 }

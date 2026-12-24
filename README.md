@@ -65,6 +65,9 @@ In the settings you can connect services that speak the [Model Context Protocol]
 their address or as a program on your computer: issues, notes, a calendar. All your Bots can use them then. What only reads
 there, by the service's own word, they use without asking; anything else gets a card each time.
 
+When a Bot has learnt how you want something done, it can suggest a skill: a file that says how, which all your Bots read
+when it is wanted. It is written after your yes. You see your skills in the settings, and can put your own there.
+
 For something larger, tell the chief what you want to reach. It puts a goal to you: how one can tell that it is reached,
 and which Bots work on it. After your yes they give each other tasks, tell each other what came of them, and go on by
 themselves, for up to 24 tasks; then it waits for you. You see who is on what, and can stop it at any time. What needs

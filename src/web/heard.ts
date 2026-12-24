@@ -34,7 +34,7 @@ export function heard(bots: readonly PageBot[], e: LiveEvent): readonly PageBot[
 			return [chief!, ...others.sort((a, b) => a.name.localeCompare(b.name))];
 		}
 		case "left": return bots.filter((b) => b.id !== e.bot);
-		case "model": case "money": case "room": case "services": case "goals": case "post": case "unpost": return bots;
+		case "model": case "money": case "room": case "services": case "skills": case "goals": case "post": case "unpost": return bots;
 	}
 }
 

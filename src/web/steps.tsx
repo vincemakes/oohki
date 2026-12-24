@@ -6,7 +6,7 @@ import { plain } from "./plain.ts";
 import { bare, says, str } from "./said.ts";
 import { t } from "./texts.ts";
 
-const ICON: Readonly<Record<string, IconName>> = { read_file: "file", write_file: "change", edit_file: "change", open_folder: "folder", run: "run", read_page: "web", try_page: "aim", recall: "back", remember: "keep", forget: "keep", hand_over: "give", give_task: "give", begin_goal: "aim", end_goal: "aim", hire_bot: "plus", search_web: "web", reach: "web", upload: "send", helper: "give", see_service: "plug", use_service: "plug" };
+const ICON: Readonly<Record<string, IconName>> = { read_file: "file", write_file: "change", edit_file: "change", open_folder: "folder", run: "run", read_page: "web", try_page: "aim", recall: "back", remember: "keep", forget: "keep", hand_over: "give", give_task: "give", begin_goal: "aim", end_goal: "aim", hire_bot: "plus", search_web: "web", reach: "web", upload: "send", helper: "give", see_service: "plug", use_service: "plug", read_skill: "file", keep_skill: "keep" };
 /** Those that show nothing more than their one line says. */
 const PLAIN = new Set(["remember", "forget", "recall", "read_file"]);
 
@@ -15,6 +15,7 @@ export function What({ tool, input }: { readonly tool: string; readonly input: P
 	const edits = tool === "edit_file" && Array.isArray(input["edits"]) ? input["edits"] as { oldText?: unknown; newText?: unknown }[] : undefined;
 	if (edits) return edits.map((e, i) => <pre key={i}><del>{str(e?.oldText)}</del>{"\n"}<ins>{str(e?.newText)}</ins></pre>);
 	// Each by itself: nothing that is written into one can look like another.
+	if (tool === "keep_skill") return ["when", "how"].map((name) => <div key={name} className="part"><small>{t.asks.skillParts[name]}</small><pre>{str(input[name])}</pre></div>);
 	if (tool === "use_service") return Object.entries((input["input"] ?? {}) as object).map(([name, value]) => <div key={name} className="part"><small>{plain(name)}</small><pre>{str(value)}</pre></div>);
 	return <pre>{tool === "write_file" ? str(input["content"]) : tool === "run" ? str(input["command"]) : tool === "read_page" ? str(input["url"]) : tool === "hand_over" || tool === "helper" ? str(input["task"]) : tool === "reach" ? str(input["host"]) : tool === "search_web" ? str(input["query"]) : tool === "give_task" ? str(input["task"]) : tool === "hire_bot" ? str(input["does"]) : tool === "upload" ? `${t.asks.uploadWhat(str(input["folder"]), str(input["into"]))}\n\u201c${str(input["message"])}\u201d` : tool === "see_service" ? str(input["find"] ?? input["service"]) : JSON.stringify(input, null, 2)}</pre>;
 }
