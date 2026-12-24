@@ -21,6 +21,8 @@ export interface Box {
 	readonly shut: readonly string[];
 	/** The internet, and still not what listens to this computer only: such a service trusts whoever reaches it. */
 	readonly network: boolean;
+	/** The one port of this computer that it may serve on, for this computer only. */
+	readonly port?: number;
 }
 
 /** The whole output is not kept: how it began and how it ended is what one wants to know. */
@@ -36,7 +38,7 @@ const NODE = path.dirname(path.dirname(fs.realpathSync(process.execPath)));
 
 /** The later rule wins. A folder that may be written in may not itself be moved away: something else could be put in its
  *  place, and Oohki, which is in no box, would go there. */
-function rules({ own, look, change, shut, network }: Box): string {
+function rules({ own, look, change, shut, network, port }: Box): string {
 	return `(version 1)
 (deny default)
 (allow process-exec process-fork)
@@ -52,7 +54,10 @@ function rules({ own, look, change, shut, network }: Box): string {
 ${network ? `(allow system-socket)
 (allow network-outbound (remote ip "*:*") (literal "/private/var/run/mDNSResponder"))
 (deny network-outbound (remote ip "localhost:*"))
-(allow mach-lookup ${names(["SystemConfiguration.configd", "SystemConfiguration.DNSConfiguration", "trustd", "trustd.agent"])})` : ""}`;
+(allow mach-lookup ${names(["SystemConfiguration.configd", "SystemConfiguration.DNSConfiguration", "trustd", "trustd.agent"])})` : ""}
+${port ? `(allow system-socket)
+(allow network-bind network-inbound (local ip "localhost:${port}"))
+(allow network-outbound (remote ip "localhost:${port}"))` : ""}`;
 }
 
 /** Runs inside the box, around the command. Whatever the command started, wherever it has gone, is still in the box, and a
@@ -88,16 +93,17 @@ function signalsStayIn(): Promise<boolean> {
 export type Ran = { readonly output: string; /** What it ended with, or why it did not. */ readonly end: number | "time" | "stopped" | "broken"; /** Nobody was left to end the rest: something may still run in the box. */ readonly loose?: boolean };
 
 /** Runs a command in `own[0]` with a temporary folder of its own. `scratch`: a folder of Oohki's for what commands need. */
-export async function runBoxed(command: string, box: Box & { readonly person: string; readonly scratch: string; readonly seconds: number; readonly signal?: ToolContext["signal"] | undefined }): Promise<Ran> {
+export async function runBoxed(command: string, box: Box & { readonly person: string; readonly scratch: string; readonly seconds: number; readonly signal?: ToolContext["signal"] | undefined; /** Told what it prints while it goes on. */ readonly heard?: (text: string) => void }): Promise<Ran> {
 	if (!await signalsStayIn()) return { output: "Commands cannot be held on this system, so none is run.", end: "broken" };
-	const { scratch, person, seconds, signal } = box;
+	const { scratch, person, seconds, signal, port, heard } = box;
 	const base = environment(scratch, person), temporary = fs.mkdtempSync(path.join(scratch, "run-"));
 	try {
 		if (signal?.aborted) return { output: "", end: "stopped" };
-		const child = start({ ...box, own: [...box.own, temporary], look: [...box.look, scratch] }, AROUND, [command], box.own[0]!, { ...base, TMPDIR: temporary, NPM_CONFIG_CACHE: path.join(temporary, "npm") });
+		const child = start({ ...box, own: [...box.own, temporary], look: [...box.look, scratch] }, AROUND, [command], box.own[0]!, { ...base, TMPDIR: temporary, NPM_CONFIG_CACHE: path.join(temporary, "npm"), ...(port ? { PORT: String(port) } : {}) });
 		const line = child.stdio[3] as Duplex, out = child.stdout as Readable;
 		let first = "", last = "", left = 0, said = "", why: "time" | "stopped" | undefined, late: NodeJS.Timeout | undefined;
 		out.setEncoding("utf8").on("data", (s: string) => {
+			heard?.(s);
 			const room = HEAD - first.length;
 			first += s.slice(0, room);
 			last += s.slice(room > 0 ? room : 0);

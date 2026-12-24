@@ -1,5 +1,5 @@
 // Where a Bot's own page is tried: a window that nobody sees. What a Bot has written is not to be trusted, so the page has no
-// internet, no files but those beside it, no dialog, no sound, and nothing of Oohki's. It has a clock of its own, which
+// internet, no files but those beside it or its own server instead, no dialog, no sound, and nothing of Oohki's. It has a clock of its own, which
 // only goes while something is done: a game does not go on while the Bot thinks.
 import fs from "node:fs";
 import path from "node:path";
@@ -64,6 +64,9 @@ class Page {
 	readonly file: string;
 	readonly phone: boolean;
 	readonly changed: number;
+	/** The address last asked for, and what all of its own begin with. */
+	#at: string;
+	readonly #home: string;
 	used = Date.now();
 	/** Somebody is at it. */
 	busy = true;
@@ -75,12 +78,14 @@ class Page {
 	/** When a finger last moved over it. */
 	#moved = 0;
 
-	constructor(file: string, phone: boolean) {
+	constructor(file: string, phone: boolean, at?: string) {
 		this.file = file;
 		this.phone = phone;
-		this.changed = fs.statSync(file).mtimeMs;
-		const root = fs.realpathSync(path.dirname(file)), its = session.fromPartition(`try-${process.pid}-${++opened}`, { cache: false });
-		its.protocol.handle(SCHEME, async (ask) => {
+		this.changed = at ? 0 : fs.statSync(file).mtimeMs;
+		this.#at = at ?? HOME + encodeURIComponent(path.basename(file));
+		this.#home = at ? `${new URL(at).origin}/` : HOME;
+		const root = at ? "" : fs.realpathSync(path.dirname(file)), its = session.fromPartition(`try-${process.pid}-${++opened}`, { cache: false }), server = at ? new URL(at).host : undefined;
+		if (!server) its.protocol.handle(SCHEME, async (ask) => {
 			const wanted = path.join(root, decodeURIComponent(new URL(ask.url).pathname));
 			try {
 				const real = fs.realpathSync(fs.statSync(wanted).isDirectory() ? path.join(wanted, "index.html") : wanted);
@@ -91,12 +96,13 @@ class Page {
 			return new Response("", { status: 404 });
 		});
 		its.webRequest.onBeforeRequest(({ url }, answer) => {
-			const inside = /^(oohki-try|data|blob|devtools):/.test(url);
+			const inside = /^(oohki-try|data|blob|devtools):/.test(url) || /^(http|ws):/.test(url) && new URL(url).host === server;
 			if (!inside && this.#missing.size < 10) this.#missing.add(url.slice(0, 200));
 			answer({ cancel: !inside });
 		});
+		if (server) its.webRequest.onCompleted(({ url, statusCode }) => { if (statusCode >= 400) this.#note(`${statusCode} for ${url.slice(this.#home.length - 1, 200)}`); });
 		// What does not go through there finds nobody either.
-		void its.setProxy({ proxyRules: "127.0.0.1:9", proxyBypassRules: "<-loopback>" });
+		void its.setProxy({ proxyRules: "127.0.0.1:9", proxyBypassRules: `<-loopback>${server ? `;${server}` : ""}` });
 		its.setPermissionRequestHandler((_c, _what, answer) => answer(false));
 		its.setPermissionCheckHandler(() => false);
 		its.on("will-download", (e) => e.preventDefault());
@@ -108,7 +114,7 @@ class Page {
 		c.setAudioMuted(true);
 		c.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
 		c.setWindowOpenHandler(({ url }) => { this.#note(`It wanted to open ${url.slice(0, 200)}`); return { action: "deny" }; });
-		c.on("will-navigate", (e) => { if (!e.url.startsWith(HOME)) { e.preventDefault(); this.#note(`It wanted to go to ${e.url.slice(0, 200)}`); } });
+		c.on("will-navigate", (e) => { if (!e.url.startsWith(this.#home)) { e.preventDefault(); this.#note(`It wanted to go to ${e.url.slice(0, 200)}`); } });
 		c.on("render-process-gone", (_, { reason }) => { this.#note(`The page broke down: ${reason}`); });
 		this.#to = c.debugger;
 	}
@@ -122,9 +128,14 @@ class Page {
 	#picture(): Promise<NativeImage> { return inTime(this.#window.webContents.capturePage(undefined, { stayHidden: true })); }
 	/** The value of an expression in the page, when it has one. */
 	async #run(expression: string): Promise<{ readonly value?: unknown; readonly wrong?: string }> {
-		const { result, exceptionDetails: e } = await this.#send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, userGesture: true });
+		let got: any;
+		// It went on to another page meanwhile.
+		try { got = await this.#send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true, userGesture: true }); } catch (e) { if (!/navigated|context/i.test(String(e))) throw e; await this.#there(); return {}; }
+		const { result, exceptionDetails: e } = got;
 		return e ? { wrong: String(e.exception?.description ?? e.text).split("\n")[0]! } : { value: result.value };
 	}
+	/** When the page that it goes to is there. */
+	async #there(): Promise<void> { for (const until = Date.now() + PATIENCE; !this.gone && this.#window.webContents.isLoadingMainFrame() && Date.now() < until;) await new Promise((r) => setTimeout(r, 20)); }
 	/** Its time passes. In parts, so that a long game is not taken for one that hangs. */
 	async #go(ms: number): Promise<void> { for (let left = ms; left > 0; left -= 5_000) this.#ms = Number((await this.#run(`__oohki.go(${Math.min(left, 5_000)})`)).value ?? this.#ms); }
 
@@ -141,13 +152,21 @@ class Page {
 		await this.#send("Page.addScriptToEvaluateOnNewDocument", { source: CLOCK });
 		await this.#send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: this.phone });
 		if (this.phone) await this.#send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
-		let late: NodeJS.Timeout | undefined;
-		await Promise.race([this.#window.loadURL(HOME + encodeURIComponent(path.basename(this.file))).catch((e: unknown) => { this.#note(String(e)); }), new Promise((r) => { late = setTimeout(r, PATIENCE); })]);
-		clearTimeout(late);
-		await this.#go(500);
+		await this.to(this.#at);
 		// Until it has drawn something, its first touch can take seconds.
 		await this.#picture();
 	}
+
+	/** To another address of the same server, as the same person. */
+	async to(at: string): Promise<void> {
+		this.#at = at;
+		let late: NodeJS.Timeout | undefined;
+		await Promise.race([this.#window.loadURL(at).catch((e: unknown) => { this.#note(String(e)); }), new Promise((r) => { late = setTimeout(r, PATIENCE); })]);
+		clearTimeout(late);
+		await this.#go(500);
+	}
+	/** Asked for the last time, or come to by itself. */
+	isAt(at: string): boolean { return at === this.#at || at === this.#window.webContents.getURL(); }
 
 	async #do(a: Act): Promise<void> {
 		const mouse = (type: string, [x, y]: readonly number[], buttons = 1): Promise<unknown> => this.#send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" && !buttons ? "none" : "left", buttons, clickCount: type === "mouseMoved" ? 0 : 1 });
@@ -157,7 +176,8 @@ class Page {
 		const up = (at: readonly number[]): Promise<unknown> => this.phone ? touch("touchEnd") : mouse("mouseReleased", at, 0);
 		if (a.press) {
 			const keys = a.press.split("+").map((k) => keyOf(k.trim()));
-			for (const [key, code, number] of keys) await this.#send("Input.dispatchKeyEvent", { type: key.length === 1 ? "keyDown" : "rawKeyDown", key, code, windowsVirtualKeyCode: number, ...(key.length === 1 ? { text: key } : {}) });
+			// What a key writes makes it more than a key: without it, Enter sends no form.
+			for (const [key, code, number] of keys) { const text = key === "Enter" ? "\r" : key.length === 1 ? key : undefined; await this.#send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", key, code, windowsVirtualKeyCode: number, ...(text ? { text } : {}) }); }
 			await this.#go(holdOf(a));
 			for (const [key, code, number] of keys.toReversed()) await this.#send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: number });
 			await this.#go(20);
@@ -181,11 +201,12 @@ class Page {
 		const looks: string[] = [], js: string[] = [];
 		for (const a of acts) {
 			if (a.js) { const { value, wrong } = await this.#run(`__oohki.value(${JSON.stringify(a.js)})`); js.push((wrong ?? String(value)).slice(0, 1_000)); } else await this.#do(a);
+			await this.#there();
 			if (a.look) { const f = next(); await this.#look(f); looks.push(f); }
 		}
 		if (!acts.at(-1)?.look) { const f = next(); await this.#look(f); looks.push(f); }
 		const { value } = await this.#run("[document.title, document.body ? document.body.innerText : \"\"]"), [title = "", text = ""] = (value ?? []) as string[];
-		const tried: Tried = { title, size: this.size, ms: this.#ms, text: text.replace(/\s*\n\s*/g, "\n").trim().slice(0, MOST.text), looks, js, wrong: this.#wrong, missing: [...this.#missing] };
+		const tried: Tried = { title, ...(this.#home === HOME ? {} : { at: this.#window.webContents.getURL().slice(this.#home.length - 1) }), size: this.size, ms: this.#ms, text: text.replace(/\s*\n\s*/g, "\n").trim().slice(0, MOST.text), looks, js, wrong: this.#wrong, missing: [...this.#missing] };
 		this.#wrong = []; this.#missing.clear();
 		return tried;
 	}
@@ -217,18 +238,18 @@ export function stage(trial: Trial): Promise<Tried> {
 	queues.set(trial.bot, mine);
 	return mine;
 }
-async function tried({ bot, file, phone, anew, acts, looks }: Trial): Promise<Tried> {
-	if (!fs.existsSync(file)) throw new Error("There is no such file.");
+async function tried({ bot, file, at, phone, anew, acts, looks }: Trial): Promise<Tried> {
+	if (!at && !fs.existsSync(file)) throw new Error("There is no such file.");
 	clear(IDLE);
 	let page = pages.get(bot);
 	try {
-		if (!page || anew || page.file !== file || page.phone !== phone || page.changed !== fs.statSync(file).mtimeMs) {
+		if (!page || anew || page.file !== file || page.phone !== phone || !at && page.changed !== fs.statSync(file).mtimeMs) {
 			page?.close();
 			pages.delete(bot);
 			if (pages.size >= PAGES) { const [oldest, p] = [...pages].filter(([, x]) => !x.busy).sort(([, a], [, b]) => a.used - b.used)[0]!; p.close(); pages.delete(oldest); }
-			pages.set(bot, page = new Page(file, phone));
+			pages.set(bot, page = new Page(file, phone, at));
 			await page.open();
-		}
+		} else if (at && !page.isAt(at)) await page.to(at);
 		page.used = Date.now();
 		page.busy = true;
 		fs.mkdirSync(looks, { recursive: true });

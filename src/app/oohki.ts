@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
-import { Bots, isNothing, LATE, MOST_FOR_GOAL, NoModelError, repoOf, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type Post, type Task, type Team, type Turn } from "../bot/index.ts";
+import { Bots, canBox, isNothing, LATE, MOST_FOR_GOAL, NoModelError, repoOf, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type Post, type Task, type Team, type Turn } from "../bot/index.ts";
 import { claudeCode } from "../harness/claude.ts";
 import { claudeBot, MODELS, type ClaudeBot } from "../harness/claude-bot.ts";
 import { codex } from "../harness/codex.ts";
@@ -14,6 +14,7 @@ import type { Keys } from "./keys.ts";
 import { CLAUDE, connection, isFree, listModels, ModelError, pageSources, placeOf } from "./models.ts";
 import { isPriced, type Price } from "./prices.ts";
 import { Room, roomFor } from "./room.ts";
+import { Serving } from "./serving.ts";
 import { LIMITS, Spending } from "./spending.ts";
 import { tryPage, type Stage } from "./stage.ts";
 import { Uploads, type UploadsOptions } from "./uploads.ts";
@@ -46,6 +47,7 @@ export class Oohki {
 	readonly room: Room;
 	readonly #harnesses: readonly Harness[];
 	readonly #claude: ClaudeBot | null;
+	readonly #serving = new Serving((bot, command, how) => this.bots.serve(bot, command, how));
 	readonly #newcomers = new Set<(bot: PageWho) => void>();
 	/** The chief: whom a line is for when nobody is named. */
 	readonly bot = CHIEF.id;
@@ -74,7 +76,7 @@ export class Oohki {
 		this.bots = new Bots({
 			home, ...rest, team: { chief: CHIEF.id, hire: ({ name, does }) => { const { id } = this.hire({ name, does, colour: this.#free() }); return this.bots.list().find((b) => b.id === id)!; }, does: (bot) => this.who(bot).does, awaits: (line) => this.works.awaits(line), asks: (line) => this.works.asks(line), halt: (line) => this.works.halt(line), note: () => this.room.tight, repos: (names) => this.uploads.trouble(names) },
 			limits: () => this.room.told, full: () => this.room.full,
-			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => [...(harnesses.length ? [this.works.tool(bot.id)] : []), this.uploads.tool(bot.id), ...(stage ? [tryPage({ bot: bot.id, reach: (given) => this.bots.reaches(bot.id, given)?.full, looks: path.join(this.bots.placeOf(bot.id).own, ".looks"), stage })] : [])],
+			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => [...(harnesses.length ? [this.works.tool(bot.id)] : []), this.uploads.tool(bot.id), ...(stage ? [tryPage({ bot: bot.id, reach: (given) => this.bots.reaches(bot.id, given)?.full, looks: path.join(this.bots.placeOf(bot.id).own, ".looks"), stage, ...(canBox ? { serving: this.#serving } : {}) })] : [])],
 		});
 		this.works = new Works({ home, harnesses, reach: (bot, folder) => this.bots.reaches(bot, folder), agreed: (session, call) => this.bots.agreed(session, call), tell: (bot, news, text, of) => this.bots.tell(bot, news, text, of), lineOf: (bot) => this.bots.lineOf(bot), wanted: (line, folder) => this.bots.team?.wanted(line, folder) ?? true });
 		if (!this.bots.list().some((b) => b.id === CHIEF.id)) this.bots.create(CHIEF);
@@ -86,7 +88,7 @@ export class Oohki {
 	/** Take up what was left when Oohki last ended. */
 	start(): void { this.bots.start(); this.works.start(); this.room.start(); }
 	/** The works first: a Bot that is closed cannot be told of their end. */
-	async close(): Promise<void> { await this.room.close(); await this.works.close(); await this.bots.close(); this.spending.close(); }
+	async close(): Promise<void> { await this.room.close(); await this.works.close(); await this.#serving.close(); await this.bots.close(); this.spending.close(); }
 
 	#keep(settings: Settings): void { this.#settings = settings; writeWhole(this.#file, `${JSON.stringify(settings, null, "\t")}\n`); }
 
