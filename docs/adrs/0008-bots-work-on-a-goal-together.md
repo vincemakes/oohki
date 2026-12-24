@@ -21,7 +21,7 @@ on without being told to. That is also how a computer can work through a night f
    for each. A question to another Bot is a task too, so discussing and dividing work are one mechanism.
    **What stands still does not hold that back.** When nothing has gone on for five minutes on all that is left of it,
    because a service said no or a card is not answered, the one who gave it is told what there is, who stands still, since
-   when and why. That is told once. It may then go on without it, or give it to another in the place of the first
+   when and why: in Oohki's words, such as no credit left, and whether only the person can change it. That is told once. It may then go on without it, or give it to another in the place of the first
    (`instead_of`): the first task ends in the same step, with its card, and the page says who has it now. A card alone,
    with nothing else to tell, wakes nobody: the person has been called for it.
 4. **Bounds are kept by code.** A task may be given on once. It is never given to somebody who waits for it. One line of
@@ -39,6 +39,9 @@ on without being told to. That is also how a computer can work through a night f
 9. **A goal is ended by the chief, condition by condition**, with how each was checked. Code refuses that while
    something is under way or has not been heard of, when a condition is left out, and when a file that is named is not
    there. With one condition not met it has ended, and is not reached.
+   What stands still, and was told of as such, does not hold it open. It ends with the goal as not finished, with its
+   card, and the chief says which part that is. The goal stays open when a condition is not met and that can still come:
+   a card may be answered, or the Bot is tried again by itself.
 10. **When nothing goes on, it is the person's turn, and the page says so.** The chief may ask them one question and
     stop. Their answer is an ordinary line; what is given for the goal in it, or begun in its folder, belongs to the goal
     again. Nothing wakes the chief to try again by itself, unless the person gave the goal a time (0012).

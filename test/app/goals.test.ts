@@ -86,3 +86,10 @@ test("the time is over while a card waits: the goal ends, and nobody is told tha
 	await a.ask("answer", { card: (await cardOf(p, id)).card!, yes: true }); const { line } = (await goal(p, (g) => g.tasks[0]?.state === "waiting")).tasks[0]!; await until(() => bots.turn(id)!.state === "done"); clock.now += 3_660_000; bots.look(); clock.now += 660_000; bots.look();
 	await goal(p, (g) => g.state === "missed" && g.tasks[0]!.state === "limit"); const turn = await until(() => { const t = p.turns.get(line!); return t?.state === "limit" ? t : undefined; }); assert.equal(turn.steps[0]!.state, "stopped"); assert.equal(turn.given!.instead, undefined); await a.close();
 });
+
+test("the chief ends the goal while one stands still: the page says that this is not finished, and not that they stopped it", async () => {
+	const clock = { now: Date.UTC(2026, 11, 24, 9) }, a = await connected(does(() => ({ tool: "end_goal", input: { goal: 1, checks: [{ met: true, how: "Opened it." }] } })), { now: () => clock.now }), p = await a.page(), { bots } = a.oohki;
+	const { id } = await a.ask("say", { text: plan({ ...begin, input: { ...GOAL, team: [...GOAL.team, { name: "Writer", does: "writes" }] } }, give(plan(LOOK)), { tool: "give_task", input: { to: "Writer", title: "Text", task: "Write it." } }) }); await a.ask("answer", { card: (await cardOf(p, id)).card!, yes: true }); const { line } = (await goal(p, (g) => g.tasks[0]?.state === "waiting" && g.tasks[1]?.state === "done")).tasks[0]!; await until(() => bots.turn(id)!.state === "done");
+	bots.look(); clock.now += 360_000; bots.look(); await goal(p, (g) => g.state === "done" && g.tasks[0]!.state === "limit"); const turn = await until(() => { const t = p.turns.get(line!); return t?.state === "limit" ? t : undefined; }); assert.equal(turn.steps[0]!.state, "stopped");
+	const told = await until(() => [...p.turns.values()].find((t) => t.back && t.state === "done" && t.back[0]!.state === "limit")); assert.deepEqual(told.back!.map((t) => [t.title, t.state]), [["Page", "limit"], ["Text", "done"]]); await a.close();
+});

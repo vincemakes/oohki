@@ -397,8 +397,12 @@ export class Lines {
 		if (!team.includes(bot)) this.#db.prepare("UPDATE goal SET team = ? WHERE id = ?").run(JSON.stringify([...team, bot]), goal);
 	}
 	/** `by`: who ended it. Nobody named is the person. */
-	endGoal(id: number, state: Exclude<Goal["state"], "open">, checks: readonly Check[] | null, at: number, by: string | null = null): void {
-		this.#whole(() => { if (this.#db.prepare("UPDATE goal SET state = ?, checks = ?, ended_at = ? WHERE id = ? AND state = 'open'").run(state, checks && JSON.stringify(checks), at, id).changes) this.#post("ended", id, by, at); });
+	/** `left`: the tasks that end with it, unfinished. */
+	endGoal(id: number, state: Exclude<Goal["state"], "open">, checks: readonly Check[] | null, at: number, by: string | null = null, left: readonly { readonly id: number; readonly says: string }[] = []): void {
+		this.#whole(() => {
+			for (const t of left) { this.endTask(t.id, "limit", t.says, at); this.report([this.task(t.id)!]); }
+			if (this.#db.prepare("UPDATE goal SET state = ?, checks = ?, ended_at = ? WHERE id = ? AND state = 'open'").run(state, checks && JSON.stringify(checks), at, id).changes) this.#post("ended", id, by, at);
+		});
 	}
 	/** All at once: nobody goes on with it, nobody is told, and who leads it is told anew what there is. */
 	stopGoal(id: number, chief: string, at: number): void {
