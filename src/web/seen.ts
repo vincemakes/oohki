@@ -5,7 +5,8 @@ import type { PageBot } from "../app/api.ts";
 const KEPT = "oohki-seen";
 let seen = JSON.parse(localStorage.getItem(KEPT) ?? "{}") as Readonly<Record<string, number>>;
 const watchers = new Set<() => void>();
-const ended = ({ turns }: PageBot): number => turns.findLast((x) => x.state !== "queued" && x.state !== "working" && x.state !== "waiting")?.id ?? 0;
+/** That there was nothing to tell needs nobody to look. */
+const ended = ({ turns }: PageBot): number => turns.findLast((x) => x.state !== "queued" && x.state !== "working" && x.state !== "waiting" && !x.timed?.quiet)?.id ?? 0;
 
 /** What the Bot in view has said is seen, as long as the window is. */
 export function useSeen(inView: PageBot | undefined): (bot: PageBot) => boolean {

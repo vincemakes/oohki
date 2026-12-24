@@ -1,0 +1,22 @@
+// A schedule in a real browser: what is read before the yes, the list beside the conversation, and a run that was slept through.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { until } from "../bot/scripted.ts";
+import { lastIsResult, lastSaid } from "../app/page.ts";
+import { set } from "./browser.ts";
+
+test("from the card to the list: it says when, it is done now, paused, let go on and taken off", async () => {
+	let says = "Two **new** things.", ahead = 0;
+	const NEWS = { title: "News of the day", task: "Look for news.\nTell me only when there is some.", time: "09:00" };
+	const { page, a, say, end } = await set((m) => lastSaid(m).includes("(schedule 1, ") ? says : lastIsResult(m) ? "It is set." : lastSaid(m) === "Later." ? { tool: "schedule", input: { number: 1, time: "10:30", days: ["mon", "fri"] } } : { tool: "schedule", input: NEWS }, { app: { now: () => Date.now() + ahead } });
+	await page.setViewportSize({ width: 1300, height: 900 }); const thread = page.locator(".thread"), card = page.locator(".thread .card"), beside = page.getByRole("complementary", { name: "About Oohki" }), row = beside.locator("details.time"), yes = page.getByRole("button", { name: "Yes", exact: true }), press = (name: string) => row.getByRole("button", { name, exact: true }).click();
+	await say("Every morning at nine."); await card.getByText("Oohki wants to do this on a schedule").waitFor(); const text = await card.innerText(); for (const x of [/while this computer is awake and Oohki is open/, /News of the day\s+Every day at 09:00\s+First time: (Today|Tomorrow) 09:00/, /Look for news\.\nTell me only when there is some\./]) assert.match(text, x); assert.equal(await row.count(), 0);
+	await yes.click(); await row.waitFor(); assert.match(await row.innerText(), /News of the day\s+Every day at 09:00/); await row.locator("summary").click(); await row.getByText("It has not run yet.").waitFor(); assert.match(await row.innerText(), /Next: (Today|Tomorrow) 09:00\s+Look for news\./);
+	await press("Run now"); await thread.getByText("News of the day · You wanted it now").waitFor(); await thread.locator("strong").getByText("new").waitFor(); await row.getByRole("button", { name: /^Today .* · Done$/ }).waitFor();
+	says = "NOTHING_NEW"; await press("Run now"); await thread.getByText("News of the day · You wanted it now · Nothing new").waitFor(); await row.getByRole("button", { name: /Nothing new$/ }).waitFor(); assert.equal(await thread.getByText("NOTHING_NEW").count(), 0);
+	await say("Later."); await card.getByText("Oohki wants to change this on its schedule").waitFor(); assert.match(await card.innerText(), /Every Monday and Friday at 10:30\s+First time: [^\n]+\s+Instead of Every day at 09:00/); await yes.click(); await row.getByText("Every Monday and Friday at 10:30").waitFor();
+	await press("Pause"); await row.getByText(/^Paused/).waitFor(); await press("Go on"); await until(async () => await row.getByText(/^Paused/).count() === 0);
+	// An hour after the fourth time from now, whatever day and hour it is here: the next is days away.
+	const { times } = a.oohki.bots; let due = Date.now(); for (let n = 0; n < 4; n++) due = times.next(times.get(1)!, due)!; says = "It is late."; ahead = due + 3_600_000 - Date.now(); times.look(); await thread.getByText("It is late.").waitFor(); assert.match(await thread.innerText(), /News of the day · Was due: \w+ \d+ 10:30 · 3 before it were missed/);
+	await press("Remove"); await until(async () => await row.count() === 0); await page.setViewportSize({ width: 360, height: 640 }); await until(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await a.oohki.bots.quiet(); await end();
+});

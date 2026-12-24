@@ -5,7 +5,7 @@ const en = {
 	lang: "en",
 	ready: "Ready", working: "Working", needsYou: "Needs you", noModel: "No model yet", away: "Not running",
 	thinking: "Thinking", writing: "Writing its answer",
-	today: "Today", yesterday: "Yesterday",
+	today: "Today", yesterday: "Yesterday", tomorrow: "Tomorrow",
 	seconds: (n: number) => `${n} s`, minutes: (n: number) => `${n} min`, hours: (h: number, m: number) => `${h} h ${m} min`,
 	hello: (name: string) => `Hi, I\u2019m ${name}.`,
 	helloMore: "Say what you need. It is one conversation that goes on.", helloOther: "Say what you need.",
@@ -42,7 +42,7 @@ const en = {
 		login: "Open when you log in", loginMore: "It waits in the Dock and opens no window by itself.", loginAsks: "Your Mac has this switched off. Allow Oohki in System Settings, General, Login Items.", loginRefused: "Your Mac did not take it. You can add Oohki yourself in System Settings, General, Login Items." },
 	local: "Local", you: "You", on: "On it:", sayHi: "Say what you need",
 	/** What it waits for, in a few words. */
-	wants: { open_folder: (p) => `Wants to look into ${p}`, write_file: (p) => `Wants to write ${p}`, edit_file: (p) => `Wants to change ${p}`, run: () => "Wants to run a command", read_page: (p) => `Wants to read ${p}`, hand_over: (p) => `Wants to hand over \u201c${p}\u201d`, begin_goal: (p) => `Wants to begin \u201c${p}\u201d`, hire_bot: (p) => `Suggests a new bot: ${p}`, reach: (p) => `Wants to reach ${p}`, use_tool: (p) => `Wants to use \u201c${p}\u201d`, remember: () => "Wants to keep something", forget: () => "Wants to forget something" } as Readonly<Record<string, (place: string) => string>>,
+	wants: { open_folder: (p) => `Wants to look into ${p}`, write_file: (p) => `Wants to write ${p}`, edit_file: (p) => `Wants to change ${p}`, run: () => "Wants to run a command", read_page: (p) => `Wants to read ${p}`, hand_over: (p) => `Wants to hand over \u201c${p}\u201d`, begin_goal: (p) => `Wants to begin \u201c${p}\u201d`, hire_bot: (p) => `Suggests a new bot: ${p}`, schedule: (p) => `Wants to put \u201c${p}\u201d on its schedule`, reach: (p) => `Wants to reach ${p}`, use_tool: (p) => `Wants to use \u201c${p}\u201d`, remember: () => "Wants to keep something", forget: () => "Wants to forget something" } as Readonly<Record<string, (place: string) => string>>,
 	wantsElse: () => "Wants your yes",
 	newBot: "New bot", newBotMore: "It has its own conversation, its own memory and its own folder. Of the others it sees only what they give it to do.",
 	name: "Name", does: "What is it there for?", doesHint: "Say it in your own words", colour: "Colour", cancel: "Cancel", create: "Create",
@@ -99,6 +99,15 @@ const en = {
 		more: (used: number, most: number) => `What it is about \u00b7 ${used} of ${most} tasks used`, notMet: "Not met:",
 		from: (name: string, goal: string | undefined) => `From ${name}${goal ? ` \u00b7 for \u201c${goal}\u201d` : ""}`, all: "The whole task", says: (name: string) => `What ${name} says`, goes: (title: string) => `You let \u201c${title}\u201d go on.`,
 	},
+	/** What a Bot does at a set time. */
+	times: {
+		title: "On a schedule", asks: (name: string) => `${name} wants to do this on a schedule`, changes: (name: string) => `${name} wants to change this on its schedule`,
+		means: "It runs while this computer is awake and Oohki is open. What it sleeps through it makes up for once. Each run uses your model or your plan, and what needs your yes still waits for it.",
+		once: (day: string, time: string) => `Once, on ${day} at ${time}`, daily: (time: string) => `Every day at ${time}`, weekdays: (time: string) => `Every weekday at ${time}`, some: (days: string, time: string) => `Every ${days} at ${time}`,
+		first: (at: string) => `First time: ${at}`, next: (at: string) => `Next: ${at}`, paused: "Paused", never: "It has not run yet.", quiet: "Nothing new",
+		run: "Run now", on: "Go on", pause: "Pause", remove: "Remove", how: "To add or change one, just say so.",
+		wanted: "You wanted it now", late: (at: string) => `Was due: ${at}`, missed: (n: number) => n === 1 ? "One before it was missed" : `${n} before it were missed`,
+	},
 	/** Work that is handed to another program. `by`: its name. */
 	work: {
 		asks: (name: string, by: string) => `${name} wants to hand this to ${by}`, asksElse: (name: string) => `${name} wants to hand this over`,
@@ -130,7 +139,7 @@ const en = {
 	insteadOf: "Instead of", itsNote: "Its note", itsWords: "In its words:",
 	kept: "Kept", keptInstead: "Kept, instead of", forgot: "No longer kept", undo: "Undo", undone: "Undone",
 	/** What a step did; what it was to do, when it has not; and what it is doing. */
-	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Opening"], run: ["Ran", "Run", "Running"], read_page: ["Read", "Read", "Reading"], hand_over: ["Handed over", "Hand over", "Handing over"], give_task: ["Gave", "Give", "Giving"], begin_goal: ["Began", "Begin", "Beginning"], end_goal: ["Ended", "End", "Ending"], hire_bot: ["Added", "Add", "Adding"], search_web: ["Searched the web for", "Search the web for", "Searching the web for"], helper: ["Had a helper:", "Get a helper:", "Working with a helper:"], reach: ["Reached", "Reach", "Reaching"], use_tool: ["Used", "Use", "Using"], recall: ["Looked back for", "Look back for", "Looking back for"], remember: ["Kept", "Keep", "Keeping"], forget: ["Forgot", "Forget", "Forgetting"] } as Readonly<Record<string, readonly [string, string, string]>>,
+	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Opening"], run: ["Ran", "Run", "Running"], read_page: ["Read", "Read", "Reading"], hand_over: ["Handed over", "Hand over", "Handing over"], give_task: ["Gave", "Give", "Giving"], begin_goal: ["Began", "Begin", "Beginning"], end_goal: ["Ended", "End", "Ending"], hire_bot: ["Added", "Add", "Adding"], schedule: ["Schedule:", "Schedule", "Scheduling"], search_web: ["Searched the web for", "Search the web for", "Searching the web for"], helper: ["Had a helper:", "Get a helper:", "Working with a helper:"], reach: ["Reached", "Reach", "Reaching"], use_tool: ["Used", "Use", "Using"], recall: ["Looked back for", "Look back for", "Looking back for"], remember: ["Kept", "Keep", "Keeping"], forget: ["Forgot", "Forget", "Forgetting"] } as Readonly<Record<string, readonly [string, string, string]>>,
 	/** Several steps in one line. */
 	many: {
 		read_file: (n) => `read ${n === 1 ? "a file" : `${n} files`}`, write_file: (n) => `wrote ${n === 1 ? "a file" : `${n} files`}`, edit_file: (n) => `changed ${n === 1 ? "a file" : `${n} files`}`,

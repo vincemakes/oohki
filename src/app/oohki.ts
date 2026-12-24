@@ -3,13 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
-import { Bots, MOST_FOR_GOAL, NoModelError, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type Task, type Team, type Turn } from "../bot/index.ts";
+import { Bots, isNothing, LATE, MOST_FOR_GOAL, NoModelError, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type Task, type Team, type Turn } from "../bot/index.ts";
 import { claudeCode } from "../harness/claude.ts";
 import { claudeBot, MODELS, type ClaudeBot } from "../harness/claude-bot.ts";
 import { codex } from "../harness/codex.ts";
 import type { Harness } from "../harness/harness.ts";
 import { Works, type Look as Before, type Work } from "../harness/works.ts";
-import { COLOURS, type Colour, type PageBot, type PageEnd, type PageFace, type PageFound, type PageGiven, type PageGoal, type PageHand, type PageHolds, type Limits, type PageModel, type PageMoney, type PagePlan, type PageRunning, type PageSource, type PageStep, type PageTask, type PageTurn, type PageWho, type PageWork } from "./api.ts";
+import { COLOURS, type Colour, type PageBot, type PageFace, type PageFound, type PageGiven, type PageGoal, type PageHand, type PageHolds, type Limits, type PageModel, type PageMoney, type PageRunning, type PageSource, type PageStep, type PageTask, type PageTime, type PageTurn, type PageWho, type PageWork } from "./api.ts";
 import type { Keys } from "./keys.ts";
 import { CLAUDE, connection, isFree, listModels, ModelError, pageSources, placeOf } from "./models.ts";
 import { isPriced, type Price } from "./prices.ts";
@@ -130,7 +130,15 @@ export class Oohki {
 	#chosen(bot: string): Chosen | undefined { return this.#settings.models?.[bot] ?? this.#settings.model; }
 
 	holds(bot: string): PageHolds {
-		return { kept: this.bots.facts(bot).map(({ n, quote, note }) => ({ n, quote, ...(note ? { note } : {}) })), open: this.bots.opened(bot).map((d) => this.bots.place(bot, d).shown), sites: this.bots.sites(bot) };
+		return { kept: this.bots.facts(bot).map(({ n, quote, note }) => ({ n, quote, ...(note ? { note } : {}) })), open: this.bots.opened(bot).map((d) => this.bots.place(bot, d).shown), sites: this.bots.sites(bot), times: this.#times(bot) };
+	}
+
+	#times(bot: string): PageTime[] {
+		const { times } = this.bots;
+		return times.of(bot).map((s) => {
+			const { id, title, task, time, days, date } = s, next = times.next(s);
+			return { id, title, task, time, days, date, paused: s.state === "paused", ...(next === undefined ? {} : { next }), runs: times.runs(id).map(({ line, at, state, quiet }) => ({ line, at, state, quiet })) };
+		});
 	}
 
 	async #connect(bot: string, stretch: { readonly id: string; readonly at: number }): Promise<Connection> {
@@ -258,7 +266,13 @@ export class Oohki {
 		return goes === undefined ? undefined : { said: goes, goes };
 	}
 	/** What a card to begin a goal asks for, and how one stood when it was ended. */
-	#aim({ tool, input, state }: Turn["steps"][number]): { readonly plan?: PagePlan; readonly ended?: PageEnd } {
+	#aim(bot: string, { tool, input, state }: Turn["steps"][number]): Pick<PageStep, "plan" | "ended" | "sets"> {
+		if (tool === "schedule" && state === "waiting") {
+			const plan = this.bots.times.plan(bot, input);
+			if (typeof plan === "string") return {};
+			const { title, task, time, days, date, next, was } = plan;
+			return { sets: { title, task, time, days, date, next, ...(was ? { was: { time: was.time, days: was.days, date: was.date } } : {}) } };
+		}
 		if (tool === "begin_goal" && state === "waiting") {
 			const plan = this.#team.plan(input);
 			return typeof plan === "string" ? {} : { plan: { title: plan.title, what: plan.what, doneWhen: plan.doneWhen, most: MOST_FOR_GOAL, team: plan.team.map(({ name, does, bot }) => ({ name, does, fresh: !bot })) } };
@@ -275,6 +289,7 @@ export class Oohki {
 		}
 		if (tool === "hand_over" || tool === "begin_goal") return { place: String(input["title"] ?? "") };
 		if (tool === "give_task") return { place: `${String(input["to"] ?? "")}: ${String(input["title"] ?? "")}` };
+		if (tool === "schedule") return { place: String(input["title"] ?? this.bots.times.get(Number(input["number"]))?.title ?? "") };
 		if (tool === "hire_bot") return { place: String(input["name"] ?? "") };
 		if (tool === "end_goal") return { place: this.#team.goal(Number(input["goal"]))?.title ?? "" };
 		// What Claude Code does beside files and commands.
@@ -287,14 +302,20 @@ export class Oohki {
 		return { place: shown, ...(opens ? { folder } : {}), ...(tool === "write_file" && state === "waiting" && fs.existsSync(full) ? { replaces: true } : {}) };
 	}
 
+	/** A line that was there because it was time. */
+	#timed({ news, at, reply }: Turn): Pick<PageTurn, "said" | "timed"> & { readonly reply?: string } | undefined {
+		const run = this.bots.times.run(news), quiet = isNothing(reply);
+		return run && { said: run.schedule.title, ...(quiet ? { reply: "" } : {}), timed: { title: run.schedule.title, due: run.due, late: run.due !== null && at - run.due > LATE, missed: run.missed, quiet } };
+	}
+
 	show(bot: string, turn: Turn): PageTurn {
 		const told = turn.news === undefined ? undefined : this.works.get(Number(/^work (\d+)$/.exec(turn.news)?.[1]));
 		// What the Bot is told is written for a Bot. The person sees the work itself.
-		return { ...turn, ...(told ? { said: told.title, work: this.#work(told) } : turn.news === undefined ? {} : this.#together(turn.news)), steps: turn.steps.map((step): PageStep => {
+		return { ...turn, ...(told ? { said: told.title, work: this.#work(told) } : turn.news === undefined ? {} : this.#timed(turn) ?? this.#together(turn.news)), steps: turn.steps.map((step): PageStep => {
 			const change = step.execution ? this.bots.memoryChange(step.execution) : undefined;
 			const about = step.state === "waiting" ? this.bots.fact(bot, Number(step.input["fact"] ?? step.input["replaces"]))?.quote : undefined;
 			return {
-				...step, ...(about ? { concerns: about } : {}), ...this.#places(bot, step), ...this.#aim(step),
+				...step, ...(about ? { concerns: about } : {}), ...this.#places(bot, step), ...this.#aim(bot, step),
 				...(change && step.state === "done" ? { memory: { undone: change.undone, undoable: change.undoable, ...(change.added ? { added: change.added.quote + (change.added.note ? ` (${change.added.note})` : "") } : {}), ...(change.removed ? { removed: change.removed.quote } : {}) } } : {}),
 			};
 		}) };

@@ -39,6 +39,8 @@ export interface From {
 	readonly root: number | null;
 }
 const NOTHING: From = { task: null, goal: null, root: null };
+/** Still to be done, or to its end. */
+export const isLive = (l: Line): boolean => l.state === "queued" || l.state === "working" || l.state === "failed";
 
 /** A piece of work that one Bot gave another. `open`: until the last line it led to has ended. */
 export interface Task {
@@ -61,6 +63,26 @@ export interface Task {
 	readonly says: string | null;
 	/** Who gave it knows, or need not know any more. */
 	readonly told: boolean;
+}
+
+/** What a Bot does at a set time. */
+export interface Schedule {
+	readonly id: number;
+	/** The step it was set in, so that the same step sets nothing twice. */
+	readonly step: string;
+	readonly bot: string;
+	readonly title: string;
+	readonly task: string;
+	/** "09:00", as the person's clock shows it: */
+	readonly time: string;
+	/** on these days of the week, every day when there are none; */
+	readonly days: readonly string[];
+	/** or once, on this one. */
+	readonly date: string | null;
+	/** `over`: it was for once, and that has been. */
+	readonly state: "on" | "paused" | "over" | "removed";
+	/** Every time up to this one has been done, made up for, or is not wanted. */
+	readonly upto: number;
 }
 
 export interface Check { readonly met: boolean; readonly how: string; readonly file?: string }
@@ -122,6 +144,10 @@ const goalOf = (r: Row): Goal => ({
 	id: r["id"] as number, step: r["step"] as string, line: r["line"] as number, title: r["title"] as string, what: r["what"] as string, doneWhen: JSON.parse(r["done_when"] as string) as string[], team: JSON.parse(r["team"] as string) as string[],
 	state: r["state"] as Goal["state"], at: r["at"] as number, endedAt: r["ended_at"] as number | null, most: r["most"] as number, checks: r["checks"] === null ? null : JSON.parse(r["checks"] as string) as Check[],
 });
+const scheduleOf = (r: Row): Schedule => ({
+	id: r["id"] as number, step: r["step"] as string, bot: r["bot"] as string, title: r["title"] as string, task: r["task"] as string, time: r["time"] as string, days: JSON.parse(r["days"] as string) as string[], date: r["date"] as string | null,
+	state: r["state"] as Schedule["state"], upto: r["upto"] as number,
+});
 const stretchOf = (r: Row): Stretch => ({ id: r["id"] as string, bot: r["bot"] as string, prompt: r["prompt"] as string, at: r["at"] as number, knew: r["knew"] as string | null, closed: r["closed"] === 1 });
 const changeOf = (r: Row): MemoryChange => ({ execution: r["execution"] as string, bot: r["bot"] as string, added: r["added"] as number | null, removed: r["removed"] as number | null, undone: r["undone"] === 1 });
 
@@ -157,6 +183,9 @@ export class Lines {
 				CREATE TABLE IF NOT EXISTS task (
 					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, goal INTEGER REFERENCES goal (id), root INTEGER NOT NULL, by TEXT NOT NULL, line INTEGER NOT NULL, bot TEXT NOT NULL, title TEXT NOT NULL, task TEXT NOT NULL,
 					state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL, ended_at INTEGER, says TEXT, told INTEGER NOT NULL DEFAULT 0) STRICT;
+				CREATE TABLE IF NOT EXISTS schedule (
+					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, bot TEXT NOT NULL, title TEXT NOT NULL, task TEXT NOT NULL, time TEXT NOT NULL, days TEXT NOT NULL, date TEXT,
+					state TEXT NOT NULL DEFAULT 'on', upto INTEGER NOT NULL) STRICT;
 				COMMIT;`);
 			// From before anything but the person could say a line, and from before Bots worked together.
 			const has = new Set((this.#db.prepare("PRAGMA table_info(line)").all() as Row[]).map((c) => c["name"]));
@@ -304,6 +333,28 @@ export class Lines {
 		});
 	}
 	extend(goal: number, more: number): void { this.#db.prepare("UPDATE goal SET most = most + ? WHERE id = ?").run(more, goal); }
+
+	// ---- what is done at a set time ----------------------------------------------
+
+	/** Of all Bots, oldest first, without those that are over or taken off. */
+	schedules(): Schedule[] { return (this.#db.prepare("SELECT * FROM schedule WHERE state IN ('on', 'paused') ORDER BY id").all() as Row[]).map(scheduleOf); }
+	schedule(id: number): Schedule | undefined { const r = this.#db.prepare("SELECT * FROM schedule WHERE id = ?").get(id) as Row | undefined; return r && scheduleOf(r); }
+	/** The same step sets it once. */
+	addSchedule({ step, bot, title, task, time, days, date, upto }: Omit<Schedule, "id" | "state">): Schedule {
+		this.#db.prepare("INSERT INTO schedule (step, bot, title, task, time, days, date, upto) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (step) DO NOTHING").run(step, bot, title, task, time, JSON.stringify(days), date, upto);
+		return scheduleOf(this.#db.prepare("SELECT * FROM schedule WHERE step = ?").get(step) as Row);
+	}
+	setSchedule({ id, title, task, time, days, date, state, upto }: Schedule): void {
+		this.#db.prepare("UPDATE schedule SET title = ?, task = ?, time = ?, days = ?, date = ?, state = ?, upto = ? WHERE id = ?").run(title, task, time, JSON.stringify(days), date, state, upto, id);
+	}
+	/** Its line and the note that this time is done with: both or neither, or it would be done twice or never. */
+	due(schedule: Schedule, news: string, text: string, at: number): Line | undefined {
+		return this.#whole(() => { const line = this.addNews(schedule.bot, news, text, at); this.setSchedule(schedule); return line; });
+	}
+	/** The lines it has led to, the newest first. */
+	runsOf(schedule: number, most: number): Line[] {
+		return (this.#db.prepare("SELECT * FROM line WHERE news GLOB ? AND state <> 'dropped' ORDER BY id DESC LIMIT ?").all(`time ${schedule} *`, most) as Row[]).map(lineOf);
+	}
 
 	/** Numbers that are never given twice, even when what carried one is gone. */
 	number(name: string): number {

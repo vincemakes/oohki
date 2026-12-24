@@ -35,7 +35,7 @@ const daysAgo = (d: Date): number => { const day = (x: Date): number => new Date
 /** For a heading in the conversation. */
 export function when(at: number): string {
 	const d = new Date(at), ago = daysAgo(d);
-	return `${ago === 0 ? t.today : ago === 1 ? t.yesterday : d.toLocaleDateString(t.lang, { day: "numeric", month: "long", ...(ago > 300 ? { year: "numeric" } : {}) })} ${clock(d)}`;
+	return `${ago === 0 ? t.today : ago === 1 ? t.yesterday : ago === -1 ? t.tomorrow : d.toLocaleDateString(t.lang, { day: "numeric", month: "long", ...(ago > 300 ? { year: "numeric" } : {}) })} ${clock(d)}`;
 }
 /** How long something took. */
 export const lasted = (ms: number): string => { const m = Math.round(ms / 60_000); return m < 1 ? t.seconds(Math.max(1, Math.round(ms / 1000))) : m < 60 ? t.minutes(m) : t.hours(Math.floor(m / 60), m % 60); };

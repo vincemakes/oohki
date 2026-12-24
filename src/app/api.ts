@@ -19,11 +19,20 @@ export interface PageStep extends Step {
 	readonly changes?: readonly string[];
 	/** The goal that a waiting card is about: what a yes begins. */
 	readonly plan?: PagePlan;
+	/** What a waiting card would have it do at a set time; `was`: until now. */
+	readonly sets?: PageWhen & { readonly title: string; readonly task: string; readonly was?: PageWhen };
 	/** The goal that was ended here, and how it stood. */
 	readonly ended?: PageEnd;
 }
-/** `work`: that has ended, when this is where it was told. `given`: another Bot gave this to it. `back`: what came of the tasks it gave. `goes`: the title of a goal that the person let go on here. */
-export type PageTurn = Omit<Turn, "steps"> & { readonly steps: readonly PageStep[]; readonly work?: PageWork; readonly given?: PageGiven; readonly back?: readonly PageTask[]; readonly goes?: string };
+/** `work`: that has ended, when this is where it was told. `given`: another Bot gave this to it. `back`: what came of the tasks it gave. `goes`: the title of a goal that the person let go on here. `timed`: it was time for this. */
+export type PageTurn = Omit<Turn, "steps"> & { readonly steps: readonly PageStep[]; readonly work?: PageWork; readonly given?: PageGiven; readonly back?: readonly PageTask[]; readonly goes?: string; readonly timed?: PageTimed };
+
+/** `time`: "09:00". `days`: "mon" and so on, none is every day. `date`: once, on this day. `next`: when that is, or would be if it is paused; not there when it has passed. */
+export interface PageWhen { readonly time: string; readonly days: readonly string[]; readonly date: string | null; readonly next?: number }
+/** What a Bot does at a set time, and what came of it lately, the newest first. `quiet`: there was nothing to tell. */
+export interface PageTime extends PageWhen { readonly id: number; readonly title: string; readonly task: string; readonly paused: boolean; readonly runs: readonly { readonly line: number; readonly at: number; readonly state: PageTurn["state"]; readonly quiet: boolean }[] }
+/** `due`: null when the person wanted it at that moment. `missed`: how many before it were slept through. */
+export interface PageTimed { readonly title: string; readonly due: number | null; readonly late: boolean; readonly missed: number; readonly quiet: boolean }
 
 /** A Bot as it is named and coloured where another speaks of it. */
 export interface PageHand { readonly bot: string; readonly name: string; readonly colour: Colour }
@@ -52,11 +61,12 @@ export interface PageSource {
 	readonly key: "needed" | "optional" | "none";
 	readonly address?: string;
 }
-/** What stays from line to line: the person's sentences the Bot keeps, and the folders and sites that are open to it. */
+/** What stays from line to line: the person's sentences the Bot keeps, the folders and sites that are open to it, and what it does at a set time. */
 export interface PageHolds {
 	readonly kept: readonly { readonly n: number; readonly quote: string; readonly note?: string }[];
 	readonly open: readonly string[];
 	readonly sites: readonly string[];
+	readonly times: readonly PageTime[];
 }
 /** How long what is kept can be, and the note to it. */
 export const LONGEST = 500;
@@ -113,6 +123,8 @@ export interface Requests {
 	"restore": To & { readonly fact: number };
 	/** Close a folder or a site that was opened to the Bot. `line`: where it was opened, when it is closed from there. */
 	"close": To & { readonly line?: number } & ({ readonly folder: string; readonly site?: never } | { readonly site: string; readonly folder?: never });
+	/** Of what a Bot does at a set time: do it now, let it go on, pause it, or take it off. */
+	"time": To & { readonly id: number; readonly what: "run" | "on" | "pause" | "remove" };
 	/** Show the Bot's own folder. */
 	"files": To;
 	/** Which models a key opens. Nothing is kept yet. An absent key means the one already kept for this place. */
@@ -154,6 +166,7 @@ export interface Answers {
 	"forget": { readonly ok: boolean };
 	"restore": { readonly ok: boolean };
 	"close": { readonly ok: boolean };
+	"time": { readonly ok: boolean };
 	"files": { readonly ok: boolean };
 	"models": { readonly models: readonly string[] };
 	"connect": { readonly ok: boolean };
