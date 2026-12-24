@@ -42,6 +42,13 @@ export interface Program {
 	readonly over: (cut?: boolean) => Promise<void>;
 	/** Why the run could not go on, when the program knows it better than the log. */
 	readonly trouble: () => Problem | undefined;
+	/** Said while it is at work. It reads it by itself as soon as its step is done, which is where it comes into the log too. */
+	readonly hear: (line: string) => Word;
+}
+export interface Word {
+	/** Then it is too late to take it back. */
+	readonly isRead: () => boolean;
+	readonly takeBack: () => void;
 }
 
 /** Where such a program may go: where every Bot may. */
@@ -408,20 +415,22 @@ export class Bots {
 
 	// ---- what is said while a Bot is at work --------------------------------------
 
-	/** kiso's names for the lines that the runs under way are to read, by their numbers. They are still queued: only the log says that one was read. */
-	readonly #brought = new Map<number, string>();
+	/** The lines that the runs under way are to read, by their numbers: kiso's name for each, and the same word at the program that
+	 *  does the work, if one does. They are still queued: only the log says that one was read. */
+	readonly #brought = new Map<number, { readonly name: string; readonly word?: Word | undefined }>();
 	/** What the person says while a step is done is read right after it, and the Bot goes on with both. Only while there is one: a
 	 *  Bot that is about to answer does so, and what they said is the next line, with an answer of its own. */
 	#bring(bot: string): void {
 		const line = this.#lines.next(bot);
-		if (!line?.session || this.#closing || !this.#busy.has(bot) || this.#stops.has(line.id) || this.#programs.has(line.session)) return;
+		if (!line?.session || this.#closing || !this.#busy.has(bot) || this.#stops.has(line.id)) return;
 		const all = this.#lines.unread(bot), more = all.filter((l) => !this.#brought.has(l.id) && this.#belongs(l, line));
 		if (!more.length || !this.#turn(line).steps.some((s) => s.state === "running" || s.state === "waiting")) return;
 		let heard = Math.max(line.heard ?? this.#lines.heardBy(bot, line.id), ...this.#lines.readIn(line.id).map((l) => l.heard ?? 0), ...all.map((l) => this.#brought.has(l.id) ? l.post ?? 0 : 0));
 		for (const l of more) {
 			const where = l.post !== null ? `in the team chat${this.#toOthers(l)}, ` : this.#lines.isAnswer(line) ? "" : "to you alone, ", news = l.post === null ? "" : this.#unheard(bot, heard, l.post - 1);
 			// There is no run, or it has just ended: then it waits like any other.
-			try { this.#brought.set(l.id, this.#service.steer(line.session, bring(l, clock(l.at, this.#zone), where, news)).line); } catch { return; }
+			const words = bring(l, clock(l.at, this.#zone), where, news);
+			try { this.#brought.set(l.id, { name: this.#service.steer(line.session, words).line, word: this.#programs.get(line.session)?.hear(textIn(words)) }); } catch { return; }
 			heard = l.post ?? heard;
 			this.#changed(l.id);
 		}
@@ -453,13 +462,14 @@ export class Bots {
 	}
 	/** Before it is taken back. False: it has been read, or is being read. */
 	#fetchBack({ id, bot }: Line): boolean {
-		const name = this.#brought.get(id), session = this.#lines.next(bot)?.session;
-		if (name === undefined || !session) return true;
-		const { runId, count } = this.#service.retract(session, name);
+		const given = this.#brought.get(id), session = this.#lines.next(bot)?.session;
+		if (!given || !session) return true;
+		if (given.word?.isRead()) return false;
+		const { runId, count } = this.#service.retract(session, given.name);
 		if (runId !== null && !count) return false;
 		// Those after it were told less of the team chat, because this one told it. They are brought again.
 		this.#service.retract(session);
-		for (const l of this.#lines.unread(bot)) this.#brought.delete(l.id);
+		for (const l of this.#lines.unread(bot)) { this.#brought.get(l.id)?.word?.takeBack(); this.#brought.delete(l.id); }
 		return true;
 	}
 
