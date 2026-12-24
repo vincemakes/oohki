@@ -159,6 +159,12 @@ test("many steps that went well are one line; one that did not is never hidden i
 	await one.click(); assert.equal(await page.getByText("Read ~/Bills/b.txt").first().isVisible(), true); await end();
 });
 
+test("the figure stands at the first line of a long answer, not at its foot nor beside a step told above it; in the team chat at the name", async () => {
+	const { page, a, say, end } = await set((m) => lastIsResult(m) ? "Much was done.\n\n".repeat(60) : lastSaid(m).startsWith("short") ? "Yes." : { tool: "write_file", input: { path: "a.txt", content: "x" } }), figure = page.locator(".oo > oohki-avatar").last(), line = async (what: string): Promise<number> => { const [f, w] = [(await figure.boundingBox())!, (await page.locator(what).last().boundingBox())!]; return f.y + f.height / 2 - w.y; };
+	await say("go"); await page.locator(".stack > .t").waitFor(); await page.locator(".stack .step").waitFor(); const at = await line(".stack > .t"); assert.ok(at > 12 && at < 32, `${at} px below the top of the answer`); const [f, t] = [(await figure.boundingBox())!, (await page.locator(".stack > .t").boundingBox())!]; assert.ok(f.x + f.width <= t.x, "beside it, not over it");
+	await a.ask("hire", { name: "Reader", does: "", colour: "blue" }); await a.ask("post", { text: "short, please" }); await page.getByRole("button", { name: /Team chat/ }).first().click(); await page.locator(".by").waitFor(); const by = await line(".by"); assert.ok(by > 2 && by < 18, `${by} px below the top of the name`); await end();
+});
+
 test("whoever scrolls up a little while it writes stays there, and is not thrown to the end by what others bring; what they say themselves is in view", async () => {
 	const model = http.createServer(async (req, res) => {
 		for await (const _ of req); if (req.url!.endsWith("/models")) { res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ data: [{ id: "small" }] })); return; }
