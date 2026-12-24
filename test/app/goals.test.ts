@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { PageGoal } from "../../src/app/api.ts";
 import { newHome, until } from "../bot/scripted.ts";
+import { talker } from "../harness/stand.ts";
 import { app, connected, ended, lastSaid, service, standsFor, type Page } from "./page.ts";
 
 type Said = { role: string; content: unknown }[];
@@ -37,6 +38,18 @@ test("let go on, ended with its conditions, and seen so also by a page that is o
 	await goal(p, (g) => g.rests); assert.equal((await a.ask("further", { goal: 1 })).ok, true); assert.equal((await a.ask("further", { goal: 9 })).ok, false); assert.equal((await a.ask("further", { goal: "1" as never })).status, 400); await goal(p, (g) => g.state === "missed");
 	const on = [...p.turns.values()].find((t) => t.goes)!, step = (await until(() => p.turns.get(on.id)?.steps.find((s) => s.ended))).ended!; assert.equal(on.said, "Games"); assert.deepEqual([step.state, step.title, step.doneWhen, step.checks], ["missed", "Games", GOAL.done_when, [{ met: false, how: "There is none." }]]);
 	await a.oohki.bots.quiet(); const later = await a.page(); assert.deepEqual(goalsOf(later), goalsOf(p)); assert.equal((await a.ask("dismiss", { bot: "builder" })).ok, true); await a.close();
+});
+
+test("on what each of them works is chosen on the card: for a new one from its first line on, for one that is there from now on, and only with a yes that counts", async () => {
+	const s = talker(), HARD = { source: "claude", model: "opus", effort: "high" }, SOFT = { source: "claude", model: "sonnet" }, team = [...GOAL.team, { name: "Tester" }], handed = () => s.calls().map(({ args }) => [args[args.indexOf("--model") + 1], args.includes("--effort") ? args[args.indexOf("--effort") + 1] : undefined]);
+	const web = await service("sk-good-key-123", does()); let a = await app({ claude: s.claude }), p = await a.page(); await a.ask("connect", { source: "other", address: web.at, key: "sk-good-key-123", model: "small" }); await a.ask("hire", { name: "Tester", does: "tries it", colour: "green" }); await a.ask("connect", { bot: "tester", ...SOFT, effort: "low" });
+	const card = async () => (await cardOf(p, (await a.ask("say", { text: plan({ tool: "begin_goal", input: { ...GOAL, team } }, give("Make it."), { tool: "give_task", input: { to: "Tester", title: "Try", task: "Try it." } }) })).id)), first = await card();
+	assert.deepEqual(first.plan!.team, [{ name: "Builder", does: "builds", fresh: true }, { name: "Tester", does: "tries it", fresh: false, model: { ...SOFT, effort: "low" } }]);
+	for (const [runs, code] of [[{ Builder: { ...HARD, effort: "highest" } }, "no_effort"], [{ Builder: { ...HARD, model: "--resume" } }, "no_model"], [{ Builder: { source: "other", model: "small" } }, "no_source"]] as const) assert.equal((await a.ask("answer", { card: first.card!, yes: true, runs })).error!.code, code);
+	assert.equal((await a.ask("answer", { card: first.card!, yes: false, runs: { Tester: HARD } })).ok, true); assert.equal((await a.ask("answer", { card: first.card!, yes: true, runs: { Builder: SOFT, Tester: HARD } })).ok, false); assert.deepEqual(a.oohki.who("tester").model, { ...SOFT, effort: "low" }, "a no changes nothing, and neither does a yes that came too late");
+	await a.oohki.bots.quiet(); const second = await card(), before = handed().length; assert.equal((await a.ask("answer", { card: second.card!, yes: true, runs: { Builder: HARD, Tester: SOFT } })).ok, true); assert.deepEqual(a.oohki.who("tester").model, SOFT);
+	// Oohki goes down before the Bot is made, or just after it.
+	await a.close(); a = await app({ home: a.home, keys: a.keys, claude: s.claude }); p = await a.page(); await goal(p, (g) => g.rests); assert.deepEqual(a.oohki.who("builder").model, HARD); assert.deepEqual(handed().slice(before).sort(), [["opus", "high"], ["sonnet", undefined]]); await a.close(); web.close();
 });
 
 test("called off, what is under way ends and the goal says so", async () => {
