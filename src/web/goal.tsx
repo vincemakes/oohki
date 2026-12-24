@@ -45,8 +45,8 @@ export const standing = ({ state, rests, tasks, used, most }: PageGoal, stuck = 
 	return state !== "open" ? g.states[state] : rests ? used >= most ? g.usedUp(most) : g.rests : [open.length ? g.busy(open.length) : stuck ? g.stuck : g.thinks, ...(wants ? [g.wants(wants)] : [])].join(" \u00b7 ");
 };
 
-/** While it is open: who is on what, and what it waits for. */
-export function Goal({ goal, halted, canReveal, settings, go }: { readonly settings: () => void; readonly goal: PageGoal; readonly halted: boolean; readonly canReveal: boolean; readonly go: Go }): ReactNode {
+/** While it is open: who is on what, and what it waits for. `few`: so many of the tasks that have ended are seen at once. */
+export function Goal({ goal, halted, canReveal, settings, go, few = FEW }: { readonly few?: number; readonly settings: () => void; readonly goal: PageGoal; readonly halted: boolean; readonly canReveal: boolean; readonly go: Go }): ReactNode {
 	const { id, title, what, doneWhen, rests, tasks, used, most } = goal, g = t.goal, open = tasks.filter((x) => OPEN.has(x.state)), over = tasks.filter((x) => !OPEN.has(x.state)), stuck = new Set(open.filter((x) => x.state === "failed").map((x) => x.bot));
 	const spent = open.some((x) => isSpent(x.problem)), asks = rests || halted || open.some((x) => WANTS.has(x.state));
 	return (
@@ -54,8 +54,8 @@ export function Goal({ goal, halted, canReveal, settings, go }: { readonly setti
 			<header><b>{plain(title)}<small className={asks ? "" : "busy"}>{standing(goal, halted)}</small></b>{asks && <em className="ask">{t.needsYou}</em>}<Do what={() => ask("callOff", { goal: id })}>{t.stop}</Do></header>
 			<div className="body">
 				{open.map((x) => <Row key={x.id} task={x} go={go} />)}
-				{over.slice(-FEW).reverse().map((x) => <Row key={x.id} task={x} go={go} />)}
-				<details><summary>{g.more(used, most)}</summary><p>{plain(what)}</p><Conditions of={doneWhen} />{over.slice(0, -FEW).reverse().map((x) => <Row key={x.id} task={x} go={go} />)}</details>
+				{over.toReversed().slice(0, few).map((x) => <Row key={x.id} task={x} go={go} />)}
+				<details><summary>{g.more(used, most)}</summary><p>{plain(what)}</p><Conditions of={doneWhen} />{over.toReversed().slice(few).map((x) => <Row key={x.id} task={x} go={go} />)}</details>
 			</div>
 			{(rests || stuck.size > 0 || canReveal && used > 0) && <footer>
 				{rests && <Do acc what={() => ask("further", { goal: id })}>{g.further}</Do>}

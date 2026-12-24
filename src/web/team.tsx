@@ -1,0 +1,115 @@
+// The team chat: what the person says to several Bots, what they answer there, and who is at what.
+import { Fragment, memo, useState, type ReactNode } from "react";
+import type { PageBot, PageChat, PageHand, PagePost, PageTurn } from "../app/api.ts";
+import { named } from "../bot/named.ts";
+import type { AvatarState } from "./avatar.ts";
+import { Do, Said, Told, Trouble } from "./chat.tsx";
+import { Composer } from "./composer.tsx";
+import { Back, Goal, GoalEnd } from "./goal.tsx";
+import { Grows } from "./grows.tsx";
+import { ask, CHAT, olderPosts, type Known } from "./live.ts";
+import { when } from "./mood.ts";
+import { plain } from "./plain.ts";
+import { bare, doing, staysBefore } from "./said.ts";
+import { t } from "./texts.ts";
+import { Due } from "./times.tsx";
+import { UnderWay } from "./work.tsx";
+
+const HOUR = 3_600_000;
+type Go = (bot: string, line?: number) => void;
+const SHOWN = new Set<PageTurn["state"]>(["working", "waiting", "failed"]);
+
+/** Whether somebody waits there for the person, */
+export const asksIn = ({ bots }: Known): boolean => bots.some((b) => b.turns.some((x) => x.chat && x.state === "waiting") || b.works.some((w) => w.chat && w.asks.length > 0));
+/** and how many are at work. */
+export const busyIn = ({ bots }: Known): number => bots.filter((b) => b.turns.some((x) => x.chat && x.state === "working") || b.works.some((w) => w.chat)).length;
+/** The last thing there, in one line. */
+export function lastSaid({ posts }: PageChat): string {
+	const p = posts.at(-1), g = t.team;
+	switch (p?.kind) {
+		case undefined: return g.nothing;
+		case "said": return `${t.you}: ${bare(p.text)}`;
+		case "answer": return `${plain(p.by.name)}: ${bare(p.text) || t.states[p.state]}`;
+		case "given": return g.gave(plain(p.by.name), plain(p.task.name), plain(p.task.title));
+		case "report": return `${plain(p.by.name)}: ${plain(p.task.title)}`;
+		case "begun": return g.began(plain(p.by.name), plain(p.title));
+		case "ended": return g.ended(plain(p.end.title), t.goal.states[p.end.state]);
+	}
+}
+export const Pair = ({ bots, size }: { readonly bots: readonly PageBot[]; readonly size: number }): ReactNode => <span className="pair">{bots.slice(0, 2).map((b) => <span key={b.id} className={b.colour}><oohki-avatar size={size} /></span>)}</span>;
+
+/** Something of a Bot's, under its name. The name leads to its own conversation. */
+const By = ({ hand, chief, line, state = "idle", go, children }: { readonly hand: PageHand; readonly chief: boolean; readonly line: number; readonly state?: AvatarState; readonly go: Go; readonly children: ReactNode }): ReactNode => (
+	<div className={`oo ${hand.colour}`}><oohki-avatar size={26} state={state} /><div className="stack">
+		<button className="by" title={t.team.open(plain(hand.name))} onClick={() => go(hand.bot, line)}>{plain(hand.name)}{chief && <em>{t.chief}</em>}</button>{children}
+	</div></div>
+);
+
+/** `queued`: the lines of those who have not begun on it, as one text: so it is drawn anew only when that is another. */
+const One = memo(function One({ post, chief, queued, canReveal, go }: { readonly post: PagePost; readonly chief: string; readonly queued: string; readonly canReveal: boolean; readonly go: Go }): ReactNode {
+	const g = t.team, id = `post-${post.id}`;
+	switch (post.kind) {
+		case "said": return (
+			<>
+				<div id={id} className="me">{post.text}</div>
+				{post.goal !== undefined && <div className="sys mine">{g.for(plain(post.goal))}</div>}
+				{post.to.filter((x) => queued.split(" ").includes(String(x.line))).map((x) => <div key={x.line} className="sys mine">{g.waits(plain(x.name))}<Do what={() => ask("drop", { line: x.line })}>{t.takeBack}</Do></div>)}
+			</>
+		);
+		case "answer": return <>{post.timed && <div className="sys"><Due timed={post.timed} /></div>}<By hand={post.by} chief={post.by.bot === chief} line={post.line} state={post.state === "stopped" ? "sleep" : "idle"} go={go}>{post.text && <Said>{post.text}</Said>}{(post.state === "stopped" || post.state === "limit") && <div className="sys">{t[post.state]}</div>}</By></>;
+		case "given": return <button id={id} className="sys gave" onClick={() => go(post.task.bot, post.task.line)}>{g.gave(plain(post.by.name), plain(post.task.name), plain(post.task.title))}</button>;
+		case "report": return <div id={id} className="told"><Back tasks={[post.task]} go={go} found={false} /></div>;
+		case "begun": return <div id={id} className="sys">{g.began(plain(post.by.name), plain(post.title))}</div>;
+		case "ended": return post.end.checks.length ? <div id={id} className="told"><GoalEnd end={post.end} canReveal={canReveal} /></div> : <div id={id} className="sys">{g.ended(plain(post.end.title), t.goal.states[post.end.state])}</div>;
+	}
+});
+
+export function TeamChat({ known, choose, settings, go }: { readonly known: Known; readonly choose: (bot: PageBot) => void; readonly settings: () => void; readonly go: Go }): ReactNode {
+	const { bots, chat: { posts, more }, canReveal } = known, chief = bots[0]!, goals = known.goals.filter((g) => g.state === "open"), now = bots.flatMap((bot) => bot.turns.flatMap((turn) => turn.chat && SHOWN.has(turn.state) ? [{ bot, turn }] : [])).sort((a, b) => a.turn.id - b.turn.id);
+	const queued = new Set(bots.flatMap((b) => b.turns.flatMap((x) => x.state === "queued" ? [x.id] : [])));
+	return (
+		<Grows first={posts[0]?.id} last={posts.at(-1)?.id} parts={[posts, bots, known.goals]} more={more} older={olderPosts}>
+			{posts.map((p, i) => <Fragment key={p.id}>{(!i || p.at - posts[i - 1]!.at > HOUR) && <div className="when">{when(p.at)}</div>}<One post={p} chief={chief.id} queued={p.kind === "said" ? p.to.flatMap((x) => queued.has(x.line) ? [x.line] : []).join(" ") : ""} canReveal={canReveal} go={go} /></Fragment>)}
+			{goals.map((g) => <Goal key={`goal ${g.id}`} goal={g} halted={chief.turns.some((x) => x.state === "failed")} canReveal={canReveal} settings={settings} go={go} few={0} />)}
+			{now.map(({ bot, turn }) => {
+				const { state, steps, problem } = turn;
+				return (
+					<Fragment key={turn.id}>{turn.timed && <div className="sys"><Due timed={turn.timed} /></div>}<By hand={{ ...bot, bot: bot.id }} chief={bot === chief} line={turn.id} state={state === "working" ? "working" : "ask"} go={go}>
+						{state === "working" && <div className="sys busy" role="status"><i className="dots"><b /><b /><b /></i><span>{doing(turn)}</span><Do what={() => ask("stop", { bot: bot.id, line: turn.id })}>{t.stop}</Do></div>}
+						{steps.filter((s) => s.card).map((s) => <Fragment key={s.id}>{staysBefore(s) && <Said>{s.before!}</Said>}<Told step={s} line={turn.id} bot={bot.id} name={bot.name} canReveal={canReveal} /></Fragment>)}
+						{problem && <Trouble problem={problem} bot={bot.id} line={turn.id} own={turn.news === undefined || !!turn.given || !!turn.timed} choose={() => choose(bot)} settings={settings} />}
+					</By></Fragment>
+				);
+			})}
+			{bots.map((b) => b.works.filter((w) => w.chat).map((w) => <div key={`work ${w.id}`} className={`of ${b.colour}`}><UnderWay bot={b} work={w} /></div>))}
+		</Grows>
+	);
+}
+
+/** Before anything is said there. */
+export const NoTalk = ({ bots }: { readonly bots: readonly PageBot[] }): ReactNode => (
+	<div className="hello"><div className="shelf row">{bots.slice(0, 4).map((b) => <span key={b.id} className={b.colour}><oohki-avatar size={96} /></span>)}</div><h1>{t.team.title}</h1><p>{t.team.more(bots[0]!.name)}</p></div>
+);
+
+/** Before it is sent one sees who will be asked, and for which goal. */
+export function ToTeam({ known }: { readonly known: Known }): ReactNode {
+	const { bots, goals } = known, g = t.team, asked = (text: string): readonly PageBot[] => named(text, bots);
+	/** Undefined: as it is proposed. Null: for none. */
+	const [picked, pick] = useState<number | null>();
+	const fits = (text: string): typeof goals => { const who = asked(text); return goals.filter((x) => x.state === "open" && who.some((b) => x.team.includes(b.id))); };
+	const goalOf = (text: string): number | undefined => { const some = fits(text); return picked === undefined ? some.length === 1 ? some[0]!.id : undefined : some.find((x) => x.id === picked)?.id; };
+	return (
+		<Composer id={CHAT} known={known} label={g.placeholder}
+			send={async (text) => { const goal = goalOf(text); await ask("post", { text, ...(goal === undefined ? {} : { goal }) }); pick(undefined); }}
+			hint={(text) => { const who = asked(text); return who.length ? g.goes(who.map((b) => plain(b.name))) : g.toChief(plain(bots[0]!.name)); }}
+			above={(text, put) => {
+				const who = asked(text), goal = goalOf(text);
+				return (
+					<div className="chips">
+						{bots.map((b) => <button key={b.id} type="button" className={`chip ${b.colour}`} aria-pressed={who.includes(b)} onClick={() => put(who.includes(b) ? "" : `@${b.name} `)}><oohki-avatar size={16} />@{plain(b.name)}</button>)}
+						{fits(text).map((x) => <button key={`goal ${x.id}`} type="button" className="chip goal" aria-pressed={x.id === goal} onClick={() => pick(x.id === goal ? null : x.id)}>{g.for(plain(x.title))}</button>)}
+					</div>
+				);
+			}} />
+	);
+}

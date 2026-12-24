@@ -27,6 +27,24 @@ export interface Line {
 	/** Set when Oohki says this and not the person: the name of what happened. */
 	readonly news: string | null;
 	readonly from: From;
+	/** Said in the team chat: the post it is. */
+	readonly post: number | null;
+	/** Up to which post of the team chat the Bot was told with this line. */
+	readonly heard: number | null;
+}
+
+/** Which posts: numbers between these two, neither of them included. */
+export interface Page { readonly after?: number | undefined; readonly before?: number | undefined; readonly limit?: number | undefined; readonly byPerson?: boolean }
+/** One thing in the team chat. It is written down in the same step as what it is about, and holds none of it: `what` is the
+ *  number of the line that was said or answered, of the task that was given or has ended, or of the goal that was begun or
+ *  has ended. So nothing said is there twice, and what is taken back is gone here too. */
+export interface Post {
+	readonly id: number;
+	readonly kind: "said" | "answer" | "given" | "report" | "begun" | "ended";
+	readonly what: number;
+	/** The Bot. Null: the person. */
+	readonly by: string | null;
+	readonly at: number;
 }
 
 /** What a line belongs to. The person's own lines belong to nothing, unless a goal is begun or worked for in one. */
@@ -63,7 +81,11 @@ export interface Task {
 	readonly says: string | null;
 	/** Who gave it knows, or need not know any more. */
 	readonly told: boolean;
+	/** The person asked for it, in the team chat, for a goal that the Bot is in on. `line` is what they said, and the chief is told
+	 *  what came of it. */
+	readonly asked: boolean;
 }
+const ASKED = "said ";
 
 /** What a Bot does at a set time. */
 export interface Schedule {
@@ -83,6 +105,8 @@ export interface Schedule {
 	readonly state: "on" | "paused" | "over" | "removed";
 	/** Every time up to this one has been done, made up for, or is not wanted. */
 	readonly upto: number;
+	/** It was asked for in the team chat: what comes of it is said there. */
+	readonly chat: boolean;
 }
 
 export interface Check { readonly met: boolean; readonly how: string; readonly file?: string }
@@ -134,11 +158,11 @@ const lineOf = (r: Row): Line => ({
 	id: r["id"] as number, bot: r["bot"] as string, text: r["text"] as string, state: r["state"] as LineState, at: r["at"] as number,
 	session: r["session"] as string | null, after: r["after"] as number | null, upto: r["upto"] as number | null,
 	endedAt: r["ended_at"] as number | null, problem: r["problem"] === null ? null : JSON.parse(r["problem"] as string) as Problem, news: r["news"] as string | null,
-	from: { task: r["task"] as number | null, goal: r["goal"] as number | null, root: r["root"] as number | null },
+	from: { task: r["task"] as number | null, goal: r["goal"] as number | null, root: r["root"] as number | null }, post: r["post"] as number | null, heard: r["heard"] as number | null,
 });
 const taskOf = (r: Row): Task => ({
 	id: r["id"] as number, step: r["step"] as string, goal: r["goal"] as number | null, root: r["root"] as number, by: r["by"] as string, line: r["line"] as number, bot: r["bot"] as string, title: r["title"] as string, task: r["task"] as string,
-	state: r["state"] as Task["state"], at: r["at"] as number, endedAt: r["ended_at"] as number | null, says: r["says"] as string | null, told: r["told"] === 1,
+	state: r["state"] as Task["state"], at: r["at"] as number, endedAt: r["ended_at"] as number | null, says: r["says"] as string | null, told: r["told"] === 1, asked: (r["step"] as string).startsWith(ASKED),
 });
 const goalOf = (r: Row): Goal => ({
 	id: r["id"] as number, step: r["step"] as string, line: r["line"] as number, title: r["title"] as string, what: r["what"] as string, doneWhen: JSON.parse(r["done_when"] as string) as string[], team: JSON.parse(r["team"] as string) as string[],
@@ -146,9 +170,10 @@ const goalOf = (r: Row): Goal => ({
 });
 const scheduleOf = (r: Row): Schedule => ({
 	id: r["id"] as number, step: r["step"] as string, bot: r["bot"] as string, title: r["title"] as string, task: r["task"] as string, time: r["time"] as string, days: JSON.parse(r["days"] as string) as string[], date: r["date"] as string | null,
-	state: r["state"] as Schedule["state"], upto: r["upto"] as number,
+	state: r["state"] as Schedule["state"], upto: r["upto"] as number, chat: r["chat"] === 1,
 });
 const stretchOf = (r: Row): Stretch => ({ id: r["id"] as string, bot: r["bot"] as string, prompt: r["prompt"] as string, at: r["at"] as number, knew: r["knew"] as string | null, closed: r["closed"] === 1 });
+const postOf = (r: Row): Post => ({ id: r["id"] as number, kind: r["kind"] as Post["kind"], what: r["what"] as number, by: r["by"] as string | null, at: r["at"] as number });
 const changeOf = (r: Row): MemoryChange => ({ execution: r["execution"] as string, bot: r["bot"] as string, added: r["added"] as number | null, removed: r["removed"] as number | null, undone: r["undone"] === 1 });
 
 export class AlreadyRunningError extends Error {
@@ -160,6 +185,8 @@ export class AlreadyRunningError extends Error {
 
 export class Lines {
 	readonly #db: DatabaseSync;
+	/** Within a step that is written down as one. */
+	#inOne = false;
 
 	constructor(file: string) {
 		this.#db = new DatabaseSync(file);
@@ -172,7 +199,7 @@ export class Lines {
 					UNIQUE (bot, n)) STRICT;
 				CREATE TABLE IF NOT EXISTS line (
 					id INTEGER PRIMARY KEY AUTOINCREMENT, bot TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'queued', at INTEGER NOT NULL,
-					session TEXT REFERENCES stretch (id), after INTEGER, upto INTEGER, ended_at INTEGER, problem TEXT, news TEXT, task INTEGER, goal INTEGER, root INTEGER) STRICT;
+					session TEXT REFERENCES stretch (id), after INTEGER, upto INTEGER, ended_at INTEGER, problem TEXT, news TEXT, task INTEGER, goal INTEGER, root INTEGER, post INTEGER, heard INTEGER) STRICT;
 				CREATE INDEX IF NOT EXISTS line_of_bot ON line (bot, id);
 				CREATE TABLE IF NOT EXISTS memory_change (
 					execution TEXT PRIMARY KEY, bot TEXT NOT NULL, added INTEGER, removed INTEGER, undone INTEGER NOT NULL DEFAULT 0) STRICT;
@@ -183,14 +210,16 @@ export class Lines {
 				CREATE TABLE IF NOT EXISTS task (
 					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, goal INTEGER REFERENCES goal (id), root INTEGER NOT NULL, by TEXT NOT NULL, line INTEGER NOT NULL, bot TEXT NOT NULL, title TEXT NOT NULL, task TEXT NOT NULL,
 					state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL, ended_at INTEGER, says TEXT, told INTEGER NOT NULL DEFAULT 0) STRICT;
+				CREATE TABLE IF NOT EXISTS post (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, what INTEGER NOT NULL, by TEXT, at INTEGER NOT NULL, UNIQUE (kind, what)) STRICT;
 				CREATE TABLE IF NOT EXISTS schedule (
 					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, bot TEXT NOT NULL, title TEXT NOT NULL, task TEXT NOT NULL, time TEXT NOT NULL, days TEXT NOT NULL, date TEXT,
-					state TEXT NOT NULL DEFAULT 'on', upto INTEGER NOT NULL) STRICT;
+					state TEXT NOT NULL DEFAULT 'on', upto INTEGER NOT NULL, chat INTEGER NOT NULL DEFAULT 0) STRICT;
 				COMMIT;`);
-			// From before anything but the person could say a line, and from before Bots worked together.
+			// From before anything but the person could say a line, from before Bots worked together, and from before the team chat.
 			const has = new Set((this.#db.prepare("PRAGMA table_info(line)").all() as Row[]).map((c) => c["name"]));
-			for (const [name, type] of [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"]] as const) if (!has.has(name)) this.#db.exec(`ALTER TABLE line ADD COLUMN ${name} ${type}`);
-			this.#db.exec("CREATE UNIQUE INDEX IF NOT EXISTS news_of_bot ON line (bot, news); CREATE INDEX IF NOT EXISTS line_of_task ON line (task) WHERE task IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_goal ON line (goal) WHERE goal IS NOT NULL");
+			for (const [name, type] of [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"]] as const) if (!has.has(name)) this.#db.exec(`ALTER TABLE line ADD COLUMN ${name} ${type}`);
+			if (!(this.#db.prepare("PRAGMA table_info(schedule)").all() as Row[]).some((c) => c["name"] === "chat")) this.#db.exec("ALTER TABLE schedule ADD COLUMN chat INTEGER NOT NULL DEFAULT 0");
+			this.#db.exec("CREATE UNIQUE INDEX IF NOT EXISTS news_of_bot ON line (bot, news); CREATE INDEX IF NOT EXISTS line_of_task ON line (task) WHERE task IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_goal ON line (goal) WHERE goal IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_post ON line (post) WHERE post IS NOT NULL");
 		} catch (e) {
 			this.#db.close();
 			if (/locked|busy/i.test(String(e))) throw new AlreadyRunningError();
@@ -219,8 +248,8 @@ export class Lines {
 		return r && lineOf(r);
 	}
 
-	begin(id: number, session: string, after: number): Line {
-		return lineOf(this.#db.prepare("UPDATE line SET state = 'working', session = ?, after = ?, problem = NULL WHERE id = ? RETURNING *").get(session, after, id) as Row);
+	begin(id: number, session: string, after: number, heard: number | null = null): Line {
+		return lineOf(this.#db.prepare("UPDATE line SET state = 'working', session = ?, after = ?, heard = ?, problem = NULL WHERE id = ? RETURNING *").get(session, after, heard, id) as Row);
 	}
 
 	again(id: number): Line {
@@ -231,15 +260,19 @@ export class Lines {
 		this.#db.prepare("UPDATE line SET state = 'failed', problem = ? WHERE id = ?").run(JSON.stringify(problem), id);
 	}
 
-	/** `knew`: what is kept now, which its stretch has seen come about. */
-	done(id: number, upto: number, at: number, knew: string): void {
-		this.#db.prepare("UPDATE stretch SET knew = ? WHERE id = (SELECT session FROM line WHERE id = ?)").run(knew, id);
-		this.#db.prepare("UPDATE line SET state = 'done', upto = ?, ended_at = ?, problem = NULL WHERE id = ?").run(upto, at, id);
+	/** `knew`: what is kept now, which its stretch has seen come about. `quiet`: there was nothing to tell, so nothing is said in the
+	 *  team chat. */
+	done(id: number, upto: number, at: number, knew: string, quiet = false): void {
+		this.#whole(() => {
+			this.#db.prepare("UPDATE stretch SET knew = ? WHERE id = (SELECT session FROM line WHERE id = ?)").run(knew, id);
+			this.#db.prepare("UPDATE line SET state = 'done', upto = ?, ended_at = ?, problem = NULL WHERE id = ?").run(upto, at, id);
+			if (!quiet) this.#answered(id, at);
+		});
 	}
 
 	/** See `stopped`. */
 	leave(id: number, upto: number, at: number): void {
-		this.#db.prepare("UPDATE line SET state = 'stopped', upto = ?, ended_at = ?, problem = NULL WHERE id = ?").run(upto, at, id);
+		this.#whole(() => { this.#db.prepare("UPDATE line SET state = 'stopped', upto = ?, ended_at = ?, problem = NULL WHERE id = ?").run(upto, at, id); this.#answered(id, at); });
 	}
 
 	drop(id: number): void {
@@ -274,16 +307,18 @@ export class Lines {
 
 	/** All of it or nothing: a task without its line would never be done, and a report without its mark would be told again. */
 	#whole<T>(what: () => T): T {
-		this.#db.exec("BEGIN IMMEDIATE");
-		try { const made = what(); this.#db.exec("COMMIT"); return made; } catch (e) { this.#db.exec("ROLLBACK"); throw e; }
+		if (this.#inOne) return what();
+		this.#db.exec("BEGIN IMMEDIATE"); this.#inOne = true;
+		try { const made = what(); this.#db.exec("COMMIT"); return made; } catch (e) { this.#db.exec("ROLLBACK"); throw e; } finally { this.#inOne = false; }
 	}
 	#tasks(where: string, ...by: (string | number)[]): Task[] { return (this.#db.prepare(`SELECT * FROM task WHERE ${where} ORDER BY id`).all(...by) as Row[]).map(taskOf); }
 
 	/** `text`: what the other Bot is told, which names the task's number. */
-	give({ step, goal, root, by, line, bot, title, task, at }: Omit<Task, "id" | "state" | "endedAt" | "says" | "told">, text: (id: number) => string): { readonly task: Task; readonly line: Line } {
+	give({ step, goal, root, by, line, bot, title, task, at }: Omit<Task, "id" | "state" | "endedAt" | "says" | "told" | "asked">, text: (id: number) => string): { readonly task: Task; readonly line: Line } {
 		return this.#whole(() => {
 			const given = taskOf(this.#db.prepare("INSERT INTO task (step, goal, root, by, line, bot, title, task, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *").get(step, goal, root, by, line, bot, title, task, at) as Row);
 			if (goal !== null) this.join(goal, bot);
+			this.#post("given", given.id, by, at);
 			return { task: given, line: this.addNews(bot, `task ${given.id}`, text(given.id), at, { task: given.id, goal, root })! };
 		});
 	}
@@ -296,7 +331,13 @@ export class Lines {
 	tasksFor(goal: number): Task[] { return this.#tasks("goal = ?", goal); }
 	/** Given for no goal, out of one line of the person's. */
 	tasksFrom(root: number): Task[] { return this.#tasks("goal IS NULL AND root = ?", root); }
-	endTask(id: number, state: Exclude<Task["state"], "open">, says: string, at: number): void { this.#db.prepare("UPDATE task SET state = ?, says = ?, ended_at = ? WHERE id = ? AND state = 'open'").run(state, says, at, id); }
+	endTask(id: number, state: Exclude<Task["state"], "open">, says: string, at: number): void {
+		this.#whole(() => {
+			const r = this.#db.prepare("UPDATE task SET state = ?, says = ?, ended_at = ? WHERE id = ? AND state = 'open' RETURNING *").get(state, says, at, id) as Row | undefined, task = r && taskOf(r);
+			// What the person asked for was answered in the line itself.
+			if (task && !task.asked) this.#post("report", id, task.bot, at);
+		});
+	}
 	/** The line that tells who gave them, or none when there is nobody to tell. */
 	report(tasks: readonly Task[], line?: { readonly bot: string; readonly news: string; readonly text: string; readonly at: number; readonly from: From }): Line | undefined {
 		return this.#whole(() => {
@@ -311,6 +352,7 @@ export class Lines {
 		return this.#whole(() => {
 			const goal = goalOf(this.#db.prepare("INSERT INTO goal (step, line, title, what, done_when, team, at, most) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *").get(step, line, title, what, JSON.stringify(doneWhen), JSON.stringify(team), at, most) as Row);
 			this.serve(line, goal.id);
+			this.#post("begun", goal.id, this.get(line)!.bot, at);
 			return goal;
 		});
 	}
@@ -323,7 +365,10 @@ export class Lines {
 		const { team } = this.goal(goal)!;
 		if (!team.includes(bot)) this.#db.prepare("UPDATE goal SET team = ? WHERE id = ?").run(JSON.stringify([...team, bot]), goal);
 	}
-	endGoal(id: number, state: Exclude<Goal["state"], "open">, checks: readonly Check[] | null, at: number): void { this.#db.prepare("UPDATE goal SET state = ?, checks = ?, ended_at = ? WHERE id = ? AND state = 'open'").run(state, checks && JSON.stringify(checks), at, id); }
+	/** `by`: who ended it. Nobody named is the person. */
+	endGoal(id: number, state: Exclude<Goal["state"], "open">, checks: readonly Check[] | null, at: number, by: string | null = null): void {
+		this.#whole(() => { if (this.#db.prepare("UPDATE goal SET state = ?, checks = ?, ended_at = ? WHERE id = ? AND state = 'open'").run(state, checks && JSON.stringify(checks), at, id).changes) this.#post("ended", id, by, at); });
+	}
 	/** All at once: nobody goes on with it, nobody is told, and who leads it is told anew what there is. */
 	stopGoal(id: number, chief: string, at: number): void {
 		this.#whole(() => {
@@ -334,14 +379,50 @@ export class Lines {
 	}
 	extend(goal: number, more: number): void { this.#db.prepare("UPDATE goal SET most = most + ? WHERE id = ?").run(more, goal); }
 
+	// ---- the team chat -----------------------------------------------------------
+
+	/** The same thing is not there twice, also when a crash made the step be done again. */
+	#post(kind: Post["kind"], what: number, by: string | null, at: number): void { this.#db.prepare("INSERT INTO post (kind, what, by, at) VALUES (?, ?, ?, ?) ON CONFLICT (kind, what) DO NOTHING").run(kind, what, by, at); }
+	/** What the person says there: one post, and a line for each Bot it is for. With a `goal` it is a task of that one as well,
+	 *  for those who are in on it, and one more than was agreed to, for they have just asked for it. */
+	say(to: readonly string[], text: string, at: number, goal?: { readonly id: number; readonly chief: string; readonly title: string }): Line[] {
+		return this.#whole(() => {
+			const lines = to.map((bot) => this.add(bot, text, at).id), post = this.#db.prepare("INSERT INTO post (kind, what, at) VALUES ('said', ?, ?) RETURNING id").get(lines[0]!, at) as { id: number }, team = goal && this.goal(goal.id)!.team;
+			for (const [i, line] of lines.entries()) {
+				this.#db.prepare("UPDATE line SET post = ? WHERE id = ?").run(post.id, line);
+				if (!goal || !team!.includes(to[i]!)) continue;
+				const { id } = this.#db.prepare("INSERT INTO task (step, goal, root, by, line, bot, title, task, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id").get(`${ASKED}${line}`, goal.id, line, goal.chief, line, to[i]!, goal.title, text, at) as { id: number };
+				this.#db.prepare("UPDATE line SET task = ?, goal = ? WHERE id = ?").run(id, goal.id, line);
+				this.extend(goal.id, 1);
+			}
+			return lines.map((id) => this.get(id)!);
+		});
+	}
+	/** Whether it began with something said there: then the answer is given there too. What is done at a set time began where that was asked for. */
+	inChat(line: Line): boolean {
+		const root = line.from.root === null ? line : this.get(line.from.root), [, timed] = /^time (\d+) /.exec(root?.news ?? "") ?? [];
+		return timed === undefined ? root?.post != null : this.schedule(Number(timed))!.chat;
+	}
+	/** Whether what comes of it is an answer to the person, and not a report to another Bot. */
+	isAnswer({ from: { task } }: Line): boolean { return task === null || this.task(task)!.asked; }
+	#answered(id: number, at: number): void { const line = this.get(id)!; if (this.isAnswer(line) && this.inChat(line)) this.#post("answer", id, line.bot, at); }
+	/** Oldest first. `limit`: the newest so many of them. */
+	posts({ after = 0, before = Number.MAX_SAFE_INTEGER, limit = -1, byPerson }: Page = {}): Post[] {
+		return (this.#db.prepare(`SELECT * FROM post WHERE id > ? AND id < ?${byPerson === undefined ? "" : ` AND by IS ${byPerson ? "" : "NOT "}NULL`} ORDER BY id DESC LIMIT ?`).all(after, before, limit) as Row[]).reverse().map(postOf);
+	}
+	/** The lines that one post was, but for those taken back. */
+	linesAt(post: number): Line[] { return (this.#db.prepare("SELECT * FROM line WHERE post = ? AND state <> 'dropped' ORDER BY id").all(post) as Row[]).map(lineOf); }
+	/** Up to where a Bot has read, before this line. Only what is in the log was read: a line that never got there does not count. */
+	heardBy(bot: string, before: number): number { return (this.#db.prepare("SELECT COALESCE(MAX(heard), 0) AS n FROM line WHERE bot = ? AND id < ? AND state = 'done'").get(bot, before) as Row)["n"] as number; }
+
 	// ---- what is done at a set time ----------------------------------------------
 
 	/** Of all Bots, oldest first, without those that are over or taken off. */
 	schedules(): Schedule[] { return (this.#db.prepare("SELECT * FROM schedule WHERE state IN ('on', 'paused') ORDER BY id").all() as Row[]).map(scheduleOf); }
 	schedule(id: number): Schedule | undefined { const r = this.#db.prepare("SELECT * FROM schedule WHERE id = ?").get(id) as Row | undefined; return r && scheduleOf(r); }
 	/** The same step sets it once. */
-	addSchedule({ step, bot, title, task, time, days, date, upto }: Omit<Schedule, "id" | "state">): Schedule {
-		this.#db.prepare("INSERT INTO schedule (step, bot, title, task, time, days, date, upto) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (step) DO NOTHING").run(step, bot, title, task, time, JSON.stringify(days), date, upto);
+	addSchedule({ step, bot, title, task, time, days, date, upto, chat }: Omit<Schedule, "id" | "state">): Schedule {
+		this.#db.prepare("INSERT INTO schedule (step, bot, title, task, time, days, date, upto, chat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (step) DO NOTHING").run(step, bot, title, task, time, JSON.stringify(days), date, upto, chat ? 1 : 0);
 		return scheduleOf(this.#db.prepare("SELECT * FROM schedule WHERE step = ?").get(step) as Row);
 	}
 	setSchedule({ id, title, task, time, days, date, state, upto }: Schedule): void {

@@ -50,6 +50,8 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 
 	const handlers: Handlers = {
 		say: ({ bot, text: t }) => { const line = text(t); if (!line.trim()) throw new Refused(400, "bad_request", "nothing in this line"); return { id: bots.say(to(bot), line) }; },
+		post: ({ text: t, goal }) => { const line = text(t); if (!line.trim()) throw new Refused(400, "bad_request", "nothing in this line"); return { ids: bots.post(line, goal === undefined ? undefined : number(goal)) }; },
+		posts: ({ before }) => oohki.chat(PAGE, number(before)),
 		answer: async ({ bot, card, yes }) => ({ ok: await bots.answer(to(bot), text(card), sure(yes)) }),
 		stop: async ({ bot, line }) => ({ ok: await bots.stop(to(bot), number(line)) }),
 		drop: ({ line }) => ({ ok: bots.drop(number(line)) }),
@@ -107,6 +109,8 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		readonly #memory = new Map<number, string>();
 		readonly #holds = new Map<string, string>();
 		#goals = "";
+		/** The last of the team chat that was sent. */
+		#posted: number;
 		constructor(res: http.ServerResponse) {
 			this.#res = res;
 			res.on("drain", () => { this.#full = false; this.#flush(); });
@@ -114,7 +118,8 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			for (const b of all) { this.#holds.set(b.id, JSON.stringify(b.holds)); for (const t of b.turns) this.#noteMemory(t); }
 			const goals = oohki.goals();
 			this.#goals = JSON.stringify(goals);
-			this.send({ type: "state", bots: all, goals, model: oohki.model, money: oohki.money, sources: oohki.sources, keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined });
+			this.#posted = bots.posts({ limit: 1 })[0]?.id ?? 0;
+			this.send({ type: "state", bots: all, chat: oohki.chat(PAGE), goals, model: oohki.model, money: oohki.money, sources: oohki.sources, keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined });
 		}
 		/** Said again only when it is not what was said last. */
 		holds(bot: string): void {
@@ -157,7 +162,11 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 				if (turn ? this.#noteMemory(turn) : this.#memory.delete(id)) memory.add(bot);
 				if (!turn || turn.timed || turn.steps.some((s) => s.agreed || s.tool === "schedule")) holds.add(bot);
 				this.send(turn ? { type: "turn", bot, turn } : { type: "gone", id });
+				// It was said to several, and one of them need not do it any more; or to nobody now.
+				const said = turn ? undefined : bots.postOf(id), post = said && oohki.post(said);
+				if (said) this.send(post ? { type: "post", post } : { type: "unpost", id: said.id });
 			}
+			for (const p of bots.posts({ after: this.#posted })) { this.#posted = p.id; const post = oohki.post(p); if (post) this.send({ type: "post", post }); }
 			for (const bot of new Set([...memory, ...holds])) this.holds(bot);
 			for (const id of memory.size ? this.#memory.keys() : []) {
 				const bot = bots.botOf(id)!, found = memory.has(bot) ? bots.turn(id) : undefined, turn = found && oohki.show(bot, found);

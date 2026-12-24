@@ -120,6 +120,14 @@ pre del { color:var(--mute); } pre ins { text-decoration:none; font-weight:600; 
 .hello h1, .shut h1 { font-size:26px; line-height:1.25; letter-spacing:-.03em; } .hello p, .shut p { color:var(--mute); font-size:14.5px; margin:7px auto 0; max-width:46ch; overflow-wrap:anywhere; }
 .starts { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:24px; max-width:640px; }
 
+/* the team chat */
+.pair { display:inline-flex; } .pair > span { line-height:0; } .pair > span + span { margin-left:-9px; } .of { display:contents; } div.pill:hover { border-color:var(--line); }
+.by { border:0; background:none; padding:0 0 0 4px; margin-bottom:-4px; font-size:12.5px; font-weight:600; color:var(--ink); max-width:100%; overflow:hidden; text-overflow:ellipsis; } .by:hover { text-decoration:underline; text-underline-offset:2px; } .by em { margin-left:6px; font-size:11px; font-weight:400; color:var(--mute); border:1px solid var(--line); border-radius:6px; padding:0 5px; }
+.sys.gave { border:0; background:none; padding:0; text-align:center; overflow-wrap:anywhere; } .sys.gave:hover { color:var(--ink); } .sys.busy span { min-width:0; overflow-wrap:anywhere; }
+.told > .card.goal { margin-left:41px; width:min(560px, 92% - 41px); }
+.chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; } .chip { display:flex; align-items:center; gap:5px; height:28px; padding:0 10px 0 6px; border:1px solid var(--line); border-radius:999px; background:var(--card); font-size:12.5px; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .chip.goal { padding:0 10px; } .chip:hover { border-color:var(--mute); } .chip[aria-pressed=true] { border-color:var(--pc); background:color-mix(in srgb, var(--pc) 13%, var(--card)); }
+.shelf.row { gap:4px; } .shelf.row span { line-height:0; }
+
 /* about the Bot */
 .panel { width:330px; flex:none; display:flex; flex-direction:column; min-height:0; border-left:1px solid var(--line); background:var(--bg); } .panel > .band { justify-content:flex-end; margin-bottom:-14px; }
 .who { display:flex; flex-direction:column; align-items:center; gap:3px; padding:0 18px 16px; text-align:center; } .who h2 { font-size:20px; letter-spacing:-.02em; margin-top:10px; max-width:100%; overflow-wrap:anywhere; } .who p { font-size:12.5px; color:var(--mute); max-width:100%; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; } .who .stat { margin-top:3px; color:var(--ink); }

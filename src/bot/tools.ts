@@ -81,7 +81,7 @@ export function standardTools(desk: Desk): BotTool[] {
 
 	const recall = defineTool<{ query: string; line?: number }>({
 		name: "recall",
-		description: "Search everything said before in this conversation and everything kept. You see a part of each; line gives you one of them whole.",
+		description: "Search everything said before in this conversation and in the team chat, and everything kept. You see a part of each; line gives you one of them whole.",
 		parameters: { type: "object", required: ["query"], additionalProperties: false, properties: { query: string("A few telling words, in the language it was said in."), line: number("Number of a line. Of a very long one you get the part around the words.") } },
 		idempotent: true,
 		effects: { concurrency: "shared" },

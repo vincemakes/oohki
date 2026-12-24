@@ -88,6 +88,14 @@ const en = {
 		reach: (name: string, host: string) => `${name} wants to reach ${host}`,
 		reachWhy: "Whatever it can read could be sent there. A yes is for this line only.",
 	},
+	/** Where the person and all their Bots talk. */
+	team: {
+		title: "Team chat", nothing: "Nothing said yet", placeholder: "Message the team", here: "In the team chat",
+		more: (chief: string) => `Name a Bot with @ and it answers here. Without a name it goes to ${chief}. The others read it when they are next asked.`,
+		toChief: (chief: string) => `Goes to ${chief}. Name others with @.`, goes: (names: readonly string[]) => `Goes to ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]}.`,
+		for: (goal: string) => `For \u201c${goal}\u201d`, waits: (name: string) => `${name} reads this after what it is at now`, open: (name: string) => `Open the conversation with ${name}`,
+		gave: (by: string, to: string, title: string) => `${by} gave ${to} a task: ${title}`, began: (by: string, title: string) => `${by} began \u201c${title}\u201d`, ended: (title: string, how: string) => `\u201c${title}\u201d: ${how}`,
+	},
 	/** What several Bots do together. */
 	goal: {
 		title: "Goals", asks: (name: string) => `${name} puts a goal to you`,
@@ -104,7 +112,7 @@ const en = {
 		title: "On a schedule", asks: (name: string) => `${name} wants to do this on a schedule`, changes: (name: string) => `${name} wants to change this on its schedule`,
 		means: "It runs while this computer is awake and Oohki is open. What it sleeps through it makes up for once. Each run uses your model or your plan, and what needs your yes still waits for it.",
 		once: (day: string, time: string) => `Once, on ${day} at ${time}`, daily: (time: string) => `Every day at ${time}`, weekdays: (time: string) => `Every weekday at ${time}`, some: (days: string, time: string) => `Every ${days} at ${time}`,
-		first: (at: string) => `First time: ${at}`, next: (at: string) => `Next: ${at}`, paused: "Paused", never: "It has not run yet.", quiet: "Nothing new",
+		first: (at: string) => `First time: ${at}`, next: (at: string) => `Next: ${at}`, paused: "Paused", never: "It has not run yet.", chat: "What comes of it is said in the team chat.", quiet: "Nothing new",
 		run: "Run now", on: "Go on", pause: "Pause", remove: "Remove", how: "To add or change one, just say so.",
 		wanted: "You wanted it now", late: (at: string) => `Was due: ${at}`, missed: (n: number) => n === 1 ? "One before it was missed" : `${n} before it were missed`,
 	},

@@ -60,4 +60,4 @@ on without being told to. That is also how a computer can work through a night f
   the shared folder. Who opens a folder to a Bot on a goal opens it, in effect, to that goal.
 - The chief's list of tools is longer by about 700 tokens, that of the others by 160. They are the same in every
   request, so a provider's cache holds them.
-- Bots cannot meet in one conversation yet. What they say to each other is read in their own.
+- What they give each other and report is seen in the team chat (0011).

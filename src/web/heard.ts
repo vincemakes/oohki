@@ -1,5 +1,5 @@
 // What is heard from Oohki, and what is known of its Bots then. For the page, and for the window around it.
-import type { LiveEvent, PageBot } from "../app/api.ts";
+import type { LiveEvent, PageBot, PageChat, PageHand } from "../app/api.ts";
 
 /** Everything that comes, until the line breaks. */
 export async function* eventsOf(res: Response): AsyncGenerator<LiveEvent> {
@@ -34,6 +34,24 @@ export function heard(bots: readonly PageBot[], e: LiveEvent): readonly PageBot[
 			return [chief!, ...others.sort((a, b) => a.name.localeCompare(b.name))];
 		}
 		case "left": return bots.filter((b) => b.id !== e.bot);
-		case "model": case "money": case "goals": return bots;
+		case "model": case "money": case "goals": case "post": case "unpost": return bots;
+	}
+}
+
+/** The same of the team chat. */
+export function posted(chat: PageChat, e: LiveEvent): PageChat {
+	const { posts } = chat;
+	switch (e.type) {
+		case "state": {
+			const from = e.chat.posts[0]?.id, before = from !== undefined && posts.some((p) => p.id === from) ? posts.filter((p) => p.id < from) : [];
+			return before.length ? { posts: [...before, ...e.chat.posts], more: chat.more } : e.chat;
+		}
+		case "post": { const at = posts.findIndex((p) => p.id === e.post.id); return at >= 0 ? { ...chat, posts: posts.with(at, e.post) } : e.post.id > (posts.at(-1)?.id ?? 0) ? { ...chat, posts: [...posts, e.post] } : chat; }
+		case "unpost": return { ...chat, posts: posts.filter((p) => p.id !== e.id) };
+		case "bot": {
+			const { id, name, colour } = e.bot, as = <H extends PageHand>(h: H): H => h.bot === id ? { ...h, name, colour } : h;
+			return { ...chat, posts: posts.map((p) => p.kind === "said" ? { ...p, to: p.to.map(as) } : p.kind === "ended" ? p : "task" in p ? { ...p, by: as(p.by), task: as(p.task) } : { ...p, by: as(p.by) }) };
+		}
+		default: return chat;
 	}
 }

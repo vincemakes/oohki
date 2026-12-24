@@ -35,6 +35,8 @@ test("a conversation from before there was such a thing goes on", async () => {
 	const home = newHome(), db = new DatabaseSync(path.join(home, "oohki.sqlite"));
 	db.exec(`CREATE TABLE stretch (id TEXT PRIMARY KEY, bot TEXT NOT NULL, n INTEGER NOT NULL, prompt TEXT NOT NULL, at INTEGER NOT NULL, knew TEXT, closed INTEGER NOT NULL DEFAULT 0, UNIQUE (bot, n)) STRICT;
 		CREATE TABLE line (id INTEGER PRIMARY KEY AUTOINCREMENT, bot TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'queued', at INTEGER NOT NULL, session TEXT REFERENCES stretch (id), after INTEGER, upto INTEGER, ended_at INTEGER, problem TEXT) STRICT;
+		CREATE TABLE schedule (id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, bot TEXT NOT NULL, title TEXT NOT NULL, task TEXT NOT NULL, time TEXT NOT NULL, days TEXT NOT NULL, date TEXT, state TEXT NOT NULL DEFAULT 'on', upto INTEGER NOT NULL) STRICT;
+		INSERT INTO schedule (step, bot, title, task, time, days, state, upto) VALUES ('s', 'nest', 'News', 'Look.', '09:00', '[]', 'paused', 1);
 		INSERT INTO line (bot, text, at) VALUES ('nest', 'from before', 1);`); db.close();
-	const s = set(({ line }) => `heard: ${line}`, { home }); s.bots.start(); s.bots.tell("nest", "work 1", "Ended."); await s.bots.quiet(); assert.deepEqual(s.bots.turns("nest").map((t) => t.reply), ["heard: from before", "heard: Ended."]); await s.bots.close();
+	const s = set(({ line }) => `heard: ${line}`, { home }); s.bots.start(); s.bots.tell("nest", "work 1", "Ended."); await s.bots.quiet(); assert.deepEqual(s.bots.turns("nest").map((t) => t.reply), ["heard: from before", "heard: Ended."]); assert.equal(s.bots.times.get(1)!.chat, false); await s.bots.close();
 });
