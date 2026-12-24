@@ -52,6 +52,5 @@ was told, and a task is done when it has ended.
   answer is written: nothing is lost, said twice, or taken for read.
 - A Bot does not know of a decision in the chat before it is next named. Who must know now has to be named.
 - A Bot can still carry what it was told alone into the chat. The sentence in its prompt is a request and not a lock.
-- A word for a Bot that is at work waits in its queue, and the page says so. To put it into the work under way is a step
-  of its own.
+- A word for a Bot that is at work waits, or goes into that work (0013), and the page says which.
 - What was done before there was a chat is not in it.

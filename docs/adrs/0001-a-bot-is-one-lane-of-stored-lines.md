@@ -15,7 +15,7 @@ decide what a Bot does next, survive the computer being switched off, and never 
    upwards; `npm run check` enforces it. The Bot layer gets its folder, clock and model as parameters. There is no
    platform interface: Oohki is its only user so far.
 2. **Everything a Bot has to do is a stored line.** It is on disk before anything else happens. A Bot does its lines in
-   order, one at a time.
+   order, one at a time. What the person says while it is at one may be read in that one (0013).
 3. **kiso's log is the only record of what happened.** A line stores where its run is in the log and nothing about its
    content. It is crossed off only when the log shows the run's end. Recovery reads the same place: no run yet → start
    it; a run without an end → resume it; ended by an error → continue it with a note; ended → cross it off.
