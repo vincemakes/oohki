@@ -90,7 +90,8 @@ Say something to a Bot at work, and it answers as soon as the step it is at is d
 
 For another part of your life make another team: it has a chief of its own, with its own Bots, team chat and goals. Teams
 see nothing of each other, and only you take something from one to another. What you have connected, your skills and your
-limits are there for all of them.
+limits are there for all of them. Behind the three dots beside a Bot or a team you change or delete it. A team goes
+with its Bots, and the files are kept in Oohki's folder.
 
 Tell a Bot what it should do every morning, on some days of the week, or once on a date. It shows you what it will do and
 when, and after your yes it does that by itself, while your computer is awake and Oohki is open. What it sleeps through it

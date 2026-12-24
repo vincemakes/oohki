@@ -30,12 +30,17 @@ paid for, and nobody knows whom to ask. And if two leaders look and are called a
    who waits for them. Above a conversation stands the team beside the name. While there is one team, all looks as before.
 7. **There is one store.** Lines, goals and tasks keep their numbers over all teams. A goal is the team's whose chief has
    begun it, and what is said in a chat keeps whose chat that was. What was there before belongs to the first team.
+8. **With its chief a team goes, all of it or nobody.** Nobody goes while one of them is at work or a goal of theirs is
+   open, and the first chief always stays. Their folders are put aside and not deleted. Their names are free again, their
+   ids are not, so a new team never takes up what an old one was told.
 
 ## Consequences
 
 - Two teams do not get twice as much done. They share one plan, or one limit of money, and one computer.
 - A service that is connected is connected for every team. Who wants to keep an account from one of them cannot yet.
-- A team cannot be ended yet and a Bot cannot go over to another. Its Bots can be let go one by one, its chief stays.
+- A Bot cannot go over to another team.
+- What a deleted Bot was told is still stored, and its folder is still on the disk. Who wants it off the computer has to
+  remove it by hand, and there is no way back to it in the program either.
 - A chief that is not the only one is told some twenty words more when a stretch of its conversation begins. With one team
   nothing is added.
 - Both Bots called "Builder" have that name in a notification. A click leads to the right one.
