@@ -17,6 +17,14 @@ test("the settings hold a limit for the day and one for the month; each can be c
 	await page.getByRole("button", { name: "Done" }).click(); await end();
 });
 
+test("what is typed while the amount before it is being saved stays", async () => {
+	const { page, a, end } = await set(() => "ok"), limits = () => a.oohki.spending.limits; await page.getByRole("button", { name: "Settings" }).click();
+	const day = page.getByRole("textbox", { name: "Most in a day" }), month = page.getByRole("textbox", { name: "Most in a month" }); await month.waitFor();
+	/* Typed, left and typed again before the page can hear of the first. */
+	await month.evaluate(async (e) => { const box = e as HTMLInputElement, type = async (x: string): Promise<void> => { box.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box, x); box.dispatchEvent(new Event("input", { bubbles: true })); for (let i = 0; i < 20; i++) await null; }; await type("1200"); box.blur(); await type("30.5"); });
+	await until(() => limits().month === 1200); await a.ask("limit", { day: 7, month: 1200 }); await until(async () => await day.inputValue() === "7"); assert.equal(await month.inputValue(), "30.5"); await month.press("Enter"); await until(() => limits().month === 30.5); assert.equal(limits().day, 7); await end();
+});
+
 test("a line that has stopped at the limit says so and how much it is; the limit is changed from there, and the line goes on", async (t) => {
 	const { page, a, s, say, end } = await set((m) => `about ${lastSaid(m)}`, { connect: false }); s.says.lists = [{ id: "odd-one" }]; s.says.used = { prompt_tokens: 300_000, completion_tokens: 0 }; standsFor(t, "https://models.example/v1", s.at);
 	await a.ask("connect", { source: "other", address: "https://models.example/v1", key: KEY, model: "odd-one" }); await a.ask("limit", { day: 1, month: null }); await say("one"); await page.getByText("about one").waitFor(); await say("two");
