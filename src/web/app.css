@@ -44,7 +44,7 @@ oohki-avatar { --body:var(--pc); --eyes:var(--pe); flex:none; }
 .none { padding:14px 10px; font-size:13px; color:var(--mute); }
 .side footer { display:flex; align-items:center; gap:10px; padding:11px 14px 13px 18px; border-top:1px solid var(--line); } .side footer span { flex:1; min-width:0; font-size:12px; color:var(--mute); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .side.slim { width:72px; } .framed .side.slim { width:92px; } .slim .band { height:14px; } .framed .slim .band { height:60px; }
-.slim .list { align-items:center; gap:6px; } .slim .chief, .slim .bot { width:56px; min-height:50px; margin:0; padding:7px 0; justify-content:center; } .slim .chief .av .icon { right:-6px; width:11px; height:11px; } .slim .dot { position:absolute; top:5px; right:5px; width:10px; height:10px; border:2px solid var(--side); box-sizing:content-box; width:7px; height:7px; }
+.slim .list { align-items:center; gap:6px; } .slim .chief, .slim .bot { width:56px; min-height:50px; margin:0; padding:7px 0; justify-content:center; } .slim .chief .av .icon { right:auto; left:-4px; width:11px; height:11px; } .slim .dot { position:absolute; top:5px; right:5px; width:10px; height:10px; border:2px solid var(--side); box-sizing:content-box; width:7px; height:7px; }
 .slim footer { justify-content:center; padding:11px 0 13px; }
 
 /* the conversation */
