@@ -51,8 +51,9 @@ oohki-avatar { --body:var(--pc); --eyes:var(--pe); flex:none; }
 .main { flex:1; min-width:0; display:flex; flex-direction:column; position:relative; }
 .main > .band { position:absolute; inset:0 0 auto; z-index:1; justify-content:flex-end; background:linear-gradient(var(--bg) 70%, transparent); }
 .pill { position:absolute; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:8px; height:38px; padding:0 14px 0 9px; border-radius:999px; border:1px solid var(--line); background:var(--card); max-width:calc(100% - 112px); white-space:nowrap; } .pill:hover { border-color:var(--mute); }
-.pill b { font-size:14.5px; overflow:hidden; text-overflow:ellipsis; }
-.stat { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:var(--mute); } .stat i { width:7px; height:7px; border-radius:50%; background:var(--pc); } .stat.needsYou { color:var(--ink); } .stat.working i, .stat.needsYou i { animation:pulse 1.6s infinite; } .stat.away i, .stat.noModel i { background:none; box-shadow:inset 0 0 0 1.5px var(--mute); }
+/* The name is whole for as long as there is room for it: what stands beside it gives way first. */
+.pill b { font-size:14.5px; overflow:hidden; text-overflow:ellipsis; flex:none; max-width:calc(100% - 90px); } .pill .stat { min-width:48px; }
+.stat { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:var(--mute); min-width:0; max-width:100%; } .stat > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .stat i { flex:none; width:7px; height:7px; border-radius:50%; background:var(--pc); } .stat.needsYou { color:var(--ink); } .stat.working i, .stat.needsYou i { animation:pulse 1.6s infinite; } .stat.away i, .stat.noModel i { background:none; box-shadow:inset 0 0 0 1.5px var(--mute); }
 @keyframes pulse { 50% { opacity:.25; } }
 
 .thread { flex:1; min-height:0; overflow:auto; padding:70px 0 56px; scrollbar-width:thin; }

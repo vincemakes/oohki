@@ -4,6 +4,7 @@ import type { Colour, PageGoal, PageRunning } from "../app/api.ts";
 const en = {
 	lang: "en",
 	ready: "Ready", working: "Working", needsYou: "Needs you", noModel: "No model yet", away: "Not running",
+	thinking: "Thinking", writing: "Writing its answer",
 	today: "Today", yesterday: "Yesterday",
 	seconds: (n: number) => `${n} s`, minutes: (n: number) => `${n} min`, hours: (h: number, m: number) => `${h} h ${m} min`,
 	hello: (name: string) => `Hi, I\u2019m ${name}.`,

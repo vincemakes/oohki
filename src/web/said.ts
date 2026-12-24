@@ -36,3 +36,12 @@ const FILES = new Set(["write_file", "edit_file"]);
 /** What was said before a step stays with it. Before one that is only on the way, or a file, it stays when there is much of it:
  *  some give their answer first, and look something up or write it down after that. A card says itself what it is for. */
 export const staysBefore = (s: PageStep): boolean => !!s.before && (isLong(s.before) || !isOnTheWay(s) && !s.changes && !FILES.has(s.tool));
+
+/** What it is at, in a few words. Its own, when it has said so in this answer. */
+export function doing({ steps, reply, trying }: PageTurn): string {
+	const now = steps.slice(Math.max(0, steps.findLastIndex((s) => !s.with))), said = now[0]?.before;
+	if (trying) return t.trying;
+	if (isLong(reply)) return t.writing;
+	if (!now.length) return t.thinking;
+	return said && !isLong(said) ? bare(said) : says({ ...(now.find((s) => s.state === "running") ?? now.at(-1)!), state: "running" }, { short: true });
+}

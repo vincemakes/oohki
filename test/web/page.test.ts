@@ -7,7 +7,7 @@ import path from "node:path";
 import { KeysUntilExit } from "../../src/app/keys.ts";
 import { newHome, until } from "../bot/scripted.ts";
 import { app, lastIsResult, lastSaid, service } from "../app/page.ts";
-import { assets, browser, KEY, set } from "./browser.ts";
+import { assets, browser, KEY, set, talksSlowly } from "./browser.ts";
 
 test("from nothing to an answer: the line waits, a wrong key is refused, the right one lets it go on", async () => {
 	const { page, a, s, say, end } = await set((m) => `I heard: ${lastSaid(m)}`, { connect: false });
@@ -120,6 +120,21 @@ test("a card says in plain words what would happen; what was opened can be close
 	if (process.platform === "darwin") { await card.getByText("Oohki wants to run a command").waitFor(); const said = await card.innerText(); assert.match(said, /delete what is in ~\/Bills/); assert.match(said, /internet/); assert.match(said, /it is a copy/); assert.match(said, /rm a\.txt/); await answer("No"); }
 	const thread = page.locator(".thread"); await thread.getByText("All done.").waitFor(); await thread.getByText("Changed ~/Bills/a.txt").waitFor(); assert.doesNotMatch(await thread.innerText(), /a\.txt[^]*a\.txt|sum\.txt|You said no/, "only what has come of it"); assert.equal(fs.readFileSync(path.join(dir, "a.txt"), "utf8"), "13 euro");
 	await page.getByRole("button", { name: "Details" }).click(); await page.getByText("Read ~/Bills/a.txt").waitFor(); await page.getByText("Did not write ~/Bills/sum.txt. You said no").waitFor(); await page.getByRole("tab", { name: "What it may do" }).click(); await page.getByRole("button", { name: "Close ~/Bills" }).click(); await until(() => !a.oohki.bots.opened("oohki").length); await page.getByRole("tab", { name: "What it does" }).click(); await page.getByRole("button", { name: /Open its folder/ }).click(); await until(() => shown.length); assert.deepEqual(shown, [a.oohki.bots.filesOf("oohki")]); await end();
+});
+
+test("while it works the conversation shows only that it does; what it is at stands beside its name, and the way there is kept beside it", async () => {
+	const person = fs.realpathSync(newHome()), dir = path.join(person, "Offers"); fs.mkdirSync(dir); for (const f of ["north", "mill"]) fs.writeFileSync(path.join(dir, `${f}.txt`), f);
+	const slow = talksSlowly([
+		{ says: "I'll read **both** offers first.", calls: [["read_file", { path: `${dir}/north.txt` }], ["read_file", { path: `${dir}/mill.txt` }]] }, { calls: [["read_file", { path: `${dir}/none.txt` }]] },
+		{ says: "The mill is cheaper: 9,100 euro, and it is done in five weeks. That is before April, as you wanted it. The other one takes eight weeks, and costs a little more than that.", calls: [["remember", { quote: "Compare my two offers." }]] }, { says: "Good luck with it." },
+	]), { page, a, end } = await set(() => "", { connect: false, app: { person } }), at = await slow.listen(), thread = page.locator(".thread"), panel = page.getByRole("complementary", { name: "About Oohki" }), beside = panel.locator(".stat"), pill = page.locator(".pill .stat"); await a.ask("connect", { source: "other", address: at, model: "small" } as never); await page.setViewportSize({ width: 1300, height: 800 });
+	const box = page.getByRole("textbox", { name: "Message Oohki" }); await box.fill("Compare my two offers."); await box.press("Enter"); await beside.getByText("Thinking").waitFor(); assert.equal((await thread.innerText()).trim().split("\n").at(-1), "Compare my two offers."); await thread.getByRole("img", { name: "Working" }).waitFor(); slow.next();
+	await beside.getByText("Wants to look into ~/Offers").waitFor(); await panel.getByText("Will read ~/Offers/mill.txt").waitFor(); assert.doesNotMatch(await thread.innerText(), /Reading|mill|both/, "it does not say that it reads what it may not yet"); await page.getByRole("button", { name: "Yes", exact: true }).click();
+	await beside.getByText("I'll read both offers first.").waitFor(); assert.doesNotMatch(await thread.innerText(), /both|north/); await panel.getByText("Read ~/Offers/mill.txt").waitFor(); assert.equal(await pill.innerText(), "Working"); await panel.getByRole("button", { name: "Close", exact: true }).click(); await pill.getByText("I'll read both offers first.").waitFor();
+	await page.setViewportSize({ width: 400, height: 800 }); await until(() => page.locator(".pill b").evaluate((name) => name.scrollWidth <= name.clientWidth)); // It is whole, as soon as the lists beside it have made room.
+	await page.locator(".pill").getByText(/^I'll read both/).waitFor(); await page.setViewportSize({ width: 1300, height: 800 }); await page.getByRole("button", { name: "Details" }).click(); slow.next();
+	await beside.getByText("Reading none.txt").waitFor(); slow.next(); await thread.getByText(/^The mill is cheaper/).waitFor(); await thread.getByText("Compare my two offers.").nth(1).waitFor(); slow.next(); await thread.getByText("Good luck with it.").waitFor(); await beside.getByText("Ready").waitFor();
+	const said = await thread.innerText(); assert.match(said, /The mill is cheaper[^]*Kept[^]*Good luck/, "an answer that came before the last step is not lost"); assert.doesNotMatch(said, /both|none\.txt/); assert.match(await panel.innerText(), /I'll read both offers first\.[^]*Read ~\/Offers\/north\.txt[^]*Tried to read ~\/Offers\/none\.txt\. Did not work/); slow.close(); await end();
 });
 
 test("the steps of an earlier line are seen when it is chosen; a line without a model is not one that failed", async () => {

@@ -7,7 +7,7 @@ import { Swatches } from "./hire.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { ask, type Known } from "./live.ts";
 import { inWords } from "./model.tsx";
-import { moodOf, news, when, type Mood } from "./mood.ts";
+import { justNow, moodOf, news, when, type Mood } from "./mood.ts";
 import { plain } from "./plain.ts";
 import { wants } from "./said.ts";
 import { Figure } from "./side.tsx";
@@ -29,7 +29,7 @@ export function Panel({ known, bot, mood, over, go, choose, hide }: { readonly k
 			<div className="who">
 				<div className="tile"><Figure mood={mood} size={86} /></div>
 				<h2>{bot.name}</h2><p>{chief ? t.chiefDoes : bot.does || t.doesNothing}</p>
-				<span className={`stat ${mood}`}><i />{t[mood]}</span>
+				<span className={`stat ${mood}`} title={justNow(mood, bot)}><i /><span>{justNow(mood, bot)}</span></span>
 			</div>
 			<div className="tabs" role="tablist">
 				{(Object.keys(TABS) as Tab[]).map((k) => <button key={k} role="tab" aria-selected={k === tab} aria-label={t.tabs[k]} title={t.tabs[k]} onClick={() => setTab(k)}><Icon name={TABS[k]} />{k === "access" && asking.length + stuck.length > 0 && <em>{asking.length + stuck.length}</em>}</button>)}

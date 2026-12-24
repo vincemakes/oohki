@@ -1,11 +1,12 @@
 // What is said of a line and its steps, without a page.
 import test from "node:test";
 import assert from "node:assert/strict";
-import type { PageStep } from "../../src/app/api.ts";
-import { isLong, isTold, says, staysBefore } from "../../src/web/said.ts";
+import type { PageStep, PageTurn } from "../../src/app/api.ts";
+import { doing, isLong, isTold, says, staysBefore } from "../../src/web/said.ts";
 import { t } from "../../src/web/texts.ts";
 
 const step = (tool: string, state: PageStep["state"], more: Partial<PageStep> = {}): PageStep => ({ id: 1, tool, input: {}, state, ...more });
+const line = (steps: PageStep[], more: Partial<PageTurn> = {}): PageTurn => ({ id: 1, at: 0, said: "x", state: "working", reply: "", steps, ...more });
 const place = "~/Bills/a.txt", A_LOT = "The mill is cheaper. ".repeat(9);
 
 test("a step says what has happened, and never that something was done which was not", () => {
@@ -14,6 +15,14 @@ test("a step says what has happened, and never that something was done which was
 	assert.deepEqual([read("refused"), read("failed"), read("stopped")], ["Did not read ~/Bills/a.txt. You said no", "Tried to read ~/Bills/a.txt. Did not work", "Did not finish reading ~/Bills/a.txt"]); assert.match(read("unknown"), /^Tried to read .* Nobody knows/);
 	assert.equal(says(step("run", "stopped", { input: { command: "sleep 30\necho x" } })), "Did not finish running sleep 30"); assert.equal(says(step("hand_over", "refused", { place: "Write it" })), "Did not hand over “Write it”. You said no"); assert.equal(says(step("unheard_of", "done")), "Used unheard_of");
 	for (const tool of Object.keys(t.did)) for (const state of ["done", "running", "waiting", "refused", "failed", "stopped", "unknown"] as const) assert.match(says(step(tool, state, { place: "it" })), /^[A-Z][^]*it/, `${tool} ${state}`);
+});
+
+test("what it is at: its own words for this answer, or the step, by its short name", () => {
+	const first = step("read_file", "done", { place, before: "I'll read **both** first." }), second = step("read_file", "running", { place: "~/Bills/b.txt", with: true });
+	assert.equal(doing(line([])), "Thinking"); assert.equal(doing(line([first, second])), "I'll read both first."); assert.equal(doing(line([first])), "I'll read both first.", "also while it thinks about what it read");
+	assert.equal(doing(line([first, step("read_file", "running", { place })])), "Reading a.txt", "the words were for the answer before"); assert.equal(doing(line([first, step("read_file", "done", { place })])), "Reading a.txt");
+	assert.equal(doing(line([step("read_page", "running", { place: "ferry.example/times?from=b", site: "ferry.example" })])), "Reading ferry.example"); assert.equal(doing(line([step("run", "running", { input: { command: "npm test" }, before: A_LOT })])), "Running npm test");
+	assert.equal(doing(line([first], { reply: "It is" })), "I'll read both first."); assert.equal(doing(line([first], { reply: A_LOT })), "Writing its answer"); assert.equal(doing(line([first], { trying: "busy" })), t.trying);
 });
 
 test("the conversation holds what asks, what has come of it, and what may be the answer", () => {

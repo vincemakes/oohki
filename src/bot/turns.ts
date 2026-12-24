@@ -19,6 +19,8 @@ export interface Step {
 	readonly agreed?: true;
 	/** What the Bot said on its way to this step. */
 	readonly before?: string;
+	/** Asked for in the same answer as the step before it. */
+	readonly with?: true;
 }
 
 export interface Turn {
@@ -58,18 +60,18 @@ export function readTurn(line: Line, events: readonly Event[]): Turn {
 	const list: Open[] = [], full = (id: string): string => inStretch(line.session!, id);
 	/** By the model's own id for a call. Some services begin at the same one in every answer: the newest is meant. */
 	const steps = new Map<string, Open>();
-	let text = "", outcome: Outcome | null = null;
+	let text = "", outcome: Outcome | null = null, sameAnswer = false;
 	for (const e of events) {
 		switch (e.type) {
-			case "user_input": text = ""; outcome = null; break;
+			case "user_input": text = ""; outcome = null; sameAnswer = false; break;
 			case "text_delta": text += e.text; break;
 			case "text_end": text += "\n\n"; break;
 			// What was streamed before a connection broke is sent again by the next attempt.
 			case "model_output_abandoned": text = ""; break;
 			case "tool_call_end": {
 				const before = text.trim(); text = "";
-				const step: Open = { id: e.seq, tool: e.name, input: e.input ?? {}, state: "running", ...(before ? { before } : {}) };
-				list.push(step); steps.set(e.callId, step);
+				const step: Open = { id: e.seq, tool: e.name, input: e.input ?? {}, state: "running", ...(before ? { before } : {}), ...(sameAnswer ? { with: true } : {}) };
+				list.push(step); steps.set(e.callId, step); sameAnswer = true;
 				break;
 			}
 			case "permission_requested": { const s = steps.get(e.callId); if (s) { s.state = "waiting"; s.card = full(e.decisionId); } break; }
@@ -79,6 +81,7 @@ export function readTurn(line: Line, events: readonly Event[]): Turn {
 			case "tool_execution_resolved": { const s = steps.get(e.callId); if (s) s.state = e.resolution === "abandoned" ? "unknown" : "done"; break; }
 			case "tool_result": {
 				const s = steps.get(e.callId);
+				sameAnswer = false;
 				if (!s) break;
 				s.result = textIn(e.content);
 				if (s.state === "waiting") { s.state = "stopped"; delete s.card; }
