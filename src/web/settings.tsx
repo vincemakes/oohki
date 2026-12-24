@@ -27,8 +27,9 @@ function amountIn(typed: string): number | null | undefined {
 /** Saved on Enter or when the field is left. What is not an amount gives way to what holds. */
 function Most({ money, of, name, sum }: { readonly money: PageMoney; readonly of: keyof Limits; readonly name: string; readonly sum: string }): ReactNode {
 	const holds = money.limits[of], [typed, setTyped] = useState<string>();
-	// What was typed stays until it holds. Put away before that, the old limit would be seen once more.
-	useEffect(() => setTyped(undefined), [holds]);
+	// What was typed stays until it holds. Put away before that, the old limit would be seen once more; and what was typed since
+	// then is not what has come to hold.
+	useEffect(() => setTyped((now) => now !== undefined && amountIn(now) !== holds ? now : undefined), [holds]);
 	const save = (): void => {
 		const wanted = typed === undefined ? undefined : amountIn(typed);
 		if (wanted === undefined || wanted === holds) setTyped(undefined); else void ask("limit", { ...money.limits, [of]: wanted }).catch(() => setTyped(undefined));
