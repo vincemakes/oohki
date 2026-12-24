@@ -2,12 +2,13 @@ import os from "node:os";
 import path from "node:path";
 import { AlreadyRunningError } from "../bot/index.ts";
 import { systemKeys } from "./keys.ts";
+import { openers } from "./made.ts";
 import { Oohki } from "./oohki.ts";
 import { serve } from "./server.ts";
 import type { Stage, Trial, Tried } from "./stage.ts";
 
-/** What the desktop's window is told: where the page is, or why there is none. */
-export type Word = { readonly at: string } | { readonly wrong: string } | { readonly id: number; readonly trial: Trial };
+/** What the desktop's window is told: where the page is, or why there is none; a trial of a Bot's; and a page that the person wants to open. */
+export type Word = { readonly at: string } | { readonly wrong: string } | { readonly id: number; readonly trial: Trial } | { readonly play: string };
 /** What it says to a trial. */
 export type Reply = { readonly id: number } & ({ readonly tried: Tried } | { readonly wrong: string });
 const window = (process as { parentPort?: { postMessage(word: Word): void; on(what: "message", hear: (m: { data: Reply }) => void): void } }).parentPort;
@@ -27,7 +28,7 @@ const PORT = 4646, wanted = process.env["OOHKI_PORT"];
 const isTaken = (e: unknown): boolean => (e as { code?: string }).code === "EADDRINUSE";
 
 try {
-	const oohki = new Oohki({ home, keys: systemKeys(), ...(stage ? { stage } : {}) });
+	const oohki = new Oohki({ home, keys: systemKeys(), ...(stage ? { stage } : {}), ...(window ? { openers: { ...openers, window: (file) => window.postMessage({ play: file }) } } : {}) });
 	const on = (port: number) => serve({ oohki, assets: path.join(import.meta.dirname, "../../dist/web"), port });
 	// Always the same address, so that an open page finds its way back. Any other will do when that one is not free.
 	const served = await on(Number(wanted ?? PORT)).catch((e: unknown) => { if (wanted === undefined && isTaken(e)) return on(0); throw e; });
