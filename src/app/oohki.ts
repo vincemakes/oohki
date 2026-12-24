@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
 import { Bots, canBox, isNothing, LATE, MOST_FOR_GOAL, NoModelError, repoOf, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type Post, type Task, type Team, type Turn } from "../bot/index.ts";
 import { claudeCode } from "../harness/claude.ts";
-import { claudeBot, MODELS, type ClaudeBot } from "../harness/claude-bot.ts";
+import { claudeBot, EFFORTS, MODELS, type ClaudeBot } from "../harness/claude-bot.ts";
 import { codex } from "../harness/codex.ts";
 import type { Harness } from "../harness/harness.ts";
 import { Works, type Look as Before, type Work } from "../harness/works.ts";
@@ -189,7 +189,7 @@ export class Oohki {
 		if (!chosen) throw new NoModelError();
 		if (chosen.source === CLAUDE.id) {
 			if (!this.#claude) throw new NoModelError("Claude Code cannot be used here.");
-			return { model: chosen.model, windowTokens: 200_000, ...this.#claude.talk(stretch, this.bots.placeOf(bot), chosen.model) };
+			return { model: chosen.model, windowTokens: 200_000, ...this.#claude.talk(stretch, this.bots.placeOf(bot), chosen.model, chosen.effort) };
 		}
 		const place = placeOf(chosen.source, chosen.address), key = await this.#keys.get(place.account);
 		if (!key && place.source.key === "needed") throw new NoModelError("The key for this model is not in the keychain.");
@@ -209,12 +209,14 @@ export class Oohki {
 	}
 
 	/** `bot`: for this one only. */
-	async connect(source: string, address: string | undefined, key: string | undefined, model: string, bot?: string): Promise<void> {
+	async connect(source: string, address: string | undefined, key: string | undefined, model: string, bot?: string, effort?: string): Promise<void> {
 		if (source === CLAUDE.id && this.#claude) {
 			if (!(await this.models(source, undefined, undefined)).includes(model)) throw new ModelError("no_model", `There is no model "${model}" there.`);
-			this.#choose({ source, model }, bot);
+			if (effort !== undefined && !EFFORTS.includes(effort)) throw new ModelError("no_effort", `It does not know the effort "${effort}".`);
+			this.#choose({ source, model, ...(effort === undefined ? {} : { effort }) }, bot);
 			return;
 		}
+		if (effort !== undefined) throw new ModelError("no_effort", "How hard it thinks cannot be chosen there.");
 		const place = placeOf(source, address), given = clean(key), id = model.trim();
 		if (!id) throw new ModelError("no_model", "Choose a model.");
 		const listed = (await listModels(place, given ?? await this.#keys.get(place.account))).find((m) => m.id === id);
@@ -450,7 +452,7 @@ export class Oohki {
 
 /** Which word of its input says what a step of Claude Code's is about. */
 const OF_CLAUDE: Readonly<Record<string, string>> = { search_web: "query", helper: "title", reach: "host", use_tool: "tool" };
-const shown = (chosen: Chosen | undefined): PageModel | null => chosen ? { source: chosen.source, model: chosen.model, ...(chosen.address ? { address: chosen.address } : {}) } : null;
+const shown = (chosen: Chosen | undefined): PageModel | null => chosen ? { source: chosen.source, model: chosen.model, ...(chosen.address ? { address: chosen.address } : {}), ...(chosen.effort ? { effort: chosen.effort } : {}) } : null;
 
 /** The tools that are about one file or folder. */
 const PLACED = new Set(["read_file", "write_file", "edit_file", "open_folder", "try_page"]);

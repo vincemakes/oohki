@@ -17,11 +17,13 @@ type Signal = Stream["signal"];
 
 /** The program's own short names for models. The first is what the plan comes with. */
 export const MODELS = ["default", "opus", "sonnet", "haiku", "fable"];
+/** Its words for how hard a model thinks, from the least to the most. Not named: what the program does by itself. */
+export const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
 export interface ClaudeBot {
 	/** Why it can be given nothing just now, if so. Costs nothing. */
 	readonly trouble: () => Promise<Trouble | undefined>;
-	readonly talk: (stretch: { readonly id: string; readonly at: number }, place: Place, model: string) => { readonly adapter: Adapter; readonly program: Program };
+	readonly talk: (stretch: { readonly id: string; readonly at: number }, place: Place, model: string, effort?: string) => { readonly adapter: Adapter; readonly program: Program };
 }
 
 /** What stands in for a Bot's hands: Claude Code has its own. */
@@ -78,13 +80,13 @@ export function claudeBot({ env = process.env, program }: { readonly env?: NodeJ
 	const where = async () => { if (program) return { program, path: env["PATH"] ?? "" }; const at = await (found ??= find("claude", env)); if (!at) found = undefined; return at; };
 	return {
 		trouble: claudeCode({ env, ...(program ? { program } : {}) }).trouble,
-		talk: (stretch, place, model) => { const talk = new Talk({ env, where, stretch, place, model }); return { adapter: talk, program: talk }; },
+		talk: (stretch, place, model, effort) => { const talk = new Talk({ env, where, stretch, place, model, effort }); return { adapter: talk, program: talk }; },
 	};
 }
 
 /** One stretch. The program runs while a line is worked on, and goes on with the same session for the next. */
 class Talk implements Adapter, Program {
-	readonly #with: { readonly env: NodeJS.ProcessEnv; readonly where: () => ReturnType<typeof find>; readonly place: Place; readonly model: string };
+	readonly #with: { readonly env: NodeJS.ProcessEnv; readonly where: () => ReturnType<typeof find>; readonly place: Place; readonly model: string; readonly effort?: string | undefined };
 	/** Its names for the session, always the same for a stretch, so that nothing has to be stored. The first is the one, unless
 	 *  what the program keeps under it is broken: then it neither goes on with it nor begins it again. */
 	readonly #sessions: readonly string[];
@@ -115,7 +117,7 @@ class Talk implements Adapter, Program {
 	readonly #answers = new Map<string, () => void>();
 	readonly #waiting = new Set<() => void>();
 
-	constructor({ stretch, ...rest }: { readonly env: NodeJS.ProcessEnv; readonly where: () => ReturnType<typeof find>; readonly stretch: { readonly id: string; readonly at: number }; readonly place: Place; readonly model: string }) {
+	constructor({ stretch, ...rest }: { readonly env: NodeJS.ProcessEnv; readonly where: () => ReturnType<typeof find>; readonly stretch: { readonly id: string; readonly at: number }; readonly place: Place; readonly model: string; readonly effort?: string | undefined }) {
 		this.#with = rest;
 		this.#sessions = ["", " 2", " 3"].map((n) => {
 			const h = createHash("sha256").update(`${stretch.id} ${stretch.at} ${rest.place.own}${n}`).digest("hex");
@@ -278,7 +280,7 @@ class Talk implements Adapter, Program {
 	#lost = false;
 
 	async #start(again: boolean, prompt: string, line: string, signal: Signal): Promise<void> {
-		const { env, where, place, model } = this.#with, found = await where();
+		const { env, where, place, model, effort } = this.#with, found = await where();
 		if (signal?.aborted) throw new Error("stopped");
 		if (!found) { this.#trouble = MISSING; this.#over = true; this.#items.push({ end: undefined }); return; }
 		// In a file, for everybody on this computer sees how a program was started.
@@ -289,7 +291,7 @@ class Talk implements Adapter, Program {
 			"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-prompt-tool", "stdio",
 			"--permission-mode", "acceptEdits", "--setting-sources", "", "--settings", this.#settings, "--disallowedTools", NOT_HERE.join(","),
 			"--strict-mcp-config", "--mcp-config", JSON.stringify({ mcpServers: { oohki: { type: "sdk", name: "oohki" } } }), "--allowedTools", "mcp__oohki",
-			"--append-system-prompt-file", role, ...(model === MODELS[0] ? [] : ["--model", model]), again ? "--resume" : "--session-id", this.#sessions[this.#session]!,
+			"--append-system-prompt-file", role, ...(model === MODELS[0] ? [] : ["--model", model]), ...(effort === undefined ? [] : ["--effort", effort]), again ? "--resume" : "--session-id", this.#sessions[this.#session]!,
 		// One of Oohki's tools may wait for the person as long as they like.
 		], { cwd: place.own, env: { ...passedOn(env), PATH: found.path, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", MCP_TOOL_TIMEOUT: "2000000000" }, hear: (m) => this.#hear(m) });
 		this.#gone = to.over.then(({ code, complained, why }) => {

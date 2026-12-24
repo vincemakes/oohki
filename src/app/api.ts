@@ -85,6 +85,10 @@ export interface PageSource {
 	readonly label: string;
 	readonly key: "needed" | "optional" | "none";
 	readonly address?: string;
+	/** Its models, where they are always the same and need not be asked for; */
+	readonly models?: readonly string[];
+	/** and how hard they can be told to think, from the least to the most. */
+	readonly efforts?: readonly string[];
 }
 /** What stays from line to line: the person's sentences the Bot keeps, the folders and sites that are open to it, and what it does at a set time. */
 export interface PageHolds {
@@ -128,7 +132,8 @@ export interface NewService { readonly name: string; readonly address?: string |
 export interface PageSkill { readonly name: string; readonly when: string }
 /** `broken`: folders in which none can be read, and why. */
 export interface PageSkills { readonly there: readonly PageSkill[]; readonly broken: readonly { readonly dir: string; readonly reason: string }[] }
-export interface PageModel { readonly source: string; readonly model: string; readonly address?: string }
+/** `effort`: one of its source's. Not named: what the model does by itself. */
+export interface PageModel { readonly source: string; readonly model: string; readonly address?: string; readonly effort?: string }
 
 export type LiveEvent =
 	/** `bots`: the chief first. */
@@ -181,7 +186,7 @@ export interface Requests {
 	/** Which models a key opens. Nothing is kept yet. An absent key means the one already kept for this place. */
 	"models": { readonly source: string; readonly address?: string; readonly key?: string };
 	/** `bot`: for this one only. Nobody named: for all that have none of their own. */
-	"connect": To & { readonly source: string; readonly address?: string; readonly key?: string; readonly model: string };
+	"connect": To & PageModel & { readonly key?: string };
 	/** This Bot uses what the others use again. */
 	"share": { readonly bot: string };
 	"limit": Limits;

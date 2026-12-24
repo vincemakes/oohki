@@ -66,9 +66,9 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		time: ({ bot, id, what }) => { const does = text(what); if (does !== "run" && does !== "on" && does !== "pause" && does !== "remove") throw new Refused(400, "bad_request", "no such thing to do"); return remembers(to(bot), (who) => bots.times.do(who, number(id), does)); },
 		files: ({ bot }) => { oohki.reveal?.(bots.filesOf(to(bot))); return { ok: oohki.reveal !== undefined }; },
 		models: async ({ source, address, key }) => ({ models: await oohki.models(text(source), maybe(address), maybe(key)) }),
-		connect: async ({ bot, source, address, key, model }) => {
+		connect: async ({ bot, source, address, key, model, effort }) => {
 			const who = maybe(bot) === undefined ? undefined : to(bot);
-			await oohki.connect(text(source), maybe(address), maybe(key), text(model), who);
+			await oohki.connect(text(source), maybe(address), maybe(key), text(model), who, maybe(effort));
 			for (const l of live) { l.send(who === undefined ? { type: "model", model: oohki.model! } : { type: "bot", bot: oohki.who(who) }); l.spent(); }
 			return { ok: true };
 		},

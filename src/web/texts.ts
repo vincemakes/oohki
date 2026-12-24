@@ -209,6 +209,10 @@ const en = {
 		keyLasts: "The key goes into your Mac’s keychain. It is sent to this service and nowhere else.", share: "Use the same", keyDoesNotLast: "The key is kept until Oohki ends. It is sent to this service and nowhere else.",
 		titleOf: (name: string) => `What ${name} runs on`, whyOf: "It can have a model of its own.",
 		usual: "The one your plan comes with", claude: "Claude Code runs on this computer as you installed it, with the sign-in you have there. What it does counts against your plan. Its steps and questions are shown here.",
+		usualShort: "Plan default", effort: "How hard it thinks", more: "More\u2026", modelOf: (name: string) => `What ${name} runs on`, effortOf: (name: string) => `How hard ${name} thinks`,
+		only: (name: string) => `For ${name} only`, all: "For every Bot without one of its own",
+		/** The first: nothing is chosen. */
+		efforts: { "": "Default effort", low: "Low effort", medium: "Medium effort", high: "High effort", xhigh: "Extra high effort", max: "Max effort" } as Readonly<Record<string, string>>,
 		see: "See its models", looking: "Asking…", which: "Model", filter: "Filter", none: "No model with that name.", connect: "Use this model", close: "Close",
 	},
 };
