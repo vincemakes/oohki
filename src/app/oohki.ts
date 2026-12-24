@@ -16,6 +16,7 @@ import { isPriced, type Price } from "./prices.ts";
 import { Room, roomFor } from "./room.ts";
 import { Serving } from "./serving.ts";
 import { Services, type Service, type ServicesOptions } from "./services.ts";
+import { Skills } from "./skills.ts";
 import { LIMITS, Spending } from "./spending.ts";
 import { tryPage, type Stage } from "./stage.ts";
 
@@ -45,6 +46,8 @@ export class Oohki {
 	readonly room: Room;
 	/** What the person has connected. */
 	readonly services: Services;
+	/** How the Bots do some things. */
+	readonly skills: Skills;
 	readonly #harnesses: readonly Harness[];
 	readonly #claude: ClaudeBot | null;
 	readonly #serving = new Serving((bot, command, how) => this.bots.serve(bot, command, how));
@@ -73,13 +76,15 @@ export class Oohki {
 		this.#harnesses = harnesses;
 		this.#claude = claude;
 		this.services = new Services({ keys, kept: this.#settings.services ?? [], keep: (services) => this.#keep({ ...this.#settings, services }), changed: () => this.bots.reconnected(), agreed: (session, call) => this.bots.agreed(session, call), filesOf: (bot) => this.bots.filesOf(bot), patience });
+		this.skills = new Skills(home, () => this.bots.reconnected());
 		this.bots = new Bots({
 			home, ...rest, team: { chief: CHIEF.id, hire: ({ name, does }) => { const { id } = this.hire({ name, does, colour: this.#free() }); return this.bots.list().find((b) => b.id === id)!; }, does: (bot) => this.who(bot).does, awaits: (line) => this.works.awaits(line), asks: (line) => this.works.asks(line), halt: (line) => this.works.halt(line), note: () => this.room.tight },
 			limits: () => this.room.told, full: () => this.room.full,
-			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => [...(harnesses.length ? [this.works.tool(bot.id)] : []), ...(stage ? [tryPage({ bot: bot.id, reach: (given) => this.bots.reaches(bot.id, given)?.full, looks: path.join(this.bots.placeOf(bot.id).own, ".looks"), stage, ...(canBox ? { serving: this.#serving } : {}) })] : []), ...this.services.tools(bot.id)],
+			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => [...(harnesses.length ? [this.works.tool(bot.id)] : []), ...(stage ? [tryPage({ bot: bot.id, reach: (given) => this.bots.reaches(bot.id, given)?.full, looks: path.join(this.bots.placeOf(bot.id).own, ".looks"), stage, ...(canBox ? { serving: this.#serving } : {}) })] : []), ...this.services.tools(bot.id), ...this.skills.tools()],
 		});
 		this.works = new Works({ home, harnesses, reach: (bot, folder) => this.bots.reaches(bot, folder), agreed: (session, call) => this.bots.agreed(session, call), tell: (bot, news, text, of) => this.bots.tell(bot, news, text, of), lineOf: (bot) => this.bots.lineOf(bot), wanted: (line, folder) => this.bots.team?.wanted(line, folder) ?? true });
 		if (!this.bots.list().some((b) => b.id === CHIEF.id)) this.bots.create(CHIEF);
+		void this.skills.look();
 		const token = path.join(home, "page-token");
 		if (!fs.existsSync(token)) writeWhole(token, randomBytes(32).toString("base64url"), 0o600);
 		this.token = fs.readFileSync(token, "utf8").trim();
@@ -249,6 +254,13 @@ export class Oohki {
 		const goal = look && this.#team.shared(bot).find((s) => look.place === s.dir || look.place.startsWith(s.dir + path.sep));
 		return look ? { ...look, place: this.bots.place(bot, look.place).shown, ...(goal ? { together: goal.name } : {}) } : null;
 	}
+	/** Show the person where the skills are, so that they can put one there. */
+	showSkills(): boolean {
+		if (!this.reveal) return false;
+		fs.mkdirSync(this.skills.folder, { recursive: true, mode: 0o700 });
+		this.reveal(this.skills.folder);
+		return true;
+	}
 	/** Show the person where a work is done. */
 	showWork(bot: string, id: number): boolean {
 		const w = this.works.get(id);
@@ -338,6 +350,7 @@ export class Oohki {
 		if (tool === "schedule") return { place: String(input["title"] ?? this.bots.times.get(Number(input["number"]))?.title ?? "") };
 		if (tool === "see_service") return { place: String(input["service"] ?? "") };
 		if (tool === "use_service") return { place: `${String(input["service"] ?? "")}: ${String(input["tool"] ?? "")}` };
+		if (tool === "read_skill" || tool === "keep_skill") { const name = String(input["name"] ?? ""); return { place: name, ...(tool === "keep_skill" && state === "waiting" && this.skills.has(name) ? { replaces: true } : {}) }; }
 		if (tool === "hire_bot") return { place: String(input["name"] ?? "") };
 		if (tool === "end_goal") return { place: this.#team.goal(Number(input["goal"]))?.title ?? "" };
 		// What Claude Code does beside files and commands.
