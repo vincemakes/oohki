@@ -517,7 +517,7 @@ const group = (t: Task): string => `${t.line} ${t.goal ?? 0}`;
 /** Said once of what stands still. */
 const STILL = "Do not wait for what stands still, and do not ask after it: go on with what does not need it. When it goes on, you are told what came of it. If another can do it, or it can be done in another way, use give_task with instead_of. When nothing is missing without it, end the goal, and it ends too.";
 /** And of what does not mend by itself. The chief used to ask which way to take, and nobody worked until that was answered. */
-const LASTS = "What does not come back without the person you do not leave until they are there, and you do not ask them which way to take: give it to another now with instead_of, or do it yourself. Say in one sentence at the end of your answer what they could do about it.";
+const LASTS = "Where credit, a key, a model or a sign-in is missing, do not wait, and do not ask the person which way to take: give the task to another now with instead_of, or do it yourself. Say in one sentence at the end of your answer what they could do about it.";
 /** Told to whoever works on it. */
 const looks = ({ folders }: Goal): string => folders.length ? `You all can read in ${folders.join(", ")} until it ends, and change nothing there. ` : "";
 const uploads = ({ repos }: Goal): string => repos.length ? `What is finished for it goes to ${repos.join(", ")} on GitHub with upload, without asking. ` : "";
