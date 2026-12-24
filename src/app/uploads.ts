@@ -93,7 +93,7 @@ export class Uploads {
 		return {
 			tool: defineTool<Input>({
 				name: "upload",
-				description: "Put a folder on GitHub as it is now, as one commit. It needs no git and no sign-in of yours. The repositories of the goal you work for are open; for another the person is asked. What .gitignore names and node_modules stay here.",
+				description: "Put a folder on GitHub as it is now, as one commit. It needs no git and no sign-in of yours. The repositories of a goal you are on are open; for another the person is asked. What .gitignore names and node_modules stay here.",
 				parameters: {
 					type: "object", required: ["to", "folder", "message"], additionalProperties: false,
 					properties: { to: string("The repository, owner/name."), folder: string("Your own or the goal's, or one in it."), into: string("The folder in the repository that it becomes. Its top if left out."), message: string("What is new, in a few words.") },

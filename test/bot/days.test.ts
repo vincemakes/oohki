@@ -59,10 +59,12 @@ test("a card that nobody answers for ten minutes is answered with that, and the 
 	}
 });
 
-test("the sites that were agreed to are open for its lines and for no others", async () => {
+test("the sites that were agreed to are open to its Bots, also for what the person asks them by themselves, and to no other", async () => {
 	const c = days(() => "ok", { hosts: {} }), read: Call = { tool: "read_page", input: { url: "https://games.example/top" } }; c.bots.say("chief", plan([begin({ hours: 1, sites: ["https://games.example/", "registry.npmjs.org"] }), give("Builder", plan([read]))])); await c.yes(); await c.bots.quiet();
 	assert.deepEqual(c.goal().sites, ["games.example", "registry.npmjs.org"]); assert.notEqual(c.bots.turns("builder")[0]!.steps[0]!.state, "waiting"); assert.equal(c.bots.turns("builder")[0]!.steps[0]!.agreed, undefined);
-	c.bots.say("chief", plan([give("Builder", plan([read]))])); await until(() => last(c, "builder").state === "waiting"); await c.bots.close();
+	// The person speaks to one of them, and that one gives something on: neither says that it is for the goal.
+	await c.say("builder", plan([read, give("Writer", plan([read]))])); assert.deepEqual([c.bots.team!.tasksFor(1).length, last(c, "writer").steps[0]!.state, last(c, "writer").steps[0]!.agreed], [1, "failed", undefined], "and they need not");
+	c.bots.create({ id: "nobody", name: "Nobody", role: "You wait." }); c.bots.say("chief", plan([give("Nobody", plan([read]))])); await until(() => c.bots.turns("nobody").at(-1)?.state === "waiting"); await c.bots.close();
 	// They are shut with the goal, also for the line that ended it.
 	const d = days((_, step) => [read, end(true, true), read][step] ?? "ok", { hosts: {} }); d.bots.say("chief", plan([begin({ hours: 1, sites: ["games.example"] }), give("Builder", "Make it.")])); await d.yes(); await until(() => last(d).state === "waiting");
 	assert.deepEqual([d.goal().state, last(d).steps.map((x) => x.state)], ["done", ["failed", "done", "waiting"]]); await d.bots.close();

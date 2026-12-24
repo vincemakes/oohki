@@ -234,7 +234,7 @@ export class Bots {
 		const dir = path.join(this.#home, "bots", bot.id), reach = new Reach({ dir, oohki: this.#home, person: this.#options.person ?? os.homedir(), shared: () => this.team?.shared(bot.id) ?? [], lent: () => this.team?.folders(bot.id) ?? [] });
 		this.#memory.set(bot.id, new Memory(dir));
 		this.#reach.set(bot.id, reach);
-		const web = webTools({ dir, said: () => [...this.#lines.of(bot.id).map((l) => theirs(l).text), ...this.times.of(bot.id).map((s) => s.task)], open: () => this.#sitesNow(bot.id), all: () => this.#web, hosts: this.#options.hosts });
+		const web = webTools({ dir, said: () => [...this.#lines.of(bot.id).map((l) => theirs(l).text), ...this.times.of(bot.id).map((s) => s.task)], open: () => this.#lentSites(bot.id), all: () => this.#web, hosts: this.#options.hosts });
 		this.#sites.set(bot.id, web.sites);
 		this.#hands.set(bot.id, [...handTools(reach, this.#scratch(bot.id), (session, call) => this.agreed(session, call), () => this.#web), ...web.tools]);
 		return bot;
@@ -568,7 +568,7 @@ export class Bots {
 		const r = this.#reachOf(botId), by = r.root(given);
 		return by === undefined ? undefined : { full: r.full(given), by, own: r.mine().includes(by) };
 	}
-	placeOf(botId: string): Place { const r = this.#reachOf(botId); return { own: r.own, shared: () => r.mine().slice(1), shut: r.shut, opened: () => r.look(), sites: () => this.#sitesNow(botId), web: () => this.#web, reaches: (p) => r.root(p) !== undefined, agreed: (session, call) => this.agreed(session, call) }; }
+	placeOf(botId: string): Place { const r = this.#reachOf(botId); return { own: r.own, shared: () => r.mine().slice(1), shut: r.shut, opened: () => r.look(), sites: () => this.#lentSites(botId), web: () => this.#web, reaches: (p) => r.root(p) !== undefined, agreed: (session, call) => this.agreed(session, call) }; }
 	/** A command of the Bot's that serves a page on this computer, in the Bot's box, until the signal. */
 	serve(botId: string, command: string, { port, signal, heard }: { readonly port: number; readonly signal: AbortSignal; readonly heard: (text: string) => void }): Promise<Ran> {
 		const r = this.#reachOf(botId);
@@ -648,9 +648,9 @@ export class Bots {
 		// What names its own time may be a little early.
 		return { ...problem, tries, again: again !== undefined && again > at ? again + 60_000 : at + waits[Math.min(tries, waits.length) - 1]! };
 	}
-	/** The repositories that are open for what a Bot does now. */
-	repos(botId: string): readonly string[] { const line = this.#lines.next(this.#bot(botId).id); return line && this.team?.repos(line) || []; }
-	#sitesNow(bot: string): readonly string[] { const line = this.#lines.next(bot); return line && this.team?.sites(line) || []; }
+	/** The repositories that are open to a Bot. */
+	repos(botId: string): readonly string[] { return this.team?.repos(this.#bot(botId).id) ?? []; }
+	#lentSites(bot: string): readonly string[] { return this.team?.sites(bot) ?? []; }
 
 	/** Bring one line to its end, from wherever it stands. The log says where that is. Returns what stopped it, if something did. */
 	async #do(stored: Line): Promise<Problem | null> {

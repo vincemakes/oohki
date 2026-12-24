@@ -144,8 +144,14 @@ export class Team {
 	folder(goal: number): string { return path.join(this.#goals, String(goal)); }
 	/** The folders of the goals it is in on, also when they have ended: what was made is still there. */
 	shared(bot: string): Shared[] { return this.#hub.lines.goals().filter((g) => bot === this.#with.chief || g.team.includes(bot)).map((g) => ({ dir: this.folder(g.id), name: g.title })); }
-	/** Folders of the person's that it reads in because they agreed to it with a goal that is open. */
-	folders(bot: string): string[] { return this.#hub.lines.goals().filter((g) => g.state === "open" && (bot === this.#with.chief || g.team.includes(bot))).flatMap((g) => g.folders); }
+	/** The goals that are open and that it is in on. What the person agreed to with one is open to it until that ends, whatever it is asked
+	 *  and by whom: what they tell one Bot themselves, and what that gives on, is for the goal too, and nobody says so. */
+	#openTo(bot: string): Goal[] { return this.#hub.lines.goals().filter((g) => g.state === "open" && (bot === this.#with.chief || g.team.includes(bot))); }
+	/** Folders of the person's that it reads in. */
+	folders(bot: string): string[] { return this.#openTo(bot).flatMap((g) => g.folders); }
+	sites(bot: string): string[] { return this.#openTo(bot).flatMap((g) => g.sites); }
+	/** Where what they make may be uploaded to. */
+	repos(bot: string): string[] { return this.#openTo(bot).flatMap((g) => g.repos); }
 	#linesOf(goal: Goal): Line[] { return this.#hub.lines.linesOf("goal", goal.id); }
 	/** The task that a line is a part of, and those that one came from. What the person asked for came from none. */
 	#above({ from }: Line): Task[] {
@@ -171,11 +177,6 @@ export class Team {
 	#isOver(goal: Goal): boolean { return goal.until !== null && this.#hub.now() >= goal.until; }
 	/** Done for a goal whose time has not run out: then nobody is waited for. */
 	alone({ from }: Line): boolean { const goal = from.goal === null ? undefined : this.#hub.lines.goal(from.goal); return goal?.state === "open" && goal.until !== null && !this.#isOver(goal); }
-	/** What is open for a line because the person agreed to it with its goal. */
-	sites(line: Line): readonly string[] { return this.#openFor(line)?.sites ?? []; }
-	/** And where what they make may be uploaded to. */
-	repos(line: Line): readonly string[] { return this.#openFor(line)?.repos ?? []; }
-	#openFor({ from }: Line): Goal | undefined { const goal = from.goal === null ? undefined : this.#hub.lines.goal(from.goal); return goal?.state === "open" ? goal : undefined; }
 	/** The chief has nothing more to do by itself, or was stopped. */
 	#idles(goal: Goal): boolean {
 		const mine = this.#linesOf(goal).filter((l) => l.bot === this.#with.chief && l.state !== "dropped").slice(-IDLE), ends = mine.map((l) => this.#hub.turn(l));
