@@ -157,7 +157,8 @@ class Page {
 		const up = (at: readonly number[]): Promise<unknown> => this.phone ? touch("touchEnd") : mouse("mouseReleased", at, 0);
 		if (a.press) {
 			const keys = a.press.split("+").map((k) => keyOf(k.trim()));
-			for (const [key, code, number] of keys) await this.#send("Input.dispatchKeyEvent", { type: key.length === 1 ? "keyDown" : "rawKeyDown", key, code, windowsVirtualKeyCode: number, ...(key.length === 1 ? { text: key } : {}) });
+			// What a key writes makes it more than a key: without it, Enter sends no form.
+			for (const [key, code, number] of keys) { const text = key === "Enter" ? "\r" : key.length === 1 ? key : undefined; await this.#send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", key, code, windowsVirtualKeyCode: number, ...(text ? { text } : {}) }); }
 			await this.#go(holdOf(a));
 			for (const [key, code, number] of keys.toReversed()) await this.#send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: number });
 			await this.#go(20);
