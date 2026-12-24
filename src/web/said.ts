@@ -26,7 +26,7 @@ export function says({ tool, input, state, unanswered, place, site, memory, conc
 }
 
 /** Only on the way to an answer: it changed nothing of the person's, and nobody has to know of it to understand the answer. */
-const LOOKS = new Set(["read_file", "open_folder", "run", "read_page", "recall", "search_web", "reach", "helper", "use_tool", "try_page"]), isOnTheWay = (s: PageStep): boolean => LOOKS.has(s.tool) && !s.changes;
+const LOOKS = new Set(["read_file", "open_folder", "run", "read_page", "recall", "search_web", "reach", "helper", "use_tool", "try_page", "see_service"]), isOnTheWay = (s: PageStep): boolean => LOOKS.has(s.tool) && !s.changes || s.tool === "use_service" && !s.agreed;
 /** The steps that belong into the conversation: what asks the person, what has come of the work, and what nobody knows the end of. */
 export const isTold = (s: PageStep): boolean => !!(s.card || s.memory || s.ended) || s.state === "unknown" || s.state === "done" && !isOnTheWay(s);
 

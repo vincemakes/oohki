@@ -119,10 +119,11 @@ export function Told({ step, line, bot, name, canReveal }: { readonly step: Page
 	if (step.ended) return <GoalEnd end={step.ended} canReveal={canReveal} />;
 	if (card && tool === "hand_over") return <HandOver step={step} line={line} bot={bot} name={name} />;
 	if (card) {
-		const place = plain(step.place ?? ""), lines = str(input["content"] ?? input["command"]).split("\n").length, [title, why] = step.folder ? [t.asks.open(name, plain(step.folder)), t.asks.openWhy] : tool === "write_file" ? [(step.replaces ? t.asks.replace : t.asks.write)(name, place), ""] : tool === "edit_file" ? [t.asks.change(name, place), ""]
+		const place = plain(step.place ?? ""), lines = Math.max(...(tool === "use_service" ? Object.values((input["input"] ?? {}) as object) : [input["content"] ?? input["command"]]).map((x) => str(x).split("\n").length), 0), [title, why] = step.folder ? [t.asks.open(name, plain(step.folder)), t.asks.openWhy] : tool === "write_file" ? [(step.replaces ? t.asks.replace : t.asks.write)(name, place), ""] : tool === "edit_file" ? [t.asks.change(name, place), ""]
 			: tool === "read_page" ? [t.asks.read(name, step.site ?? place), t.asks.readWhy]
 			: tool === "run" ? [t.asks.run(name), [step.changes ? t.asks.runChanges(plain(step.changes.join(", "))) : "", input["network"] === true ? t.asks.runNetwork : "", input["loose"] === true ? t.asks.runLoose : ""].filter(Boolean).join(" ")]
 			: tool === "reach" ? [t.asks.reach(name, place), t.asks.reachWhy]
+			: tool === "use_service" ? [t.asks.service(name, place), t.asks.serviceWhy]
 			: tool === "hire_bot" ? [t.asks.hire(name, place), t.asks.hireWhy]
 			: tool === "remember" ? [t.asks.remember(name), t.asks.rememberWhy] : tool === "forget" ? [t.asks.forget(name), t.asks.forgetWhy] : [t.asks.other(name, tool === "use_tool" ? place : tool), ""];
 		return (
