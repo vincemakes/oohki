@@ -88,6 +88,8 @@ export interface Task {
 	readonly says: string | null;
 	/** Who gave it knows, or need not know any more. */
 	readonly told: boolean;
+	/** The one it took the place of, which was taken back. */
+	readonly instead: number | null;
 	/** The person asked for it, in the team chat, for a goal that the Bot is in on. `line` is what they said, and the chief is told
 	 *  what came of it. */
 	readonly asked: boolean;
@@ -173,7 +175,7 @@ const lineOf = (r: Row): Line => ({
 });
 const taskOf = (r: Row): Task => ({
 	id: r["id"] as number, step: r["step"] as string, goal: r["goal"] as number | null, root: r["root"] as number, by: r["by"] as string, line: r["line"] as number, bot: r["bot"] as string, title: r["title"] as string, task: r["task"] as string,
-	state: r["state"] as Task["state"], at: r["at"] as number, endedAt: r["ended_at"] as number | null, says: r["says"] as string | null, told: r["told"] === 1, asked: (r["step"] as string).startsWith(ASKED),
+	state: r["state"] as Task["state"], at: r["at"] as number, endedAt: r["ended_at"] as number | null, says: r["says"] as string | null, told: r["told"] === 1, instead: r["instead"] as number | null, asked: (r["step"] as string).startsWith(ASKED),
 });
 const goalOf = (r: Row): Goal => ({
 	id: r["id"] as number, step: r["step"] as string, line: r["line"] as number, title: r["title"] as string, what: r["what"] as string, doneWhen: JSON.parse(r["done_when"] as string) as string[], team: JSON.parse(r["team"] as string) as string[],
@@ -220,14 +222,14 @@ export class Lines {
 					state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL, ended_at INTEGER, most INTEGER NOT NULL, checks TEXT, until INTEGER, sites TEXT NOT NULL DEFAULT '[]') STRICT;
 				CREATE TABLE IF NOT EXISTS task (
 					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, goal INTEGER REFERENCES goal (id), root INTEGER NOT NULL, by TEXT NOT NULL, line INTEGER NOT NULL, bot TEXT NOT NULL, title TEXT NOT NULL, task TEXT NOT NULL,
-					state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL, ended_at INTEGER, says TEXT, told INTEGER NOT NULL DEFAULT 0) STRICT;
+					state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL, ended_at INTEGER, says TEXT, told INTEGER NOT NULL DEFAULT 0, instead INTEGER) STRICT;
 				CREATE TABLE IF NOT EXISTS post (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, what INTEGER NOT NULL, by TEXT, at INTEGER NOT NULL, UNIQUE (kind, what)) STRICT;
 				CREATE TABLE IF NOT EXISTS schedule (
 					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, bot TEXT NOT NULL, title TEXT NOT NULL, task TEXT NOT NULL, time TEXT NOT NULL, days TEXT NOT NULL, date TEXT,
 					state TEXT NOT NULL DEFAULT 'on', upto INTEGER NOT NULL, chat INTEGER NOT NULL DEFAULT 0) STRICT;
 				COMMIT;`);
-			// From before anything but the person could say a line, before Bots worked together, before the team chat, before a goal could have a time, and before a Bot read one while it was at another.
-			for (const [table, columns] of [["line", [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"], ["read_in", "INTEGER"]]], ["schedule", [["chat", "INTEGER NOT NULL DEFAULT 0"]]], ["goal", [["until", "INTEGER"], ["sites", "TEXT NOT NULL DEFAULT '[]'"]]]] as const) {
+			// From before anything but the person could say a line, before Bots worked together, before the team chat, before a goal could have a time, before a Bot read one while it was at another, and before a task could take the place of another.
+			for (const [table, columns] of [["line", [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"], ["read_in", "INTEGER"]]], ["schedule", [["chat", "INTEGER NOT NULL DEFAULT 0"]]], ["goal", [["until", "INTEGER"], ["sites", "TEXT NOT NULL DEFAULT '[]'"]]], ["task", [["instead", "INTEGER"]]]] as const) {
 				const has = new Set((this.#db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).map((c) => c["name"]));
 				for (const [name, type] of columns) if (!has.has(name)) this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
 			}
@@ -335,10 +337,11 @@ export class Lines {
 	}
 	#tasks(where: string, ...by: (string | number)[]): Task[] { return (this.#db.prepare(`SELECT * FROM task WHERE ${where} ORDER BY id`).all(...by) as Row[]).map(taskOf); }
 
-	/** `text`: what the other Bot is told, which names the task's number. */
-	give({ step, goal, root, by, line, bot, title, task, at }: Omit<Task, "id" | "state" | "endedAt" | "says" | "told" | "asked">, text: (id: number) => string): { readonly task: Task; readonly line: Line } {
+	/** `text`: what the other Bot is told, which names the task's number. The one it takes the place of ends in the same step, and nobody is told of that: who gave both knows. */
+	give({ step, goal, root, by, line, bot, title, task, at, instead }: Omit<Task, "id" | "state" | "endedAt" | "says" | "told" | "asked">, text: (id: number) => string): { readonly task: Task; readonly line: Line } {
 		return this.#whole(() => {
-			const given = taskOf(this.#db.prepare("INSERT INTO task (step, goal, root, by, line, bot, title, task, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *").get(step, goal, root, by, line, bot, title, task, at) as Row);
+			if (instead !== null) { this.endTask(instead, "stopped", "", at); this.report([this.task(instead)!]); }
+			const given = taskOf(this.#db.prepare("INSERT INTO task (step, goal, root, by, line, bot, title, task, at, instead) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *").get(step, goal, root, by, line, bot, title, task, at, instead) as Row);
 			if (goal !== null) this.join(goal, bot);
 			this.#post("given", given.id, by, at);
 			return { task: given, line: this.addNews(bot, `task ${given.id}`, text(given.id), at, { task: given.id, goal, root })! };
@@ -346,6 +349,8 @@ export class Lines {
 	}
 	task(id: number): Task | undefined { return this.#tasks("id = ?", id)[0]; }
 	taskAt(step: string): Task | undefined { return this.#tasks("step = ?", step)[0]; }
+	/** What was given in the place of this one. */
+	insteadOf(id: number): Task | undefined { return this.#tasks("instead = ?", id)[0]; }
 	openTasks(): Task[] { return this.#tasks("state = 'open'"); }
 	/** Ended, and who gave them has not heard of it. */
 	untold(): Task[] { return this.#tasks("state <> 'open' AND told = 0"); }

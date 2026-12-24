@@ -6,9 +6,9 @@ import { begin, crew, give, plan, WAIT } from "./team.ts";
 const [, , home, where] = process.argv as [string, string, string, string];
 const dead = (): never => { console.log("READY"); for (;;) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1_000); };
 /** Dies right after this was written down, before anybody could say so. */
-const after: Readonly<Record<string, RegExp>> = { begun: /^INSERT INTO goal/, given: /^COMMIT/, ended: /^UPDATE task SET state/, stopped: /^COMMIT/, dropped: /^UPDATE line SET state = 'dropped'/, half: /^INSERT INTO post .*'said'/, said: /^COMMIT/, begun_line: /^UPDATE line SET state = 'working'/, answered: /^UPDATE line SET state = 'done'/ };
+const after: Readonly<Record<string, RegExp>> = { begun: /^INSERT INTO goal/, given: /^COMMIT/, ended: /^UPDATE task SET state/, instead: /^COMMIT/, stopped: /^COMMIT/, dropped: /^UPDATE line SET state = 'dropped'/, half: /^INSERT INTO post .*'said'/, said: /^COMMIT/, begun_line: /^UPDATE line SET state = 'working'/, answered: /^UPDATE line SET state = 'done'/ };
 /** It counts only once this is on its way. */
-const from: Readonly<Record<string, RegExp>> = { given: /^INSERT INTO task/, stopped: /^UPDATE goal SET state/, said: /^INSERT INTO post .*'said'/ };
+const from: Readonly<Record<string, RegExp>> = { given: /^INSERT INTO task/, instead: /^UPDATE task SET state/, stopped: /^UPDATE goal SET state/, said: /^INSERT INTO post .*'said'/ };
 /** In the team chat it is the second thing said there. */
 const inChat = ["half", "said", "begun_line", "answered"].includes(where); let waits = inChat;
 if (after[where]) {
@@ -21,6 +21,10 @@ if (after[where]) {
 }
 const c = crew({ home });
 if (inChat) { c.bots.post("Not before Friday."); await c.bots.quiet(); waits = false; c.bots.post("@Builder @Writer Start."); await c.bots.quiet(); throw new Error("nobody killed it"); }
+if (where === "instead") {
+	c.bots.say("chief", plan([begin(), give("Builder", plan([{ tool: "refuse", input: {} }]))])); await c.yes(); await until(() => c.bots.turns("builder")[0]?.state === "failed" && c.bots.turns("chief")[0]!.state === "done");
+	c.bots.say("chief", plan([give("Writer", plan([], "Written."), { instead_of: 1, goal: 1 })])); await c.bots.quiet(); throw new Error("nobody killed it");
+}
 c.bots.say("chief", plan([begin({ team: [{ name: "Builder" }, { name: "Tester", does: "tries" }] }), give("Builder", plan([], "Built.")), give("Tester", plan(["working", "stopped", "dropped"].includes(where) ? [WAIT] : [], "Tried.")), ...(where === "dropped" ? [{ tool: "refuse", input: {} }] : [])]));
 await c.yes();
 setInterval(() => {}, 1_000);

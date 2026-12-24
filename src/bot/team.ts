@@ -75,7 +75,7 @@ const short = (text: string, most: number): string => text.length > most ? `${te
 const ENDED: Readonly<Record<Exclude<Task["state"], "open">, string>> = { done: "is done", stopped: "was stopped by the person", limit: "ended before it was finished" };
 const REACHED: Readonly<Record<Goal["state"], string>> = { open: "is open", done: "was reached", missed: "ended without being reached", stopped: "was stopped by the person" };
 
-type Give = { to?: string; title?: string; task?: string; goal?: number };
+type Give = { to?: string; title?: string; task?: string; goal?: number; instead_of?: number };
 /** Why nothing goes on for a task. `theirs`: a yes of the person's is all that is missing, and they have been called for it. `says`: what its Bot has answered so far. */
 type Still = { readonly why: string; readonly theirs: boolean; readonly says?: string };
 const NO_YES: Still = { why: "it waits for the person's yes", theirs: true };
@@ -110,6 +110,8 @@ export class Team {
 	tasksFor(goal: number): Task[] { return this.#hub.lines.tasksFor(goal); }
 	/** What was given in a line, for this goal or for none. */
 	tasksIn(line: number, goal: number | null): Task[] { return this.#hub.lines.tasksIn(line).filter((t) => t.goal === goal); }
+	/** Which one took its place. */
+	insteadOf(task: number): Task | undefined { return this.#hub.lines.insteadOf(task); }
 	/** The lines it has led to so far. */
 	linesOf(task: number): Line[] { return this.#hub.lines.linesOf("task", task); }
 
@@ -225,7 +227,7 @@ export class Team {
 				description: "Give another Bot a task, or ask it something. It works by itself; once all that you gave in one answer has ended or stands still, you are told together what came of it. So give at once what does not depend on each other, then end your answer.",
 				parameters: {
 					type: "object", required: ["to", "title", "task"], additionalProperties: false,
-					properties: { to: string("Its name."), title: string("A few words of the person's language."), task: string("All it has to know, for it does not see this conversation: what is to come of it, and how to tell that it is right."), ...(chief ? { goal: number("The goal it is for, when you are not told of one just now.") } : {}) },
+					properties: { to: string("Its name."), title: string("A few words of the person's language."), task: string("All it has to know, for it does not see this conversation: what is to come of it, and how to tell that it is right."), instead_of: number("The number of a task you gave that stands still, when this takes its place. That one is taken back."), ...(chief ? { goal: number("The goal it is for, when you are not told of one just now.") } : {}) },
 				},
 				idempotent: true,
 				execute: async (input, ctx) => this.#giveNow(bot, input, ctx),
@@ -235,8 +237,8 @@ export class Team {
 		};
 	}
 
-	#giveNow(bot: string, { to, title, task, goal: named }: Give, ctx: ToolContext): ToolResult {
-		const { lines, now, came } = this.#hub, step = inStretch(ctx.sessionId!, ctx.executionId!), given = (t: Task): ToolResult => yes(`Given to ${this.#name(t.bot)} as task ${t.id}. You are told when it has ended; until then there is nothing to wait for.`);
+	#giveNow(bot: string, { to, title, task, goal: named, instead_of: instead }: Give, ctx: ToolContext): ToolResult {
+		const { lines, now, came } = this.#hub, step = inStretch(ctx.sessionId!, ctx.executionId!), old = instead === undefined ? undefined : lines.task(Number(instead)), given = (t: Task): ToolResult => yes(`${old ? `Task ${old.id} is taken back from ${this.#name(old.bot)}. ` : ""}Given to ${this.#name(t.bot)} as task ${t.id}. You are told when it has ended; until then there is nothing to wait for.`);
 		const had = lines.taskAt(step);
 		if (had) return given(had);
 		const line = lines.next(bot), who = this.#find(to), what = String(task ?? "").trim(), called = one(title, 80);
@@ -244,6 +246,11 @@ export class Team {
 		if (!who) return no(`There is no Bot "${one(to, 60)}". There are: ${this.#others(bot) || "none yet"}.`);
 		if (who.id === bot) return no("That is you. Do it, or give it to another.");
 		if (!called || !what) return no("It needs a title and a task.");
+		if (instead !== undefined) {
+			if (old?.by !== bot || old.asked) return no(`There is no task ${instead} that you gave.`);
+			if (old.state !== "open") return no(`Task ${old.id} has ended. Give this without instead_of if it is still to be done.`);
+			if (!this.#stands(old)) return no(`Task ${old.id} goes on: ${this.#name(old.bot)} is on it. You are told when it has ended or stands still.`);
+		}
 		const above = this.#above(line).map((t) => t.by);
 		if (above.includes(who.id)) return no(`${who.name} waits for what you are doing. Say it in your answer: that goes back.`);
 		if (above.length >= DEEP) return no("This was given on twice already. Do it yourself, or say in your answer what is missing.");
@@ -253,11 +260,12 @@ export class Team {
 		if (serves && serves.until === null && lines.tasksFor(serves.id).length >= serves.most) return no(`Goal ${goal} has used the ${serves.most} tasks that the person agreed to. Tell them where it stands and what is still to do. They can let it go on.`);
 		if (!serves && lines.tasksFrom(root).length >= MOST_ALONE) return no(`${MOST_ALONE} tasks have come of this one line. Tell the person where it stands. For more than that there are goals.`);
 		if (serves && line.from.goal === null) lines.serve(line.id, serves.id);
-		const { task: made, line: told } = lines.give({ step, goal, root, by: bot, line: line.id, bot: who.id, title: called, task: what, at: now() }, (id) => [
+		const { task: made, line: told } = lines.give({ step, goal, root, by: bot, line: line.id, bot: who.id, title: called, task: what, at: now(), instead: old?.id ?? null }, (id) => [
 			`${FROM} ${this.#who(bot)}, gives you task ${id}, "${called}"${serves ? `, for the goal "${serves.title}": ${short(serves.what, 600)}` : "."}`,
 			what,
 			`${serves ? `The folder ${this.folder(serves.id)} belongs to all who work on this goal. What others need goes there, and you work there as in your own. ` : ""}Your last answer goes back to ${this.#name(bot)} as your report: say briefly what came of it, how you checked it, and what is open. What is long goes into a file. ${serves && serves.until !== null ? NOBODY : "The person may not be there. A call that needs their yes still waits for it, but do not ask them in words: what you cannot know you ask in the report."}`,
 		].join("\n\n"));
+		if (old) this.#endLines(old);
 		came(told);
 		return given(made);
 	}
@@ -456,6 +464,9 @@ export class Team {
 	forget(line: number): void { for (const t of this.#hub.lines.tasksIn(line)) if (t.state === "open") this.#drop(t, ""); }
 	#drop(task: Task, says: string): void {
 		this.#hub.lines.endTask(task.id, "stopped", says, this.#hub.now());
+		this.#endLines(task);
+	}
+	#endLines(task: Task): void {
 		for (const l of this.#hub.lines.linesOf("task", task.id)) { this.#halt(l); this.forget(l.id); }
 	}
 	#halt(line: Line): void { if (isLive(line)) this.#hub.end(line); this.#with.halt?.(line.id); }
@@ -464,7 +475,7 @@ export class Team {
 /** What was given in one answer for one goal, or for none, is told of together. */
 const group = (t: Task): string => `${t.line} ${t.goal ?? 0}`;
 /** Said once of what stands still. */
-const STILL = "Do not wait for what stands still, and do not ask after it: go on with what does not need it. When it goes on, you are told what came of it.";
+const STILL = "Do not wait for what stands still, and do not ask after it: go on with what does not need it. When it goes on, you are told what came of it. If another can do it, or it can be done in another way, use give_task with instead_of.";
 
 /** Which of them is asked, code decides. */
 const CHAT = "There is a team chat too, where the person and all of you see what is said. A line from it says so. Naming somebody there does not call them. What the person said to you alone you do not repeat there, unless what is decided there depends on it.";
