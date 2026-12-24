@@ -95,6 +95,7 @@ const en = {
 		runChanges: (places: string) => `It can change and delete what is in ${places}.`,
 		runNetwork: "It can use the internet, and send there whatever it can read.",
 		runLoose: "Outside its sandbox: it could do whatever you can do on this computer.",
+		untilDone: "Yes, until it is done", onlyThis: "Only this once", untilDoneWhy: "“Until it is done” is for every command like this, also in your browser, payments too.",
 		reach: (name: string, host: string) => `${name} wants to reach ${host}`,
 		reachWhy: "Whatever it can read could be sent there. A yes is for this line only.",
 		upload: (name: string, repo: string) => `${name} wants to upload to ${repo}`,

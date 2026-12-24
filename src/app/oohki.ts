@@ -286,11 +286,11 @@ export class Oohki {
 		return (typeof said === "object" ? said : bot === undefined ? undefined : models?.[bot]) ?? null;
 	}
 	/** Answer a card. Returns which Bots run on something else with it. Undefined: the answer came too late. */
-	async answer(bot: string, card: string, yes: boolean): Promise<string[] | undefined> {
+	async answer(bot: string, card: string, yes: boolean, once = false): Promise<string[] | undefined> {
 		const { cast } = this.#settings, team = (yes ? this.#waiting(bot, card)?.plan.team ?? [] : []).map((b) => ({ ...b, would: this.#would(card, b) }));
 		// Written down first: one that the goal makes gets it when it is made, also after a crash.
 		if (team.length) this.#keep({ ...this.#settings, cast: Object.fromEntries(team.flatMap((b) => b.would && b.bot === undefined ? [[b.name.toLowerCase(), b.would]] : [])) });
-		if (!await this.bots.answer(bot, card, yes)) { if (team.length) this.#keep({ ...this.#settings, cast: cast ?? {} }); return undefined; }
+		if (!await this.bots.answer(bot, card, yes, once)) { if (team.length) this.#keep({ ...this.#settings, cast: cast ?? {} }); return undefined; }
 		if (this.#settings.picks?.card === card) { const { picks: _, ...settings } = this.#settings; this.#keep(settings); }
 		return team.flatMap((b) => {
 			if (b.bot === undefined || JSON.stringify(shown(b.would)) === JSON.stringify(shown(this.#settings.models?.[b.bot]))) return [];

@@ -42,6 +42,10 @@ export interface Program {
 	readonly over: (cut?: boolean) => Promise<void>;
 	/** Why the run could not go on, when the program knows it better than the log. */
 	readonly trouble: () => Problem | undefined;
+	/** The person said yes to this call, and not for this once. */
+	readonly agreed: (call: string) => void;
+	/** Whether what they said yes to before was for this call too. */
+	readonly covers: (call: string) => boolean;
 	/** Said while it is at work. It reads it by itself as soon as its step is done, which is where it comes into the log too. */
 	readonly hear: (line: string) => Word;
 }
@@ -327,15 +331,19 @@ export class Bots {
 		this.#wake(botId);
 	}
 
-	/** Answer the card the Bot waits for. False: that card is not open any more. */
-	async answer(botId: string, card: string, yes: boolean): Promise<boolean> { return this.#decide(botId, card, yes, "The person said no."); }
-	async #decide(botId: string, card: string, yes: boolean, why: string): Promise<boolean> {
+	/** Answer the card the Bot waits for. `once`: a yes that would hold for more is for this call alone. False: that card is not
+	 *  open any more. */
+	async answer(botId: string, card: string, yes: boolean, once = false): Promise<boolean> { return this.#decide(botId, card, yes, "The person said no.", once); }
+	async #decide(botId: string, card: string, yes: boolean, why: string, once = false): Promise<boolean> {
 		const line = this.#lines.next(this.#bot(botId).id);
 		const open = line?.session ? (await this.#service.pendingApprovals(line.session)).find((c) => inStretch(line.session!, c.decisionId) === card) : undefined;
 		if (!line?.session || !open) return false;
 		const { needsResume, verdict } = await this.#service.approve(line.session, open.decisionId, yes, yes ? undefined : why);
 		if (verdict === "approved") {
-			this.#toolsOf(this.#bot(botId)).find((b) => b.tool.name === open.name)?.agreed?.(open.input as Input);
+			if (!once) {
+				this.#toolsOf(this.#bot(botId)).find((b) => b.tool.name === open.name)?.agreed?.(open.input as Input);
+				this.#programs.get(line.session)?.agreed(open.callId);
+			}
 			for (const c of await this.#service.pendingApprovals(line.session)) await this.#covered(botId, line.session, c);
 		}
 		if (needsResume) this.#wake(botId);
@@ -365,7 +373,7 @@ export class Bots {
 	/** Several files of one folder, asked for at once: kiso puts one card after the other, and the first yes was for all of them. */
 	async #covered(botId: string, session: string, card: { readonly name: string; readonly input: unknown; readonly callId: string; readonly decisionId: string }): Promise<void> {
 		const tool = this.#toolsOf(this.#bot(botId)).find((b) => b.tool.name === card.name);
-		if (tool?.agreed && await tool.asks?.(card.input as Input, session, card.callId) === false) await this.#service.approve(session, card.decisionId, true);
+		if (this.#programs.get(session)?.covers(card.callId) || tool?.agreed && await tool.asks?.(card.input as Input, session, card.callId) === false) await this.#service.approve(session, card.decisionId, true);
 	}
 
 	/** Stop the line the Bot is on, and only that one: the lines behind it are done next. */

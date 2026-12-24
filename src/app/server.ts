@@ -64,8 +64,8 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		say: ({ bot, text: t }) => { const line = text(t); if (!line.trim()) throw new Refused(400, "bad_request", "nothing in this line"); return { id: bots.say(to(bot), line) }; },
 		post: ({ text: t, goal }) => { const line = text(t); if (!line.trim()) throw new Refused(400, "bad_request", "nothing in this line"); return { ids: bots.post(line, goal === undefined ? undefined : number(goal)) }; },
 		posts: ({ before }) => oohki.chat(PAGE, number(before)),
-		answer: async ({ bot, card, yes }) => {
-			const changed = await oohki.answer(to(bot), text(card), sure(yes));
+		answer: async ({ bot, card, yes, once = false }) => {
+			const changed = await oohki.answer(to(bot), text(card), sure(yes), sure(once));
 			for (const who of changed ?? []) for (const l of live) l.send({ type: "bot", bot: oohki.who(who) });
 			return { ok: changed !== undefined };
 		},
@@ -106,7 +106,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		hire: ({ name, job, does, colour }) => { return { id: oohki.hire({ name: text(name), job: maybe(job) ?? "", does: text(does), colour: text(colour) as Colour }).id }; },
 		change: ({ id, name, does, colour }) => { const face = oohki.change({ id: to(id), name: text(name), does: text(does), colour: text(colour) as Colour }); for (const l of live) l.send({ type: "bot", bot: face }); return { ok: true }; },
 		look: async ({ bot, line, step }) => ({ look: await oohki.look(to(bot), number(line), number(step)) }),
-		allow: ({ bot, work, ask, yes }) => ({ ok: works.answer(to(bot), number(work), text(ask), sure(yes)) }),
+		allow: ({ bot, work, ask, yes, once = false }) => ({ ok: works.answer(to(bot), number(work), text(ask), sure(yes), sure(once)) }),
 		halt: ({ bot, work }) => ({ ok: works.stop(to(bot), number(work)) }),
 		show: ({ bot, work }) => ({ ok: oohki.showWork(to(bot), number(work)) }),
 		dismiss: ({ bot }) => {

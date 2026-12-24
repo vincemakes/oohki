@@ -119,6 +119,8 @@ export function Trouble({ problem, bot, line, own, choose, settings }: { readonl
 
 /** Beside a yes for one site: for all of them, so that nobody is asked again and again. */
 export const AnySite = (): ReactNode => <Do what={() => ask("web", { on: true })}>{t.asks.anySite}</Do>;
+/** A yes to leave the sandbox: for all of it until the work is done, or for this one command. */
+export const Leaves = ({ yes }: { readonly yes: (once: boolean) => Promise<unknown> }): ReactNode => <><Do acc what={() => yes(false)}>{t.asks.untilDone}</Do><Do what={() => yes(true)}>{t.asks.onlyThis}</Do></>;
 /** A step that belongs into the conversation. */
 export const Told = memo(function Told({ step, line, bot, name, canReveal }: { readonly step: PageStep; readonly canReveal: boolean; readonly line: number; readonly bot: string; readonly name: string }): ReactNode {
 	const { tool, input, card, memory } = step, inMemory = tool === "remember" || tool === "forget";
@@ -129,7 +131,7 @@ export const Told = memo(function Told({ step, line, bot, name, canReveal }: { r
 	if (card) {
 		const place = plain(step.place ?? ""), lines = Math.max(...(tool === "use_service" ? Object.values((input["input"] ?? {}) as object) : [input["content"] ?? input["command"] ?? input["how"]]).map((x) => str(x).split("\n").length), 0), toSite = tool === "read_page" || tool === "reach" || tool === "run" && input["network"] === true && input["loose"] !== true && !step.changes, [title, why] = step.folder ? [t.asks.open(name, plain(step.folder)), t.asks.openWhy] : tool === "write_file" ? [(step.replaces ? t.asks.replace : t.asks.write)(name, place), ""] : tool === "edit_file" ? [t.asks.change(name, place), ""]
 			: tool === "read_page" ? [t.asks.read(name, step.site ?? place), t.asks.readWhy]
-			: tool === "run" ? [t.asks.run(name), [step.changes ? t.asks.runChanges(plain(step.changes.join(", "))) : "", input["network"] === true ? t.asks.runNetwork : "", input["loose"] === true ? t.asks.runLoose : ""].filter(Boolean).join(" ")]
+			: tool === "run" ? [t.asks.run(name), [step.changes ? t.asks.runChanges(plain(step.changes.join(", "))) : "", input["network"] === true ? t.asks.runNetwork : "", input["loose"] === true ? `${t.asks.runLoose} ${t.asks.untilDoneWhy}` : ""].filter(Boolean).join(" ")]
 			: tool === "reach" ? [t.asks.reach(name, place), t.asks.reachWhy]
 			: tool === "upload" ? [t.asks.upload(name, place), t.asks.uploadWhy(step.repo?.isPrivate)]
 			: tool === "keep_skill" ? [t.asks.skill(name, place, !!step.replaces), t.asks.skillWhy(!!step.replaces)]
@@ -146,7 +148,7 @@ export const Told = memo(function Told({ step, line, bot, name, canReveal }: { r
 					{step.folder ? step.place !== step.folder && <pre>{place}</pre> : !inMemory && <What tool={tool} input={input} />}
 					{lines > SEEN && <p><small>{t.lines(lines)}</small></p>}
 				</div>
-				<footer><Do acc what={() => ask("answer", { bot, card, yes: true })}>{t.yes}</Do>{toSite && <AnySite />}<Do what={() => ask("answer", { bot, card, yes: false })}>{t.no}</Do></footer>
+				<footer>{tool === "run" && input["loose"] === true ? <Leaves yes={(once) => ask("answer", { bot, card, yes: true, once })} /> : <Do acc what={() => ask("answer", { bot, card, yes: true })}>{t.yes}</Do>}{toSite && <AnySite />}<Do what={() => ask("answer", { bot, card, yes: false })}>{t.no}</Do></footer>
 			</div>
 		);
 	}
