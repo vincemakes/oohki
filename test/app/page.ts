@@ -58,11 +58,13 @@ export async function open(url: string, token: string): Promise<Page> {
 }
 
 export interface App { oohki: Oohki; served: Served; home: string; keys: Keys; ask: <K extends keyof Requests>(name: K, body: Requests[K]) => Promise<Answers[K] & { status: number; error?: { code: string; message: string } }>; page: () => Promise<Page>; close: () => Promise<void> }
+/** No gh, so nobody is signed in to GitHub: the one on this computer is the owner's. */
+const NOBODY = { env: { PATH: "/nowhere", SHELL: "/usr/bin/false" } };
 /** No program to hand work to or to run on, unless a test brings a stand-in: the one on this computer is the owner's.
  *  `assets`: a built page, for a real browser. Without it the files hold only their names. */
-export async function app({ home = newHome(), keys = new KeysUntilExit(), assets = "", port = 0, ...more }: { home?: string; keys?: Keys; assets?: string; port?: number } & Pick<ConstructorParameters<typeof Oohki>[0], "person" | "reveal" | "hosts" | "harnesses" | "claude" | "now" | "stage" | "patience"> = {}): Promise<App> {
+export async function app({ home = newHome(), keys = new KeysUntilExit(), assets = "", port = 0, ...more }: { home?: string; keys?: Keys; assets?: string; port?: number } & Pick<ConstructorParameters<typeof Oohki>[0], "person" | "reveal" | "hosts" | "harnesses" | "claude" | "now" | "stage" | "github" | "openers" | "patience"> = {}): Promise<App> {
 	if (!assets) { assets = path.join(home, "assets"); fs.mkdirSync(assets, { recursive: true }); for (const f of ["index.html", "app.js", "app.css"]) fs.writeFileSync(path.join(assets, f), `the ${f}`); }
-	const oohki = new Oohki({ home: path.join(home, "oohki"), keys, harnesses: [], claude: null, ...more }), served = await serve({ oohki, assets, port });
+	const oohki = new Oohki({ home: path.join(home, "oohki"), keys, harnesses: [], claude: null, github: NOBODY, ...more }), served = await serve({ oohki, assets, port });
 	oohki.start();
 	const ask: App["ask"] = async (name, body) => {
 		const res = await fetch(`${served.url}api/${name}`, { method: "POST", headers: { authorization: `Bearer ${oohki.token}`, "content-type": "application/json" }, body: JSON.stringify(body) });

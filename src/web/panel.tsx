@@ -6,6 +6,7 @@ import { standing } from "./goal.tsx";
 import { Swatches } from "./hire.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { ask, RefusedError, type Known } from "./live.ts";
+import { Made } from "./made.tsx";
 import { inWords } from "./model.tsx";
 import { justNow, moodOf, news, when, type Mood } from "./mood.ts";
 import { plain } from "./plain.ts";
@@ -21,6 +22,8 @@ const TABS = { work: "list", access: "shield", memory: "book", look: "look" } as
 type Tab = keyof typeof TABS;
 /** How many lines of its work are listed. */
 const FEW = 12;
+/** And how many of the things that were made. */
+const MADE = 5;
 
 export function Panel({ known, bot, mood, over, go, choose, hide }: { readonly known: Known; readonly bot: PageBot; readonly mood: Mood; readonly over: boolean; readonly go: Go; readonly choose: () => void; readonly hide: () => void }): ReactNode {
 	const [tab, setTab] = useState<Tab>("work"), chief = bot.id === known.bots[0]!.id, asking = bot.turns.filter((x) => x.state === "waiting"), stuck = bot.works.filter((w) => w.asks.length);
@@ -61,6 +64,7 @@ function Work({ known, bot, chief, go }: { readonly known: Known; readonly bot: 
 		<>
 			{chief && known.goals.length > 0 && <><Head end={known.goals.length}>{t.goal.title}</Head>{known.goals.toReversed().map((g) => <Item key={g.id} icon={<Icon name={g.state === "open" ? "aim" : g.state === "done" ? "check" : "stopped"} />} title={plain(g.title)} more={g.state === "open" ? standing(g, bot.turns.some((x) => x.state === "failed" && x.problem?.again === undefined)) : `${standing(g)} \u00b7 ${when(g.endedAt!)}`} does={() => go(bot.id, g.line)} />)}</>}
 			{bot.works.length > 0 && <><Head end={bot.works.length}>{t.work.running}</Head>{bot.works.map((w) => <Item key={w.id} icon={<Icon name={w.asks.length ? "hand" : "give"} />} title={plain(w.title)} more={`${w.by} · ${w.asks.length ? t.work.waits : t.work.doing[w.doing.kind](plain(w.doing.what))}`} />)}</>}
+			<Made key={bot.id} bot={bot.id} few={MADE} head={(n) => <Head end={n}>{t.made.title}</Head>} />
 			<Times bot={bot} go={go} />
 			<Head>{t.lately}</Head>
 			{lines.length ? lines.map((x) => <Fragment key={x.id}>
