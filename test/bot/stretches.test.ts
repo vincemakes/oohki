@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cardOf, DAY, HOUR, say, set, textOf, type Asked } from "./scripted.ts";
+import { aFolder, cardOf, DAY, HOUR, say, set, textOf, type Asked } from "./scripted.ts";
 
 const systems = (log: readonly Asked[]) => [...new Set(log.map((a) => a.system))];
 const sent = (a: Asked) => a.system + JSON.stringify(a.request.messages);
@@ -53,8 +53,8 @@ test("a long line is cut where it is retold, and says so", async () => {
 });
 
 test("the switch happens only between lines: a line that waits over the pause goes on where it was", async () => {
-	const { bots, log, clock } = set(({ line, step }) => line.startsWith("Keep") && !step ? { tool: "remember", input: { quote: line, note: "n" } } : "ok");
-	const id = bots.say("nest", "Keep this."); const card = await cardOf(bots);
+	const { bots, log, clock } = set(({ line, step }) => line.startsWith("Look") && !step ? aFolder().look : "ok");
+	const id = bots.say("nest", "Look there."); const card = await cardOf(bots);
 	clock.now += 5 * HOUR; await bots.answer("nest", card, true); await bots.quiet();
 	assert.equal(bots.turn(id)!.state, "done"); assert.equal(systems(log).length, 1);
 	await bots.close();

@@ -78,7 +78,7 @@ const en = {
 	asks: {
 		anySite: "Yes, to any site", anySiteWhy: "To any site is for all your Bots, until you change it in Settings.",
 		remember: (name: string) => `${name} wants to keep this`,
-		rememberWhy: "Part of it is not in your own words, or it changes or brings back something from before.",
+		rememberWhy: "You did not say this just now. The Bot puts words of its own to it, or it changes or brings back something from before.",
 		forget: (name: string) => `${name} wants to forget this`,
 		forgetWhy: "It always asks before it forgets.",
 		hire: (name: string, bot: string) => `${name} suggests a new bot: ${bot}`,

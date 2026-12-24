@@ -25,9 +25,9 @@ test("while the model talks: no line is lost, none is done twice", async () => {
 
 test("while a card waits: the card is still there, a yes does it once, and what was said meanwhile is read then", async () => {
 	const s = after(await killedWhile("card"), () => "ok"), card = await cardOf(s.bots);
-	assert.deepEqual(seen(s), [["Book it.", "waiting"], ["are you there?", "queued"]]); assert.equal(s.bots.facts("nest").length, 0);
+	assert.deepEqual(seen(s), [["Book it.", "waiting"], ["are you there?", "queued"]]); assert.deepEqual(s.bots.opened("nest"), []);
 	await s.bots.answer("nest", card, true); await s.bots.quiet();
-	assert.equal(s.bots.facts("nest").length, 1); assert.deepEqual(seen(s), [["Book it.", "done"]]); assert.deepEqual(s.bots.turns("nest")[0]!.meanwhile!.map((m) => m.said), ["are you there?"]); await s.bots.close();
+	assert.equal(s.bots.opened("nest").length, 1); assert.deepEqual(seen(s), [["Book it.", "done"]]); assert.deepEqual(s.bots.turns("nest")[0]!.meanwhile!.map((m) => m.said), ["are you there?"]); await s.bots.close();
 });
 
 test("in the middle of a step that cannot be repeated: not done again, the Bot is told nobody knows, the page shows it", async () => {

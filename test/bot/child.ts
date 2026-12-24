@@ -4,11 +4,13 @@ import path from "node:path";
 import { cardOf, set, until } from "./scripted.ts";
 
 const [, , home, where] = process.argv as [string, string, string, string];
+const theirs = `${fs.realpathSync(home)}-theirs`; fs.mkdirSync(theirs, { recursive: true });
 const slow = { tool: { name: "book", description: "", parameters: { type: "object", properties: {} }, execute: async () => { fs.appendFileSync(path.join(home, "booked"), "x"); await new Promise(() => {}); return { content: "", isError: false as const }; } }, asks: () => false };
 const { bots, log } = set(async ({ line, step }) => {
 	if (where === "talking") await new Promise(() => {});
 	if (where === "step") return { tool: "book", input: {} };
 	if (where === "command") return { tool: "run", input: { command: "while :; do date >> beat; sleep 0.1; done" } };
+	if (where === "card") return step ? "ok" : { tool: "read_file", input: { path: theirs } };
 	return step ? "ok" : { tool: "remember", input: { quote: line, note: "n" } };
 }, { home, tools: () => [slow] });
 if (where === "memory") {
@@ -19,7 +21,7 @@ if (where === "memory") {
 bots.say("nest", "Book it.");
 setInterval(() => {}, 1_000);
 if (where === "talking") await until(() => log.length);
-if (where === "card" || where === "memory") { const card = await cardOf(bots); if (where === "memory") await bots.answer("nest", card, true); }
+if (where === "card") await cardOf(bots);
 if (where === "step") await until(() => fs.existsSync(path.join(home, "booked")));
 if (where === "command") await until(() => fs.existsSync(path.join(bots.filesOf("nest"), "beat")));
 // The memory case says so itself, from inside the step.

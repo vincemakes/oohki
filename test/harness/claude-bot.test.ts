@@ -73,8 +73,8 @@ test("when they open the whole web, what waits for a site goes on, and a command
 
 test("a no is a no: nothing is done, it is told, and it goes on", async () => {
 	const b = brain({ yes: () => false }), docs = path.join(b.person, "Docs"); fs.mkdirSync(docs);
-	const t = await b.say(line({ run: "rm -r /", loose: true }, { ours: "open_folder", input: { path: docs, why: "x" } }, { ours: "remember", input: { quote: "Please.", note: "n" } }, { says: "Then not." })); assert.deepEqual(short(t.steps), ["run refused", "open_folder refused", "remember refused"]); assert.equal(t.reply, "Then not.");
-	assert.equal(b.stand.text("ran"), ""); assert.deepEqual(b.bots.opened("nest"), []); assert.deepEqual(b.bots.facts("nest"), []); assert.deepEqual(b.stand.all("said")[0].map((s: { text: string; failed: boolean }) => [/said no/.test(s.text), s.failed]), [[true, true], [true, true], [true, true]]); await b.close();
+	const t = await b.say(line({ run: "rm -r /", loose: true }, { ours: "open_folder", input: { path: docs, why: "x" } }, { ours: "schedule", input: { title: "Look", task: "Look.", time: "09:00" } }, { says: "Then not." })); assert.deepEqual(short(t.steps), ["run refused", "open_folder refused", "schedule refused"]); assert.equal(t.reply, "Then not.");
+	assert.equal(b.stand.text("ran"), ""); assert.deepEqual(b.bots.opened("nest"), []); assert.deepEqual(b.bots.times.of("nest"), []); assert.deepEqual(b.stand.all("said")[0].map((s: { text: string; failed: boolean }) => [/said no/.test(s.text), s.failed]), [[true, true], [true, true], [true, true]]); await b.close();
 });
 
 test("Oohki's memory is its memory", async () => {
@@ -103,9 +103,9 @@ test("a yes for this once is for this once, and a no opens nothing", async () =>
 });
 
 test("while something else is asked, what waits behind it is not done unasked", async () => {
-	const b = brain({ yes: (s) => s.tool !== "run" }), docs = path.join(b.person, "Docs"); fs.mkdirSync(docs);
-	const t = await b.say(line({ atOnce: [{ helper: [{ ours: "open_folder", input: { path: docs, why: "a" } }, { write: path.join(docs, "a"), content: "a" }] }, { run: "loose", loose: true }, { ours: "remember", input: { quote: "Please.", note: "mine" } }] })); assert.equal(t.state, "done"); assert.equal(b.stand.text("ran"), "");
-	assert.deepEqual(b.asked.map((s) => s.tool), ["open_folder", "write_file", "run", "remember"]); assert.equal(b.bots.facts("nest").length, 1); await b.close();
+	const b = brain({ yes: (s) => s.tool !== "run" }), docs = path.join(b.person, "Docs"), more = path.join(b.person, "More"); fs.mkdirSync(docs); fs.mkdirSync(more);
+	const t = await b.say(line({ atOnce: [{ helper: [{ ours: "open_folder", input: { path: docs, why: "a" } }, { write: path.join(docs, "a"), content: "a" }] }, { run: "loose", loose: true }, { ours: "open_folder", input: { path: more, why: "b" } }] })); assert.equal(t.state, "done"); assert.equal(b.stand.text("ran"), "");
+	assert.deepEqual(b.asked.map((s) => s.tool), ["open_folder", "write_file", "run", "open_folder"]); assert.deepEqual(b.bots.opened("nest"), [docs, more]); await b.close();
 });
 
 test("what a line says is no command to it and lets it read nothing by itself", async () => {

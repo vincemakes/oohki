@@ -48,7 +48,7 @@ test("a line said on one page is answered on every open page", async () => {
 
 test("a card is there after a reload and after a restart; a yes counts once", async () => {
 	const keys = new KeysUntilExit(), said = "Book the small hotel.";
-	const answer = (m: { role: string; content: unknown }[]) => lastIsResult(m) ? "kept" : { tool: "remember", input: { quote: said, note: "the one by the lake" } };
+	const answer = (m: { role: string; content: unknown }[]) => lastIsResult(m) ? "set" : { tool: "schedule", input: { title: "Hotel", task: said, time: "09:00" } };
 	const a = await connected(answer, { keys }), first = await a.page(), { id } = await a.ask("say", { text: said });
 	const card = await until(() => first.turns.get(id)?.steps.find((s) => s.card)?.card); first.close();
 	const again = await a.page(); assert.equal(again.turns.get(id)?.steps[0]?.card, card); assert.equal(again.turns.get(id)?.state, "waiting");
@@ -56,12 +56,12 @@ test("a card is there after a reload and after a restart; a yes counts once", as
 	const b = await app({ home: a.home, keys }); assert.equal(b.oohki.token, a.oohki.token);
 	const back = await b.page(); await until(() => back.turns.get(id)?.steps[0]?.card === card);
 	const both = await Promise.all([b.ask("answer", { card, yes: true }), b.ask("answer", { card, yes: true })]); assert.deepEqual(both.map((x) => x.ok).sort(), [false, true]);
-	const done = await ended(back, id); assert.equal(done.steps[0]!.memory?.added, `${said} (the one by the lake)`);
+	const done = await ended(back, id); assert.equal(done.steps[0]!.state, "done"); assert.equal(b.oohki.bots.times.of("oohki").length, 1);
 	await b.close(); a.service.close();
 });
 
 test("of a line with steps only what is another now is sent again, and every page has all of it", async () => {
-	let n = 0; const said = "Book the small hotel.", a = await connected(() => ++n < 5 ? { tool: "write_file", input: { path: `n${n}.txt`, content: "word ".repeat(400) } } : n === 5 ? { tool: "remember", input: { quote: said, note: "the one by the lake" } } : "Done."), first = await a.page(), { id } = await a.ask("say", { text: said });
+	let n = 0; const said = "Book the small hotel.", a = await connected(() => ++n < 5 ? { tool: "write_file", input: { path: `n${n}.txt`, content: "word ".repeat(400) } } : n === 5 ? { tool: "schedule", input: { title: "Hotel", task: said, time: "09:00" } } : "Done."), first = await a.page(), { id } = await a.ask("say", { text: said });
 	const card = await until(() => first.turns.get(id)?.steps.find((s) => s.card)?.card), late = await a.page(); await a.ask("answer", { card, yes: true }); const all = JSON.parse(JSON.stringify(a.oohki.show("oohki", (await ended(first, id), a.oohki.bots.turn(id)!)).steps)) as unknown[]; await ended(late, id);
 	for (const p of [first, late]) assert.deepEqual(p.turns.get(id)!.steps, all); assert.equal(all.length, 5);
 	const last = first.events.findLast((e) => e.type === "turn" && e.turn.id === id); assert.ok(last?.type === "turn"); assert.deepEqual(last.turn.steps.slice(0, 4), first.turns.get(id)!.steps.slice(0, 4).map((s) => s.id)); await a.close();
@@ -69,7 +69,7 @@ test("of a line with steps only what is another now is sent again, and every pag
 
 test("stop, take back, and undo of what was kept, all seen on the page", async () => {
 	const said = "I never fly at night.";
-	const a = await connected((m) => lastSaid(m) === said ? lastIsResult(m) ? "ok" : { tool: "remember", input: { quote: said } } : lastSaid(m) === "wait" ? { tool: "remember", input: { quote: "wait", note: "ask me" } } : "ok"), p = await a.page();
+	const a = await connected((m) => lastSaid(m) === said ? lastIsResult(m) ? "ok" : { tool: "remember", input: { quote: said } } : lastSaid(m) === "wait" ? { tool: "schedule", input: { title: "Wait", task: "Wait.", time: "09:00" } } : "ok"), p = await a.page();
 	const long = await a.ask("say", { text: "wait" }), behind = await a.ask("say", { text: "not this one" }); await until(() => p.turns.get(long.id)?.state === "waiting" && p.turns.get(behind.id)?.state === "queued");
 	assert.equal((await a.ask("drop", { line: behind.id })).ok, true); await until(() => !p.turns.has(behind.id));
 	assert.equal((await a.ask("stop", { line: long.id })).ok, true); await until(() => p.turns.get(long.id)?.state === "stopped"); assert.equal(p.turns.get(long.id)!.steps[0]!.card, undefined);
@@ -165,7 +165,7 @@ test("nobody gets the name of another, also not when it is changed; a name begin
 });
 
 test("a Bot that is at work or waits for the person is not let go; what cannot be a Bot is refused", async () => {
-	const a = await connected((m) => lastIsResult(m) ? "ok" : { tool: "remember", input: { quote: lastSaid(m), note: "n" } }), p = await a.page(), { id } = await a.ask("hire", { name: "Reader", does: "", colour: "violet" });
+	const a = await connected((m) => lastIsResult(m) ? "ok" : { tool: "schedule", input: { title: "One", task: "Look.", time: "09:00" } }), p = await a.page(), { id } = await a.ask("hire", { name: "Reader", does: "", colour: "violet" });
 	const line = (await a.ask("say", { bot: id, text: "one" })).id, card = await until(() => p.turns.get(line)?.steps.find((s) => s.card)); assert.equal((await a.ask("dismiss", { bot: id })).ok, false); assert.equal((await a.ask("answer", { card: card.card!, yes: true })).ok, false, "a card is answered to the Bot that asks"); await a.ask("answer", { bot: id, card: card.card!, yes: false }); await ended(p, line); assert.equal((await a.ask("dismiss", { bot: id })).ok, true);
 	for (const body of [{ name: " ", does: "", colour: "blue" }, { name: "A", does: "", colour: "yellow" }, { name: 5, does: "", colour: "blue" }]) assert.equal((await a.ask("hire", body as never)).status, 400); assert.equal((await a.ask("change", { id: "nobody", name: "A", does: "", colour: "blue" })).status, 404); assert.equal(a.oohki.faces().length, 1); await a.close();
 });

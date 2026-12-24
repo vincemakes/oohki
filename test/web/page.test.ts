@@ -20,9 +20,9 @@ test("from nothing to an answer: the line waits, a wrong key is refused, the rig
 });
 
 test("a card survives a reload and a restart of Oohki, and the page finds its way back by itself", async () => {
-	const said = "Book the small hotel.", keys = new KeysUntilExit(), s = await service(KEY, (m) => lastIsResult(m) ? "It is noted." : { tool: "remember", input: { quote: said, note: "by the lake" } });
+	const said = "Book the small hotel.", keys = new KeysUntilExit(), s = await service(KEY, (m) => lastIsResult(m) ? "It is noted." : lastSaid(m) === said ? "Which one?" : { tool: "remember", input: { quote: said, note: "by the lake" } });
 	let a = await app({ assets, keys }); await a.ask("connect", { source: "other", address: s.at, key: KEY, model: "small" }); const page = await (await browser.newContext()).newPage(), port = Number(new URL(a.served.url).port);
-	page.setDefaultTimeout(6000); await page.goto(`${a.served.url}#${a.oohki.token}`); await a.ask("say", { text: said }); const yes = page.getByRole("button", { name: "Yes" }); await yes.waitFor(); await page.reload(); await yes.waitFor(); await page.getByText("by the lake").waitFor();
+	page.setDefaultTimeout(6000); await page.goto(`${a.served.url}#${a.oohki.token}`); await a.ask("say", { text: said }); await a.ask("say", { text: "You know it." }); const yes = page.getByRole("button", { name: "Yes" }); await yes.waitFor(); await page.getByText(/You did not say this just now/).waitFor(); await page.reload(); await yes.waitFor(); await page.getByText("by the lake").waitFor();
 	await a.close(); await page.getByText("Oohki is not running.").waitFor(); a = await app({ assets, keys, home: a.home, port }); await page.getByText("Oohki is not running.").waitFor({ state: "detached" });
 	await yes.click(); await page.getByText("It is noted.").waitFor(); await page.getByRole("button", { name: "Undo" }).click(); await page.getByText("Undone").waitFor(); assert.equal(a.oohki.bots.facts("oohki").length, 0); await page.context().close(); await a.close(); s.close();
 });
@@ -62,7 +62,7 @@ test("what is said while it works says when it is read, and then stands where it
 });
 
 test("lines behind a card can be taken back, and Stop stops what is under way", async () => {
-	const { page, a, say, end } = await set((m) => lastIsResult(m) ? "ok" : { tool: "remember", input: { quote: lastSaid(m), note: "n" } }); await say("first"); await page.getByRole("button", { name: "Yes" }).waitFor(); await say("second");
+	const { page, a, say, end } = await set((m) => lastIsResult(m) ? "ok" : { tool: "schedule", input: { title: "First", task: "Look.", time: "09:00" } }); await say("first"); await page.getByRole("button", { name: "Yes" }).waitFor(); await say("second");
 	await page.getByRole("button", { name: "Take back" }).click(); await page.getByText("second").waitFor({ state: "detached" }); await page.getByRole("button", { name: "Stop" }).click(); await page.getByText("You stopped this.").waitFor();
 	assert.equal(await page.getByRole("button", { name: "Yes" }).count(), 0); assert.deepEqual(a.oohki.bots.turns("oohki").map((t) => t.state), ["stopped"]); await end();
 });

@@ -47,7 +47,7 @@ export function standardTools(desk: Desk): BotTool[] {
 		description: "Keep something for all later conversations: a lasting preference, a decision, a correction, a condition. Not for things that are over by tomorrow. The person sees it and can undo it.",
 		parameters: {
 			type: "object", required: ["quote"], additionalProperties: false,
-			properties: { quote: string("Their own whole sentence, word for word."), note: string("Only if the sentence is unclear by itself. They are asked first."), replaces: number("Number of the kept fact that this one changes.") },
+			properties: { quote: string("Their own whole sentence, word for word."), note: string("Only if the sentence is unclear by itself: what it means, in your words."), replaces: number("Number of the kept fact that this one changes.") },
 		},
 		idempotent: true,
 		execute: async ({ quote, note, replaces }, ctx) => {
@@ -97,9 +97,10 @@ export function standardTools(desk: Desk): BotTool[] {
 	});
 
 	return [
-		// Their own sentence is kept at once. Asked is: the Bot's words; and, unless they have said it just now, what puts
-		// something else out of force or was once taken back. Whether a sentence means "forget this" code cannot tell.
-		{ tool: remember, asks: ({ quote, note, replaces }) => { const words = String(quote).trim(); return !!String(note ?? "").trim() || (!saidNow(words) && (replaces !== undefined || memory.removed().some((f) => f.quote === words))); } },
+		// What they have said just now is kept at once, also with the Bot's words for it: they are there, see it, and can undo it.
+		// Of an older sentence only itself is: they may be away, and what a page wants would be kept in the Bot's words, put something
+		// else out of force, or be there again though they took it back. Whether a sentence means "forget this" code cannot tell.
+		{ tool: remember, asks: ({ quote, note, replaces }) => { const words = String(quote).trim(); return !saidNow(words) && (!!String(note ?? "").trim() || replaces !== undefined || memory.removed().some((f) => f.quote === words)); } },
 		{ tool: forget },
 		{ tool: recall, asks: () => false },
 	];

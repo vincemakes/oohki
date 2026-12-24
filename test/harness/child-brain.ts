@@ -6,8 +6,8 @@ import { brain } from "./brain.ts";
 
 const [, , root, where] = process.argv as [string, string, string, string];
 const b = brain({ root }), go = path.join(root, "claude/go");
-const word = { read: "Make it blue.", unanswered: `Make it blue.\ndo: ${JSON.stringify([{ wait: go }])}`, brought: "Make it blue." }[where], first = path.join(root, "claude/first");
-const step = word ? { run: "first", takes: first } : { card: { run: "once", loose: true }, ours: { ours: "remember", input: { quote: "Please.", note: "n" } }, step: { run: "long", takes: go }, talking: { wait: go } }[where]!;
+const word = { read: "Make it blue.", unanswered: `Make it blue.\ndo: ${JSON.stringify([{ wait: go }])}`, brought: "Make it blue." }[where], first = path.join(root, "claude/first"), docs = path.join(b.person, "Docs"); fs.mkdirSync(docs);
+const step = word ? { run: "first", takes: first } : { card: { run: "once", loose: true }, ours: { ours: "open_folder", input: { path: docs, why: "x" } }, step: { run: "long", takes: go }, talking: { wait: go } }[where]!;
 b.bots.say("nest", `Please.\ndo: ${JSON.stringify([{ text: "I begin." }, step, ...(word ? [{ run: "long", takes: go }] : [])])}`);
 setInterval(() => {}, 1_000);
 if (word) {
