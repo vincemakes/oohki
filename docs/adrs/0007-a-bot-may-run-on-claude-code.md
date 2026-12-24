@@ -47,6 +47,14 @@ cannot simply be used as an address (0006, point 9). But the program can be run 
   asking, also at an address the Bot made up. It gives the Bot a smaller model's answer about the page and not the page, on
   the person's plan. Oohki does not see the links on it, so each new site they lead to is asked for. A name that leads into
   the person's own network is not noticed by Oohki; it was seen to use https there too, which such a device can hardly answer.
+- A command that stays in the sandbox is no card. The program asks about one that it cannot read, such as one with a
+  variable in it; Oohki says yes, for a yes opens nothing there. It was tried with 2.1.303: writing or reading outside, in
+  another Bot's folder or in the program's own settings fails also after a yes. To leave the sandbox is a card, and so is
+  what a rule of the person's company wants asked. In a command of several parts the program does not say that a rule was
+  the reason, so there it is not asked; the sandbox holds it all the same.
+  **Known limit.** A company can keep commands out of the sandbox with `sandbox.excludedCommands` in the settings it manages
+  (the person's own do not count here). Those run outside it, and since they cannot be told apart from the others by what
+  the program asks, they are no card either.
 - A command asks for the internet site by site. A yes to a site holds until the line is answered.
 - A helper of its own is shown as one step. What the helper asks for is a card; what it need not ask for is not shown.
 - The log keeps the first 2,000 characters of what a step gave back. Claude Code has the whole.

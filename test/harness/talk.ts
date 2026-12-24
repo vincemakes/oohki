@@ -1,8 +1,8 @@
 // Stands in for Claude Code as a Bot's model: speaks as version 2.1.303 was seen to speak with its output streamed and a server
 // of tools on the same pipe. It does what a line tells it to, `do: [step, …]`, or says what it heard. A step is {text} | {read} |
-// {write, content} | {run, loose?, net?, takes?} | {ours, input} | {search} | {fetch} | {tool} | {helper: [step, …]} |
+// {write, content} | {run, loose?, odd?, ruled?, net?, takes?} | {ours, input} | {search} | {fetch} | {tool} | {helper: [step, …]} |
 // {atOnce: [step, …]} | {wait: file} | {limit: words, resets?}, once, | {dies: code}; {says} is its last word. {site, at} is to fetch too: an
-// address in two parts is one that the person did not write.
+// address in two parts is one that the person did not write. `odd`: a command that it cannot read, so it asks; `ruled`: a rule says ask.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -36,11 +36,11 @@ const within = (p: string): boolean => p.startsWith(process.cwd() + path.sep), s
 const shape = (s: Step): [string, object] => s["read"] ? ["Read", { file_path: s["read"] }] : s["write"] ? ["Write", { file_path: path.resolve(s["write"]), content: s["content"] ?? "x" }] : s["run"] ? ["Bash", { command: s["run"], description: "x", ...(s["loose"] ? { dangerouslyDisableSandbox: true } : {}) }]
 	: s["ours"] ? [`mcp__oohki__${s["ours"]}`, s["input"] ?? {}] : s["search"] ? ["WebSearch", { query: s["search"] }] : address(s) ? ["WebFetch", { url: address(s), prompt: "What is it?" }] : s["helper"] ? ["Agent", { description: "help", prompt: "do it" }] : [s["tool"], s["input"] ?? {}];
 const use = (s: Step, parent: string | null): string => { const [name, input] = shape(s), tool = `toolu_${process.pid}_${++count}`; send({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id: tool, name, input }] }, parent_tool_use_id: parent, session_id: id }); return tool; };
-const may = async (tool_name: string, input: object, tool_use_id: string): Promise<string | undefined> => { const a = await asks({ subtype: "can_use_tool", tool_name, input, tool_use_id }); note("answers", [tool_name, a.behavior]); return a.behavior === "allow" ? undefined : a.message; };
+const may = async (tool_name: string, input: object, tool_use_id: string, why = "other"): Promise<string | undefined> => { const a = await asks({ subtype: "can_use_tool", tool_name, input, tool_use_id, decision_reason_type: why }); note("answers", [tool_name, a.behavior]); return a.behavior === "allow" ? undefined : a.message; };
 async function does(s: Step, tool: string, parent: string | null): Promise<void> {
 	const [name, input] = shape(s); let text = "ok", failed = false;
-	const no = name === "Read" ? !within(s["read"]) : name === "Write" ? !within((input as Step)["file_path"]) : name === "Bash" ? s["loose"] === true : name === "WebFetch" ? !address(s)!.startsWith("https://docs.python.org/") : name === "WebSearch" || s["asks"] === true;
-	const refused = no ? await may(name, input, tool) : undefined;
+	const no = name === "Read" ? !within(s["read"]) : name === "Write" ? !within((input as Step)["file_path"]) : name === "Bash" ? s["loose"] === true || s["odd"] === true || s["ruled"] === true : name === "WebFetch" ? !address(s)!.startsWith("https://docs.python.org/") : name === "WebSearch" || s["asks"] === true;
+	const refused = no ? await may(name, input, tool, s["ruled"] ? "rule" : s["odd"] ? "subcommandResults" : undefined) : undefined;
 	if (refused !== undefined) { text = refused; failed = true; }
 	else if (s["read"]) text = fs.readFileSync(s["read"], "utf8");
 	else if (s["write"]) fs.appendFileSync((input as Step)["file_path"], (input as Step)["content"]);

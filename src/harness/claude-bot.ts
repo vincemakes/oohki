@@ -356,7 +356,10 @@ class Talk implements Adapter, Program {
 
 	#request(id: string, r: Record<string, any>): void {
 		if (r["subtype"] === "can_use_tool") {
-			const tool = String(r["tool_name"]), input = (r["input"] ?? {}) as Input, wish: Wish = { request: id, input }, told = stepOf(tool, input), said = this.#verdict(tool, input);
+			const tool = String(r["tool_name"]), input = (r["input"] ?? {}) as Input, wish: Wish = { request: id, input }, told = stepOf(tool, input);
+			// Its sandbox holds a command, whoever says yes to it. It asks when it cannot read one; only a rule of the person's house is a reason.
+			// What a company's own settings keep out of the sandbox looks the same here and is not asked for either (ADR 0007).
+			const said = tool === "Bash" && !input["dangerouslyDisableSandbox"] && r["decision_reason_type"] !== "rule" ? true : this.#verdict(tool, input);
 			if (typeof said === "string") this.#deny(id, said);
 			else if (said || this.#owed.delete(same(told.step, told.input))) this.#allow(wish);
 			else this.#wishes(String(r["tool_use_id"] ?? id), tool, wish);

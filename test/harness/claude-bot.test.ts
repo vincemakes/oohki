@@ -30,6 +30,11 @@ test("its steps are the ones the page knows; only what it may not do by itself i
 	const all = b.stand.all("settings.jsonl"); assert.equal(all.length, 2, "told once that something is open"); assert.ok(!all[0].sandbox.filesystem.allowRead.includes(docs)); assert.ok(all[1].sandbox.filesystem.allowRead.includes(docs)); await b.close();
 });
 
+test("a command that stays in the sandbox is no card, also when the program cannot read it and asks: a yes would open nothing", async () => {
+	const b = brain({ yes: (s) => s.tool !== "reach" }), t = await b.say(line({ run: "X=1; echo $X $?", odd: true }, { helper: [{ run: "Y=1; ls $Y", odd: true }] }, { run: "curl $Z", odd: true, net: "bad.example" }, { run: "W=1; rm $W", odd: true, loose: true }, { run: "echo", ruled: true }, { says: "Done." })); assert.equal(t.reply, "Done.");
+	assert.deepEqual(b.asked.map((s) => [s.tool, s.input["host"] ?? s.input["command"], s.input["loose"]]), [["reach", "bad.example", undefined], ["run", "W=1; rm $W", true], ["run", "echo", undefined]], "the internet, what leaves the sandbox, and what a rule of their house wants asked"); assert.equal(b.stand.all("ran").length, 5); await b.close();
+});
+
 test("two of them work on one goal: both write in its folder, from the yes on, and in nothing else of each other's", async () => {
 	const b = brain({ yes: () => true, team: { chief: "nest", does: () => "builds" } }), goal = path.join(b.home, "goals/1"), task = line({ says: "The page is there." });
 	const t = await b.say(line({ ours: "begin_goal", input: { title: "Games", what: "A site.", done_when: ["There is a page"], team: [{ name: "Builder", does: "builds" }] } }, { ours: "give_task", input: { to: "Builder", title: "Page", task } }, { says: "Given." })); assert.deepEqual(short(t.steps), ["begin_goal done", "give_task done"]); assert.deepEqual(b.asked.map((s) => s.tool), ["begin_goal"]);
