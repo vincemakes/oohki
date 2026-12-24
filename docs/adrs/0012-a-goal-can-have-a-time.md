@@ -43,5 +43,5 @@ work when they are not.
   more reason to ask before the first release.
 - In its own window Oohki keeps the computer from falling asleep by itself while such a goal goes on, and only then. It
   still sleeps with its lid closed or without power.
-- What commands take of the memory and the disk is not bounded yet.
+- What commands take of the memory and the disk is bounded for all Bots together (0014).
 - Measured with a model that answers at once: a round takes as long with 380 tasks behind it as with 20.

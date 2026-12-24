@@ -292,10 +292,10 @@ class Talk implements Adapter, Program {
 			"--append-system-prompt-file", role, ...(model === MODELS[0] ? [] : ["--model", model]), again ? "--resume" : "--session-id", this.#sessions[this.#session]!,
 		// One of Oohki's tools may wait for the person as long as they like.
 		], { cwd: place.own, env: { ...passedOn(env), PATH: found.path, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", MCP_TOOL_TIMEOUT: "2000000000" }, hear: (m) => this.#hear(m) });
-		this.#gone = to.over.then(({ code, complained }) => {
+		this.#gone = to.over.then(({ code, complained, why }) => {
 			fs.rmSync(told, { recursive: true, force: true });
 			tidy(place.own);
-			const end = endOf(this.#last, { stopping: this.#stopping, trouble: this.#code, code, complained });
+			const end = endOf(this.#last, { stopping: this.#stopping, trouble: this.#code, code, complained, why });
 			this.#lost = end.how === "lost" || /Session ID \S+ is already in use/.test(complained);
 			if (this.#to === to) this.#ends(end.problem);
 		});

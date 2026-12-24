@@ -133,6 +133,8 @@ export class Works {
 	all(bot: string): Work[] { return [...this.#all.values()].filter((w) => w.bot === bot); }
 	/** What is under way for a Bot. */
 	of(bot: string): Running[] { return this.all(bot).filter((w) => w.state === "running").map((w) => { const { doing, asks } = this.#live.get(w.id) ?? { doing: THINKS, asks: [] }; return { ...w, doing, asks }; }); }
+	/** Something is under way. */
+	get busy(): boolean { return [...this.#all.values()].some((w) => w.state === "running"); }
 	/** Whether something begun in this line has not been told of yet. */
 	awaits(line: number): boolean { return [...this.#all.values()].some((w) => w.line === line && !w.told); }
 	/** End what was begun in it. */

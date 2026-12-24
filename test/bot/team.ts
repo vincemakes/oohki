@@ -13,7 +13,7 @@ const wait: BotTool = { tool: { name: "wait", description: "", parameters: { typ
 export const GOAL = { title: "Games", what: "A site with small games.", done_when: ["There is a page", "Somebody played it"], team: [{ name: "Builder" }, { name: "Writer" }] };
 export const begin = (more: object = {}): Call => ({ tool: "begin_goal", input: { ...GOAL, ...more } });
 
-export function crew({ next = () => "seen", bots: with_ = [CHIEF, BUILDER, WRITER], alone = false, awaits, halt, tools = () => [], ...options }: { readonly alone?: boolean; readonly next?: (line: string, step: number) => string | Call | Promise<string | Call>; readonly bots?: readonly Bot[]; readonly awaits?: (line: number) => boolean; readonly halt?: (line: number) => void; readonly clock?: { now: number }; readonly trouble?: (bot: string) => Problem | undefined } & Partial<BotsOptions> = {}): Crew {
+export function crew({ next = () => "seen", bots: with_ = [CHIEF, BUILDER, WRITER], alone = false, awaits, halt, note, tools = () => [], ...options }: { readonly alone?: boolean; readonly next?: (line: string, step: number) => string | Call | Promise<string | Call>; readonly bots?: readonly Bot[]; readonly awaits?: (line: number) => boolean; readonly halt?: (line: number) => void; readonly note?: () => string | undefined; readonly clock?: { now: number }; readonly trouble?: (bot: string) => Problem | undefined } & Partial<BotsOptions> = {}): Crew {
 	const script: Script = ({ line, step }) => {
 		if (/^\(From Oohki, not from the person\.\) (What the others|\n(The person lets|Nothing goes on|Goal \d+,))/.test(line.replace("person.)\n", "person.) \n"))) return next(line, step);
 		const calls = JSON.parse(/^do: (\[.*\])$/m.exec(line)?.[1] ?? "[]") as Call[];
@@ -23,7 +23,7 @@ export function crew({ next = () => "seen", bots: with_ = [CHIEF, BUILDER, WRITE
 	};
 	const home = options.home ?? newHome(), s = set(script, {
 		...options, home, tools: (b) => [wait, ...tools(b)],
-		...(alone ? {} : { team: { chief: "chief", does: (id) => ({ builder: "builds", writer: "writes" })[id] ?? "", hire: ({ name, does }) => s.bots.create({ id: name.toLowerCase(), name, role: does }), ...(awaits ? { awaits } : {}), ...(halt ? { halt } : {}) } }),
+		...(alone ? {} : { team: { chief: "chief", does: (id) => ({ builder: "builds", writer: "writes" })[id] ?? "", hire: ({ name, does }) => s.bots.create({ id: name.toLowerCase(), name, role: does }), ...(awaits ? { awaits } : {}), ...(halt ? { halt } : {}), ...(note ? { note } : {}) } }),
 	});
 	// The one that every other test begins with.
 	if (s.bots.list().some((b) => b.id === "nest")) s.bots.dismiss("nest");
