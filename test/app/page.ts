@@ -3,11 +3,11 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import type { TestContext } from "node:test";
-import type { Answers, LiveEvent, PageTurn, Requests } from "../../src/app/api.ts";
+import type { Answers, LiveEvent, PageChat, PageTeam, PageTurn, Requests } from "../../src/app/api.ts";
 import { KeysUntilExit, type Keys } from "../../src/app/keys.ts";
 import { Oohki } from "../../src/app/oohki.ts";
 import { serve, type Served } from "../../src/app/server.ts";
-import { whole } from "../../src/web/heard.ts";
+import { gathered, whole } from "../../src/web/heard.ts";
 import { newHome, until } from "../bot/scripted.ts";
 
 /** A model service that speaks OpenAI's API and wants one key, or null: none. Everything it hears is kept. */
@@ -38,6 +38,8 @@ export interface Page {
 	readonly state: () => Extract<LiveEvent, { type: "state" }>;
 	readonly close: () => void;
 }
+/** What the page has of a team's chat after all it was told: of the first one, if none is named. */
+export const chatOf = ({ events }: Page, team = "oohki"): PageChat => events.reduce<readonly PageTeam[]>(gathered, []).find((x) => x.id === team)!.chat;
 export async function open(url: string, token: string): Promise<Page> {
 	const turns = new Map<number, PageTurn>(), events: LiveEvent[] = [], stop = new AbortController();
 	const res = await fetch(`${url}api/live`, { headers: { authorization: `Bearer ${token}` }, signal: stop.signal });

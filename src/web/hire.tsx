@@ -12,13 +12,13 @@ export function Swatches({ colour, pick }: { readonly colour: Colour; readonly p
 	return <div className="swatches" role="radiogroup" aria-label={t.colour}>{COLOURS.map((c) => <button key={c} type="button" role="radio" aria-checked={c === colour} aria-label={t.colours[c]} title={t.colours[c]} className={`swatch ${c}`} onClick={() => pick(c)} />)}</div>;
 }
 
-export function Hire({ bots, close, hired }: { readonly bots: readonly PageBot[]; readonly close: () => void; readonly hired: (id: string) => void }): ReactNode {
+export function Hire({ team, bots, close, hired }: { readonly team: string; readonly bots: readonly PageBot[]; readonly close: () => void; readonly hired: (id: string) => void }): ReactNode {
 	const dialog = useRef<HTMLDialogElement>(null), free = COLOURS.find((c) => c !== "ink" && !bots.some((b) => b.colour === c)) ?? "blue";
 	const [job, setJob] = useState(""), [name, setName] = useState(""), [does, setDoes] = useState(""), [colour, setColour] = useState<Colour>(free), [busy, setBusy] = useState(false), [wrong, setWrong] = useState("");
 	useEffect(() => { dialog.current!.showModal(); }, []);
 	const make = async (): Promise<void> => {
 		setBusy(true); setWrong("");
-		try { const { id } = await ask("hire", { name, job, does, colour }); hired(id); close(); } catch (e) { setWrong(e instanceof RefusedError ? e.message : t.gone); setBusy(false); }
+		try { const { id } = await ask("hire", { team, name, job, does, colour }); hired(id); close(); } catch (e) { setWrong(e instanceof RefusedError ? e.message : t.gone); setBusy(false); }
 	};
 	return (
 		<dialog className={`dlg ${colour}`} ref={dialog} onClose={close} aria-label={t.newBot}>

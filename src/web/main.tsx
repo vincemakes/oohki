@@ -6,7 +6,7 @@ import { Thread } from "./chat.tsx";
 import { Composer, typed } from "./composer.tsx";
 import { Hire } from "./hire.tsx";
 import { Icon } from "./icons.tsx";
-import { ask, CHAT, listen, look, moved, stand, start, watch, type Place } from "./live.ts";
+import { ALL, ask, inTeam, listen, look, moved, stand, start, watch, type Place } from "./live.ts";
 import { ChooseModel, RunsOn } from "./model.tsx";
 import { justNow, moodOf } from "./mood.ts";
 import { Panel } from "./panel.tsx";
@@ -15,7 +15,8 @@ import { Services } from "./services.tsx";
 import { Settings } from "./settings.tsx";
 import { Skills } from "./skills.tsx";
 import { Figure, Side } from "./side.tsx";
-import { asksIn, busyIn, NoTalk, Pair, TeamChat, ToTeam } from "./team.tsx";
+import { asksIn, busyIn, nameOf, NoTalk, Pair, TeamChat, ToTeam } from "./team.tsx";
+import { Lines, standing, TeamForm, Teams } from "./teams.tsx";
 import { t } from "./texts.ts";
 
 /** Whether something beside the conversation is there. In a wide window that is remembered; in a narrow one it lies over the
@@ -36,8 +37,11 @@ const noRoomForSide = matchMedia("(max-width:860px)"), noRoomForPanel = matchMed
 
 function App(): ReactNode {
 	const known = useSyncExternalStore(watch, look), side = useBeside("oohki-side-hidden", noRoomForSide), panel = useBeside("oohki-panel-hidden", noRoomForPanel);
-	const [at, setAt] = useState<Place>(start), [dialog, setDialog] = useState<"settings" | "model" | "own" | "hire" | "services" | "skills" | null>(null);
-	const together = at.bot === CHAT && known.bots.length > 1, bot = known.bots.find((b) => b.id === at.bot) ?? known.bots[0], seen = useSeen(together ? CHAT : bot?.id, together ? lastIn(known.chat) : bot ? lastOf(bot) : 0);
+	const [at, setAt] = useState<Place>(start), [dialog, setDialog] = useState<"settings" | "model" | "own" | "hire" | "team" | "services" | "skills" | null>(null);
+	/** The team that a form is about. None: a new one. */
+	const [about, setAbout] = useState<string>();
+	const several = known.teams.length > 1, all = several && at.bot === ALL, chat = known.teams.map((x) => inTeam(known, x.id)).find((x) => x.place === at.bot), bot = chat?.bots[0] ?? known.bots.find((b) => b.id === at.bot) ?? known.bots[0];
+	const mine = bot && inTeam(known, bot.team), together = !!chat && chat.bots.length > 1, place = all ? ALL : together ? chat.place : bot?.id, seen = useSeen(place, all || !bot ? 0 : together ? lastIn(chat.chat) : lastOf(bot));
 	const own = !!bot?.model, choose = useCallback((): void => setDialog(own ? "own" : "model"), [own]), settings = useCallback((): void => setDialog("settings"), []), away = (): void => { if (side.over) side.show(false); if (panel.over) panel.show(false); };
 	// At the document: the button that was pressed may be gone, and with it the place where the keys go.
 	useEffect(() => {
@@ -46,44 +50,50 @@ function App(): ReactNode {
 		return () => document.removeEventListener("keydown", key);
 	});
 	useEffect(() => moved(setAt), []);
-	const other = together ? CHAT : bot && bot !== known.bots[0] ? bot.id : undefined, there = !!bot;
+	const other = place === known.bots[0]?.id ? undefined : place, there = !!bot;
 	useEffect(() => { if (there) stand(other); }, [there, other]);
-	const goals = useMemo(() => other === undefined ? known.goals.filter((g) => g.state === "open") : [], [known.goals, other]);
+	const its = mine?.goals, leads = !!bot && bot.team === bot.id, goals = useMemo(() => leads ? its!.filter((g) => g.state === "open") : [], [its, leads]);
 	// The conversation is drawn anew only when something in it is another: it is given the same function each time.
 	const goes = useRef<(id: string, line?: number) => void>(() => {}), goThere = useCallback((id: string, line?: number): void => goes.current(id, line), []);
 	if (known.link === "opening") return null;
-	if (known.link === "closed" || !bot) return <main className="shut ink"><oohki-avatar size={104} state="sleep" /><h1>{t.noToken}</h1><p>{t.noTokenMore}</p></main>;
+	if (known.link === "closed" || !bot || !mine) return <main className="shut ink"><oohki-avatar size={104} state="sleep" /><h1>{t.noToken}</h1><p>{t.noTokenMore}</p></main>;
 	const mood = moodOf(known, bot), first = !bot.turns.length, under = bot.turns.find((x) => x.state === "working" || x.state === "waiting"), go = (id: string, line?: number): void => { setAt(line === undefined ? { bot: id } : { bot: id, line }); if (side.over) side.show(false); };
 	/** One that is gone has no conversation any more. */
 	goes.current = (id, line) => { if (known.bots.some((b) => b.id === id)) go(id, line); };
-	const asks = together && asksIn(known), busy = together ? busyIn(known) : 0, team = asks ? "needsYou" : known.link !== "open" ? "away" : busy ? "working" : "ready";
+	const asks = together && asksIn(mine), busy = together ? busyIn(mine) : 0, team = asks ? "needsYou" : known.link !== "open" ? "away" : busy ? "working" : "ready";
+	const form = (what: "hire" | "team", id?: string): void => { setAbout(id); setDialog(what); };
 	/** Beside the three buttons of the window, above the conversation. In the column it would be under them: this area moves the window, and what is said last of a place holds. */
 	const unfold = !side.shown && <button className="tool unfold" aria-label={t.showSide} title={t.showSide} onClick={() => side.show(true)}><Icon name="column" /></button>;
 	return (
-		<div className={`app ${together ? "ink" : bot.colour}`}>
-			<Side known={known} at={together ? CHAT : bot.id} full={side.shown} over={side.over} seen={seen} go={go} hide={() => side.show(false)} hire={() => setDialog("hire")} settings={settings} />
-			{together && <main className="main">
-				<div className="band">{unfold}<div className="pill"><Pair bots={known.bots} size={20} /><b>{t.team.title}</b><span className={`stat ${team}`} role="status"><i /><span>{team === "working" ? t.goal.busy(busy) : t[team]}</span></span></div></div>
-				{known.chat.posts.length || known.goals.some((g) => g.state === "open") || busy || asks ? <TeamChat known={known} choose={(b) => { if (b.model) go(b.id); setDialog(b.model ? "own" : "model"); }} settings={settings} go={goThere} /> : <NoTalk bots={known.bots} />}
-				<ToTeam known={known} />
+		<div className={`app ${all ? "ink" : together ? several ? mine.bots[0]!.colour : "ink" : bot.colour}`}>
+			<Side known={known} at={place!} full={side.shown} over={side.over} seen={seen} go={go} hide={() => side.show(false)} hire={(id) => form("hire", id)} form={(id) => form("team", id)} settings={settings} />
+			{all && <main className="main">
+				<div className="band">{unfold}<div className="pill"><Lines known={known} size={24} /><b>{t.teams.all}</b><span className="stat" role="status"><i /><span>{standing(known, known.bots)}</span></span></div></div>
+				<Teams known={known} go={go} hire={(id) => form("hire", id)} />
 			</main>}
-			{!together && <main className="main">
+			{!all && together && <main className="main">
+				<div className="band">{unfold}<div className="pill"><Pair bots={mine.bots} size={20} /><b>{several ? nameOf(mine) : t.team.title}</b>{several && <small>{t.team.title}</small>}<span className={`stat ${team}`} role="status"><i /><span>{team === "working" ? t.goal.busy(busy) : t[team]}</span></span></div></div>
+				{mine.chat.posts.length || mine.goals.some((g) => g.state === "open") || busy || asks ? <TeamChat key={place} known={mine} choose={(b) => { if (b.model) go(b.id); setDialog(b.model ? "own" : "model"); }} settings={settings} go={goThere} /> : <NoTalk known={mine} />}
+				<ToTeam key={`to ${place}`} known={mine} />
+			</main>}
+			{!all && !together && <main className="main">
 				<div className="band">
 					{unfold}
-					<button className="pill" title={t.about(bot.name)} aria-expanded={panel.shown} onClick={() => panel.show(!panel.shown)}><Figure mood={mood} size={24} /><b>{bot.name}</b><span className={`stat ${mood}`} role="status"><i /><span>{panel.shown ? t[mood] : justNow(mood, bot)}</span></span></button>
+					<button className="pill" title={t.about(bot.name)} aria-expanded={panel.shown} onClick={() => panel.show(!panel.shown)}><Figure mood={mood} size={24} /><b>{bot.name}</b>{several && <small>{nameOf(mine)}</small>}<span className={`stat ${mood}`} role="status"><i /><span>{panel.shown ? t[mood] : justNow(mood, bot)}</span></span></button>
 					{!panel.shown && <button className="tool" aria-label={t.showPanel} title={t.showPanel} onClick={() => panel.show(true)}><Icon name="panel" /></button>}
 				</div>
-				{first ? <Hello bot={bot} chief={bot.id === known.bots[0]!.id} /> : <Talk key={bot.id} bot={bot} goals={goals} line={at.line} canReveal={known.canReveal} choose={choose} settings={settings} go={goThere} />}
+				{first ? <Hello bot={bot} chief={leads} /> : <Talk key={bot.id} bot={bot} goals={goals} line={at.line} canReveal={known.canReveal} choose={choose} settings={settings} go={goThere} />}
 				<Composer key={`to ${bot.id}`} id={bot.id} known={known} label={t.placeholder(bot.name)} send={(text) => ask("say", { bot: bot.id, text })} stop={under && (() => ask("stop", { bot: bot.id, line: under.id }))} peeker={!first && <Figure mood={mood} size={58} />}
 					beside={<RunsOn key={bot.id} known={known} now={bot.model ?? known.model} whose={bot.name} {...(bot === known.bots[0] && !own ? { means: t.model.all, whom: {} } : { means: t.model.only(bot.name), own, whom: { bot: bot.id } })} />} />
 			</main>}
-			{!together && panel.shown && <Panel key={`of ${bot.id}`} known={known} bot={bot} mood={mood} over={panel.over} go={go} choose={() => setDialog("own")} hide={() => panel.show(false)} />}
-			{(side.over && side.shown || !together && panel.over && panel.shown) && <div className="scrim" onClick={away} />}
+			{!all && !together && panel.shown && <Panel key={`of ${bot.id}`} known={mine} bot={bot} mood={mood} over={panel.over} go={go} choose={() => setDialog("own")} hide={() => panel.show(false)} />}
+			{(side.over && side.shown || !all && !together && panel.over && panel.shown) && <div className="scrim" onClick={away} />}
 			{dialog === "settings" && <Settings known={known} choose={() => setDialog("model")} services={() => setDialog("services")} skills={() => setDialog("skills")} close={() => setDialog((now) => now === "settings" ? null : now)} />}
 			{dialog === "skills" && <Skills known={known} close={() => setDialog(null)} />}
 			{dialog === "services" && <Services known={known} close={() => setDialog(null)} />}
 			{(dialog === "model" || dialog === "own") && <ChooseModel known={known} bot={dialog === "own" ? bot : undefined} close={() => setDialog(null)} />}
-			{dialog === "hire" && <Hire bots={known.bots} close={() => setDialog(null)} hired={go} />}
+			{dialog === "hire" && about && <Hire team={about} bots={inTeam(known, about).bots} close={() => setDialog(null)} hired={go} />}
+			{dialog === "team" && <TeamForm known={known} team={about === undefined ? undefined : inTeam(known, about)} close={() => setDialog(null)} made={go} />}
 		</div>
 	);
 }

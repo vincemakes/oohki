@@ -129,6 +129,11 @@ const en = {
 		keyLasts: "Secrets go into your Mac\u2019s keychain. They are given to this service and nobody else, and your Bots do not see them.", keyDoesNotLast: "Secrets are kept until Oohki ends. They are given to this service and nobody else, and your Bots do not see them.",
 	},
 	/** Where the person and all their Bots talk. */
+	teams: {
+		all: "All teams", of: (chief: string) => `${chief}\u2019s team`, count: (n: number) => `${n} teams`, waits: (n: number) => n === 1 ? "1 needs you" : `${n} need you`, busy: (n: number) => `${n} at work`,
+		make: "New team", makeMore: "A chief with its own Bots, team chat, goals and memory. No team sees anything of another.", change: "Name of this team",
+		name: "What the team is for", nameHint: "Games, Home, Studies", chief: "Its chief is called", chiefs: ["Nest", "Atlas", "Juno", "Pip", "Miko", "Sol"], colour: "Its chief\u2019s colour", newBot: (team: string) => `New bot for ${team}`,
+	},
 	team: {
 		title: "Team chat", nothing: "Nothing said yet", placeholder: "Message the team", here: "In the team chat",
 		more: (chief: string) => `Name a Bot with @ and it answers here. Without a name it goes to ${chief}. The others read it when they are next asked.`,

@@ -1,5 +1,5 @@
 // The team chat: what the person says to several Bots, what they answer there, and who is at what.
-import { Fragment, memo, useState, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useState, type ReactNode } from "react";
 import type { PageBot, PageChat, PageHand, PagePost, PageTurn } from "../app/api.ts";
 import { named } from "../bot/named.ts";
 import type { AvatarState } from "./avatar.ts";
@@ -7,7 +7,7 @@ import { Do, Said, Told, Trouble } from "./chat.tsx";
 import { Composer } from "./composer.tsx";
 import { Back, Goal, GoalEnd } from "./goal.tsx";
 import { Grows } from "./grows.tsx";
-import { ask, CHAT, olderPosts, type Known } from "./live.ts";
+import { ask, olderPosts, type Known, type OfTeam } from "./live.ts";
 import { when } from "./mood.ts";
 import { plain } from "./plain.ts";
 import { bare, doing, isAnswer, staysBefore } from "./said.ts";
@@ -23,6 +23,8 @@ const SHOWN = new Set<PageTurn["state"]>(["working", "waiting", "failed"]);
 export const asksIn = ({ bots }: Known): boolean => bots.some((b) => b.turns.some((x) => x.chat && x.state === "waiting") || b.works.some((w) => w.chat && w.asks.length > 0));
 /** and how many are at work. */
 export const busyIn = ({ bots }: Known): number => bots.filter((b) => b.turns.some((x) => x.chat && x.state === "working") || b.works.some((w) => w.chat)).length;
+/** What a team is called: by its chief, until it has a name of its own. */
+export const nameOf = ({ team, bots }: OfTeam): string => team.name || t.teams.of(bots[0]!.name);
 /** The last thing there, in one line. */
 export function lastSaid({ posts }: PageChat): string {
 	const p = posts.at(-1), g = t.team;
@@ -78,11 +80,11 @@ const One = memo(function One({ post, chief, read, canReveal, go }: { readonly p
 	}
 });
 
-export function TeamChat({ known, choose, settings, go }: { readonly known: Known; readonly choose: (bot: PageBot) => void; readonly settings: () => void; readonly go: Go }): ReactNode {
+export function TeamChat({ known, choose, settings, go }: { readonly known: OfTeam; readonly choose: (bot: PageBot) => void; readonly settings: () => void; readonly go: Go }): ReactNode {
 	const { bots, chat: { posts, more }, canReveal } = known, chief = bots[0]!, goals = known.goals.filter((g) => g.state === "open"), now = bots.flatMap((bot) => bot.turns.flatMap((turn) => turn.chat && SHOWN.has(turn.state) ? [{ bot, turn }] : [])).sort((a, b) => a.turn.id - b.turn.id);
-	const how = readBy(bots);
+	const how = readBy(bots), older = useCallback((before: () => void) => olderPosts(chief.id, before), [chief.id]);
 	return (
-		<Grows first={posts[0]?.id} said={posts.findLast((p) => p.kind === "said")?.id} now={asksIn(known) ? "needsYou" : busyIn(known) ? "working" : undefined} parts={[posts, bots, known.goals]} more={more} older={olderPosts}>
+		<Grows first={posts[0]?.id} said={posts.findLast((p) => p.kind === "said")?.id} now={asksIn(known) ? "needsYou" : busyIn(known) ? "working" : undefined} parts={[posts, bots, known.goals]} more={more} older={older}>
 			{posts.map((p, i) => <Fragment key={p.id}>{(!i || p.at - posts[i - 1]!.at > HOUR) && <div className="when">{when(p.at)}</div>}<One post={p} chief={chief.id} read={p.kind === "said" ? p.to.map((x) => how.get(x.line) ?? "").join(" ") : ""} canReveal={canReveal} go={go} /></Fragment>)}
 			{goals.map((g) => <Goal key={`goal ${g.id}`} goal={g} halted={chief.turns.some((x) => x.state === "failed" && x.problem?.again === undefined)} canReveal={canReveal} settings={settings} go={go} few={0} />)}
 			{now.map(({ bot, turn }) => {
@@ -101,20 +103,20 @@ export function TeamChat({ known, choose, settings, go }: { readonly known: Know
 }
 
 /** Before anything is said there. */
-export const NoTalk = ({ bots }: { readonly bots: readonly PageBot[] }): ReactNode => (
-	<div className="hello"><div className="shelf row">{bots.slice(0, 4).map((b) => <span key={b.id} className={b.colour}><oohki-avatar size={96} /></span>)}</div><h1>{t.team.title}</h1><p>{t.team.more(bots[0]!.name)}</p></div>
+export const NoTalk = ({ known, known: { bots, teams } }: { readonly known: OfTeam }): ReactNode => (
+	<div className="hello"><div className="shelf row">{bots.slice(0, 4).map((b) => <span key={b.id} className={b.colour}><oohki-avatar size={96} /></span>)}</div><h1>{teams.length > 1 ? nameOf(known) : t.team.title}</h1><p>{t.team.more(bots[0]!.name)}</p></div>
 );
 
 /** Before it is sent one sees who will be asked, and for which goal. */
-export function ToTeam({ known }: { readonly known: Known }): ReactNode {
-	const { bots, goals } = known, g = t.team, asked = (text: string): readonly PageBot[] => named(text, bots);
+export function ToTeam({ known }: { readonly known: OfTeam }): ReactNode {
+	const { bots, goals, team, place } = known, g = t.team, asked = (text: string): readonly PageBot[] => named(text, bots);
 	/** Undefined: as it is proposed. Null: for none. */
 	const [picked, pick] = useState<number | null>();
 	const fits = (text: string): typeof goals => { const who = asked(text); return goals.filter((x) => x.state === "open" && who.some((b) => x.team.includes(b.id))); };
 	const goalOf = (text: string): number | undefined => { const some = fits(text); return picked === undefined ? some.length === 1 ? some[0]!.id : undefined : some.find((x) => x.id === picked)?.id; };
 	return (
-		<Composer id={CHAT} known={known} label={g.placeholder}
-			send={async (text) => { const goal = goalOf(text); await ask("post", { text, ...(goal === undefined ? {} : { goal }) }); pick(undefined); }}
+		<Composer id={place} known={known} label={known.teams.length > 1 ? t.placeholder(nameOf(known)) : g.placeholder}
+			send={async (text) => { const goal = goalOf(text); await ask("post", { team: team.id, text, ...(goal === undefined ? {} : { goal }) }); pick(undefined); }}
 			hint={(text) => { const who = asked(text); return who.length ? g.goes(who.map((b) => plain(b.name))) : g.toChief(plain(bots[0]!.name)); }}
 			above={(text, put) => {
 				const who = asked(text), goal = goalOf(text);
