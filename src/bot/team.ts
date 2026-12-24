@@ -80,6 +80,13 @@ const REACHED: Readonly<Record<Goal["state"], string>> = { open: "is open", done
 type Give = { to?: string; title?: string; task?: string; goal?: number; instead_of?: number };
 /** Why nothing goes on for a task. `theirs`: a yes of the person's is all that is missing, and they have been called for it. `says`: what its Bot has answered so far. */
 type Still = { readonly why: string; readonly theirs: boolean; readonly says?: string };
+/** Why a Bot could not go on. What the service itself said is not passed on: it may hold a key, and it is somebody else's text. */
+const THEIRS = ", and only the person can change that", WHY: Readonly<Record<string, string>> = {
+	quota: `its model service has no credit left${THEIRS}`, auth: `its model service refused the key${THEIRS}`, no_model: `no model is connected for it${THEIRS}`,
+	signed_out: `the program it runs on is not signed in${THEIRS}`, missing: `the program it runs on is not installed${THEIRS}`, limit: "the plan it runs on has reached its limit",
+	spent_day: `the person's limit for today is reached${THEIRS}`, spent_month: `the person's limit for this month is reached${THEIRS}`,
+	network: "its model service cannot be reached", timeout: "its model service does not answer", rate_limit: "its model service asks for a longer pause", overloaded: "its model service is overloaded",
+};
 const NO_YES: Still = { why: "it waits for the person's yes", theirs: true };
 type Begin = { title?: string; what?: string; done_when?: unknown[]; team?: { name?: string; does?: string }[]; hours?: number; sites?: unknown[]; repos?: unknown[] };
 type End = { goal?: number; checks?: { met?: boolean; how?: string; file?: string }[] };
@@ -205,8 +212,8 @@ export class Team {
 
 	/** Whole by itself: whoever reads it may have been told nothing of it before. */
 	#standing(goal: Goal): string {
-		const tasks = this.#hub.lines.tasksFor(goal.id), open = tasks.filter((t) => t.state === "open");
-		return `Goal ${goal.id}, "${goal.title}": ${short(goal.what, 600)}\nIt is reached when: ${goal.doneWhen.map((c, i) => `${i + 1}. ${c}`).join(" ")}\nIts folder: ${this.folder(goal.id)}. ${uploads(goal)}${goal.until === null ? `Tasks used: ${tasks.length} of ${goal.most}.` : this.#isOver(goal) ? "Its time is over: nothing more is given for it." : `You all have until ${clock(goal.until, this.#hub.zone)}: ${this.#left(goal.until)} left.`}${open.length ? ` Under way: ${open.map((t) => `${this.#name(t.bot)} on "${t.title}"`).join(", ")}.` : ""}${[this.#with.note?.()].map((n) => n ? `\n${n}` : "").join("")}`;
+		const tasks = this.#hub.lines.tasksFor(goal.id), open = tasks.filter((t) => t.state === "open"), who = (what: string, of: readonly Task[]): string => of.length ? ` ${what}: ${of.map((t) => `${this.#name(t.bot)} on "${t.title}"`).join(", ")}.` : "";
+		return `Goal ${goal.id}, "${goal.title}": ${short(goal.what, 600)}\nIt is reached when: ${goal.doneWhen.map((c, i) => `${i + 1}. ${c}`).join(" ")}\nIts folder: ${this.folder(goal.id)}. ${uploads(goal)}${goal.until === null ? `Tasks used: ${tasks.length} of ${goal.most}.` : this.#isOver(goal) ? "Its time is over: nothing more is given for it." : `You all have until ${clock(goal.until, this.#hub.zone)}: ${this.#left(goal.until)} left.`}${who("Under way", open.filter((t) => !this.#still.has(t.id)))}${who("Standing still", open.filter((t) => this.#still.has(t.id)))}${[this.#with.note?.()].map((n) => n ? `\n${n}` : "").join("")}`;
 	}
 
 	#left(until: number): string { const minutes = Math.max(0, Math.round((until - this.#hub.now()) / 60_000)); return minutes < 120 ? `${minutes} minutes` : `${Math.round(minutes / 60)} hours`; }
@@ -451,7 +458,7 @@ export class Team {
 		if (mine.some(isLive)) {
 			// It may be another line that keeps the Bot from it.
 			const at = lines.next(task.bot), state = at && turn(at).state;
-			return state === "waiting" ? NO_YES : state === "failed" ? { why: `it could not go on (${at!.problem?.code ?? "unknown"})`, theirs: false } : undefined;
+			return state === "waiting" ? NO_YES : state === "failed" ? { why: `it could not go on: ${WHY[at!.problem?.code ?? ""] ?? `an error (${at!.problem?.code ?? "unknown"})`}`, theirs: false } : undefined;
 		}
 		// What it gave on: first its own Bot hears of that, and may find another way.
 		const on = ids.flatMap((n) => lines.tasksIn(n)).filter((t) => !t.asked && !t.told).map((t) => ({ t, is: t.state === "open" ? this.#stands(t) : undefined }));

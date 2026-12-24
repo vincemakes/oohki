@@ -24,6 +24,7 @@ const en = {
 		spent_day: "Your limit for today is reached. Your line is kept.",
 		spent_month: "Your limit for this month is reached. Your line is kept.",
 		quota: "The model service says this account has no credit left.",
+		auth: "The model service refused the key.",
 		network: "The model service could not be reached.",
 		rate_limit: "The model service asks for a longer pause.",
 		overloaded: "The model service is overloaded.",

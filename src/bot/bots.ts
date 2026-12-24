@@ -632,7 +632,7 @@ export class Bots {
 		}
 		if (!outcome) throw new Error("the run ended without saying how");
 		if (outcome.kind === "aborted" && this.#lines.get(line.id)?.problem?.code === SWITCHED.code && !this.#stops.has(line.id)) return SWITCHED;
-		if (outcome.kind === "error") return this.#programs.get(session)?.trouble() ?? this.#troubles.get(session)?.() ?? { code: outcome.error.code, message: outcome.error.message };
+		if (outcome.kind === "error") return this.#programs.get(session)?.trouble() ?? this.#troubles.get(session)?.() ?? { code: nameOf(outcome.error), message: outcome.error.message };
 		this.#lines.done(line.id, mine().at(-1)!.seq, this.#now(), this.#known(line.bot), !!this.times.run(line.news ?? undefined) && isNothing(this.#turn(line).reply));
 		return null;
 	}
@@ -792,6 +792,10 @@ type Input = Readonly<Record<string, unknown>>;
 
 /** What the person has said in this line. What Oohki said is nobody's sentence to keep or to repeat as theirs. */
 const theirs = (line: Line): Line => line.news === null ? line : { ...line, text: "" };
+
+/** Each service has its own number and its own words for an account that is empty. */
+const EMPTY = /insufficient[ _](credits?|balance|quota|funds)|out of credits?|credit balance is too low|exceeded your current quota/i;
+const nameOf = ({ code, status, message }: { readonly code: string; readonly status?: number; readonly message: string }): string => status === 402 || (status !== undefined && status >= 400 && status < 500 && EMPTY.test(message)) ? "quota" : status === 401 ? "auth" : code;
 
 function problemOf(e: unknown): Problem {
 	if (e instanceof NoModelError) return { code: "no_model", message: e.message };

@@ -13,7 +13,8 @@ const wait: BotTool = { tool: { name: "wait", description: "", parameters: { typ
 export const GOAL = { title: "Games", what: "A site with small games.", done_when: ["There is a page", "Somebody played it"], team: [{ name: "Builder" }, { name: "Writer" }] };
 export const begin = (more: object = {}): Call => ({ tool: "begin_goal", input: { ...GOAL, ...more } });
 
-const REFUSED = (): Error => Object.assign(new Error("no credit"), { code: "quota", retryable: false });
+/** `how`: as another service says it. */
+const REFUSED = (how: object = {}): Error => Object.assign(new Error("not with sk-secret"), { code: "quota", retryable: false }, how);
 
 export function crew({ next = () => "seen", bots: with_ = [CHIEF, BUILDER, WRITER], alone = false, down = false, awaits, asks, halt, note, repos, tools = () => [], ...options }: { readonly alone?: boolean; /** What the service has refused once it refuses again. */ readonly down?: boolean; readonly next?: (line: string, step: number) => string | Call | Promise<string | Call>; readonly bots?: readonly Bot[]; readonly awaits?: (line: number) => boolean; readonly asks?: (line: number) => boolean; readonly halt?: (line: number) => void; readonly note?: () => string | undefined; readonly repos?: (names: readonly string[]) => Promise<string | undefined>; readonly clock?: { now: number }; readonly trouble?: (bot: string) => Problem | undefined } & Partial<BotsOptions> = {}): Crew {
 	const script: Script = ({ line, step }) => {
@@ -21,7 +22,7 @@ export function crew({ next = () => "seen", bots: with_ = [CHIEF, BUILDER, WRITE
 		if (down && line.includes("the connection broke")) throw REFUSED();
 		const calls = JSON.parse(/^do: (\[.*\])$/m.exec(line)?.[1] ?? "[]") as Call[];
 		// The service says no, for good.
-		if (calls[step]?.tool === "refuse") throw REFUSED();
+		if (calls[step]?.tool === "refuse") throw REFUSED(calls[step].input);
 		return calls[step] ?? /^say: (.*)$/m.exec(line)?.[1] ?? `did: ${line.split("\n\n")[1] ?? line}`;
 	};
 	const home = options.home ?? newHome(), s = set(script, {
