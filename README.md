@@ -56,8 +56,8 @@ themselves, for up to 24 tasks; then it waits for you. You see who is on what, a
 your yes otherwise still does. Several Bots use more of your model or your plan than one.
 
 Give it a time, three days for example, and they do not count tasks and do not wait for you. What needs your yes and gets no
-answer within ten minutes they do without. When your plan has reached its limit they go on once there is more of it. Your
-computer has to stay on. When the time is over the chief tells you what there is.
+answer within ten minutes they do without. When your plan has reached its limit they go on once there is more of it. Oohki
+keeps your computer awake meanwhile; leave it open and on power. When the time is over the chief tells you what there is.
 
 With several Bots there is a team chat. What you say there goes to the Bots you name with @, or to the chief, and only they
 answer. You see there what they give each other, what came of it, and what waits for your yes. A Bot reads what was said

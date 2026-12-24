@@ -3,8 +3,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, powerMonitor, session, shell, utilityProcess, type MenuItemConstructorOptions, type UtilityProcess } from "electron";
-import type { PageBot } from "../app/api.ts";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, powerMonitor, powerSaveBlocker, session, shell, utilityProcess, type MenuItemConstructorOptions, type UtilityProcess } from "electron";
+import type { PageBot, PageGoal } from "../app/api.ts";
 import type { Word } from "../app/main.ts";
 import { eventsOf, heard } from "../web/heard.ts";
 import type { AtLogin } from "../web/login.ts";
@@ -60,6 +60,14 @@ function call(c: Call): void {
 	if (unseen) console.log(`call: ${c.title}: ${c.body}`); else note.show();
 }
 
+/** While they go on for a goal with a time, the computer does not fall asleep by itself. Its screen may. */
+let awake: number | undefined;
+function stay(goals: readonly PageGoal[]): void {
+	const wanted = goals.some((g) => g.state === "open" && g.until !== null && !g.rests);
+	if (wanted) awake ??= powerSaveBlocker.start("prevent-app-suspension");
+	else if (awake !== undefined) { powerSaveBlocker.stop(awake); awake = undefined; }
+}
+
 /** Listens as the page does, also while there is none. */
 async function follow(): Promise<void> {
 	const { origin, hash } = new URL(address);
@@ -70,6 +78,7 @@ async function follow(): Promise<void> {
 				// What was there before the first look is in the window that opens now, if one does.
 				for (const c of bots ? calls(bots, now) : quiet ? waiting(now) : []) call(c);
 				bots = now;
+				if ("goals" in e) stay(e.goals);
 				away((c) => c.waits && !ids.has(c.id));
 				if (count === wait.length) continue;
 				count = wait.length;

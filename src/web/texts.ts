@@ -101,7 +101,7 @@ const en = {
 	goal: {
 		title: "Goals", asks: (name: string) => `${name} puts a goal to you`,
 		means: (most: number) => `With your yes they go on by themselves until it is reached, for up to ${most} tasks. It uses your model or your plan. What needs your yes otherwise still does.`,
-		meansFor: (hours: number) => `With your yes they go on by themselves for ${hours % 24 ? hours === 1 ? "an hour" : `${hours} hours` : hours === 24 ? "a day" : `${hours / 24} days`}, or until it is reached, with as many tasks as it takes. They do not wait for you: what needs your yes is left out when you do not answer within ten minutes. When your plan is used up, they go on once there is more of it. This computer has to stay on.`,
+		meansFor: (hours: number) => `With your yes they go on by themselves for ${hours % 24 ? hours === 1 ? "an hour" : `${hours} hours` : hours === 24 ? "a day" : `${hours / 24} days`}, or until it is reached, with as many tasks as it takes. They do not wait for you: what needs your yes is left out when you do not answer within ten minutes. When your plan is used up, they go on once there is more of it. Leave this computer open and on power.`,
 		sites: "Open without asking", sitesWhy: "They read these sites, and their commands load from them. Whatever they can read could be sent there.",
 		reached: "Reached when", who: "Who works on it", fresh: "New",
 		busy: (n: number) => n === 1 ? "One at work" : `${n} at work`, wants: (n: number) => n === 1 ? "one needs you" : `${n} need you`, thinks: "Thinks about what comes next", stuck: "Could not go on. See above.",

@@ -41,6 +41,7 @@ work when they are not.
 - The terms of a plan speak of ordinary, individual use. This is one person's work, begun by their yes, in the
   unmodified program, but days without a pause are more than most people use. A maker may slow it down or say no. One
   more reason to ask before the first release.
-- The computer has to be awake. Oohki does not keep it so yet, and does not bound what commands take of its memory and
-  its disk.
+- In its own window Oohki keeps the computer from falling asleep by itself while such a goal goes on, and only then. It
+  still sleeps with its lid closed or without power.
+- What commands take of the memory and the disk is not bounded yet.
 - Measured with a model that answers at once: a round takes as long with 380 tasks behind it as with 20.
