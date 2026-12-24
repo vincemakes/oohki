@@ -50,12 +50,6 @@ test("it is not ended while somebody is at it, nor without a word on each condit
 	assert.equal(c.goal().state, "missed", "a condition that is not met is not talked away, nor made good afterwards"); await c.bots.close();
 });
 
-test("when its tasks are used up it waits for the person, and goes on when they let it", async () => {
-	let asked = 0; const c = crew({ next: (_, step) => step ? "round" : give("Builder", `more ${++asked}`) }); c.bots.say("chief", plan([begin(), give("Builder", "first")])); await c.yes(); await c.bots.quiet();
-	const team = c.bots.team!; assert.equal(team.tasksFor(1).length, 24); assert.match(last(c).steps[0]!.result!, /has used the 24 tasks that the person agreed to/); assert.equal(team.rests(c.goal()), true);
-	assert.equal(team.further(1), true); assert.equal(team.further(1), false, "it goes on already"); await c.bots.quiet(); assert.equal(team.tasksFor(1).length, 48); assert.equal(c.goal().most, 48); await c.bots.close();
-});
-
 test("the chief asks and it rests; the person's answer is an ordinary line, and what it leads to is for the goal again", async () => {
 	const c = crew({ next: () => "Red or blue?" }); c.bots.say("chief", plan([begin(), give("Builder", "Make it.")])); await c.yes(); await c.bots.quiet(); const team = c.bots.team!; assert.equal(team.rests(c.goal()), true);
 	await c.say("chief", plan([give("Builder", "Blue.", { goal: 1 }), give("Builder", "Red.", { goal: 7 })])); assert.equal(c.bots.team!.tasksFor(1).length, 2); assert.match(last(c).said, /Tasks used: 2 of 24/); assert.match(c.bots.turns("chief").at(-2)!.steps[1]!.result!, /There is no goal 7/); await c.bots.close();

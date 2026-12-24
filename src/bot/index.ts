@@ -9,3 +9,4 @@ export { NOT_THERE, textIn, type Meanwhile, type Step, type Turn } from "./turns
 export { writeWhole } from "./files.ts";
 export { day } from "./prompt.ts";
 export { siteOf } from "./web.ts";
+export { canBox } from "./box.ts";
