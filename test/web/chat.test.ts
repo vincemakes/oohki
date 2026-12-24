@@ -32,6 +32,12 @@ test("a card is answered there, a task is seen with what came of it, and what on
 	await thread.getByRole("button", { name: "Oohki gave Writer a task: Slogan" }).click(); await thread.getByText("The whole task").waitFor(); await end();
 });
 
+test("who has read what was said meanwhile is seen under it", async () => {
+	const slow = talksSlowly([{ calls: [["read_file", { path: newHome() }]] }, { says: "Blue it is." }]), at = await slow.listen(), { page, a, row, thread, send, end } = await open(does, { connect: false }); await a.ask("connect", { source: "other", address: at, key: "sk-stand-in-0001", model: "small" });
+	await row("Team chat").click(); await send("@Builder one"); slow.next(); await page.getByRole("button", { name: "No", exact: true }).waitFor(); await send("@Builder blue, please"); await thread.getByText("Builder reads this when you have answered its card").waitFor(); assert.equal(await thread.getByRole("button", { name: "Take back" }).count(), 1);
+	await page.getByRole("button", { name: "No", exact: true }).click(); await thread.getByText("Builder has read this and goes on").waitFor(); assert.equal(await thread.getByRole("button", { name: "Take back" }).count(), 0); slow.next(); await thread.getByText("Blue it is.").waitFor(); assert.equal(await thread.getByText("has read this").count(), 0); await row("Builder").click(); await thread.getByText("@Builder blue, please").waitFor(); assert.equal(await thread.getByText("In the team chat").count(), 2); await end(); slow.close();
+});
+
 test("who is at work is seen with a Stop, and who is at something else says that the line waits", async () => {
 	const slow = talksSlowly([{ says: "never seen" }, { says: "second" }]), at = await slow.listen(), { page, a, row, thread, send, end } = await open(does, { connect: false }); await a.ask("connect", { source: "other", address: at, key: "sk-stand-in-0001", model: "small" });
 	await row("Team chat").click(); await send("@Builder one"); const mine = thread.locator(".oo", { hasText: "Builder" }); await mine.getByText("Thinking").waitFor(); await page.locator(".pill").getByText("One at work").waitFor(); await send("@Builder two"); await thread.getByText("Builder reads this after what it is at now").waitFor(); await send("@Builder three"); await until(async () => await thread.getByRole("button", { name: "Take back" }).count() === 2);

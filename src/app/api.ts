@@ -1,5 +1,5 @@
 // What travels between the page and the server. Types, and one list both sides go by.
-import type { Check, Goal, Problem, Step, Turn } from "../bot/index.ts";
+import type { Check, Goal, Meanwhile, Problem, Step, Turn } from "../bot/index.ts";
 import type { Look, Running, Work } from "../harness/works.ts";
 
 export interface PageStep extends Step {
@@ -25,7 +25,7 @@ export interface PageStep extends Step {
 	readonly ended?: PageEnd;
 }
 /** `work`: that has ended, when this is where it was told. `given`: another Bot gave this to it. `back`: what came of the tasks it gave. `goes`: the title of a goal that the person let go on here. `timed`: it was time for this. `chat`: what comes of it is seen in the team chat too. */
-export type PageTurn = Omit<Turn, "steps"> & { readonly chat?: true; readonly steps: readonly PageStep[]; readonly work?: PageWork; readonly given?: PageGiven; readonly back?: readonly PageTask[]; readonly goes?: string; readonly timed?: PageTimed };
+export type PageTurn = Omit<Turn, "steps" | "meanwhile" | "readIn"> & { readonly meanwhile?: readonly (Meanwhile & { readonly chat?: true })[]; readonly chat?: true; readonly steps: readonly PageStep[]; readonly work?: PageWork; readonly given?: PageGiven; readonly back?: readonly PageTask[]; readonly goes?: string; readonly timed?: PageTimed };
 
 /** `time`: "09:00". `days`: "mon" and so on, none is every day. `date`: once, on this day. `next`: when that is, or would be if it is paused; not there when it has passed. */
 export interface PageWhen { readonly time: string; readonly days: readonly string[]; readonly date: string | null; readonly next?: number }

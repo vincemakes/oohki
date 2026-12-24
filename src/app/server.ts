@@ -159,6 +159,8 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 				const bot = bots.botOf(id);
 				if (bot === undefined || !isBot(bot)) continue;
 				const found = bots.turn(id), turn = found && oohki.show(bot, found);
+				// It is seen in the one it was read in, which is another now as well.
+				if (found?.readIn !== undefined) { this.send({ type: "gone", id }); continue; }
 				if (turn ? this.#noteMemory(turn) : this.#memory.delete(id)) memory.add(bot);
 				if (!turn || turn.timed || turn.steps.some((s) => s.agreed || s.tool === "schedule")) holds.add(bot);
 				this.send(turn ? { type: "turn", bot, turn } : { type: "gone", id });
