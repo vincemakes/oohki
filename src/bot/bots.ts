@@ -12,6 +12,7 @@ import { Lines, type Line, type Problem, type Stretch } from "./lines.ts";
 import { Memory, showFact, type Fact } from "./memory.ts";
 import { clock, day, LAST_TURNS, writePrompt } from "./prompt.ts";
 import type { Passage } from "./recall.ts";
+import { Schedules } from "./schedule.ts";
 import { Team, type TeamOptions } from "./team.ts";
 import { standardTools, type BotTool } from "./tools.ts";
 import { inStretch, outcomeOf, readTurn, textIn, type Turn } from "./turns.ts";
@@ -104,6 +105,8 @@ export class Bots {
 	readonly #service: SessionService;
 	readonly #bots = new Map<string, Bot>();
 	readonly team: Team | undefined;
+	/** What they do at a set time. */
+	readonly times: Schedules;
 	readonly #memory = new Map<string, Memory>();
 	readonly #reach = new Map<string, Reach>();
 	readonly #sites = new Map<string, KeptList>();
@@ -140,6 +143,9 @@ export class Bots {
 			home: this.#home, lines: this.#lines, now: this.#now, bots: () => this.list(), turn: (line) => this.#turn(line), changed: (line) => this.#changed(line), agreed: (session, call) => this.agreed(session, call),
 			came: (line) => { this.#changed(line.id); this.#wake(line.bot); }, end: (line) => this.#end(line), isFile: (bot, given) => { const at = this.reaches(bot, given); return !!at && fs.existsSync(at.full) && fs.statSync(at.full).isFile(); },
 		});
+		this.times = new Schedules({
+			lines: this.#lines, now: this.#now, zone: this.#zone, turn: (line) => this.#turn(line), came: (line) => { this.#changed(line.id); this.#wake(line.bot); }, again: (bot) => this.#wake(bot), agreed: (session, call) => this.agreed(session, call),
+		});
 		for (const id of fs.readdirSync(path.join(this.#home, "bots")).filter(isId)) {
 			const file = path.join(this.#home, "bots", id, "bot.json");
 			if (fs.existsSync(file)) this.#take({ ...JSON.parse(fs.readFileSync(file, "utf8")) as Omit<Bot, "id">, id });
@@ -172,6 +178,7 @@ export class Bots {
 	 *  and its id is not given to another: the lines said to it are still stored under it. */
 	dismiss(id: string): boolean {
 		if (this.#busy.has(this.#bot(id).id) || this.team?.needs(id)) return false;
+		this.times.leave(id);
 		fs.mkdirSync(path.join(this.#home, "dismissed"), { recursive: true });
 		fs.renameSync(path.join(this.#home, "bots", id), path.join(this.#home, "dismissed", id));
 		for (const map of [this.#bots, this.#memory, this.#reach, this.#hands, this.#sites]) map.delete(id);
@@ -186,7 +193,7 @@ export class Bots {
 		const dir = path.join(this.#home, "bots", bot.id), reach = new Reach({ dir, oohki: this.#home, person: this.#options.person ?? os.homedir(), shared: () => this.team?.shared(bot.id) ?? [] });
 		this.#memory.set(bot.id, new Memory(dir));
 		this.#reach.set(bot.id, reach);
-		const web = webTools({ dir, said: () => this.#lines.of(bot.id).map((l) => theirs(l).text), hosts: this.#options.hosts });
+		const web = webTools({ dir, said: () => [...this.#lines.of(bot.id).map((l) => theirs(l).text), ...this.times.of(bot.id).map((s) => s.task)], hosts: this.#options.hosts });
 		this.#sites.set(bot.id, web.sites);
 		this.#hands.set(bot.id, [...handTools(reach, path.join(fs.realpathSync(this.#home), "scratch", bot.id), (session, call) => this.agreed(session, call)), ...web.tools]);
 		return bot;
@@ -201,7 +208,7 @@ export class Bots {
 	// ---- what the person does -------------------------------------------------
 
 	/** Take up what was left when Oohki last ended. */
-	start(): void { this.team?.settle(); for (const id of this.#bots.keys()) this.#wake(id); }
+	start(): void { this.team?.settle(); for (const id of this.#bots.keys()) this.#wake(id); this.times.look(); }
 
 	/** The line is on disk when this returns; it is done when its turn comes. */
 	say(botId: string, text: string): number {
@@ -264,7 +271,7 @@ export class Bots {
 	drop(lineId: number): boolean {
 		const line = this.#lines.get(lineId);
 		// What Oohki told did happen. A task can be taken back like a line of the person's own.
-		if (!line || (line.news !== null && !/^task \d+$/.test(line.news)) || !(line.state === "queued" || line.state === "failed")) return false;
+		if (!line || (line.news !== null && !/^(task|time) /.test(line.news)) || !(line.state === "queued" || line.state === "failed")) return false;
 		if (this.#busy.has(line.bot) && this.#lines.next(line.bot)?.id === lineId) return false;
 		this.#takeBack(line);
 		this.team?.forget(lineId);
@@ -403,6 +410,7 @@ export class Bots {
 	async close(graceMs = 3_000): Promise<void> {
 		if (this.#closing) return;
 		this.#closing = true;
+		this.times.close();
 		await this.#service.drain(graceMs);
 		await this.#store.closeAll();
 		// Only now are the runs let go: with the log closed, their end is not written, so the next start finds them open. Ending
@@ -494,8 +502,8 @@ export class Bots {
 		for (const f of memory.removed()) if (f.line !== undefined && !facts.some((h) => h.line === f.line && h.quote === f.quote)) takenBack.set(f.line, [...takenBack.get(f.line) ?? [], f.quote]);
 		return writePrompt({
 			name: bot.name, role: bot.role, facts, takenBack, files: this.filesOf(bot.id), opened: this.opened(bot.id).map((d) => this.place(bot.id, d).shown),
-			last: this.turns(bot.id, { before: line.id, limit: LAST_TURNS }), lines: this.#lines.of(bot.id, { before: line.id }).map(theirs),
-			team: this.team?.told(bot.id), now: this.#now(), timeZone: this.#zone,
+			last: this.turns(bot.id, { before: line.id, limit: LAST_TURNS }).map((t) => this.times.short(t)), lines: this.#lines.of(bot.id, { before: line.id }).map(theirs),
+			team: this.team?.told(bot.id), times: this.times.told(bot.id), now: this.#now(), timeZone: this.#zone,
 		});
 	}
 
@@ -553,13 +561,13 @@ export class Bots {
 			nextFact: () => this.#lines.number(`fact of ${bot.id}`),
 			noted: (execution) => this.#lines.change(execution),
 			noteChange: (execution, added, removed) => this.#lines.noteChange({ execution, bot: bot.id, added, removed }),
-		}), ...this.#hands.get(bot.id)!, ...(this.team?.tools(bot.id) ?? []), ...(this.#options.tools?.(bot) ?? [])];
+		}), ...this.#hands.get(bot.id)!, this.times.tool(bot.id), ...(this.team?.tools(bot.id) ?? []), ...(this.#options.tools?.(bot) ?? [])];
 	}
 
 	/** Everything said before the line being answered. */
 	#passages(bot: string): Passage[] {
 		const now = this.#lines.next(bot)?.id;
-		return this.turns(bot, now === undefined ? {} : { before: now }).flatMap((t) => {
+		return this.turns(bot, now === undefined ? {} : { before: now }).map((t) => this.times.short(t)).flatMap((t) => {
 			const when = day(t.at, this.#zone);
 			return [{ from: `${t.news === undefined ? "they" : "Oohki"}, ${when}`, text: t.said, line: t.id }, ...t.steps.flatMap((s) => s.before ? [{ from: `you, ${when}`, text: s.before, line: t.id }] : []), ...(t.reply ? [{ from: `you, ${when}`, text: t.reply, line: t.id }] : [])];
 		});
