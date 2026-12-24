@@ -40,8 +40,8 @@ function Most({ holds, most, unit, name, sum, keep }: { readonly holds: number |
 			onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape" && typed !== undefined) { e.preventDefault(); setTyped(undefined); } }} />{unit === "GB" && unit}</span></label>;
 }
 
-export function Settings({ known, choose, services: connect, close }: { readonly known: Known; readonly choose: () => void; readonly services: () => void; readonly close: () => void }): ReactNode {
-	const dialog = useRef<HTMLDialogElement>(null), [theme, setTheme] = useTheme(), { model, money, room, services } = known, wanting = services.find((x) => x.state === "sign" || x.state === "failed");
+export function Settings({ known, choose, services: connect, skills: open, close }: { readonly known: Known; readonly choose: () => void; readonly services: () => void; readonly skills: () => void; readonly close: () => void }): ReactNode {
+	const dialog = useRef<HTMLDialogElement>(null), [theme, setTheme] = useTheme(), { model, money, room, services, skills } = known, wanting = services.find((x) => x.state === "sign" || x.state === "failed");
 	useEffect(() => { dialog.current!.showModal(); }, []);
 	return (
 		<dialog className="dlg ink" ref={dialog} onClose={close} aria-label={s.title}>
@@ -52,6 +52,8 @@ export function Settings({ known, choose, services: connect, close }: { readonly
 				<button type="button" className={model ? "btn" : "btn acc"} onClick={choose}>{model ? s.another : t.chooseModel}</button></div>
 			<div className="set"><span className="what"><b>{t.services.title}</b><small>{wanting ? `${wanting.name}: ${stands(wanting)}` : services.map((x) => x.name).join(", ") || t.services.none}</small></span>
 				<button type="button" className="btn" onClick={connect}>{services.length ? t.services.manage : t.services.connectOne}</button></div>
+			<div className="set"><span className="what"><b>{t.skills.title}</b><small>{skills.there.map((x) => x.name).join(", ") || t.skills.none}</small></span>
+				<button type="button" className="btn" onClick={open}>{t.skills.manage}</button></div>
 			{atLogin && <Login of={atLogin} />}
 			<Most holds={money.limits.day} most={MOST_DOLLARS} unit="$" name={s.mostInDay} sum={s.today(inDollars(money.today))} keep={(day) => ask("limit", { ...money.limits, day })} />
 			<Most holds={money.limits.month} most={MOST_DOLLARS} unit="$" name={s.mostInMonth} sum={s.month(inDollars(money.month))} keep={(month) => ask("limit", { ...money.limits, month })} />
