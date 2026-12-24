@@ -17,7 +17,7 @@ const SIZES = { phone: [390, 844], computer: [1000, 700] } as const;
 
 /** In every page before anything of its own. `go` lets its time pass, as fast as it does for a person. */
 const CLOCK = `(() => {
-	const later = window.setTimeout.bind(window), RealDate = Date, began = RealDate.now(); let now = 0, last = 0; const timers = new Map(), frames = new Map();
+	const later = window.setTimeout.bind(window), frame = window.requestAnimationFrame.bind(window), RealDate = Date, began = RealDate.now(); let now = 0, last = 0; const timers = new Map(), frames = new Map();
 	const call = (f, ...a) => { try { typeof f === "function" ? f.apply(window, a) : (0, eval)(String(f)); } catch (e) { reportError(e); } };
 	const set = (every) => (f, ms, ...a) => { const wait = Math.max(every ? 1 : 0, Number(ms) || 0); timers.set(++last, { at: now + wait, f, a, every: every ? wait : 0 }); return last; }, clear = (id) => { timers.delete(id); };
 	window.setTimeout = set(false); window.setInterval = set(true); window.clearTimeout = window.clearInterval = clear;
@@ -39,7 +39,8 @@ const CLOCK = `(() => {
 			const v = await Promise.race([(0, eval)(source), new Promise((r) => later(r, 2000, "It waits for something that needs time. Let time pass with wait, and look then."))]);
 			try { return JSON.stringify(v) ?? "nothing"; } catch { return String(v); }
 		},
-		drawn: () => new Promise((r) => later(r, 80)),
+		// By the browser's own frames, not by a time: without a graphics card what is drawn is seen a third of a second later.
+		drawn: () => Promise.race([new Promise((r) => frame(() => frame(() => frame(r)))), new Promise((r) => later(r, 2000))]).then(() => 0),
 	}) });
 })();`;
 
