@@ -33,7 +33,7 @@ test("two chiefs are never called the same, and what does not fit makes nothing"
 test("a team can be given another name or none; chiefs stay, and after a restart all is as it was, the oldest first", async () => {
 	const a = await app(), p = await a.page(); for (const [name, chief] of [["Home", "Nest"], ["Studies", "Atlas"]] as const) await a.ask("team", { name, chief, colour: "coral" }); await a.ask("hire", { ...BUILDER, team: "atlas" });
 	await a.ask("nameTeam", { team: "oohki", name: "  Games\n and more " }); await until(() => p.events.some((e) => e.type === "team" && e.team.id === "oohki" && e.team.name === "Games and more")); await a.ask("nameTeam", { team: "nest", name: "" });
-	for (const bot of ["oohki", "nest", "atlas"]) assert.equal((await a.ask("dismiss", { bot })).ok, false); assert.equal((await a.ask("change", { id: "atlas", name: "Juno", does: "nothing", colour: "blue" })).ok, true); await a.close();
+	assert.equal((await a.ask("dismiss", { bot: "oohki" })).ok, false); assert.equal((await a.ask("change", { id: "atlas", name: "Juno", does: "nothing", colour: "blue" })).ok, true); await a.close();
 	const b = await app({ home: a.home }), teams = b.oohki.teams; assert.deepEqual(teams, [{ id: "oohki", name: "Games and more" }, { id: "nest", name: "" }, { id: "atlas", name: "Studies" }]); assert.deepEqual(b.oohki.faces().map((f) => [f.id, f.name, f.team]), [["oohki", "Oohki", "oohki"], ["nest", "Nest", "nest"], ["atlas", "Juno", "atlas"], ["builder", "Builder", "atlas"]]);
 	assert.equal(b.oohki.bots.list().find((x) => x.id === "atlas")!.role, b.oohki.bots.list().find((x) => x.id === "nest")!.role, "a chief stays one under another name"); assert.equal((await b.ask("dismiss", { bot: "builder" })).ok, true); await b.close();
 });
@@ -58,4 +58,13 @@ test("what was kept while there was one chief is read as its own", async () => {
 	const a = await app(), file = path.join(a.home, "oohki", "settings.json"); await a.ask("hire", BUILDER); await a.close(); const kept = JSON.parse(fs.readFileSync(file, "utf8")) as object; assert.equal("teams" in kept, false);
 	fs.writeFileSync(file, JSON.stringify({ ...kept, picks: { card: "c-1", of: { builder: null } }, cast: {} })); const b = await app({ home: a.home }); assert.deepEqual(b.oohki.teams, [{ id: "oohki", name: "" }]); assert.equal(b.oohki.who("builder").team, "oohki"); await b.ask("team", HOME);
 	assert.deepEqual((JSON.parse(fs.readFileSync(file, "utf8")) as { picks: object }).picks, { oohki: { card: "c-1", of: { builder: null } } }); await b.close();
+});
+
+test("a team that is deleted takes its Bots along; every page sees it go, and it is not there after a restart", async () => {
+	const a = await connected(does), p = await a.page(); await a.ask("team", HOME); const mine = (await a.ask("hire", { ...BUILDER, team: "nest" })).id, { ids } = await a.ask("post", { team: "nest", text: "@Builder Hello." }); await ended(p, ids[0]!); await a.ask("hire", BUILDER);
+	const card = await cardOf(p, (await a.ask("say", { bot: "nest", text: plan({ tool: "begin_goal", input: GOAL }) })).id); assert.equal((await a.ask("dismiss", { bot: "nest" })).ok, false, "a card waits"); await a.ask("answer", { bot: "nest", card: card.card!, yes: false }); await a.oohki.bots.quiet();
+	assert.equal((await a.ask("dismiss", { bot: "nest" })).ok, true); const left = () => p.events.flatMap((e) => e.type === "left" ? [e.bot] : []); await until(() => left().length === 2); assert.deepEqual(left(), [mine, "nest"], "its chief last: a page never sees a team without one");
+	assert.deepEqual([a.oohki.teams.map((x) => x.id), a.oohki.faces().map((f) => f.team)], [["oohki"], ["oohki", "oohki"]]); assert.equal((await a.ask("post", { team: "nest", text: "x" })).status, 404); assert.equal((await a.ask("say", { bot: "nest", text: "x" })).status, 404);
+	assert.deepEqual([(await a.ask("team", HOME)).id, a.oohki.teams.map((x) => x.id)], ["nest-2", ["oohki", "nest-2"]], "its name is free again, its conversation is not taken up"); assert.equal(a.oohki.bots.turns("nest-2").length, 0); assert.equal((await a.ask("dismiss", { bot: "nest-2" })).ok, true); await a.close();
+	const b = await app({ home: a.home }), { teams, bots } = (await b.page()).state(); assert.deepEqual([teams.map((x) => x.id), bots.map((x) => x.team)], [["oohki"], ["oohki", "oohki"]]); await b.close();
 });

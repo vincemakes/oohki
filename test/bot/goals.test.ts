@@ -89,7 +89,7 @@ test("a goal is not ended while a report on it lies unread", async () => {
 test("a goal begun while another is worked for has its own tasks; one begun for a Bot's task ends that when it is stopped", async () => {
 	let round = 0; const c = crew({ next: (_, step) => round++ ? step === 1 ? give("Writer", "for the second") : "ok" : begin({ title: "Second" }) }); c.bots.say("chief", plan([begin(), give("Builder", "for the first")])); await c.yes(); await until(() => c.bots.turns("chief")[1]?.state === "waiting"); await c.yes(); await c.bots.quiet();
 	assert.deepEqual([1, 2].map((g) => c.bots.team!.tasksFor(g).map((t) => t.title)), [["for the first"], ["for the second"]]); await c.bots.close();
-	const d = crew(); d.bots.say("builder", plan([give("Oohki", plan([begin({ team: [{ name: "Writer" }] }), give("Writer", plan([{ tool: "refuse", input: {} }]))]))])); await d.yes(); await d.bots.quiet(); d.bots.team!.stop(1); await d.bots.quiet(); assert.equal(d.bots.team!.task(1)!.state, "stopped"); assert.equal(d.bots.dismiss("builder"), true); await d.bots.close();
+	const d = crew(); d.bots.say("builder", plan([give("Oohki", plan([begin({ team: [{ name: "Writer" }] }), give("Writer", plan([{ tool: "refuse", input: {} }]))]))])); await d.yes(); await d.bots.quiet(); d.bots.team!.stop(1); await d.bots.quiet(); assert.equal(d.bots.team!.task(1)!.state, "stopped"); assert.equal(d.bots.dismiss("builder").length, 1); await d.bots.close();
 });
 
 test("a chief that begins a new stretch is told what is open and what has ended", async () => {

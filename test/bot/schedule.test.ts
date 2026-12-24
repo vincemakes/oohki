@@ -78,7 +78,7 @@ test("by words: another time wants a yes and keeps the rest, a pause does not, a
 });
 
 test("a Bot is told of its own schedules, and of none when it has none; one that is let go takes them along", async () => {
-	const c = one(); await agreed(c, set()); assert.doesNotMatch(c.log[0]!.system, /[Ss]chedule/); await later(c, DAY); assert.match(c.log.at(-1)!.system, /on a schedule[^\n]*\n1\. "News", every day at 09:00/); assert.equal(c.bots.dismiss("builder"), true); await later(c, 3 * DAY); assert.equal(c.bots.times.of("builder").length, 0); await c.bots.close();
+	const c = one(); await agreed(c, set()); assert.doesNotMatch(c.log[0]!.system, /[Ss]chedule/); await later(c, DAY); assert.match(c.log.at(-1)!.system, /on a schedule[^\n]*\n1\. "News", every day at 09:00/); assert.equal(c.bots.dismiss("builder").length, 1); await later(c, 3 * DAY); assert.equal(c.bots.times.of("builder").length, 0); await c.bots.close();
 });
 
 test("the person can have it done now, pause it and take it off, and the Bot is told right in its next line", async () => {

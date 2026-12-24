@@ -47,8 +47,9 @@ export function heard(bots: readonly PageBot[], e: LiveEvent): readonly PageBot[
 /** The same of the teams, */
 export function gathered(teams: readonly PageTeam[], e: LiveEvent): readonly PageTeam[] {
 	if (e.type === "team") return teams.some((x) => x.id === e.team.id) ? teams.map((x) => x.id === e.team.id ? { ...x, ...e.team } : x) : [...teams, { ...e.team, chat: { posts: [], more: false } }];
-	const now = (e.type === "state" ? e.teams : teams).map((x) => { const chat = posted(x, teams.find((y) => y.id === x.id)?.chat, e); return chat === x.chat ? x : { ...x, chat }; });
-	return e.type !== "state" && now.every((x, i) => x === teams[i]) ? teams : now;
+	// With its chief a team is gone.
+	const now = (e.type === "state" ? e.teams : teams).filter((x) => e.type !== "left" || x.id !== e.bot).map((x) => { const chat = posted(x, teams.find((y) => y.id === x.id)?.chat, e); return chat === x.chat ? x : { ...x, chat }; });
+	return e.type !== "state" && now.length === teams.length && now.every((x, i) => x === teams[i]) ? teams : now;
 }
 /** and of what is said in one. */
 function posted({ id: team, chat }: PageTeam, had: PageChat | undefined, e: LiveEvent): PageChat {

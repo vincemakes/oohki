@@ -242,7 +242,7 @@ export interface Requests {
 	"halt": To & { readonly work: number };
 	/** or show the folder it is done in. */
 	"show": To & { readonly work: number };
-	/** Let a Bot go. Not the chief, and not while it is at work. */
+	/** Let a Bot go, and with a chief its whole team. Not the first chief, and nobody while one of them is at work or in a goal that is open. */
 	"dismiss": { readonly bot: string };
 	/** End a goal and all that is done for it, */
 	"callOff": { readonly goal: number };
