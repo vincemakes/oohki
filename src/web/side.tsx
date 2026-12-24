@@ -2,9 +2,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { PageBot, PageFound } from "../app/api.ts";
 import { Icon } from "./icons.tsx";
-import { ask, type Known } from "./live.ts";
+import { ask, CHAT, type Known } from "./live.ts";
 import { brief, moodOf, news, useFace, type Mood } from "./mood.ts";
 import { plain } from "./plain.ts";
+import { lastIn, lastOf } from "./seen.ts";
+import { asksIn, lastSaid, Pair } from "./team.tsx";
 import { t } from "./texts.ts";
 
 export const Figure = ({ mood, size }: { readonly mood: Mood; readonly size: number }): ReactNode => <oohki-avatar size={size} state={useFace(mood)} />;
@@ -16,7 +18,7 @@ interface Props {
 	/** Not only the figures. */
 	readonly full: boolean;
 	readonly over: boolean;
-	readonly seen: (bot: PageBot) => boolean;
+	readonly seen: (place: string, last: number) => boolean;
 	readonly go: (bot: string, line?: number) => void;
 	readonly show: (yes: boolean) => void;
 	readonly hire: () => void;
@@ -37,10 +39,11 @@ export function Side({ known, at, full, over, seen, go, show, hire, settings }: 
 					<button className={`chief ${chief!.colour} ${chief!.id === at ? "on" : ""}`} aria-current={chief!.id === at} title={full ? undefined : chief!.name} onClick={() => go(chief!.id)}>
 						<span className="av"><Figure mood={mood} size={full ? 60 : 36} /><Icon name="star" /></span>
 						{full && <><b>{chief!.name}</b>{mood === "needsYou" ? <em className="ask">{t.needsYou}</em> : <small>{t.chief}</small>}</>}
-						{!full && (mood === "needsYou" || !seen(chief!)) && <i className="dot" />}
+						{!full && (mood === "needsYou" || !seen(chief!.id, lastOf(chief!))) && <i className="dot" />}
 					</button>
+					{others.length > 0 && <Together known={known} on={at === CHAT} full={full} seen={seen(CHAT, lastIn(known.chat))} go={go} />}
 					{full && others.length > 0 && <div className="grp"><span>{t.bots} · {others.length}</span><button aria-label={t.newBot} title={t.newBot} onClick={hire}><Icon name="plus" /></button></div>}
-					{others.map((b) => <Row key={b.id} known={known} bot={b} on={b.id === at} full={full} seen={seen(b)} go={go} />)}
+					{others.map((b) => <Row key={b.id} known={known} bot={b} on={b.id === at} full={full} seen={seen(b.id, lastOf(b))} go={go} />)}
 					{full ? !others.length && <button className="add" onClick={hire}><Icon name="plus" />{t.newBot}</button> : <button className="tool" aria-label={t.newBot} title={t.newBot} onClick={hire}><Icon name="plus" /></button>}
 				</>}
 			</div>
@@ -58,6 +61,18 @@ function Row({ known, bot, on, full, seen, go }: { readonly known: Known; readon
 		<button className={`bot ${bot.colour} ${on ? "on" : ""}`} aria-current={on} title={full ? undefined : bot.name} onClick={() => go(bot.id)}>
 			<span className="av"><Figure mood={mood} size={36} /></span>
 			{full && <><span className="what"><b>{bot.name}</b><small>{news(bot)}</small></span><span className="end">{last && <time>{brief(last.at)}</time>}{asks ? <em className="ask">{t.needsYou}</em> : !seen && <i className="dot" aria-label={t.unread} />}</span></>}
+			{!full && (asks || !seen) && <i className="dot" />}
+		</button>
+	);
+}
+
+/** Where all of them talk. */
+function Together({ known, on, full, seen, go }: { readonly known: Known; readonly on: boolean; readonly full: boolean; readonly seen: boolean; readonly go: Props["go"] }): ReactNode {
+	const { bots, chat } = known, last = chat.posts.at(-1), asks = asksIn(known);
+	return (
+		<button className={`bot ink ${on ? "on" : ""}`} aria-current={on} title={full ? undefined : t.team.title} onClick={() => go(CHAT)}>
+			<span className="av"><Pair bots={bots} size={24} /></span>
+			{full && <><span className="what"><b>{t.team.title}</b><small>{lastSaid(chat)}</small></span><span className="end">{last && <time>{brief(last.at)}</time>}{asks ? <em className="ask">{t.needsYou}</em> : !seen && <i className="dot" aria-label={t.unread} />}</span></>}
 			{!full && (asks || !seen) && <i className="dot" />}
 		</button>
 	);

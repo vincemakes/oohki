@@ -88,6 +88,14 @@ const en = {
 		reach: (name: string, host: string) => `${name} wants to reach ${host}`,
 		reachWhy: "Whatever it can read could be sent there. A yes is for this line only.",
 	},
+	/** Where the person and all their Bots talk. */
+	team: {
+		title: "Team chat", nothing: "Nothing said yet", placeholder: "Message the team", here: "In the team chat",
+		more: (chief: string) => `Name a Bot with @ and it answers here. Without a name it goes to ${chief}. The others read it when they are next asked.`,
+		toChief: (chief: string) => `Goes to ${chief}. Name others with @.`, goes: (names: readonly string[]) => `Goes to ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]}.`,
+		for: (goal: string) => `For \u201c${goal}\u201d`, waits: (name: string) => `${name} reads this after what it is at now`, open: (name: string) => `Open the conversation with ${name}`,
+		gave: (by: string, to: string, title: string) => `${by} gave ${to} a task: ${title}`, began: (by: string, title: string) => `${by} began \u201c${title}\u201d`, ended: (title: string, how: string) => `\u201c${title}\u201d: ${how}`,
+	},
 	/** What several Bots do together. */
 	goal: {
 		title: "Goals", asks: (name: string) => `${name} puts a goal to you`,

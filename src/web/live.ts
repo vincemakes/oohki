@@ -1,12 +1,13 @@
 // The page's side of the server: what it knows, and what it asks for.
-import type { Answers, LiveEvent, PageBot, PageGoal, PageModel, PageMoney, PageSource, Refusal, Requests } from "../app/api.ts";
-import { eventsOf, heard } from "./heard.ts";
+import type { Answers, LiveEvent, PageBot, PageChat, PageGoal, PageModel, PageMoney, PageSource, Refusal, Requests } from "../app/api.ts";
+import { eventsOf, heard, posted } from "./heard.ts";
 
 export interface Known {
 	/** `closed`: this page has no token, or not the right one. */
 	readonly link: "opening" | "open" | "lost" | "closed";
 	/** The chief first. */
 	readonly bots: readonly PageBot[];
+	readonly chat: PageChat;
 	readonly goals: readonly PageGoal[];
 	readonly model: PageModel | null;
 	readonly money: PageMoney;
@@ -18,6 +19,8 @@ export interface Known {
 const KEPT = "oohki-token";
 /** What stood behind the # and is not tried yet. Any page can link here with anything there, so it replaces nothing untried. */
 let offered = "";
+/** The place of the team chat. No Bot can have this for its id. */
+export const CHAT = "_chat";
 /** Whose conversation is on the screen, and which of its lines was looked for. */
 export interface Place { readonly bot: string; readonly line?: number }
 let asked: Place = { bot: "" };
@@ -58,7 +61,7 @@ async function findToken(): Promise<string> {
 	return kept && await isKnown(kept) ? kept : "";
 }
 
-let known: Known = { link: "opening", bots: [], goals: [], model: null, money: { today: 0, month: 0, limits: { day: null, month: null }, guessed: [] }, sources: [], keysLast: true, canReveal: false };
+let known: Known = { link: "opening", bots: [], chat: { posts: [], more: false }, goals: [], model: null, money: { today: 0, month: 0, limits: { day: null, month: null }, guessed: [] }, sources: [], keysLast: true, canReveal: false };
 const watchers = new Set<() => void>();
 const now = (change: Partial<Known>): void => { known = { ...known, ...change }; for (const w of watchers) w(); };
 export const look = (): Known => known;
@@ -90,16 +93,26 @@ export async function older(bot: string, before: () => void = () => {}): Promise
 	now({ bots: known.bots.map((b) => b.id === bot ? { ...b, turns: [...turns, ...b.turns], more } : b) });
 }
 
+/** The same of the team chat. */
+export async function olderPosts(before: () => void): Promise<void> {
+	const first = known.chat.posts[0];
+	if (!first) return;
+	const { posts, more } = await ask("posts", { before: first.id });
+	if (known.chat.posts[0]?.id !== first.id) return;
+	before();
+	now({ chat: { posts: [...posts, ...known.chat.posts], more } });
+}
+
 /** Load as far back as this line. */
 export async function reach(bot: string, line: number): Promise<void> {
 	for (let b = botOf(bot); b?.more && line < (b.turns[0]?.id ?? 0); b = botOf(bot)) await older(bot);
 }
 
 function hear(e: LiveEvent): void {
-	const bots = heard(known.bots, e);
-	if (e.type !== "state") { now(e.type === "model" ? { model: e.model } : e.type === "money" ? { money: e.money } : e.type === "goals" ? { goals: e.goals } : { bots }); return; }
+	const bots = heard(known.bots, e), chat = posted(known.chat, e);
+	if (e.type !== "state") { now(chat !== known.chat ? { bots, chat } : e.type === "model" ? { model: e.model } : e.type === "money" ? { money: e.money } : e.type === "goals" ? { goals: e.goals } : { bots }); return; }
 	const { type: _, ...rest } = e;
-	now({ ...rest, link: "open", bots });
+	now({ ...rest, link: "open", bots, chat });
 }
 
 /** Listens for as long as the page is open, and comes back after every break. */

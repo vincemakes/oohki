@@ -1,7 +1,8 @@
-import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, memo, useState, type ReactNode } from "react";
 import Markdown from "markdown-to-jsx/react";
-import type { PageBot, PageGoal, PageStep, PageTurn } from "../app/api.ts";
+import type { PageBot, PageGoal, PageStep, PageTurn, Problem } from "../app/api.ts";
 import { Aim, Back, Given, Goal, GoalEnd } from "./goal.tsx";
+import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
 import { ask, older, reach } from "./live.ts";
 import { when } from "./mood.ts";
@@ -14,50 +15,21 @@ import { Ended, HandOver, UnderWay } from "./work.tsx";
 const HOUR = 3_600_000;
 type Go = (bot: string, line?: number) => void;
 
-const sizeOf = (v: HTMLElement): string => `${v.clientWidth} ${v.clientHeight}`;
-
 /** It stopped at the limit of what may be spent. */
 export const isSpent = (code: string | undefined): boolean => code?.startsWith("spent_") ?? false;
 
 /** `line`: one that is looked for. `goals`: open, and this Bot leads them. */
 export function Thread({ bot, goals, line, canReveal, choose, settings, go }: { readonly bot: PageBot; readonly goals: readonly PageGoal[]; readonly go: Go; readonly line: number | undefined; readonly canReveal: boolean; readonly choose: () => void; readonly settings: () => void }): ReactNode {
-	const { id, turns, works } = bot, view = useRef<HTMLDivElement>(null), atEnd = useRef(true), before = useRef({ first: turns[0]?.id, last: turns.at(-1)?.id, height: 0 }), loading = useRef(false), size = useRef("");
-	// The end stays in view while it grows, unless the person has scrolled away from it; what is loaded above moves nothing.
-	useLayoutEffect(() => {
-		const v = view.current!, was = before.current, first = turns[0]?.id, last = turns.at(-1)?.id;
-		if (first !== undefined && was.first !== undefined && first < was.first) v.scrollTop += v.scrollHeight - was.height;
-		else if (atEnd.current || last !== was.last) v.scrollTop = v.scrollHeight;
-		before.current = { first, last, height: v.scrollHeight };
-	}, [turns, works, goals]);
-	// Also when the window or the box below changes its size. What scrolls because of that was not scrolled by the person.
-	useEffect(() => {
-		const v = view.current!, sized = new ResizeObserver(() => { size.current = sizeOf(v); if (atEnd.current) v.scrollTop = v.scrollHeight; });
-		sized.observe(v);
-		return () => sized.disconnect();
-	}, []);
-	useEffect(() => {
-		let on = line !== undefined;
-		if (on) void reach(id, line!).catch(() => {}).then(() => requestAnimationFrame(() => {
-			const there = on && document.getElementById(`line-${line}`);
-			if (there) { atEnd.current = false; there.scrollIntoView({ block: "center" }); }
-		}));
-		return () => { on = false; };
-	}, [id, line]);
-	// The height of the last change is no longer right once the window or an opened step has changed it.
-	const measure = (): void => { before.current.height = view.current!.scrollHeight; };
-	const more = async (): Promise<void> => { if (!loading.current) { loading.current = true; await older(id, measure).catch(() => {}); loading.current = false; } };
+	const { id, turns, works } = bot;
 	return (
-		<div className="thread" ref={view} onScroll={(e) => { const v = e.currentTarget; if (sizeOf(v) === size.current) atEnd.current = v.scrollHeight - v.scrollTop - v.clientHeight < 60; }}>
-			<div className="col">
-				{bot.more && <button className="btn older" onClick={() => void more()}>{t.older}</button>}
-				{turns.map((turn, i) => {
-					const last = turns[i - 1];
-					return <Fragment key={turn.id}>{(!last || turn.at - last.at > HOUR) && <div className="when">{when(turn.at)}</div>}<OneTurn turn={turn} found={turn.id === line} bot={id} name={bot.name} canReveal={canReveal} choose={choose} settings={settings} go={go} /></Fragment>;
-				})}
-				{goals.map((g) => <Goal key={`goal ${g.id}`} goal={g} halted={turns.some((x) => x.state === "failed")} canReveal={canReveal} settings={settings} go={go} />)}
-				{works.map((w) => <UnderWay key={`work ${w.id}`} bot={bot} work={w} />)}
-			</div>
-		</div>
+		<Grows first={turns[0]?.id} last={turns.at(-1)?.id} parts={[turns, works, goals]} more={bot.more} older={(before) => older(id, before)} find={line === undefined ? undefined : `line-${line}`} reach={() => reach(id, line!)}>
+			{turns.map((turn, i) => {
+				const last = turns[i - 1];
+				return <Fragment key={turn.id}>{(!last || turn.at - last.at > HOUR) && <div className="when">{when(turn.at)}</div>}<OneTurn turn={turn} found={turn.id === line} bot={id} name={bot.name} canReveal={canReveal} choose={choose} settings={settings} go={go} /></Fragment>;
+			})}
+			{goals.map((g) => <Goal key={`goal ${g.id}`} goal={g} halted={turns.some((x) => x.state === "failed")} canReveal={canReveal} settings={settings} go={go} />)}
+			{works.map((w) => <UnderWay key={`work ${w.id}`} bot={bot} work={w} />)}
+		</Grows>
 	);
 }
 
@@ -72,6 +44,7 @@ const OneTurn = memo(function OneTurn({ turn, found, bot, name, canReveal, choos
 				: turn.given ? <div id={`line-${line}`} className="told"><Given given={turn.given} found={found} /></div>
 				: turn.back ? <div id={`line-${line}`} className="told"><Back tasks={turn.back} go={go} found={found} /></div>
 				: turn.goes !== undefined ? <div id={`line-${line}`} className="sys">{t.goal.goes(plain(turn.goes))}</div> : <div id={`line-${line}`} className={found ? "me found" : "me"}>{turn.said}</div>}
+			{turn.chat && turn.news === undefined && <div className="sys mine">{t.team.here}</div>}
 			{state === "queued" && (turn.news === undefined || turn.given) && <div className="sys mine">{t.queued}<Do what={() => ask("drop", { line })}>{t.takeBack}</Do></div>}
 			{(busy || here.length > 0 || reply || problem) && (
 				<div className="oo"><oohki-avatar size={26} state={state === "working" ? "working" : state === "waiting" ? "ask" : "idle"} /><div className="stack">
@@ -79,14 +52,7 @@ const OneTurn = memo(function OneTurn({ turn, found, bot, name, canReveal, choos
 					{/* A few words may still turn out to be said on the way. */}
 					{reply && (!busy || isLong(reply)) && <Said>{reply}</Said>}
 					{state === "working" && <div className="sys busy" role="img" aria-label={t.working}><i className="dots"><b /><b /><b /></i>{turn.trying && t.trying}</div>}
-					{problem && (
-							<div className="card"><header><b>{t.problem[problem.code] ?? t.problemElse}{(!t.problem[problem.code] || SAYS_MORE.has(problem.code)) && <small>{problem.message}</small>}</b></header>
-								<footer>
-									{problem.code === "no_model" ? <button className="btn acc" onClick={choose}>{t.chooseModel}</button> : isSpent(problem.code) ? <><button className="btn acc" onClick={settings}>{t.changeLimit}</button><Do what={() => ask("retry", { bot })}>{t.tryAgain}</Do></> : <><Do acc what={() => ask("retry", { bot })}>{t.tryAgain}</Do><button className="btn" onClick={choose}>{t.chooseModel}</button></>}
-									{(turn.news === undefined || turn.given) && <Do what={() => ask("drop", { line })}>{t.takeBack}</Do>}
-								</footer>
-							</div>
-						)}
+					{problem && <Trouble problem={problem} bot={bot} line={line} own={turn.news === undefined || !!turn.given} choose={choose} settings={settings} />}
 				</div></div>
 			)}
 			{state === "stopped" && <div className="sys">{t.stopped}</div>}
@@ -119,8 +85,21 @@ export const SEEN = 12;
 /** What came of it is in the message: when a limit ends, or what the program said. */
 const SAYS_MORE = new Set(["spent_day", "spent_month", "limit", "ended", "other"]);
 
+/** Why a line could not go on, and what one can do about it. `own`: it can be taken back. */
+export function Trouble({ problem, bot, line, own, choose, settings }: { readonly problem: Problem; readonly bot: string; readonly line: number; readonly own: boolean; readonly choose: () => void; readonly settings: () => void }): ReactNode {
+	const { code, message } = problem, retry = (acc: boolean): ReactNode => <Do acc={acc} what={() => ask("retry", { bot })}>{t.tryAgain}</Do>;
+	return (
+		<div className="card"><header><b>{t.problem[code] ?? t.problemElse}{(!t.problem[code] || SAYS_MORE.has(code)) && <small>{message}</small>}</b></header>
+			<footer>
+				{code === "no_model" ? <button className="btn acc" onClick={choose}>{t.chooseModel}</button> : isSpent(code) ? <><button className="btn acc" onClick={settings}>{t.changeLimit}</button>{retry(false)}</> : <>{retry(true)}<button className="btn" onClick={choose}>{t.chooseModel}</button></>}
+				{own && <Do what={() => ask("drop", { line })}>{t.takeBack}</Do>}
+			</footer>
+		</div>
+	);
+}
+
 /** A step that belongs into the conversation. */
-function Told({ step, line, bot, name, canReveal }: { readonly step: PageStep; readonly canReveal: boolean; readonly line: number; readonly bot: string; readonly name: string }): ReactNode {
+export function Told({ step, line, bot, name, canReveal }: { readonly step: PageStep; readonly canReveal: boolean; readonly line: number; readonly bot: string; readonly name: string }): ReactNode {
 	const { tool, input, card, memory } = step, inMemory = tool === "remember" || tool === "forget";
 	if (card && step.plan) return <Aim plan={step.plan} card={card} bot={bot} name={name} />;
 	if (step.ended) return <GoalEnd end={step.ended} canReveal={canReveal} />;
