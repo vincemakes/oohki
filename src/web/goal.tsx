@@ -31,6 +31,7 @@ export function Aim({ plan, card, bot, name }: { readonly plan: PagePlan; readon
 				<h4>{g.reached}</h4><Conditions of={plan.doneWhen} />
 				<h4>{g.who}</h4><ul className="crew">{plan.team.map((b) => <li key={b.name}><oohki-avatar size={22} /><span><b>{plain(b.name)}</b>{b.fresh && <em>{g.fresh}</em>}<small>{plain(b.does) || t.doesNothing}</small></span></li>)}</ul>
 				{plan.sites.length > 0 && <><h4>{g.sites}</h4><p>{plan.sites.map(plain).join(", ")}<br /><small>{g.sitesWhy}</small></p></>}
+				{plan.repos.length > 0 && <><h4>{g.repos}</h4><ul className="conditions">{plan.repos.map((r) => <li key={r.name}><Icon name="send" /><span>{plain(r.name)}{r.isPrivate !== undefined && <small>{r.isPrivate ? g.isPrivate : g.isPublic}</small>}</span></li>)}</ul><p><small>{g.reposWhy}</small></p></>}
 			</div>
 			<footer><Do acc what={() => ask("answer", { bot, card, yes: true })}>{t.yes}</Do><Do what={() => ask("answer", { bot, card, yes: false })}>{t.no}</Do></footer>
 		</div>
