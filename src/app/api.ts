@@ -22,8 +22,8 @@ export interface PageStep extends Step {
 	/** The goal that was ended here, and how it stood. */
 	readonly ended?: PageEnd;
 }
-/** `work`: that has ended, when this is where it was told. `given`: another Bot gave this to it. `back`: what came of the tasks it gave. `goes`: the title of a goal that the person let go on here. */
-export type PageTurn = Omit<Turn, "steps"> & { readonly steps: readonly PageStep[]; readonly work?: PageWork; readonly given?: PageGiven; readonly back?: readonly PageTask[]; readonly goes?: string };
+/** `work`: that has ended, when this is where it was told. `given`: another Bot gave this to it. `back`: what came of the tasks it gave. `goes`: the title of a goal that the person let go on here. `chat`: what comes of it is seen in the team chat too. */
+export type PageTurn = Omit<Turn, "steps"> & { readonly chat?: true; readonly steps: readonly PageStep[]; readonly work?: PageWork; readonly given?: PageGiven; readonly back?: readonly PageTask[]; readonly goes?: string };
 
 /** A Bot as it is named and coloured where another speaks of it. */
 export interface PageHand { readonly bot: string; readonly name: string; readonly colour: Colour }
@@ -34,11 +34,22 @@ export interface PageTask extends PageHand { readonly id: number; readonly title
 export interface PagePlan { readonly title: string; readonly what: string; readonly doneWhen: readonly string[]; readonly most: number; readonly team: readonly { readonly name: string; readonly does: string; readonly fresh: boolean }[] }
 export interface PageEnd { readonly id: number; readonly title: string; readonly state: Goal["state"]; readonly doneWhen: readonly string[]; readonly checks: readonly Check[] }
 /** What several Bots work on. `rests`: nothing goes on for it until the person says something. `used`: tasks so far, of `most`. */
-export interface PageGoal extends Pick<Goal, "id" | "title" | "what" | "doneWhen" | "state" | "line" | "at" | "most"> { readonly rests: boolean; readonly used: number; readonly tasks: readonly PageTask[]; readonly endedAt?: number }
+export interface PageGoal extends Pick<Goal, "id" | "title" | "what" | "doneWhen" | "state" | "line" | "at" | "most"> { readonly rests: boolean; readonly used: number; /** Who is in on it, without the chief. */ readonly team: readonly string[]; readonly tasks: readonly PageTask[]; readonly endedAt?: number }
+
+/** One thing in the team chat. `to`: whom the person asked, and the line that each of them got. */
+export type PagePost = { readonly id: number; readonly at: number } & (
+	| { readonly kind: "said"; readonly text: string; readonly to: readonly (PageHand & { readonly line: number })[]; readonly goal?: string }
+	| { readonly kind: "answer"; readonly by: PageHand; readonly line: number; readonly text: string; readonly state: PageTurn["state"] }
+	| { readonly kind: "given" | "report"; readonly by: PageHand; readonly task: PageTask }
+	| { readonly kind: "begun"; readonly by: PageHand; readonly title: string }
+	| { readonly kind: "ended"; readonly end: PageEnd });
+export interface PageChat { readonly posts: readonly PagePost[]; /** There are some before these. */ readonly more: boolean }
 
 /** Work that was handed to another program. `by`: its name. `folder`: as the person would write it. */
 export interface PageWork extends Pick<Work, "id" | "title" | "ground" | "folder" | "state" | "halted" | "begun" | "ended" | "says" | "problem" | "used" | "changed"> {
 	readonly by: string;
+	/** For a line whose end is seen in the team chat. */
+	readonly chat?: true;
 	readonly branch?: string;
 	/** What to type to go on with it without Oohki. */
 	readonly byHand?: string;
@@ -83,9 +94,13 @@ export interface PageModel { readonly source: string; readonly model: string; re
 
 export type LiveEvent =
 	/** `bots`: the chief first. */
-	| { readonly type: "state"; readonly bots: readonly PageBot[]; /** Those that are open, and the last that have ended. Oldest first. */ readonly goals: readonly PageGoal[]; readonly model: PageModel | null; readonly money: PageMoney; readonly sources: readonly PageSource[]; /** Whether a key stays when Oohki ends. */ readonly keysLast: boolean; /** Whether the Bot's folder can be shown on this computer. */ readonly canReveal: boolean }
+	| { readonly type: "state"; readonly bots: readonly PageBot[]; readonly chat: PageChat; /** Those that are open, and the last that have ended. Oldest first. */ readonly goals: readonly PageGoal[]; readonly model: PageModel | null; readonly money: PageMoney; readonly sources: readonly PageSource[]; /** Whether a key stays when Oohki ends. */ readonly keysLast: boolean; /** Whether the Bot's folder can be shown on this computer. */ readonly canReveal: boolean }
 	| { readonly type: "turn"; readonly bot: string; readonly turn: PageTurn }
 	| { readonly type: "gone"; readonly id: number }
+	/** New in the team chat, or another now; */
+	| { readonly type: "post"; readonly post: PagePost }
+	/** and no longer there, because it was taken back. */
+	| { readonly type: "unpost"; readonly id: number }
 	| { readonly type: "holds"; readonly bot: string; readonly holds: PageHolds }
 	| { readonly type: "works"; readonly bot: string; readonly works: readonly PageRunning[] }
 	| { readonly type: "goals"; readonly goals: readonly PageGoal[] }
@@ -100,6 +115,10 @@ export type LiveEvent =
 interface To { readonly bot?: string }
 export interface Requests {
 	"say": To & { readonly text: string };
+	/** Say it in the team chat, to whom it names. `goal`: it is asked for that one. */
+	"post": { readonly text: string; readonly goal?: number };
+	/** Of the team chat, what was there before. */
+	"posts": { readonly before: number };
 	"answer": To & { readonly card: string; readonly yes: boolean };
 	"stop": To & { readonly line: number };
 	"drop": { readonly line: number };
@@ -145,6 +164,8 @@ export interface Requests {
 }
 export interface Answers {
 	"say": { readonly id: number };
+	"post": { readonly ids: readonly number[] };
+	"posts": PageChat;
 	"answer": { readonly ok: boolean };
 	"stop": { readonly ok: boolean };
 	"drop": { readonly ok: boolean };
@@ -172,4 +193,5 @@ export interface Answers {
 	"further": { readonly ok: boolean };
 	"showGoal": { readonly ok: boolean };
 }
+export type { Problem };
 export interface Refusal { readonly error: Problem }

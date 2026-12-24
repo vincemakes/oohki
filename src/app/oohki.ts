@@ -3,13 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
-import { Bots, MOST_FOR_GOAL, NoModelError, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type Task, type Team, type Turn } from "../bot/index.ts";
+import { Bots, MOST_FOR_GOAL, NoModelError, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type Post, type Task, type Team, type Turn } from "../bot/index.ts";
 import { claudeCode } from "../harness/claude.ts";
 import { claudeBot, MODELS, type ClaudeBot } from "../harness/claude-bot.ts";
 import { codex } from "../harness/codex.ts";
 import type { Harness } from "../harness/harness.ts";
 import { Works, type Look as Before, type Work } from "../harness/works.ts";
-import { COLOURS, type Colour, type PageBot, type PageEnd, type PageFace, type PageFound, type PageGiven, type PageGoal, type PageHand, type PageHolds, type Limits, type PageModel, type PageMoney, type PagePlan, type PageRunning, type PageSource, type PageStep, type PageTask, type PageTurn, type PageWho, type PageWork } from "./api.ts";
+import { COLOURS, type Colour, type PageBot, type PageChat, type PageEnd, type PageFace, type PageFound, type PageGiven, type PageGoal, type PageHand, type PageHolds, type Limits, type PageModel, type PageMoney, type PagePlan, type PagePost, type PageRunning, type PageSource, type PageStep, type PageTask, type PageTurn, type PageWho, type PageWork } from "./api.ts";
 import type { Keys } from "./keys.ts";
 import { CLAUDE, connection, isFree, listModels, ModelError, pageSources, placeOf } from "./models.ts";
 import { isPriced, type Price } from "./prices.ts";
@@ -211,7 +211,7 @@ export class Oohki {
 		const { id, title, ground, state, halted, begun, ended, says, problem, used, changed } = w, harness = this.#harnesses.find((h) => h.id === w.by);
 		return {
 			id, title, ground, state, begun, by: harness?.name ?? w.by, folder: this.bots.place(w.bot, w.folder).shown, ...(halted ? { halted } : {}), ...(ended === undefined ? {} : { ended }), ...(says ? { says } : {}), ...(problem ? { problem } : {}), ...(used ? { used } : {}), ...(changed ? { changed } : {}),
-			...(w.copy ? { branch: w.copy.branch } : {}), ...(harness && w.session ? { byHand: `cd '${w.place.replaceAll("'", "'\\''")}' && ${harness.byHand(w.session)}` } : {}),
+			...(w.line !== undefined && this.bots.inChat(w.line) ? { chat: true } : {}), ...(w.copy ? { branch: w.copy.branch } : {}), ...(harness && w.session ? { byHand: `cd '${w.place.replaceAll("'", "'\\''")}' && ${harness.byHand(w.session)}` } : {}),
 		};
 	}
 	running(bot: string): PageRunning[] { return this.works.of(bot).map((w) => ({ ...this.#work(w), doing: w.doing, asks: w.asks })); }
@@ -232,8 +232,8 @@ export class Oohki {
 	// ---- what they do together ---------------------------------------------------
 
 	get #team(): Team { return this.bots.team!; }
-	/** One that was let go has its id still. */
-	#hand(bot: string): PageHand { const known = this.bots.list().some((b) => b.id === bot); return known ? { bot, name: this.who(bot).name, colour: this.who(bot).colour } : { bot, name: bot, colour: "ink" }; }
+	/** Also of one that was let go. */
+	#hand(bot: string): PageHand { return { bot, name: this.bots.nameOf(bot), colour: this.#settings.looks?.[bot]?.colour ?? (bot === this.bot ? "ink" : "blue") }; }
 	/** Where a task began to be worked on. That does not change. */
 	readonly #begun = new Map<number, number>();
 	#task(t: Task, says = false): PageTask {
@@ -246,9 +246,23 @@ export class Oohki {
 	}
 	#goal(g: Goal): PageGoal {
 		const { id, title, what, doneWhen, state, line, at, most, endedAt } = g, tasks = this.#team.tasksFor(id);
-		return { id, title, what, doneWhen, state, line, at, most, ...(endedAt === null ? {} : { endedAt }), rests: this.#team.rests(g), used: tasks.length, tasks: tasks.map((t) => this.#task(t)) };
+		return { id, title, what, doneWhen, state, line, at, most, ...(endedAt === null ? {} : { endedAt }), rests: this.#team.rests(g), used: tasks.length, team: g.team, tasks: tasks.map((t) => this.#task(t)) };
 	}
 	goals(): PageGoal[] { const all = this.#team.goals(), over = all.filter((g) => g.state !== "open").slice(-ENDED); return all.filter((g) => g.state === "open" || over.includes(g)).map((g) => this.#goal(g)); }
+	/** Newest `limit` of what is in the team chat, or those before one of it. */
+	chat(limit: number, before?: number): PageChat {
+		const posts = this.bots.posts({ limit: limit + 1, before });
+		return { posts: posts.slice(-limit).flatMap((p) => this.post(p) ?? []), more: posts.length > limit };
+	}
+	/** Undefined when what was said was taken back. */
+	post({ id, at, kind, what, by }: Post): PagePost | undefined {
+		const said = kind === "said" ? this.bots.saidAt(id) : [], who = by === null ? undefined : this.#hand(by);
+		if (kind === "said") { const goal = said.flatMap((l) => l.goal ?? [])[0]; return said.length ? { id, at, kind, text: said[0]!.text, to: said.map((l) => ({ ...this.#hand(l.bot), line: l.line })), ...(goal === undefined ? {} : { goal: this.#team.goal(goal)!.title }) } : undefined; }
+		if (kind === "answer") { const turn = this.bots.turn(what)!; return { id, at, kind, by: who!, line: what, text: turn.reply, state: turn.state }; }
+		if (kind === "given" || kind === "report") return { id, at, kind, by: who!, task: this.#task(this.#team.task(what)!, kind === "report") };
+		const g = this.#team.goal(what)!;
+		return kind === "begun" ? { id, at, kind, by: who!, title: g.title } : { id, at, kind, end: { id: g.id, title: g.title, state: g.state, doneWhen: g.doneWhen, checks: g.checks ?? [] } };
+	}
 	showGoal(id: number): boolean {
 		const folder = this.#team.folder(id);
 		if (!this.reveal || !this.#team.goal(id) || !fs.existsSync(folder)) return false;
@@ -256,13 +270,13 @@ export class Oohki {
 		return true;
 	}
 	/** What a line of Oohki's was about, when it was about a task or a goal: the person sees that, and not what the Bot was told. */
-	#together(news: string): { readonly said: string; readonly given?: PageGiven; readonly back?: readonly PageTask[]; readonly goes?: string } | undefined {
+	#together(bot: string, news: string): { readonly said: string; readonly given?: PageGiven; readonly back?: readonly PageTask[]; readonly goes?: string } | undefined {
 		const [, what, first, second] = /^(task|tasks|goal) (\d+)(?: (?:on )?(\d+))?$/.exec(news) ?? [], n = Number(first);
 		if (what === "task") {
 			const t = this.#team.task(n), goal = t?.goal ? this.#team.goal(t.goal)?.title : undefined;
 			return t && { said: t.title, given: { by: this.#hand(t.by), title: t.title, task: t.task, ...(goal ? { goal } : {}) } };
 		}
-		if (what === "tasks") { const back = this.#team.tasksIn(n, Number(second) || null).map((t) => this.#task(t, true)); return { said: back.map((t) => t.title).join(", "), back }; }
+		if (what === "tasks") { const back = this.#team.tasksIn(n, Number(second) || null).filter((t) => t.by === bot).map((t) => this.#task(t, true)); return { said: back.map((t) => t.title).join(", "), back }; }
 		const goes = what === "goal" ? this.#team.goal(n)?.title : undefined;
 		return goes === undefined ? undefined : { said: goes, goes };
 	}
@@ -299,7 +313,7 @@ export class Oohki {
 	show(bot: string, turn: Turn): PageTurn {
 		const told = turn.news === undefined ? undefined : this.works.get(Number(/^work (\d+)$/.exec(turn.news)?.[1]));
 		// What the Bot is told is written for a Bot. The person sees the work itself.
-		return { ...turn, ...(told ? { said: told.title, work: this.#work(told) } : turn.news === undefined ? {} : this.#together(turn.news)), steps: turn.steps.map((step): PageStep => {
+		return { ...turn, ...(this.bots.inChat(turn.id) ? { chat: true } : {}), ...(told ? { said: told.title, work: this.#work(told) } : turn.news === undefined ? {} : this.#together(bot, turn.news)), steps: turn.steps.map((step): PageStep => {
 			const change = step.execution ? this.bots.memoryChange(step.execution) : undefined;
 			const about = step.state === "waiting" ? this.bots.fact(bot, Number(step.input["fact"] ?? step.input["replaces"]))?.quote : undefined;
 			return {
