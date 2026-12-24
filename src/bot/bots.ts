@@ -5,11 +5,13 @@ import path from "node:path";
 import { projectMessages, type Event } from "@vincemakes/kiso-core";
 import { createAgent, estimateTokens, SessionStore, type AgentDefinition, type KisoExtension } from "@vincemakes/kiso-runtime";
 import { createSessionService, type SessionService } from "@vincemakes/kiso-server";
+import { hearing, type Heard } from "./chat.ts";
 import { writeWhole } from "./files.ts";
 import type { KeptList } from "./files.ts";
 import { handTools, Reach } from "./hands.ts";
-import { Lines, type Line, type Problem, type Stretch } from "./lines.ts";
+import { Lines, type Line, type Page, type Post, type Problem, type Stretch } from "./lines.ts";
 import { Memory, showFact, type Fact } from "./memory.ts";
+import { named } from "./named.ts";
 import { clock, day, LAST_TURNS, writePrompt } from "./prompt.ts";
 import type { Passage } from "./recall.ts";
 import { Team, type TeamOptions } from "./team.ts";
@@ -91,6 +93,11 @@ const SWITCHED: Problem = { code: "switched", message: "Another model was chosen
 const MOST_REQUESTS = 40;
 /** A program tells of each of its steps in a request of its own. */
 const MOST_STEPS = 200;
+
+/** So many posts of the person's, and as many of the Bots', are looked at to tell a Bot what is new in the team chat. */
+const UNREAD = 100;
+/** What one reading of many lines has loaded so far, so that a stretch's file is read once and not once per line. */
+type Logs = Map<string, readonly Event[]>;
 
 const isId = (id: string): boolean => /^[a-z0-9][a-z0-9-]{0,39}$/.test(id);
 
@@ -216,6 +223,33 @@ export class Bots {
 		return id;
 	}
 
+	/** Say something in the team chat: to whom it names, or else to the chief. `goal`: it is asked for that one. Those of them who are
+	 *  not in on it, and all when it has ended meanwhile, are asked all the same. */
+	post(text: string, goal?: number): number[] {
+		if (!this.team) throw new Error("These Bots have no team chat.");
+		if (this.#closing) throw new Error("Oohki is closing.");
+		const line = text.replaceAll("\0", "");
+		if (!line.trim()) throw new Error("There is nothing in this line.");
+		const chief = this.team.chief, to = named(line, this.list().sort((a, b) => Number(b.id === chief) - Number(a.id === chief)));
+		const title = to.reduce((s, b) => s.replaceAll(new RegExp(`@${b.name.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}[\\s,:]*`, "gi"), ""), line).replace(/\s+/g, " ").trim() || line.trim();
+		const lines = this.#lines.say(to.length ? to.map((b) => b.id) : [chief], line, this.#now(), goal !== undefined && this.team.goal(goal)?.state === "open" ? { id: goal, chief, title: title.length > 80 ? `${title.slice(0, 79)}\u2026` : title } : undefined);
+		for (const l of lines) { this.#changed(l.id); this.#wake(l.bot); }
+		return lines.map((l) => l.id);
+	}
+	/** What is in the team chat, oldest first. */
+	posts(page?: Page): Post[] { return this.#lines.posts(page); }
+	/** The lines that one post was, and whose they are. None when all were taken back. */
+	saidAt(post: number): { readonly line: number; readonly bot: string; readonly text: string; readonly goal: number | null }[] { return this.#lines.linesAt(post).map((l) => ({ line: l.id, bot: l.bot, text: l.text, goal: l.from.goal })); }
+	/** What a line was in the team chat, if it was said there. */
+	postOf(lineId: number): Post | undefined { const n = this.#lines.get(lineId)?.post; return n == null ? undefined : this.#lines.posts({ after: n - 1, before: n + 1 })[0]; }
+	/** Whether what a line comes to is seen in the team chat: it was said there, comes of something said there, or is a task. */
+	inChat(lineId: number): boolean { const l = this.#lines.get(lineId); return !!l && (!this.#lines.isAnswer(l) || this.#lines.inChat(l)); }
+	/** Also of one that was let go: what it said is still there. */
+	nameOf(botId: string): string {
+		const there = this.#bots.get(botId), file = path.join(this.#home, "dismissed", botId, "bot.json");
+		return there?.name ?? (fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, "utf8")) as Omit<Bot, "id">).name : botId);
+	}
+
 	/** The line a Bot is on. */
 	lineOf(botId: string): number | undefined { return this.#lines.next(this.#bot(botId).id)?.id; }
 
@@ -314,7 +348,7 @@ export class Bots {
 	// ---- what the page sees ---------------------------------------------------
 
 	turns(botId: string, page: { readonly before?: number | undefined; readonly limit?: number | undefined } = {}): Turn[] {
-		const logs = new Map<string, readonly Event[]>();
+		const logs: Logs = new Map();
 		return this.#lines.of(this.#bot(botId).id, page).map((l) => this.#turn(l, logs));
 	}
 
@@ -454,7 +488,7 @@ export class Bots {
 			try {
 				const run = unfinished ? await this.#service.resume(session)
 					: outcome ? await this.#service.run(session, this.#timed(session, GO_ON), { source: "system" })
-					: await this.#service.run(session, this.#timed(session, line.text), line.news === null ? {} : { source: "system" });
+					: await this.#service.run(session, this.#timed(session, line.text, this.#fromChat(line)), line.news === null ? {} : { source: "system" });
 				this.#changed(line.id);
 				if (this.#stops.has(line.id)) await this.#service.abort(session, { force: true });
 				await run.done;
@@ -474,16 +508,47 @@ export class Bots {
 		const goesOn = last && !last.closed && this.#now() - last.lastAt <= (this.#options.pauseMs ?? 3_600_000)
 			&& day(last.at, this.#zone) === day(this.#now(), this.#zone) && last.knew === this.#known(line.bot)
 			&& estimateTokens(projectMessages(this.#service.events(last.id))) <= (this.#options.roomTokens ?? 30_000);
-		const stretch = goesOn ? last : this.#lines.newStretch(line.bot, this.#promptFor(line), this.#now());
-		return this.#lines.begin(line.id, stretch.id, this.#service.events(stretch.id).at(-1)?.seq ?? -1);
+		const stretch = goesOn ? last : this.#lines.newStretch(line.bot, this.#promptFor(line), this.#now()), hears = this.#lines.isAnswer(line) && this.#lines.inChat(line);
+		return this.#lines.begin(line.id, stretch.id, this.#service.events(stretch.id).at(-1)?.seq ?? -1, hears ? this.#lines.posts({ limit: 1 })[0]?.id ?? 0 : null);
+	}
+
+	/** What a line brings with it from the team chat: where it was said, and what else was said there meanwhile. It is made anew when
+	 *  the line is begun again, and comes out the same: a line keeps up to where it hears, and only lines that got into the log
+	 *  count as read. */
+	#fromChat(line: Line): string {
+		if (line.heard === null) return "";
+		const from = this.#lines.heardBy(line.bot, line.id), to = line.post === null ? [] : this.#lines.linesAt(line.post).filter((l) => l.bot !== line.bot).map((l) => this.nameOf(l.bot)), goal = line.from.goal === null || line.post === null ? undefined : this.team?.goal(line.from.goal);
+		const logs: Logs = new Map(), heard = (after: number, before: number): { readonly told: Heard[]; readonly more: boolean } => {
+			const some = [true, false].map((byPerson) => this.#lines.posts({ after, before, byPerson, limit: UNREAD }));
+			return { told: some.flat().sort((a, b) => a.id - b.id).flatMap((p) => this.#heard(p, line.bot, logs) ?? []), more: some.some((s) => s.length === UNREAD) };
+		};
+		const fresh = heard(from, line.heard + 1);
+		return `${[
+			line.post === null ? "(From Oohki: your answer is seen in the team chat." : `(From Oohki: they said this in the team chat${to.length ? `, to ${to.join(", ")} as well` : ""}, and your answer is seen there.${goal ? ` It is for the goal "${goal.title}". Its folder ${this.team!.folder(goal.id)} belongs to all who work on it, and you work there as in your own.` : ""}`,
+			// A stretch that has just begun knows nothing of what was read in the one before.
+			hearing(fresh.told, line.after === -1 ? heard(0, from + 1).told : [], fresh.more, this.#zone),
+		].filter(Boolean).join("\n")})`;
+	}
+	/** Undefined for what this Bot said or was told itself. */
+	#heard(post: Post, bot: string, logs: Logs): Heard | undefined {
+		const { id, at, kind, what, by } = post, who = by === null ? "the person" : this.nameOf(by), byPerson = by === null;
+		if (kind === "said") {
+			const lines = this.#lines.linesAt(id);
+			return !lines.length || lines.some((l) => l.bot === bot) ? undefined : { id, at, byPerson, who: `the person to ${lines.map((l) => this.nameOf(l.bot)).join(", ")}`, text: lines[0]!.text, line: lines[0]!.id };
+		}
+		if (kind === "answer") { const text = by === bot ? "" : this.#turn(this.#lines.get(what)!, logs).reply; return text ? { id, at, byPerson, who, text, line: what } : undefined; }
+		if (kind === "begun" || kind === "ended") { const goal = this.team!.goal(what)!; return { id, at, byPerson, who, text: `(the goal "${goal.title}" ${kind === "begun" ? "was begun" : { open: "is open", done: "was reached", missed: "ended without being reached", stopped: "was stopped" }[goal.state]})` }; }
+		const task = this.team!.task(what)!;
+		if (task.by === bot || task.bot === bot) return undefined;
+		return kind === "given" ? { id, at, byPerson, who: `${who} to ${this.nameOf(task.bot)}`, text: `(a task) ${task.title}` } : { id, at, byPerson, who: `${who} on the task "${task.title}"`, text: task.says || `(${task.state})`, line: this.team!.linesOf(task.id).at(-1)?.id };
 	}
 
 	/** The prompt says when the stretch began and stays as it is. How late it has become since then is said under the line. */
-	#timed(session: string, text: string): string | { type: "text"; text: string }[] {
-		const now = this.#now();
-		if (now - (this.#toldTime.get(session) ?? this.#lines.stretch(session)!.at) < 60_000) return text;
-		this.#toldTime.set(session, now);
-		return [{ type: "text", text }, { type: "text", text: `\n\n(From Oohki: it is ${clock(now, this.#zone)}.)` }];
+	#timed(session: string, text: string, more = ""): string | { type: "text"; text: string }[] {
+		const now = this.#now(), late = now - (this.#toldTime.get(session) ?? this.#lines.stretch(session)!.at) >= 60_000;
+		if (late) this.#toldTime.set(session, now);
+		const under = [...(more ? [more] : []), ...(late ? [`(From Oohki: it is ${clock(now, this.#zone)}.)`] : [])];
+		return under.length ? [text, ...under.map((x) => `\n\n${x}`)].map((x) => ({ type: "text", text: x })) : text;
 	}
 
 	/** All that is kept, as one text to compare. */
@@ -558,18 +623,17 @@ export class Bots {
 
 	/** Everything said before the line being answered. */
 	#passages(bot: string): Passage[] {
-		const now = this.#lines.next(bot)?.id;
-		return this.turns(bot, now === undefined ? {} : { before: now }).flatMap((t) => {
+		const now = this.#lines.next(bot)?.id, logs: Logs = new Map();
+		return [...this.#lines.posts().flatMap((p): Passage[] => { const h = this.#heard(p, bot, logs); return h ? [{ from: `team chat, ${h.who}, ${day(h.at, this.#zone)}`, text: h.text, ...(h.line === undefined ? {} : { line: h.line }) }] : []; }), ...this.turns(bot, now === undefined ? {} : { before: now }).flatMap((t) => {
 			const when = day(t.at, this.#zone);
 			return [{ from: `${t.news === undefined ? "they" : "Oohki"}, ${when}`, text: t.said, line: t.id }, ...t.steps.flatMap((s) => s.before ? [{ from: `you, ${when}`, text: s.before, line: t.id }] : []), ...(t.reply ? [{ from: `you, ${when}`, text: t.reply, line: t.id }] : [])];
-		});
+		})];
 	}
 
 	#memoryOf(bot: string): Memory { return this.#memory.get(this.#bot(bot).id)!; }
 	#reachOf(bot: string): Reach { return this.#reach.get(this.#bot(bot).id)!; }
 
-	/** `logs`: what one reading of many lines has loaded so far, so that a stretch's file is read once and not once per line. */
-	#turn(line: Line, logs = new Map<string, readonly Event[]>()): Turn {
+	#turn(line: Line, logs: Logs = new Map()): Turn {
 		const known = this.#ended.get(line.id);
 		if (known) return known;
 		if (line.session && !logs.has(line.session)) logs.set(line.session, this.#service.events(line.session));

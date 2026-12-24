@@ -1,5 +1,6 @@
 export { Bots, NoModelError, type Bot, type BotsOptions, type Connection, type Place, type Program } from "./bots.ts";
-export { AlreadyRunningError, type Check, type Goal, type Problem, type Task } from "./lines.ts";
+export { AlreadyRunningError, type Check, type Goal, type Post, type Problem, type Task } from "./lines.ts";
+export { named } from "./named.ts";
 export type { Fact } from "./memory.ts";
 export { MOST_FOR_GOAL, type Plan, type Team, type TeamOptions } from "./team.ts";
 export type { BotTool } from "./tools.ts";

@@ -6,18 +6,21 @@ import { begin, crew, give, plan, WAIT } from "./team.ts";
 const [, , home, where] = process.argv as [string, string, string, string];
 const dead = (): never => { console.log("READY"); for (;;) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1_000); };
 /** Dies right after this was written down, before anybody could say so. */
-const after: Readonly<Record<string, RegExp>> = { begun: /^INSERT INTO goal/, given: /^COMMIT/, ended: /^UPDATE task SET state/, stopped: /^COMMIT/, dropped: /^UPDATE line SET state = 'dropped'/ };
+const after: Readonly<Record<string, RegExp>> = { begun: /^INSERT INTO goal/, given: /^COMMIT/, ended: /^UPDATE task SET state/, stopped: /^COMMIT/, dropped: /^UPDATE line SET state = 'dropped'/, half: /^INSERT INTO post .*'said'/, said: /^COMMIT/, begun_line: /^UPDATE line SET state = 'working'/, answered: /^UPDATE line SET state = 'done'/ };
 /** It counts only once this is on its way. */
-const from: Readonly<Record<string, RegExp>> = { given: /^INSERT INTO task/, stopped: /^UPDATE goal SET state/ };
+const from: Readonly<Record<string, RegExp>> = { given: /^INSERT INTO task/, stopped: /^UPDATE goal SET state/, said: /^INSERT INTO post .*'said'/ };
+/** In the team chat it is the second thing said there. */
+const inChat = ["half", "said", "begun_line", "answered"].includes(where); let waits = inChat;
 if (after[where]) {
 	let armed = !from[where]; const { exec, prepare } = DatabaseSync.prototype;
-	DatabaseSync.prototype.exec = function (sql) { exec.call(this, sql); if (armed && after[where]!.test(sql)) dead(); };
+	DatabaseSync.prototype.exec = function (sql) { exec.call(this, sql); if (armed && !waits && after[where]!.test(sql)) dead(); };
 	DatabaseSync.prototype.prepare = function (sql) {
-		const s = prepare.call(this, sql); if (from[where]?.test(sql)) armed = true;
-		return !after[where]!.test(sql) ? s : new Proxy(s, { get: (of, name) => { const f = Reflect.get(of, name) as (...a: unknown[]) => unknown; return typeof f !== "function" ? f : (...a: unknown[]) => { f.apply(of, a); return dead(); }; } });
+		const s = prepare.call(this, sql); if (!waits && from[where]?.test(sql)) armed = true;
+		return !after[where]!.test(sql) ? s : new Proxy(s, { get: (of, name) => { const f = Reflect.get(of, name) as (...a: unknown[]) => unknown; return typeof f !== "function" ? f : (...a: unknown[]) => { const got = f.apply(of, a); return waits ? got : dead(); }; } });
 	};
 }
 const c = crew({ home });
+if (inChat) { c.bots.post("Not before Friday."); await c.bots.quiet(); waits = false; c.bots.post("@Builder @Writer Start."); await c.bots.quiet(); throw new Error("nobody killed it"); }
 c.bots.say("chief", plan([begin({ team: [{ name: "Builder" }, { name: "Tester", does: "tries" }] }), give("Builder", plan([], "Built.")), give("Tester", plan(["working", "stopped", "dropped"].includes(where) ? [WAIT] : [], "Tried.")), ...(where === "dropped" ? [{ tool: "refuse", input: {} }] : [])]));
 await c.yes();
 setInterval(() => {}, 1_000);
