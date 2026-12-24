@@ -19,7 +19,8 @@ full.
    its parent. It is looked at every five seconds while a Bot is at work.
 3. **Over it the largest command is ended**, and then the next, until it fits. A program that a Bot runs on, or has
    handed work to, comes last, because that breaks off a line. The line then says why and is kept.
-4. **From four fifths on no further Bot begins** while another is at work. It waits its turn.
+4. **From four fifths on no further Bot begins** while another is at work. It waits its turn. One that only waits for a
+   card is not at work: that can last for days. When it is answered it goes on, also beside another.
 5. **What a program leaves behind is ended after it.** Of Oohki's own commands that was so already.
 6. **Disk is what is in Oohki's folder.** Over the limit, or with less than 5 GB left on the disk, every command is
    ended for as long as that folder still grows. Which of them writes cannot be seen from outside. Who deletes is left
