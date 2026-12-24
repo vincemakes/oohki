@@ -22,18 +22,17 @@ interface Props {
 	readonly over: boolean;
 	readonly seen: (place: string, last: number) => boolean;
 	readonly go: (bot: string, line?: number) => void;
-	readonly show: (yes: boolean) => void;
+	readonly hide: () => void;
 	readonly hire: () => void;
 	readonly settings: () => void;
 }
 
-export function Side({ known, at, full, over, seen, go, show, hire, settings }: Props): ReactNode {
-	const [wanted, setWanted] = useState(""), [chief, ...others] = known.bots, looking = full && wanted.trim() !== "", mood = moodOf(known, chief!), toggle = full ? t.hideSide : t.showSide;
+export function Side({ known, at, full, over, seen, go, hide, hire, settings }: Props): ReactNode {
+	const [wanted, setWanted] = useState(""), [chief, ...others] = known.bots, looking = full && wanted.trim() !== "", mood = moodOf(known, chief!);
 	return (
 		<aside className={`side ${full ? over ? "over" : "" : "slim"}`} aria-label={t.bots}>
 			<div className="band">
-				<button className="tool" aria-label={toggle} title={toggle} onClick={() => show(!full)}><Icon name="column" /></button>
-				{full && <button className="tool" aria-label={t.newBot} title={t.newBot} onClick={hire}><Icon name="plus" /></button>}
+				{full && <><button className="tool" aria-label={t.hideSide} title={t.hideSide} onClick={hide}><Icon name="column" /></button><button className="tool" aria-label={t.newBot} title={t.newBot} onClick={hire}><Icon name="plus" /></button></>}
 			</div>
 			{full && <label className="search"><Icon name="back" /><input type="search" value={wanted} placeholder={t.search} aria-label={t.search} onChange={(e) => setWanted(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && wanted) { e.stopPropagation(); setWanted(""); } }} /></label>}
 			<div className="list">

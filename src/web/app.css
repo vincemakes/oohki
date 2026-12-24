@@ -43,14 +43,14 @@ oohki-avatar { --body:var(--pc); --eyes:var(--pe); flex:none; }
 .add { margin:2px 6px; height:38px; flex:none; display:flex; align-items:center; justify-content:center; gap:7px; border:1.5px dashed var(--line); border-radius:12px; background:none; color:var(--mute); font-size:13px; } .add:hover { color:var(--ink); border-color:var(--mute); } .add .icon { width:14px; height:14px; }
 .none { padding:14px 10px; font-size:13px; color:var(--mute); }
 .side footer { display:flex; align-items:center; gap:10px; padding:11px 14px 13px 18px; border-top:1px solid var(--line); } .side footer span { flex:1; min-width:0; font-size:12px; color:var(--mute); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.side.slim { width:72px; } .framed .side.slim { width:92px; } .slim .band { justify-content:center; } .framed .slim .band { height:98px; padding-top:44px; }
+.side.slim { width:72px; } .framed .side.slim { width:92px; } .slim .band { height:14px; } .framed .slim .band { height:60px; }
 .slim .list { align-items:center; gap:6px; } .slim .chief, .slim .bot { width:56px; min-height:50px; margin:0; padding:7px 0; justify-content:center; } .slim .chief .av .icon { right:-6px; width:11px; height:11px; } .slim .dot { position:absolute; top:5px; right:5px; width:10px; height:10px; border:2px solid var(--side); box-sizing:content-box; width:7px; height:7px; }
 .slim footer { justify-content:center; padding:11px 0 13px; }
 
 /* the conversation */
 .main { flex:1; min-width:0; display:flex; flex-direction:column; position:relative; }
 .main > .band { position:absolute; inset:0 0 auto; z-index:1; justify-content:flex-end; background:linear-gradient(var(--bg) 70%, transparent); }
-.pill { position:absolute; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:8px; height:38px; padding:0 14px 0 9px; border-radius:999px; border:1px solid var(--line); background:var(--card); max-width:calc(100% - 112px); white-space:nowrap; } .pill:hover { border-color:var(--mute); }
+.unfold { margin:0 auto 0 -8px; } .pill { position:absolute; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:8px; height:38px; padding:0 14px 0 9px; border-radius:999px; border:1px solid var(--line); background:var(--card); max-width:calc(100% - 112px); white-space:nowrap; } .pill:hover { border-color:var(--mute); }
 /* The name is whole for as long as there is room for it: what stands beside it gives way first. */
 .pill b { font-size:14.5px; overflow:hidden; text-overflow:ellipsis; flex:none; max-width:calc(100% - 90px); } .pill .stat { min-width:48px; }
 .stat { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:var(--mute); min-width:0; max-width:100%; } .stat > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .stat i { flex:none; width:7px; height:7px; border-radius:50%; background:var(--pc); } .stat.needsYou { color:var(--ink); } .stat.working i, .stat.needsYou i { animation:pulse 1.6s infinite; } .stat.away i, .stat.noModel i { background:none; box-shadow:inset 0 0 0 1.5px var(--mute); }
