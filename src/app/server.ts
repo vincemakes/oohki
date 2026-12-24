@@ -86,6 +86,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			for (const l of live) l.spent();
 			return { ok: true };
 		},
+		web: async ({ on }) => { const done = oohki.openWeb(sure(on)); for (const l of live) l.send({ type: "web", web: oohki.web }); await done; return { ok: true }; },
 		room: ({ memory, disk }) => { oohki.allow({ memory: gigabytes(memory), disk: gigabytes(disk) }); return { ok: true }; },
 		addService: ({ name, address, key, command, secrets }) => oohki.services.add({ name: text(name), address: maybe(address), key: maybe(key), command: maybe(command), secrets: maybe(secrets) }),
 		signIn: async ({ id }) => ({ ok: await oohki.services.signIn(text(id)) }),
@@ -141,7 +142,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			const goals = oohki.goals();
 			this.#goals = JSON.stringify(goals);
 			this.#posted = bots.posts({ limit: 1 })[0]?.id ?? 0;
-			this.send({ type: "state", bots: all, chat: oohki.chat(PAGE), goals, model: oohki.model, money: oohki.money, room: oohki.room.page, services: oohki.services.page, skills: oohki.skills.page, sources: oohki.sources, keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined });
+			this.send({ type: "state", bots: all, chat: oohki.chat(PAGE), goals, model: oohki.model, money: oohki.money, room: oohki.room.page, web: oohki.web, services: oohki.services.page, skills: oohki.skills.page, sources: oohki.sources, keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined });
 		}
 		/** Said again only when it is not what was said last. */
 		holds(bot: string): void {

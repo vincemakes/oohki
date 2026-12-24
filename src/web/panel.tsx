@@ -39,7 +39,7 @@ export function Panel({ known, bot, mood, over, go, choose, hide }: { readonly k
 				{(Object.keys(TABS) as Tab[]).map((k) => <button key={k} role="tab" aria-selected={k === tab} aria-label={t.tabs[k]} title={t.tabs[k]} onClick={() => setTab(k)}><Icon name={TABS[k]} />{k === "access" && asking.length + stuck.length > 0 && <em>{asking.length + stuck.length}</em>}</button>)}
 			</div>
 			<div className="inside" role="tabpanel" aria-label={t.tabs[tab]}>
-				{tab === "work" ? <Work known={known} bot={bot} chief={chief} go={go} /> : tab === "access" ? <Access bot={bot} asking={asking} stuck={stuck} go={go} /> : tab === "memory" ? <Memory bot={bot} /> : <Look known={known} bot={bot} chief={chief} choose={choose} />}
+				{tab === "work" ? <Work known={known} bot={bot} chief={chief} go={go} /> : tab === "access" ? <Access web={known.web} bot={bot} asking={asking} stuck={stuck} go={go} /> : tab === "memory" ? <Memory bot={bot} /> : <Look known={known} bot={bot} chief={chief} choose={choose} />}
 			</div>
 		</aside>
 	);
@@ -77,7 +77,7 @@ function Work({ known, bot, chief, go }: { readonly known: Known; readonly bot: 
 	);
 }
 
-function Access({ bot, asking, stuck, go }: { readonly bot: PageBot; readonly asking: readonly PageTurn[]; readonly stuck: readonly PageWork[]; readonly go: Go }): ReactNode {
+function Access({ web, bot, asking, stuck, go }: { readonly web: boolean; readonly bot: PageBot; readonly asking: readonly PageTurn[]; readonly stuck: readonly PageWork[]; readonly go: Go }): ReactNode {
 	const { open, sites } = bot.holds;
 	const row = (icon: IconName, name: string, more: string, close: () => Promise<unknown>): ReactNode => <div key={name} className="item"><span className="ic"><Icon name={icon} /></span><span className="what"><b title={name}>{plain(name)}</b><small>{more}</small></span><button className="btn" aria-label={t.closeIt(name)} onClick={() => void close().catch(() => {})}>{t.close}</button></div>;
 	return (
@@ -86,7 +86,7 @@ function Access({ bot, asking, stuck, go }: { readonly bot: PageBot; readonly as
 			<Head>{t.opened}</Head>
 			{open.map((folder) => row("folder", folder, t.openedMore, () => ask("close", { bot: bot.id, folder })))}
 			<p>{open.length ? t.openedHow : t.openedNone}</p>
-			{sites.length > 0 && <><Head>{t.sites}</Head>{sites.map((site) => row("web", site, t.sitesMore, () => ask("close", { bot: bot.id, site })))}<p>{t.sitesHow}</p></>}
+			{web ? <><Head>{t.sites}</Head><p>{t.sitesAll}</p></> : sites.length > 0 && <><Head>{t.sites}</Head>{sites.map((site) => row("web", site, t.sitesMore, () => ask("close", { bot: bot.id, site })))}<p>{t.sitesHow}</p></>}
 		</>
 	);
 }

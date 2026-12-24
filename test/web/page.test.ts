@@ -165,6 +165,13 @@ test("the figure stands at the first line of a long answer, not at its foot nor 
 	await a.ask("hire", { name: "Reader", does: "", colour: "blue" }); await a.ask("post", { text: "short, please" }); await page.getByRole("button", { name: /Team chat/ }).first().click(); await page.locator(".by").waitFor(); const by = await line(".by"); assert.ok(by > 2 && by < 18, `${by} px below the top of the name`); await end();
 });
 
+test("one yes to any site ends the cards for sites, and only those; it is seen where it may what, and the settings take it back", async () => {
+	const calls = [{ tool: "read_page", input: { url: "http://ferry.example/a", why: "x" } }, { tool: "read_page", input: { url: "http://train.example/b", why: "x" } }, { tool: "remember", input: { quote: "Go on.", note: "n" } }]; let n = 0;
+	const { page, a, say, end } = await set(() => calls[n++] ?? "There.", { app: { hosts: { "ferry.example": "127.0.0.1:9", "train.example": "127.0.0.1:9" } } }), card = page.locator(".card"), any = page.getByRole("button", { name: "Yes, to any site" }); await page.setViewportSize({ width: 1300, height: 800 }); await say("Go on.");
+	await card.getByText(/for all your Bots, until you change it in Settings/).waitFor(); await any.click(); await card.getByText("Oohki wants to keep this").waitFor(); assert.equal(await any.count(), 0); await page.getByRole("tab", { name: "What it may do" }).click(); await page.getByText("Any public site. You can change that in Settings.").waitFor(); await card.getByRole("button", { name: "Yes", exact: true }).click(); await page.locator(".thread").getByText("There.").waitFor();
+	await page.getByRole("button", { name: "Settings" }).click(); const it = page.getByRole("switch", { name: "Any website without asking" }); assert.equal(await it.getAttribute("aria-checked"), "true"); await it.click(); await until(() => !a.oohki.web); await page.getByRole("button", { name: "Done" }).click(); await page.getByText("Any public site.").waitFor({ state: "detached" }); await end();
+});
+
 test("whoever scrolls up a little while it writes stays there, and is not thrown to the end by what others bring; what they say themselves is in view", async () => {
 	const model = http.createServer(async (req, res) => {
 		for await (const _ of req); if (req.url!.endsWith("/models")) { res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ data: [{ id: "small" }] })); return; }

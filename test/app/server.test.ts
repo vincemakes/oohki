@@ -131,6 +131,13 @@ test("a step names its file as the person would; an opened folder can be closed 
 	assert.equal((await a.ask("files", {})).ok, true); assert.deepEqual(shown, [a.oohki.bots.filesOf("oohki")]); await a.close();
 });
 
+test("one yes to any site is for all Bots: what waits for one goes on, every page is told, and it holds after a restart", async () => {
+	const keys = new KeysUntilExit(), read = (m: { role: string; content: unknown }[]) => lastIsResult(m) ? "Read." : { tool: "read_page", input: { url: "http://127.0.0.1.example/x", why: "x" } }, a = await connected(read, { keys, hosts: { "127.0.0.1.example": "127.0.0.1:9" } }), p = await a.page(); assert.equal(p.state().web, false);
+	const { id: bot } = await a.ask("hire", { name: "Reader", does: "", colour: "blue" }), one = await a.ask("say", { text: "go" }), two = await a.ask("say", { bot, text: "go" }); for (const { id } of [one, two]) await until(() => p.turns.get(id)?.steps.some((s) => s.card));
+	assert.equal((await a.ask("web", { on: "yes" as never })).status, 400); assert.equal((await a.ask("web", { on: true })).ok, true); for (const { id } of [one, two]) assert.equal((await ended(p, id)).reply, "Read."); assert.ok(p.events.some((e) => e.type === "web" && e.web)); await a.served.close(); await a.oohki.bots.close();
+	const b = await app({ home: a.home, keys }), again = await b.page(); assert.equal(again.state().web, true); await b.ask("web", { on: false }); await until(() => again.events.some((e) => e.type === "web" && !e.web)); assert.equal(b.oohki.web, false); await b.close(); a.service.close();
+});
+
 test("several Bots: each has its own conversation, memory and folder, and one that is let go is put aside and not deleted", async () => {
 	const a = await connected((m) => lastIsResult(m) ? "ok" : lastSaid(m).startsWith("Keep") ? { tool: "remember", input: { quote: lastSaid(m) } } : `I heard: ${lastSaid(m)}`), p = await a.page(), bots = () => a.oohki.faces().map((b) => b.id);
 	assert.deepEqual(p.state().bots.map(({ id, name, colour }) => [id, name, colour]), [["oohki", "Oohki", "ink"]]);
