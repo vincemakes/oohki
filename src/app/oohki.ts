@@ -44,6 +44,8 @@ export class NotABotError extends Error {}
 
 /** So many goals that have ended are shown beside the open ones. */
 const ENDED = 8;
+/** Of so many steps it is known where they were. */
+const WERE = 20_000;
 /** So many of the things that were made are listed. */
 const MADE = 200;
 /** Whose things: those made for a goal, or a Bot's. */
@@ -505,6 +507,17 @@ export class Oohki {
 		return g?.checks ? { ended: this.#end(g) } : {};
 	}
 
+	/** Where a step that has ended was. To find that out the disk is asked, and a line that goes on for hours is shown at every word. */
+	readonly #were = new Map<string, Partial<PageStep>>();
+	#placed(bot: string, line: number, step: Turn["steps"][number]): Partial<PageStep> {
+		if (!(PLACED.has(step.tool) || step.tool === "run") || step.state === "running" || step.state === "waiting") return this.#places(bot, step);
+		const key = `${line} ${step.id}`, known = this.#were.get(key);
+		if (known) return known;
+		const at = this.#places(bot, step);
+		if (this.#were.size >= WERE) this.#were.delete(this.#were.keys().next().value!);
+		this.#were.set(key, at);
+		return at;
+	}
 	/** What a step would touch, in the person's words for it. */
 	#places(bot: string, { tool, input, state }: Turn["steps"][number]): Partial<PageStep> {
 		if (tool === "read_page" && typeof input["url"] === "string") {
@@ -542,10 +555,10 @@ export class Oohki {
 		// What the Bot is told is written for a Bot. The person sees the work itself.
 		const { meanwhile, readIn: _, ...rest } = turn;
 		return { ...rest, ...(meanwhile ? { meanwhile: meanwhile.map((m) => ({ ...m, ...(this.bots.inChat(m.line) ? { chat: true } : {}) })) } : {}), ...(this.bots.inChat(turn.id) ? { chat: true } : {}), ...this.#named(bot, [turn.reply, ...turn.steps.map((s) => s.before ?? "")].join("\n"), this.#goalOf(turn.news)), ...(told ? { said: told.title, work: this.#work(told) } : turn.news === undefined ? {} : this.#timed(turn) ?? this.#together(bot, turn.news, turn)), steps: turn.steps.map((step): PageStep => {
-			const change = step.execution ? this.bots.memoryChange(step.execution) : undefined;
+			const change = step.execution && (step.tool === "remember" || step.tool === "forget") ? this.bots.memoryChange(step.execution) : undefined;
 			const about = step.state === "waiting" ? this.bots.fact(bot, Number(step.input["fact"] ?? step.input["replaces"]))?.quote : undefined;
 			return {
-				...step, ...(about ? { concerns: about } : {}), ...this.#places(bot, step), ...this.#aim(bot, step),
+				...step, ...(about ? { concerns: about } : {}), ...this.#placed(bot, turn.id, step), ...this.#aim(bot, step),
 				...(change && step.state === "done" ? { memory: { undone: change.undone, undoable: change.undoable, ...(change.added ? { added: change.added.quote + (change.added.note ? ` (${change.added.note})` : "") } : {}), ...(change.removed ? { removed: change.removed.quote } : {}) } } : {}),
 			};
 		}) };

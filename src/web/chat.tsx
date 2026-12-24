@@ -120,7 +120,7 @@ export function Trouble({ problem, bot, line, own, choose, settings }: { readonl
 /** Beside a yes for one site: for all of them, so that nobody is asked again and again. */
 export const AnySite = (): ReactNode => <Do what={() => ask("web", { on: true })}>{t.asks.anySite}</Do>;
 /** A step that belongs into the conversation. */
-export function Told({ step, line, bot, name, canReveal }: { readonly step: PageStep; readonly canReveal: boolean; readonly line: number; readonly bot: string; readonly name: string }): ReactNode {
+export const Told = memo(function Told({ step, line, bot, name, canReveal }: { readonly step: PageStep; readonly canReveal: boolean; readonly line: number; readonly bot: string; readonly name: string }): ReactNode {
 	const { tool, input, card, memory } = step, inMemory = tool === "remember" || tool === "forget";
 	if (card && step.sets) return <Timed step={step} card={card} bot={bot} name={name} />;
 	if (card && step.plan) return <Aim plan={step.plan} card={card} bot={bot} name={name} />;
@@ -160,4 +160,4 @@ export function Told({ step, line, bot, name, canReveal }: { readonly step: Page
 		);
 	}
 	return <OneStep step={step} />;
-}
+});

@@ -59,6 +59,13 @@ test("a card is there after a reload and after a restart; a yes counts once", as
 	await b.close(); a.service.close();
 });
 
+test("of a line with steps only what is another now is sent again, and every page has all of it", async () => {
+	let n = 0; const said = "Book the small hotel.", a = await connected(() => ++n < 5 ? { tool: "write_file", input: { path: `n${n}.txt`, content: "word ".repeat(400) } } : n === 5 ? { tool: "remember", input: { quote: said, note: "the one by the lake" } } : "Done."), first = await a.page(), { id } = await a.ask("say", { text: said });
+	const card = await until(() => first.turns.get(id)?.steps.find((s) => s.card)?.card), late = await a.page(); await a.ask("answer", { card, yes: true }); const all = JSON.parse(JSON.stringify(a.oohki.show("oohki", (await ended(first, id), a.oohki.bots.turn(id)!)).steps)) as unknown[]; await ended(late, id);
+	for (const p of [first, late]) assert.deepEqual(p.turns.get(id)!.steps, all); assert.equal(all.length, 5);
+	const last = first.events.findLast((e) => e.type === "turn" && e.turn.id === id); assert.ok(last?.type === "turn"); assert.deepEqual(last.turn.steps.slice(0, 4), first.turns.get(id)!.steps.slice(0, 4).map((s) => s.id)); await a.close();
+});
+
 test("stop, take back, and undo of what was kept, all seen on the page", async () => {
 	const said = "I never fly at night.";
 	const a = await connected((m) => lastSaid(m) === said ? lastIsResult(m) ? "ok" : { tool: "remember", input: { quote: said } } : lastSaid(m) === "wait" ? { tool: "remember", input: { quote: "wait", note: "ask me" } } : "ok"), p = await a.page();
