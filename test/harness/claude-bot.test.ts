@@ -15,7 +15,7 @@ test("it runs as it is: its own tools and sign-in, the role in a file, none of t
 	assert.match(first!.role!, /You are Nest\. You plan trips\./); assert.ok(!args.join(" ").includes("plan trips"), "seen by everybody on this computer"); assert.ok(!fs.existsSync(after("--append-system-prompt-file")));
 	assert.equal(after("--setting-sources"), ""); assert.equal(after("--allowedTools"), "mcp__oohki"); assert.ok(!args.includes("--model")); assert.ok(!args.some((a) => /skip-permissions|bypass/.test(a))); assert.equal(second!.args[second!.args.indexOf("--resume") + 1], after("--session-id"));
 	const s = JSON.parse(after("--settings")); assert.equal(s.sandbox.enabled, true); assert.equal(s.sandbox.failIfUnavailable, true); for (const p of [b.person, b.home]) assert.ok(s.sandbox.filesystem.denyRead.includes(p)); assert.ok(s.sandbox.filesystem.allowRead.includes(b.bots.filesOf("nest")));
-	const offered = b.stand.all("offered")[0].map((t: { name: string }) => t.name); assert.deepEqual(offered.sort(), ["forget", "open_folder", "recall", "remember"]); assert.ok(!after("--disallowedTools").includes("WebFetch")); await b.close();
+	const offered = b.stand.all("offered")[0].map((t: { name: string }) => t.name); assert.deepEqual(offered.sort(), ["forget", "open_folder", "recall", "remember", "schedule"]); assert.ok(!after("--disallowedTools").includes("WebFetch")); await b.close();
 });
 
 test("no key of Oohki's environment goes along", async () => {

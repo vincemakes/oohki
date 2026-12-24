@@ -61,6 +61,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		forget: ({ bot, fact }) => remembers(to(bot), (who) => bots.forget(who, number(fact))),
 		restore: ({ bot, fact }) => remembers(to(bot), (who) => bots.restore(who, number(fact))),
 		close: ({ bot, line, folder, site }) => { const who = to(bot), ok = site === undefined ? bots.closeFolder(who, text(folder)) : bots.closeSite(who, text(site)); for (const l of live) { if (line !== undefined) l.changed(number(line)); l.holds(who); } return { ok }; },
+		time: ({ bot, id, what }) => { const does = text(what); if (does !== "run" && does !== "on" && does !== "pause" && does !== "remove") throw new Refused(400, "bad_request", "no such thing to do"); return remembers(to(bot), (who) => bots.times.do(who, number(id), does)); },
 		files: ({ bot }) => { oohki.reveal?.(bots.filesOf(to(bot))); return { ok: oohki.reveal !== undefined }; },
 		models: async ({ source, address, key }) => ({ models: await oohki.models(text(source), maybe(address), maybe(key)) }),
 		connect: async ({ bot, source, address, key, model }) => {
@@ -159,7 +160,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 				if (bot === undefined || !isBot(bot)) continue;
 				const found = bots.turn(id), turn = found && oohki.show(bot, found);
 				if (turn ? this.#noteMemory(turn) : this.#memory.delete(id)) memory.add(bot);
-				if (turn?.steps.some((s) => s.agreed)) holds.add(bot);
+				if (!turn || turn.timed || turn.steps.some((s) => s.agreed || s.tool === "schedule")) holds.add(bot);
 				this.send(turn ? { type: "turn", bot, turn } : { type: "gone", id });
 				// It was said to several, and one of them need not do it any more; or to nobody now.
 				const said = turn ? undefined : bots.postOf(id), post = said && oohki.post(said);

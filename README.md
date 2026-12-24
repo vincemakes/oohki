@@ -8,8 +8,8 @@ sleeps; when it starts again, it catches up and continues.
 
 > Status: early. A chief and as many Bots beside it as you want, each with its own conversation, memory and folder; a
 > window to talk to them; and hands: files, commands, web pages, and your own Claude Code or Codex for longer work.
-> They can work on a goal of yours together. They search the web only when they run on Claude Code, and there is no
-> schedule. It has not been used with a real model for long.
+> They can work on a goal of yours together, and do things at a set time. They search the web only when they run on
+> Claude Code. It has not been used with a real model for long.
 
 ## Try it
 
@@ -54,6 +54,11 @@ your yes otherwise still does. Several Bots use more of your model or your plan 
 With several Bots there is a team chat. What you say there goes to the Bots you name with @, or to the chief, and only they
 answer. You see there what they give each other, what came of it, and what waits for your yes. A Bot reads what was said
 meanwhile when you next name it, so following along costs nothing. What you say to a Bot alone stays between you two.
+
+Tell a Bot what it should do every morning, on some days of the week, or once on a date. It shows you what it will do and
+when, and after your yes it does that by itself, while your computer is awake and Oohki is open. What it sleeps through it
+makes up for once. If you want to hear from it only when there is something new, say so. Beside the conversation you see
+when each is next and what came of it, and can run it now, pause it or remove it.
 
 Models with a key cost money. In the settings you say how much may be spent in a day and in a month, for all Bots together;
 at first that is $5 and $50. Oohki looks at it before every request, and at the limit your line waits until you allow more.

@@ -13,6 +13,7 @@ import { wants } from "./said.ts";
 import { Figure } from "./side.tsx";
 import { Steps } from "./steps.tsx";
 import { t } from "./texts.ts";
+import { Times } from "./times.tsx";
 
 type Go = (bot: string, line?: number) => void;
 type Fact = PageHolds["kept"][number];
@@ -60,6 +61,7 @@ function Work({ known, bot, chief, go }: { readonly known: Known; readonly bot: 
 		<>
 			{chief && known.goals.length > 0 && <><Head end={known.goals.length}>{t.goal.title}</Head>{known.goals.toReversed().map((g) => <Item key={g.id} icon={<Icon name={g.state === "open" ? "aim" : g.state === "done" ? "check" : "stopped"} />} title={plain(g.title)} more={g.state === "open" ? standing(g, bot.turns.some((x) => x.state === "failed")) : `${standing(g)} \u00b7 ${when(g.endedAt!)}`} does={() => go(bot.id, g.line)} />)}</>}
 			{bot.works.length > 0 && <><Head end={bot.works.length}>{t.work.running}</Head>{bot.works.map((w) => <Item key={w.id} icon={<Icon name={w.asks.length ? "hand" : "give"} />} title={plain(w.title)} more={`${w.by} · ${w.asks.length ? t.work.waits : t.work.doing[w.doing.kind](plain(w.doing.what))}`} />)}</>}
+			<Times bot={bot} go={go} />
 			<Head>{t.lately}</Head>
 			{lines.length ? lines.map((x) => <Fragment key={x.id}>
 				<Item icon={<Icon name={x.problem?.code === "no_model" ? "clock" : STATE[x.state]} />} title={plain(x.said)} more={standsAt(x)} open={x.steps.length ? x.id === open : undefined} does={() => { setChosen(x.id === open && x.steps.length ? 0 : x.id); go(bot.id, x.id); }} />

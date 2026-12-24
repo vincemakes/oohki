@@ -6,7 +6,7 @@ import path from "node:path";
 import { defineTool, type ToolContext, type ToolResult } from "@vincemakes/kiso-core";
 import type { Bot } from "./bots.ts";
 import { within, type Shared } from "./hands.ts";
-import type { Check, From, Goal, Line, Lines, Task } from "./lines.ts";
+import { isLive, type Check, type From, type Goal, type Line, type Lines, type Task } from "./lines.ts";
 import type { BotTool } from "./tools.ts";
 import { inStretch, type Turn } from "./turns.ts";
 
@@ -58,7 +58,6 @@ const string = (description: string) => ({ type: "string", description });
 const number = (description: string) => ({ type: "integer", description });
 const one = (text: unknown, most: number): string => String(text ?? "").replace(/\s+/g, " ").trim().slice(0, most);
 const short = (text: string, most: number): string => text.length > most ? `${text.slice(0, most)}\u2026` : text;
-const isLive = (l: Line): boolean => l.state === "queued" || l.state === "working" || l.state === "failed";
 const ENDED: Readonly<Record<Exclude<Task["state"], "open">, string>> = { done: "is done", stopped: "was stopped by the person", limit: "ended before it was finished" };
 const REACHED: Readonly<Record<Goal["state"], string>> = { open: "is open", done: "was reached", missed: "ended without being reached", stopped: "was stopped by the person" };
 

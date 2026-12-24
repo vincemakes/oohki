@@ -1,4 +1,4 @@
-# 0010 — The team chat points at what was done
+# 0011 — The team chat points at what was done
 
 - Status: **Proposed** (only the owner marks an ADR accepted)
 - Date: 2026-12-24

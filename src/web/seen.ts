@@ -5,8 +5,8 @@ import type { PageBot, PageChat } from "../app/api.ts";
 const KEPT = "oohki-seen";
 let seen = JSON.parse(localStorage.getItem(KEPT) ?? "{}") as Readonly<Record<string, number>>;
 const watchers = new Set<() => void>();
-/** The last that a Bot has ended. What is seen in the team chat is news there and not here as well. */
-export const lastOf = ({ turns }: PageBot): number => turns.findLast((x) => !x.chat && x.state !== "queued" && x.state !== "working" && x.state !== "waiting")?.id ?? 0;
+/** The last that a Bot has ended. What is seen in the team chat is news there and not here as well, and that there was nothing to tell needs nobody to look. */
+export const lastOf = ({ turns }: PageBot): number => turns.findLast((x) => !x.chat && x.state !== "queued" && x.state !== "working" && x.state !== "waiting" && !x.timed?.quiet)?.id ?? 0;
 /** The last that somebody else has put into the chat. */
 export const lastIn = ({ posts }: PageChat): number => posts.findLast((p) => p.kind !== "said")?.id ?? 0;
 

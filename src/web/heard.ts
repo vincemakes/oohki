@@ -30,7 +30,7 @@ export function heard(bots: readonly PageBot[], e: LiveEvent): readonly PageBot[
 		case "holds": return change(e.bot, () => ({ holds: e.holds }));
 		case "works": return change(e.bot, () => ({ works: e.works }));
 		case "bot": {
-			const [chief, ...others] = bots.some((b) => b.id === e.bot.id) ? change(e.bot.id, () => e.bot) : [...bots, { ...e.bot, holds: { kept: [], open: [], sites: [] }, turns: [], more: false, works: [] }];
+			const [chief, ...others] = bots.some((b) => b.id === e.bot.id) ? change(e.bot.id, () => e.bot) : [...bots, { ...e.bot, holds: { kept: [], open: [], sites: [], times: [] }, turns: [], more: false, works: [] }];
 			return [chief!, ...others.sort((a, b) => a.name.localeCompare(b.name))];
 		}
 		case "left": return bots.filter((b) => b.id !== e.bot);
