@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { PageStep, PageTurn } from "../../src/app/api.ts";
-import { doing, isLong, isTold, says, staysBefore } from "../../src/web/said.ts";
+import { called, doing, isLong, isTold, says, staysBefore } from "../../src/web/said.ts";
 import { t } from "../../src/web/texts.ts";
 
 const step = (tool: string, state: PageStep["state"], more: Partial<PageStep> = {}): PageStep => ({ id: 1, tool, input: {}, state, ...more });
@@ -19,10 +19,17 @@ test("a step says what has happened, and never that something was done which was
 
 test("what it is at: its own words for this answer, or the step, by its short name", () => {
 	const first = step("read_file", "done", { place, before: "I'll read **both** first." }), second = step("read_file", "running", { place: "~/Bills/b.txt", with: true });
-	assert.equal(doing(line([])), "Thinking"); assert.equal(doing(line([first, second])), "I'll read both first."); assert.equal(doing(line([first])), "I'll read both first.", "also while it thinks about what it read");
+	assert.equal(doing(line([])), "Thinking"); assert.equal(doing(line([first, second])), "I'll read both first"); assert.equal(doing(line([first])), "I'll read both first", "also while it thinks about what it read");
 	assert.equal(doing(line([first, step("read_file", "running", { place })])), "Reading a.txt", "the words were for the answer before"); assert.equal(doing(line([first, step("read_file", "done", { place })])), "Reading a.txt");
 	assert.equal(doing(line([step("read_page", "running", { place: "ferry.example/times?from=b", site: "ferry.example" })])), "Reading ferry.example"); assert.equal(doing(line([step("run", "running", { input: { command: "npm test" }, before: A_LOT })])), "Running npm test");
-	assert.equal(doing(line([first], { reply: "It is" })), "I'll read both first."); assert.equal(doing(line([first], { reply: A_LOT })), "Writing its answer"); assert.equal(doing(line([first], { trying: "busy" })), t.trying);
+	assert.equal(doing(line([first], { reply: "It is" })), "I'll read both first"); assert.equal(doing(line([first], { reply: A_LOT })), "Writing its answer"); assert.equal(doing(line([first], { trying: "busy" })), t.trying);
+});
+
+test("and that is never longer than a few words", () => {
+	const at = (steps: PageStep[]): string => doing(line(steps)), run = (command: string): string => at([step("run", "running", { input: { command } })]);
+	assert.equal(at([step("read_file", "running", { place, before: "I'll look at the bills. Then I add them up and compare them with last year." })]), "I'll look at the bills"); assert.equal(at([step("read_file", "running", { place, before: "I'll look at every one of the bills that came in since last year" })]), "Reading a.txt");
+	assert.equal(at([step("search_web", "running", { input: { query: "how much does a small hotel by the lake cost" } })]), "Searching the web for how much\u2026"); assert.equal(at([step("read_file", "running", { place: `~/${"\u6e38\u620f".repeat(9)}` })]), `Reading ${"\u6e38\u620f".repeat(3)}\u6e38\u2026`);
+	assert.deepEqual([run("cd ~/games && CI=1 npm test -- --run"), run("npm run build"), run("python3 -c 'print(1)'"), run("/opt/bin/node ~/x/tools/look.ts --all"), run("mkdir -p a; for f in *; do sips -z 1 1 $f; done")], ["Running npm test", "Running npm run build", "Running python3", "Running node look.ts", "Running sips"]); assert.equal(called(""), "");
 });
 
 test("the conversation holds what asks, what has come of it, and what may be the answer", () => {
