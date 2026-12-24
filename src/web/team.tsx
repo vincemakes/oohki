@@ -84,7 +84,7 @@ export function TeamChat({ known, choose, settings, go }: { readonly known: Know
 	return (
 		<Grows first={posts[0]?.id} last={posts.at(-1)?.id} parts={[posts, bots, known.goals]} more={more} older={olderPosts}>
 			{posts.map((p, i) => <Fragment key={p.id}>{(!i || p.at - posts[i - 1]!.at > HOUR) && <div className="when">{when(p.at)}</div>}<One post={p} chief={chief.id} read={p.kind === "said" ? p.to.map((x) => how.get(x.line) ?? "").join(" ") : ""} canReveal={canReveal} go={go} /></Fragment>)}
-			{goals.map((g) => <Goal key={`goal ${g.id}`} goal={g} halted={chief.turns.some((x) => x.state === "failed")} canReveal={canReveal} settings={settings} go={go} few={0} />)}
+			{goals.map((g) => <Goal key={`goal ${g.id}`} goal={g} halted={chief.turns.some((x) => x.state === "failed" && x.problem?.again === undefined)} canReveal={canReveal} settings={settings} go={go} few={0} />)}
 			{now.map(({ bot, turn }) => {
 				const { state, steps, problem } = turn;
 				return (

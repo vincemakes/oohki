@@ -28,7 +28,7 @@ export function Thread({ bot, goals, line, canReveal, choose, settings, go }: { 
 				const last = turns[i - 1];
 				return <Fragment key={turn.id}>{(!last || turn.at - last.at > HOUR) && <div className="when">{when(turn.at)}</div>}<OneTurn turn={turn} asks={!!turn.soon && asks} found={turn.id === line} bot={id} name={bot.name} canReveal={canReveal} choose={choose} settings={settings} go={go} /></Fragment>;
 			})}
-			{goals.map((g) => <Goal key={`goal ${g.id}`} goal={g} halted={turns.some((x) => x.state === "failed")} canReveal={canReveal} settings={settings} go={go} />)}
+			{goals.map((g) => <Goal key={`goal ${g.id}`} goal={g} halted={turns.some((x) => x.state === "failed" && x.problem?.again === undefined)} canReveal={canReveal} settings={settings} go={go} />)}
 			{works.map((w) => <UnderWay key={`work ${w.id}`} bot={bot} work={w} />)}
 		</Grows>
 	);
@@ -49,7 +49,7 @@ const OneTurn = memo(function OneTurn({ turn, asks, found, bot, name, canReveal,
 				: turn.work ? <div id={`line-${line}`}><Ended bot={bot} work={turn.work} canReveal={canReveal} /></div>
 				: turn.given ? <div id={`line-${line}`} className="told"><Given given={turn.given} found={found} /></div>
 				: turn.back ? <div id={`line-${line}`} className="told"><Back tasks={turn.back} go={go} found={found} /></div>
-				: turn.goes !== undefined ? <div id={`line-${line}`} className="sys">{t.goal.goes(plain(turn.goes))}</div> : <div id={`line-${line}`} className={found ? "me found" : "me"}>{turn.said}</div>}
+				: turn.goes !== undefined ? <div id={`line-${line}`} className="sys">{t.goal[turn.byItself ?? "goes"](plain(turn.goes))}</div> : <div id={`line-${line}`} className={found ? "me found" : "me"}>{turn.said}</div>}
 			{turn.chat && turn.news === undefined && <div className="sys mine">{t.team.here}</div>}
 			{state === "queued" && (turn.news === undefined || turn.given || turn.timed) && <div className="sys mine">{!turn.soon ? t.queued : asks ? t.afterCard : t.soon}<Do what={() => ask("drop", { line })}>{t.takeBack}</Do></div>}
 			{cuts.map((cut, i) => {
@@ -100,9 +100,9 @@ const SAYS_MORE = new Set(["spent_day", "spent_month", "limit", "ended", "other"
 
 /** Why a line could not go on, and what one can do about it. `own`: it can be taken back. */
 export function Trouble({ problem, bot, line, own, choose, settings }: { readonly problem: Problem; readonly bot: string; readonly line: number; readonly own: boolean; readonly choose: () => void; readonly settings: () => void }): ReactNode {
-	const { code, message } = problem, retry = (acc: boolean): ReactNode => <Do acc={acc} what={() => ask("retry", { bot })}>{t.tryAgain}</Do>;
+	const { code, message, again } = problem, retry = (acc: boolean): ReactNode => <Do acc={acc} what={() => ask("retry", { bot })}>{t.tryAgain}</Do>;
 	return (
-		<div className="card"><header><b>{t.problem[code] ?? t.problemElse}{(!t.problem[code] || SAYS_MORE.has(code)) && <small>{message}</small>}</b></header>
+		<div className="card"><header><b>{t.problem[code] ?? t.problemElse}{(!t.problem[code] || SAYS_MORE.has(code)) && <small>{message}</small>}{again !== undefined && <small>{t.again(when(again))}</small>}</b></header>
 			<footer>
 				{code === "no_model" ? <button className="btn acc" onClick={choose}>{t.chooseModel}</button> : isSpent(code) ? <><button className="btn acc" onClick={settings}>{t.changeLimit}</button>{retry(false)}</> : <>{retry(true)}<button className="btn" onClick={choose}>{t.chooseModel}</button></>}
 				{own && <Do what={() => ask("drop", { line })}>{t.takeBack}</Do>}

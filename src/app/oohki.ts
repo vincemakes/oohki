@@ -248,13 +248,13 @@ export class Oohki {
 		const known = t.state === "open" ? undefined : this.#begun.get(t.id);
 		if (known !== undefined) return { ...this.#hand(t.bot), id: t.id, title: t.title, state: t.state as PageTask["state"], line: known, ...(says && t.says ? { says: t.says } : {}) };
 		const lines = this.#team.linesOf(t.id), turns = t.state === "open" ? lines.map((l) => this.bots.turn(l.id)) : [], states = turns.map((x) => x?.state), asked = t.state === "open" && this.works.of(t.bot).some((w) => w.asks.length && lines.some((l) => l.id === w.line));
-		const state = t.state !== "open" ? t.state : asked || states.includes("waiting") ? "waiting" : states.includes("failed") ? "failed" : states.every((s) => s === "queued") ? "queued" : "working", line = lines[0]?.id, problem = state === "failed" ? turns.find((x) => x?.state === "failed")?.problem?.code : undefined;
+		const state = t.state !== "open" ? t.state : asked || states.includes("waiting") ? "waiting" : states.includes("failed") ? "failed" : states.every((s) => s === "queued") ? "queued" : "working", line = lines[0]?.id, problem = state === "failed" ? turns.find((x) => x?.state === "failed")?.problem : undefined;
 		if (line !== undefined) this.#begun.set(t.id, line);
-		return { ...this.#hand(t.bot), id: t.id, title: t.title, state, ...(line === undefined ? {} : { line }), ...(problem === undefined ? {} : { problem }), ...(says && t.says ? { says: t.says } : {}) };
+		return { ...this.#hand(t.bot), id: t.id, title: t.title, state, ...(line === undefined ? {} : { line }), ...(problem === undefined ? {} : { problem: problem.code, ...(problem.again === undefined ? {} : { again: problem.again }) }), ...(says && t.says ? { says: t.says } : {}) };
 	}
 	#goal(g: Goal): PageGoal {
-		const { id, title, what, doneWhen, state, line, at, most, endedAt } = g, tasks = this.#team.tasksFor(id);
-		return { id, title, what, doneWhen, state, line, at, most, ...(endedAt === null ? {} : { endedAt }), rests: this.#team.rests(g), used: tasks.length, team: g.team, tasks: tasks.map((t) => this.#task(t)) };
+		const { id, title, what, doneWhen, state, line, at, most, until, endedAt } = g, tasks = this.#team.tasksFor(id);
+		return { id, title, what, doneWhen, state, line, at, most, until, ...(endedAt === null ? {} : { endedAt }), rests: this.#team.rests(g), used: tasks.length, team: g.team, tasks: tasks.map((t) => this.#task(t)) };
 	}
 	goals(): PageGoal[] { const all = this.#team.goals(), over = all.filter((g) => g.state !== "open").slice(-ENDED); return all.filter((g) => g.state === "open" || over.includes(g)).map((g) => this.#goal(g)); }
 	/** Newest `limit` of what is in the team chat, or those before one of it. */
@@ -278,15 +278,15 @@ export class Oohki {
 		return true;
 	}
 	/** What a line of Oohki's was about, when it was about a task or a goal: the person sees that, and not what the Bot was told. */
-	#together(bot: string, news: string): { readonly said: string; readonly given?: PageGiven; readonly back?: readonly PageTask[]; readonly goes?: string } | undefined {
-		const [, what, first, second] = /^(task|tasks|goal) (\d+)(?: (?:on )?(\d+))?$/.exec(news) ?? [], n = Number(first);
+	#together(bot: string, news: string): { readonly said: string; readonly given?: PageGiven; readonly back?: readonly PageTask[]; readonly goes?: string; readonly byItself?: "alone" | "over" } | undefined {
+		const [, what, first, how, second] = /^(task|tasks|goal) (\d+)(?: (?:(on|alone|over) )?(\d+))?$/.exec(news) ?? [], n = Number(first);
 		if (what === "task") {
 			const t = this.#team.task(n), goal = t?.goal ? this.#team.goal(t.goal)?.title : undefined;
 			return t && { said: t.title, given: { by: this.#hand(t.by), title: t.title, task: t.task, ...(goal ? { goal } : {}) } };
 		}
 		if (what === "tasks") { const back = this.#team.tasksIn(n, Number(second) || null).filter((t) => t.by === bot).map((t) => this.#task(t, true)); return { said: back.map((t) => t.title).join(", "), back }; }
 		const goes = what === "goal" ? this.#team.goal(n)?.title : undefined;
-		return goes === undefined ? undefined : { said: goes, goes };
+		return goes === undefined ? undefined : { said: goes, goes, ...(how === "alone" || how === "over" ? { byItself: how } : {}) };
 	}
 	/** What a card to begin a goal asks for, and how one stood when it was ended. */
 	#aim(bot: string, { tool, input, state }: Turn["steps"][number]): Pick<PageStep, "plan" | "ended" | "sets"> {
@@ -298,7 +298,7 @@ export class Oohki {
 		}
 		if (tool === "begin_goal" && state === "waiting") {
 			const plan = this.#team.plan(input);
-			return typeof plan === "string" ? {} : { plan: { title: plan.title, what: plan.what, doneWhen: plan.doneWhen, most: MOST_FOR_GOAL, team: plan.team.map(({ name, does, bot }) => ({ name, does, fresh: !bot })) } };
+			return typeof plan === "string" ? {} : { plan: { title: plan.title, what: plan.what, doneWhen: plan.doneWhen, most: MOST_FOR_GOAL, hours: plan.hours, sites: plan.sites, team: plan.team.map(({ name, does, bot }) => ({ name, does, fresh: !bot })) } };
 		}
 		const g = tool === "end_goal" && state === "done" ? this.#team.goal(Number(input["goal"])) : undefined;
 		return g?.checks ? { ended: { id: g.id, title: g.title, state: g.state, doneWhen: g.doneWhen, checks: g.checks } } : {};

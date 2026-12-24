@@ -51,7 +51,7 @@ const Item = ({ icon, title, more, does, open }: { readonly icon: ReactNode; rea
 
 const STATE: Readonly<Record<PageTurn["state"], IconName>> = { queued: "clock", working: "play", waiting: "hand", failed: "wrong", done: "check", stopped: "stopped", limit: "stopped" };
 /** What one line has come to. */
-const standsAt = (x: PageTurn): string => `${x.problem?.code === "no_model" ? t.waitsForModel : isSpent(x.problem?.code) ? t.goal.atLimit : t.states[x.state]} \u00b7 ${when(x.at)}`;
+const standsAt = (x: PageTurn): string => `${x.problem?.code === "no_model" ? t.waitsForModel : x.problem?.again !== undefined ? t.goesOn(when(x.problem.again)) : isSpent(x.problem?.code) ? t.goal.atLimit : t.states[x.state]} \u00b7 ${when(x.at)}`;
 function Work({ known, bot, chief, go }: { readonly known: Known; readonly bot: PageBot; readonly chief: boolean; readonly go: Go }): ReactNode {
 	const lines = bot.turns.slice(-FEW).reverse(), others = known.bots.slice(1), newest = lines[0]?.id, [chosen, setChosen] = useState<number>();
 	// The steps of one line are seen: of the one it is at, or else of the newest, until the person chooses another.
@@ -59,12 +59,12 @@ function Work({ known, bot, chief, go }: { readonly known: Known; readonly bot: 
 	const open = chosen ?? lines.find((x) => x.state === "working" || x.state === "waiting")?.id ?? newest;
 	return (
 		<>
-			{chief && known.goals.length > 0 && <><Head end={known.goals.length}>{t.goal.title}</Head>{known.goals.toReversed().map((g) => <Item key={g.id} icon={<Icon name={g.state === "open" ? "aim" : g.state === "done" ? "check" : "stopped"} />} title={plain(g.title)} more={g.state === "open" ? standing(g, bot.turns.some((x) => x.state === "failed")) : `${standing(g)} \u00b7 ${when(g.endedAt!)}`} does={() => go(bot.id, g.line)} />)}</>}
+			{chief && known.goals.length > 0 && <><Head end={known.goals.length}>{t.goal.title}</Head>{known.goals.toReversed().map((g) => <Item key={g.id} icon={<Icon name={g.state === "open" ? "aim" : g.state === "done" ? "check" : "stopped"} />} title={plain(g.title)} more={g.state === "open" ? standing(g, bot.turns.some((x) => x.state === "failed" && x.problem?.again === undefined)) : `${standing(g)} \u00b7 ${when(g.endedAt!)}`} does={() => go(bot.id, g.line)} />)}</>}
 			{bot.works.length > 0 && <><Head end={bot.works.length}>{t.work.running}</Head>{bot.works.map((w) => <Item key={w.id} icon={<Icon name={w.asks.length ? "hand" : "give"} />} title={plain(w.title)} more={`${w.by} · ${w.asks.length ? t.work.waits : t.work.doing[w.doing.kind](plain(w.doing.what))}`} />)}</>}
 			<Times bot={bot} go={go} />
 			<Head>{t.lately}</Head>
 			{lines.length ? lines.map((x) => <Fragment key={x.id}>
-				<Item icon={<Icon name={x.problem?.code === "no_model" ? "clock" : STATE[x.state]} />} title={plain(x.said)} more={standsAt(x)} open={x.steps.length ? x.id === open : undefined} does={() => { setChosen(x.id === open && x.steps.length ? 0 : x.id); go(bot.id, x.id); }} />
+				<Item icon={<Icon name={x.problem && (x.problem.code === "no_model" || x.problem.again !== undefined) ? "clock" : STATE[x.state]} />} title={plain(x.said)} more={standsAt(x)} open={x.steps.length ? x.id === open : undefined} does={() => { setChosen(x.id === open && x.steps.length ? 0 : x.id); go(bot.id, x.id); }} />
 				{x.id === open && x.steps.length > 0 && <Steps turn={x} />}
 			</Fragment>) : <p>{t.latelyNone}</p>}
 			{known.canReveal && <><Head>{t.itsFiles}</Head><Item icon={<Icon name="folder" />} title={t.itsFolder} more={t.itsFolderMore} does={() => void ask("files", { bot: bot.id }).catch(() => {})} /></>}
