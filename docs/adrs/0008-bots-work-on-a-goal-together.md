@@ -24,6 +24,11 @@ on without being told to. That is also how a computer can work through a night f
    when and why: in Oohki's words, such as no credit left, and whether only the person can change it. That is told once. It may then go on without it, or give it to another in the place of the first
    (`instead_of`): the first task ends in the same step, with its card, and the page says who has it now. A card alone,
    with nothing else to tell, wakes nobody: the person has been called for it.
+   **What does not mend by itself is told at once**: no credit left, a key that is refused, no model, a program that is
+   not signed in or not there. That is not held back for five minutes, nor for the others that are still at work, and
+   the one who gave it is told to find another way and not to ask which. In a first run with a real model the chief
+   asked the person three times, and nobody worked meanwhile. A limit that the person has set is not such a thing: it
+   holds for all, and a way around it is not wanted.
 4. **Bounds are kept by code.** A task may be given on once. It is never given to somebody who waits for it. One line of
    the person's leads to six tasks at most, counting those that follow from the reports.
 5. **For more than that there is a goal, and the person agrees to it.** The chief puts it to them on a card: what is
@@ -63,8 +68,8 @@ on without being told to. That is also how a computer can work through a night f
   they stop one by one and are kept; "Try again" on the goal takes them all up. It stays one person's work, begun by
   their yes, on their computer, in the unmodified program. That is how we read the terms today, and one more reason to
   ask before the first release.
-- One long task holds up the report on the others given with it, as long as something goes on for it. That one is stuck
-  beside it is not told until then either.
+- One long task holds up the report on the others given with it, as long as something goes on for it. That one waits for
+  a yes or for a service to come back beside it is not told until then either.
 - The five minutes are counted from when Oohki first sees it, looked at every half minute, and anew after a restart. If
   the chief uses the service that said no, it cannot go on either, and the report waits in its own line.
 - A folder that is opened to one Bot is still shut to the others, but that Bot can carry what it read into a report or

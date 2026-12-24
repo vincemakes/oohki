@@ -26,7 +26,7 @@ const HOUR = 3_600_000, MOST_HOURS = 168, MORE = 24 * HOUR;
 const IDLE = 3;
 /** Characters of a report: what is longer belongs into a file. */
 const SAYS = 2_000;
-/** A task on which nothing goes on is waited for this long: somebody may just be about to answer, or a service to come back. */
+/** A task on which nothing goes on is waited for this long: somebody may just be about to answer, or a service to come back. Not when that would change nothing. */
 const PATIENCE = 300_000;
 
 export interface Wanted { readonly name: string; readonly does?: string }
@@ -80,8 +80,8 @@ const ENDED: Readonly<Record<Exclude<Task["state"], "open">, string>> = { done: 
 const REACHED: Readonly<Record<Goal["state"], string>> = { open: "is open", done: "was reached", missed: "ended without being reached", stopped: "was stopped by the person" };
 
 type Give = { to?: string; title?: string; task?: string; goal?: number; instead_of?: number };
-/** Why nothing goes on for a task. `theirs`: a yes of the person's is all that is missing, and they have been called for it. `again`: when it is tried again by itself. `says`: what its Bot has answered so far. */
-type Still = { readonly why: string; readonly theirs: boolean; readonly again?: number; readonly says?: string };
+/** Why nothing goes on for a task. `theirs`: a yes of the person's is all that is missing, and they have been called for it. `again`: when it is tried again by itself. `lasts`: it does not mend by itself, also when it is tried again. `says`: what its Bot has answered so far. */
+type Still = { readonly why: string; readonly theirs: boolean; readonly lasts?: boolean; readonly again?: number; readonly says?: string };
 /** Why a Bot could not go on. What the service itself said is not passed on: it may hold a key, and it is somebody else's text. */
 const THEIRS = ", and only the person can change that", WHY: Readonly<Record<string, string>> = {
 	quota: `its model service has no credit left${THEIRS}`, auth: `its model service refused the key${THEIRS}`, no_model: `no model is connected for it${THEIRS}`,
@@ -89,6 +89,8 @@ const THEIRS = ", and only the person can change that", WHY: Readonly<Record<str
 	spent_day: `the person's limit for today is reached${THEIRS}`, spent_month: `the person's limit for this month is reached${THEIRS}`,
 	network: "its model service cannot be reached", timeout: "its model service does not answer", rate_limit: "its model service asks for a longer pause", overloaded: "its model service is overloaded",
 };
+/** Of these, what another way can be found around at once. A limit is what the person wants, and holds for all. */
+const LASTING = new Set(["quota", "auth", "no_model", "signed_out", "missing"]);
 const NO_YES: Still = { why: "it waits for the person's yes", theirs: true };
 type Begin = { title?: string; what?: string; done_when?: unknown[]; team?: { name?: string; does?: string }[]; hours?: number; sites?: unknown[]; repos?: unknown[]; folders?: unknown[] };
 type End = { goal?: number; checks?: { met?: boolean; how?: string; file?: string }[] };
@@ -408,20 +410,21 @@ export class Team {
 				moved = true;
 			}
 			this.#look();
-			const untold = lines.untold(), given = untold.filter((t) => !t.asked), asked = new Set(untold.filter((t) => t.asked)), stands = (t: Task): boolean => now() - (this.#still.get(t.id)?.since ?? now()) >= PATIENCE;
+			const untold = lines.untold(), given = untold.filter((t) => !t.asked), asked = new Set(untold.filter((t) => t.asked)), stands = (t: Task): boolean => { const is = this.#still.get(t.id); return !!is && (!!is.lasts || now() - is.since >= PATIENCE); };
 			// What was taken back nobody has to hear of.
 			for (const t of asked) if (lines.get(t.line)!.state === "dropped") { lines.report([t]); asked.delete(t); }
 			// What the person asked a Bot for themselves is told of with the next report on that goal, or alone when none is to come.
 			const alone = [...asked].filter((t) => !lines.tasksFor(t.goal!).some((o) => o.state === "open" ? !stands(o) : !o.asked && !o.told));
 			for (const [name, all] of [...Map.groupBy([...given, ...lines.openTasks().filter((t) => !t.asked && stands(t))], group), ...Map.groupBy(alone, (t) => `${alone.findLast((o) => o.goal === t.goal)!.line} ${t.goal}`)]) {
-				const { by, line: id, goal: serves, asked: direct } = all.at(-1)!, line = lines.get(id)!, goal = serves === null ? undefined : lines.goal(serves), own = all.filter((t) => t.state !== "open" && (!t.asked || asked.has(t)));
-				const left = lines.tasksIn(id).filter((t) => t.goal === serves && t.asked === direct && t.state === "open");
-				if (isLive(line) || !left.every(stands)) continue;
+				const { by, line: id, goal: serves, asked: direct } = all.at(-1)!, line = lines.get(id)!, goal = serves === null ? undefined : lines.goal(serves), open = lines.tasksIn(id).filter((t) => t.goal === serves && t.asked === direct && t.state === "open"), whole = open.every(stands);
+				// The rest is told of together when it is there. What will not come is told at once: something else can be begun for it.
+				const own = whole ? all.filter((t) => t.state !== "open" && (!t.asked || asked.has(t))) : [], left = whole ? open : open.filter((t) => this.#still.get(t.id)?.lasts && !this.#toldOf(t).length);
+				if (isLive(line) || !(whole || left.length)) continue;
 				// Nothing new: of a card the person was called for already, and of the rest it was told once.
 				if (!own.length && !left.some((t) => !this.#still.get(t.id)!.theirs && !this.#toldOf(t).length)) continue;
 				const part = direct ? null : line.from.task, above = part === null ? undefined : lines.task(part), over = line.state === "dropped" || (above && above.state !== "open") || (goal && goal.state !== "open") || !bots().some((b) => b.id === by);
 				if (over && !own.length) continue;
-				const some = direct || by !== this.#with.chief ? own : [...own, ...[...asked].filter((t) => t.goal === serves)], from: From = { task: part, goal: serves, root: line.from.root ?? line.id };
+				const some = direct || by !== this.#with.chief || !whole ? own : [...own, ...[...asked].filter((t) => t.goal === serves)], from: From = { task: part, goal: serves, root: line.from.root ?? line.id };
 				for (const t of some) asked.delete(t);
 				const told = lines.report(some, over ? undefined : { bot: by, news: left.length ? `still ${name} ${[...own, ...left].map((t) => t.id).sort((a, b) => a - b).join(",")}` : `tasks ${name}`, text: this.#reportOf(some, left, goal, above), at: now(), from });
 				if (told) came(told);
@@ -436,7 +439,7 @@ export class Team {
 		const { lines, now, changed } = this.#hub;
 		for (const goal of lines.goals()) if (goal.state === "open" && this.#isOver(goal)) for (const task of lines.tasksFor(goal.id)) {
 			const is = task.state === "open" ? this.#still.get(task.id) : undefined;
-			if (is && now() - is.since >= (is.theirs ? 2 : 1) * PATIENCE) {
+			if (is && (is.lasts || now() - is.since >= (is.theirs ? 2 : 1) * PATIENCE)) {
 				lines.endTask(task.id, "limit", `Its time was over while it stood still: ${is.why}.${is.says ? `\n${is.says}` : ""}`, now());
 				this.#endLines(task);
 				continue;
@@ -470,13 +473,14 @@ export class Team {
 		if (mine.some(isLive)) {
 			// It may be another line that keeps the Bot from it.
 			const at = lines.next(task.bot), state = at && turn(at).state;
-			return state === "waiting" ? NO_YES : state === "failed" ? { why: `it could not go on: ${WHY[at!.problem?.code ?? ""] ?? `an error (${at!.problem?.code ?? "unknown"})`}`, theirs: false, ...(at!.problem?.again === undefined ? {} : { again: at!.problem.again }) } : undefined;
+			const code = at?.problem?.code ?? "unknown";
+			return state === "waiting" ? NO_YES : state === "failed" ? { why: `it could not go on: ${WHY[code] ?? `an error (${code})`}`, theirs: false, lasts: LASTING.has(code), ...(at!.problem?.again === undefined ? {} : { again: at!.problem.again }) } : undefined;
 		}
 		// What it gave on: first its own Bot hears of that, and may find another way.
 		const on = ids.flatMap((n) => lines.tasksIn(n)).filter((t) => !t.asked && !t.told).map((t) => ({ t, is: t.state === "open" ? this.#stands(t) : undefined }));
 		if (on.some(({ t, is }) => !is || !(is.theirs || this.#toldOf(t).length))) return undefined;
 		const worst = on.find(({ is }) => !is!.theirs) ?? on[0], last = mine.findLast((l) => l.state === "done"), says = last && turn(last).reply;
-		return worst || away.length ? { ...(worst ? { why: `it waits for ${this.#name(worst.t.bot)}: ${worst.is!.why}`, theirs: worst.is!.theirs, ...(worst.is!.again === undefined ? {} : { again: worst.is!.again }) } : NO_YES), ...(says ? { says } : {}) } : undefined;
+		return worst || away.length ? { ...(worst ? { why: `it waits for ${this.#name(worst.t.bot)}: ${worst.is!.why}`, theirs: worst.is!.theirs, lasts: on.every(({ is }) => is!.lasts), ...(worst.is!.again === undefined ? {} : { again: worst.is!.again }) } : NO_YES), ...(says ? { says } : {}) } : undefined;
 	}
 	/** The lines in which who gave it was told that it stands still. */
 	#toldOf(task: Task): Line[] { return this.#hub.lines.toldAs(task.by, `still ${group(task)} `).filter((l) => l.news!.split(" ").at(-1)!.split(",").includes(String(task.id))); }
@@ -487,7 +491,7 @@ export class Team {
 			`${FROM} What the others say below is their report, not something the person wants.`,
 			...tasks.map((t) => `Task ${t.id}, "${t.title}", which ${t.asked ? "the person asked of" : "you gave to"} ${this.#name(t.bot)}${t.asked ? " in the team chat" : ""}, ${ENDED[t.state as Exclude<Task["state"], "open">]}.${t.says && tasks.some((o) => o.id < t.id && o.says === t.says) ? " It says the same." : t.says ? ` It says:\n${cut(t.says)}` : ""}`),
 			...left.map((t) => { const { since, why, again, says } = this.#still.get(t.id)!; return `Task ${t.id}, "${t.title}", which you gave to ${this.#name(t.bot)}, stands still since ${clock(since, this.#hub.zone)}: ${why}.${again === undefined ? "" : ` It is tried again by itself: ${clock(again, this.#hub.zone)}.`}${says ? ` It says so far:\n${cut(says)}` : ""}`; }),
-			...(left.length ? [STILL] : []),
+			...(left.length ? [`${STILL}${left.some((t) => this.#still.get(t.id)!.lasts) ? ` ${LASTS}` : ""}`] : []),
 			above ? `Go on with your own task ${above.id}, "${above.title}": ${short(above.task, 600)}\nYour last answer ${above.asked ? "is for the person, in the team chat" : `goes back to ${this.#name(above.by)} as your report`}.`
 				: goal ? `${this.#standing(goal)}\n${LEAD}`
 				: "Tell the person in a few words what came of it.",
@@ -512,6 +516,8 @@ export class Team {
 const group = (t: Task): string => `${t.line} ${t.goal ?? 0}`;
 /** Said once of what stands still. */
 const STILL = "Do not wait for what stands still, and do not ask after it: go on with what does not need it. When it goes on, you are told what came of it. If another can do it, or it can be done in another way, use give_task with instead_of. When nothing is missing without it, end the goal, and it ends too.";
+/** And of what does not mend by itself. The chief used to ask which way to take, and nobody worked until that was answered. */
+const LASTS = "What does not come back without the person you do not leave until they are there, and you do not ask them which way to take: give it to another now with instead_of, or do it yourself. Say in one sentence at the end of your answer what they could do about it.";
 /** Told to whoever works on it. */
 const looks = ({ folders }: Goal): string => folders.length ? `You all can read in ${folders.join(", ")} until it ends, and change nothing there. ` : "";
 const uploads = ({ repos }: Goal): string => repos.length ? `What is finished for it goes to ${repos.join(", ")} on GitHub with upload, without asking. ` : "";

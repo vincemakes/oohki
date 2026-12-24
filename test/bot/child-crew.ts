@@ -22,7 +22,7 @@ if (after[where]) {
 const c = crew({ home });
 if (inChat) { c.bots.post("Not before Friday."); await c.bots.quiet(); waits = false; c.bots.post("@Builder @Writer Start."); await c.bots.quiet(); throw new Error("nobody killed it"); }
 if (where === "instead") {
-	c.bots.say("chief", plan([begin(), give("Builder", plan([{ tool: "refuse", input: {} }]))])); await c.yes(); await until(() => c.bots.turns("builder")[0]?.state === "failed" && c.bots.turns("chief")[0]!.state === "done");
+	c.bots.say("chief", plan([begin(), give("Builder", plan([{ tool: "refuse", input: { code: "network" } }]))])); await c.yes(); await until(() => c.bots.turns("builder")[0]?.state === "failed" && c.bots.turns("chief")[0]!.state === "done");
 	c.bots.say("chief", plan([give("Writer", plan([], "Written."), { instead_of: 1, goal: 1 })])); await c.bots.quiet(); throw new Error("nobody killed it");
 }
 c.bots.say("chief", plan([begin({ team: [{ name: "Builder" }, { name: "Tester", does: "tries" }] }), give("Builder", plan([], "Built.")), give("Tester", plan(["working", "stopped", "dropped"].includes(where) ? [WAIT] : [], "Tried.")), ...(where === "dropped" ? [{ tool: "refuse", input: {} }] : [])]));
