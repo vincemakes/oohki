@@ -547,7 +547,7 @@ export class Bots {
 
 	#wake(bot: string): void {
 		if (this.#busy.has(bot) || this.#closing) return;
-		if (this.#busy.size && this.#options.full?.()) { this.#held.add(bot); return; }
+		if (this.#options.full?.() && [...this.#busy.keys()].some((b) => this.#isAtWork(b))) { this.#held.add(bot); return; }
 		this.#busy.set(bot, Promise.resolve().then(() => this.#work(bot)));
 	}
 
@@ -573,6 +573,11 @@ export class Bots {
 		this.#busy.delete(bot);
 		this.goOn();
 	}
+	/** One that only waits for the person's yes takes no more than it has, and may do so for days: no other waits for that. */
+	#isAtWork(bot: string): boolean {
+		const line = this.#lines.next(bot), turn = line && this.#turn(line);
+		return turn?.state !== "waiting" || turn.steps.some((s) => s.state === "running" && s.execution !== undefined);
+	}
 	/** Those that waited for room begin, if there is some. */
 	goOn(): void { const held = [...this.#held]; this.#held.clear(); for (const id of held) this.#wake(id); }
 	/** Somebody is at work, or waits for the person. */
@@ -597,7 +602,7 @@ export class Bots {
 		if (!outcome || outcome.kind === "error" || (outcome.kind === "aborted" && stored.problem?.code === SWITCHED.code)) {
 			const unfinished = this.#service.openRun(session) !== null;
 			if (unfinished) await this.#settleUnknown(session, line.bot);
-			const unfollow = await this.#service.subscribe(session, mine().at(-1)?.seq ?? after, (e) => { this.#trying.delete(session); if (e.type === "user_input") this.#noteRead(line); this.#changed(line.id); if (STEPS.has(e.type)) this.#bring(line.bot); if (e.type === "permission_requested") void this.#covered(line.bot, session, e).catch(() => { /* the card stays */ }); });
+			const unfollow = await this.#service.subscribe(session, mine().at(-1)?.seq ?? after, (e) => { this.#trying.delete(session); if (e.type === "user_input") this.#noteRead(line); this.#changed(line.id); if (STEPS.has(e.type)) this.#bring(line.bot); if (this.#held.size && (e.type === "permission_requested" || e.type === "tool_result")) this.goOn(); if (e.type === "permission_requested") void this.#covered(line.bot, session, e).catch(() => { /* the card stays */ }); });
 			try {
 				const run = unfinished ? await this.#service.resume(session)
 					: outcome ? await this.#service.run(session, this.#timed(session, GO_ON), { source: "system" })

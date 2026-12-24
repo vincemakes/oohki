@@ -1,7 +1,8 @@
 // Bots that give each other tasks: what comes back, to whom, how often, and what is refused.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gate, until } from "./scripted.ts";
+import type { BotTool } from "../../src/bot/index.ts";
+import { gate, newHome, until, type Call } from "./scripted.ts";
 import { begin, crew, give, plan, WAIT } from "./team.ts";
 
 const result = (t: { readonly steps: readonly { readonly result?: string }[] }, n = 0): string => t.steps[n]!.result!;
@@ -76,4 +77,15 @@ test("with little memory left no further Bot begins while another is at work; th
 	let full = true; const c = crew({ full: () => full, limits: () => "You may take 4 GB.", next: () => "seen" }); c.bots.say("builder", plan([WAIT])); await until(() => c.bots.turns("builder")[0]?.steps.length); c.bots.say("writer", "hi"); await new Promise((r) => setTimeout(r, 100)); assert.equal(c.bots.turns("writer")[0]!.state, "queued");
 	c.bots.goOn(); assert.equal(c.bots.turns("writer")[0]!.state, "queued"); full = false; c.bots.goOn(); await until(() => c.bots.turns("writer")[0]!.state === "done"); full = true; c.bots.say("writer", "again"); await c.bots.stop("builder", c.bots.turns("builder")[0]!.id); await until(() => c.bots.turns("writer")[1]!.state === "done"); assert.ok(c.log.every((x) => x.system.includes("You may take 4 GB."))); await c.bots.close();
 	const d = crew({ note: () => "The disk gets full." }); d.bots.say("chief", plan([begin(), give("Builder", "Make it.")])); await d.yes(); await d.bots.quiet(); assert.match(d.bots.turns("chief")[1]!.said, /Tasks used: 1 of 24\.\nThe disk gets full\.\n/); await d.bots.close();
+});
+
+test("when room is short: who waits for a card is not at work, so the others go on, one at a time", async () => {
+	const ASK: Call = { tool: "read_file", input: { path: newHome() } }, state = (bot: string) => c.bots.turns(bot)[0]?.state, c = crew({ full: () => true }), some = () => new Promise((r) => setTimeout(r, 100));
+	c.bots.say("chief", plan([begin()])); await until(() => state("chief") === "waiting"); c.bots.say("builder", plan([WAIT])); await until(() => c.bots.turns("builder")[0]?.steps.length, 2_000); c.bots.say("writer", "hi"); await some(); assert.equal(state("writer"), "queued", "somebody is at work");
+	await c.bots.stop("builder", c.bots.lineOf("builder")!); await until(() => state("writer") === "done"); assert.equal(state("chief"), "waiting"); await c.yes("chief", false); await c.bots.quiet(); await c.bots.close();
+
+	// It was at work when they came, and only then asks.
+	const { shut, open } = gate(), hold: BotTool = { tool: { name: "hold", description: "", parameters: { type: "object", properties: {} }, execute: async () => { await shut; return { content: "x", isError: false }; } }, asks: () => false };
+	const d = crew({ full: () => true, tools: () => [hold] }), at = (bot: string) => d.bots.turns(bot)[0]?.state; d.bots.say("builder", plan([{ tool: "hold", input: {} }, ASK])); await until(() => d.bots.turns("builder")[0]?.steps.length); d.bots.say("writer", "hi"); d.bots.say("chief", "hi"); await some(); assert.deepEqual([at("writer"), at("chief")], ["queued", "queued"]);
+	open(); await until(() => at("writer") === "done" && at("chief") === "done"); assert.equal(at("builder"), "waiting"); await d.yes("builder", false); await d.bots.quiet(); assert.equal(at("builder"), "done"); await d.bots.close();
 });
