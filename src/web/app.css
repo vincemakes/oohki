@@ -104,7 +104,7 @@ pre del { color:var(--mute); } pre ins { text-decoration:none; font-weight:600; 
 .btn { height:32px; padding:0 14px; border-radius:999px; border:1px solid var(--line); background:transparent; font-size:13px; font-weight:500; white-space:nowrap; flex:none; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
 .btn:hover { border-color:var(--mute); } .btn:disabled { opacity:.45; }
 .btn.acc { background:var(--pc); color:var(--on); border-color:var(--pc); } .btn.acc:hover { filter:brightness(1.06); }
-.step .btn, .sys .btn, .item .btn { height:24px; margin:-2px 0; padding:0 10px; font-size:12px; }
+.step .btn, .sys .btn, .time .btn, .item .btn { height:24px; margin:-2px 0; padding:0 10px; font-size:12px; }
 
 .composer { width:100%; max-width:796px; margin:0 auto; padding:0 28px; flex:none; position:relative; }
 .peeker { position:absolute; right:56px; bottom:100%; line-height:0; pointer-events:none; }
@@ -130,6 +130,8 @@ pre del { color:var(--mute); } pre ins { text-decoration:none; font-weight:600; 
 .inside h3 { display:flex; justify-content:space-between; align-items:baseline; font-size:14px; margin:2px 0 4px; } .inside h3:not(:first-child) { margin-top:16px; } .inside h3 small { font-weight:400; font-size:12px; color:var(--mute); }
 .item { display:flex; align-items:center; gap:10px; width:100%; padding:6px; margin:0 -6px; width:calc(100% + 12px); border:0; border-radius:12px; background:none; text-align:left; } button.item:hover { background:var(--side); } .item .what b { font-weight:500; }
 .ic { width:36px; height:36px; border-radius:10px; background:var(--soft); display:grid; place-items:center; flex:none; color:var(--ink2); } .ic:has(oohki-avatar) { background:none; }
+.time summary { cursor:pointer; list-style:none; } .time summary::-webkit-details-marker { display:none; } .time summary:hover { background:var(--side); } .time > div { padding:4px 0 10px 40px; display:flex; flex-direction:column; align-items:flex-start; gap:6px; font-size:12.5px; color:var(--mute); } .time pre { width:100%; max-height:180px; margin:0; background:var(--soft); border-radius:10px; padding:9px 12px; color:var(--ink); }
+pre.task { font:inherit; font-size:13px; } .time .run { border:0; padding:0; background:none; color:inherit; font-size:inherit; text-align:left; } .time .run:hover { color:var(--ink); } .time footer { display:flex; gap:6px; flex-wrap:wrap; margin-top:4px; }
 .kept { border:1px solid var(--line); border-radius:12px; padding:9px 6px 9px 12px; margin-bottom:4px; font-size:13.5px; overflow-wrap:anywhere; display:flex; align-items:flex-start; gap:2px; } .kept > div { flex:1; min-width:0; padding-right:6px; } .kept q { quotes:none; } .kept s { color:var(--mute); } .kept small { display:block; margin-top:2px; font-size:12px; color:var(--mute); } .kept .btn { margin:-1px 6px 0 0; }
 .kept > button:not(.btn) { flex:none; width:24px; height:24px; margin-top:-2px; border:0; border-radius:8px; background:none; color:var(--mute); display:grid; place-items:center; } .kept > button:not(.btn):hover { background:var(--hover); color:var(--ink); } .kept > button .icon { width:14px; height:14px; }
 .kept.open { flex-direction:column; align-items:stretch; gap:10px; padding:10px 12px 12px; } .kept textarea { field-sizing:content; min-height:38px; max-height:180px; font-size:13.5px; } .kept footer { display:flex; justify-content:flex-end; gap:6px; } .kept footer .btn { margin:0; }

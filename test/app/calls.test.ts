@@ -8,7 +8,7 @@ import { newHome, until } from "../bot/scripted.ts";
 import { connected, lastIsResult, lastSaid } from "./page.ts";
 
 const turn = (id: number, state: PageTurn["state"], more: Partial<PageTurn> = {}): PageTurn => ({ id, at: 0, said: "Do it", state, steps: [], reply: "", ...more } as PageTurn);
-const bot = (turns: readonly PageTurn[], works: readonly PageRunning[] = [], id = "ledger", name = "Ledger"): PageBot => ({ id, name, does: "", colour: "blue", model: null, holds: { kept: [], open: [], sites: [] }, turns, more: false, works } as PageBot);
+const bot = (turns: readonly PageTurn[], works: readonly PageRunning[] = [], id = "ledger", name = "Ledger"): PageBot => ({ id, name, does: "", colour: "blue", model: null, holds: { kept: [], open: [], sites: [], times: [] }, turns, more: false, works } as PageBot);
 const work = (state: PageWork["state"], more: Partial<PageWork> = {}): PageWork => ({ id: 3, title: "snake", by: "Claude Code", ground: "copy", folder: "~/snake", state, begun: 0, ...more });
 const card = (tool: string, more = {}): Partial<PageTurn> => ({ steps: [{ id: 1, tool, input: {}, state: "waiting", card: "card-1", ...more }] as unknown as PageTurn["steps"] });
 const bodies = (before: PageTurn, after: PageTurn): string[] => calls([bot([before])], [bot([after])]).map((c) => c.body);
@@ -27,6 +27,7 @@ test("an end is told in its own words: an answer, a failure, work that was hande
 	assert.match(bodies(turn(5, "working"), turn(5, "failed", { problem: { code: "signed_out", message: "x" } }))[0]!, /^Claude Code is not signed in\. /);
 	const told = (state: PageWork["state"], more: Partial<PageWork> = {}): string[] => bodies(turn(6, "working", { news: "work 3" }), turn(6, "done", { news: "work 3", reply: "It is there.", work: work(state, more) }));
 	assert.deepEqual(told("done", { changed: { files: ["a", "b"], more: 4 } as unknown as NonNullable<PageWork["changed"]> }), ["Claude Code is done with \u201csnake\u201d. 6 files changed."]); assert.deepEqual(told("failed"), ["Claude Code could not finish \u201csnake\u201d."]);
+	const timed = { title: "News", due: 0, late: false, missed: 0 }; assert.deepEqual(bodies(turn(5, "queued"), turn(5, "done", { reply: "Two new things.", timed: { ...timed, quiet: false } })), ["Two new things."]); assert.deepEqual(bodies(turn(5, "queued"), turn(5, "done", { timed: { ...timed, quiet: true } })), [], "there was nothing to tell");
 	const long = bodies(turn(5, "working"), turn(5, "done", { reply: "word ".repeat(200) }))[0]!; assert.ok(long.length <= 161 && long.endsWith("word\u2026"), long);
 	// A line that came and ended between two looks.
 	assert.deepEqual(calls([bot([turn(5, "done")])], [bot([turn(5, "done"), turn(6, "done", { reply: "Quick." })])]).map((c) => [c.line, c.body, c.waits]), [[6, "Quick.", false]]);

@@ -9,6 +9,7 @@ import { plain } from "./plain.ts";
 import { isLong, isTold, staysBefore, str } from "./said.ts";
 import { OneStep, Some, together, What } from "./steps.tsx";
 import { t } from "./texts.ts";
+import { Due, Timed } from "./times.tsx";
 import { Ended, HandOver, UnderWay } from "./work.tsx";
 
 const HOUR = 3_600_000;
@@ -68,11 +69,12 @@ const OneTurn = memo(function OneTurn({ turn, found, bot, name, canReveal, choos
 	const one = (s: PageStep): ReactNode => <Told key={s.id} step={s} line={line} bot={bot} name={name} canReveal={canReveal} />;
 	return (
 		<>
-			{turn.work ? <div id={`line-${line}`}><Ended bot={bot} work={turn.work} canReveal={canReveal} /></div>
+			{turn.timed ? <div id={`line-${line}`} className="sys"><Due timed={turn.timed} /></div>
+				: turn.work ? <div id={`line-${line}`}><Ended bot={bot} work={turn.work} canReveal={canReveal} /></div>
 				: turn.given ? <div id={`line-${line}`} className="told"><Given given={turn.given} found={found} /></div>
 				: turn.back ? <div id={`line-${line}`} className="told"><Back tasks={turn.back} go={go} found={found} /></div>
 				: turn.goes !== undefined ? <div id={`line-${line}`} className="sys">{t.goal.goes(plain(turn.goes))}</div> : <div id={`line-${line}`} className={found ? "me found" : "me"}>{turn.said}</div>}
-			{state === "queued" && (turn.news === undefined || turn.given) && <div className="sys mine">{t.queued}<Do what={() => ask("drop", { line })}>{t.takeBack}</Do></div>}
+			{state === "queued" && (turn.news === undefined || turn.given || turn.timed) && <div className="sys mine">{t.queued}<Do what={() => ask("drop", { line })}>{t.takeBack}</Do></div>}
 			{(busy || here.length > 0 || reply || problem) && (
 				<div className="oo"><oohki-avatar size={26} state={state === "working" ? "working" : state === "waiting" ? "ask" : "idle"} /><div className="stack">
 					{together(here, isSaid).map((some) => <Fragment key={some[0]!.id}>{isSaid(some[0]!) && <Said>{some[0]!.before!}</Said>}<Some steps={some.filter(isTold)} one={one} /></Fragment>)}
@@ -83,7 +85,7 @@ const OneTurn = memo(function OneTurn({ turn, found, bot, name, canReveal, choos
 							<div className="card"><header><b>{t.problem[problem.code] ?? t.problemElse}{(!t.problem[problem.code] || SAYS_MORE.has(problem.code)) && <small>{problem.message}</small>}</b></header>
 								<footer>
 									{problem.code === "no_model" ? <button className="btn acc" onClick={choose}>{t.chooseModel}</button> : isSpent(problem.code) ? <><button className="btn acc" onClick={settings}>{t.changeLimit}</button><Do what={() => ask("retry", { bot })}>{t.tryAgain}</Do></> : <><Do acc what={() => ask("retry", { bot })}>{t.tryAgain}</Do><button className="btn" onClick={choose}>{t.chooseModel}</button></>}
-									{(turn.news === undefined || turn.given) && <Do what={() => ask("drop", { line })}>{t.takeBack}</Do>}
+									{(turn.news === undefined || turn.given || turn.timed) && <Do what={() => ask("drop", { line })}>{t.takeBack}</Do>}
 								</footer>
 							</div>
 						)}
@@ -122,6 +124,7 @@ const SAYS_MORE = new Set(["spent_day", "spent_month", "limit", "ended", "other"
 /** A step that belongs into the conversation. */
 function Told({ step, line, bot, name, canReveal }: { readonly step: PageStep; readonly canReveal: boolean; readonly line: number; readonly bot: string; readonly name: string }): ReactNode {
 	const { tool, input, card, memory } = step, inMemory = tool === "remember" || tool === "forget";
+	if (card && step.sets) return <Timed step={step} card={card} bot={bot} name={name} />;
 	if (card && step.plan) return <Aim plan={step.plan} card={card} bot={bot} name={name} />;
 	if (step.ended) return <GoalEnd end={step.ended} canReveal={canReveal} />;
 	if (card && tool === "hand_over") return <HandOver step={step} line={line} bot={bot} name={name} />;
