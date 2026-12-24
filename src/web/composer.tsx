@@ -29,7 +29,7 @@ interface Props {
 
 export function Composer({ id, known, label, send, stop, peeker, hint, above, beside }: Props): ReactNode {
 	const [text, setText] = useState(drafts.get(id) ?? ""), [notSent, setNotSent] = useState(""), sending = useRef(false), box = useRef<HTMLTextAreaElement>(null);
-	useEffect(() => { drafts.set(id, text); const b = box.current!; b.style.height = "0"; b.style.height = `${Math.min(b.scrollHeight, 220)}px`; }, [id, text]);
+	useEffect(() => { drafts.set(id, text); }, [id, text]);
 	useEffect(() => {
 		const start = (e: Event): void => { setText((e as CustomEvent<string>).detail); box.current?.focus(); };
 		typed.addEventListener("start", start);
@@ -58,10 +58,12 @@ export function Composer({ id, known, label, send, stop, peeker, hint, above, be
 					onChange={(e) => setText(e.target.value)}
 					// While an input method is composing, Enter picks a word and must not send.
 					onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); void off(); } }} />
-				{beside}
-				{/* Beside Send and never in its place: the second click of a double click would stop what the first has sent. */}
-				{stop && <button className="send stop" type="button" aria-label={t.stop} title={t.stop} disabled={known.link !== "open"} onClick={() => void stop().catch(() => {})}><i /></button>}
-				<button className="send" aria-label={t.send} title={t.send} disabled={!text.trim() || known.link !== "open"}><Icon name="send" /></button>
+				<div className="does">
+					{beside}
+					{/* Beside Send and never in its place: the second click of a double click would stop what the first has sent. */}
+					{stop && <button className="send stop" type="button" aria-label={t.stop} title={t.stop} disabled={known.link !== "open"} onClick={() => void stop().catch(() => {})}><i /></button>}
+					<button className="send" aria-label={t.send} title={t.send} disabled={!text.trim() || known.link !== "open"}><Icon name="send" /></button>
+				</div>
 			</form>
 			<div className="word" role="status">{known.link === "lost" ? t.gone : notSent || hint?.(text)}</div>
 		</div>

@@ -151,6 +151,13 @@ test("the steps of an earlier line are seen when it is chosen; a line without a 
 	await panel.getByText("Looked back for “word 2”").waitFor(); assert.equal(await panel.getByText("Looked back for “word 1”").count(), 0); const one = panel.getByRole("button", { name: /^one/ }); await one.click(); await panel.getByText("Looked back for “word 1”").waitFor(); assert.equal(await panel.getByText("Looked back for “word 2”").count(), 0); await one.click(); assert.equal(await panel.getByText(/^Looked back/).count(), 0); await end();
 });
 
+test("what is written has the whole line once it is long, and what one can do goes below it", async () => {
+	const { page, end } = await set(() => "ok"), box = page.getByRole("textbox", { name: "Message Oohki" }), at = async (what: ReturnType<typeof page.locator>) => (await what.boundingBox())!, send = page.getByRole("button", { name: "Send" }), form = page.locator("form.box"); await page.setViewportSize({ width: 1300, height: 800 });
+	await box.fill("Good morning"); let [t, s, f] = [await at(box), await at(send), await at(form)]; assert.ok(f.height < 56 && s.x > t.x + t.width - 1, "one line, and what one can do beside it");
+	await box.fill("\u4e2d\u56fd ".repeat(40)); [t, s, f] = [await at(box), await at(send), await at(form)]; assert.ok(t.width > f.width - 34, `${t.width} px of ${f.width}`); assert.ok(s.y >= t.y + t.height, "below it"); assert.ok(s.x + s.width > f.x + f.width - 16, "at the right");
+	await box.fill("line\n".repeat(40)); assert.ok((await at(box)).height <= 220); await box.fill("Good morning"); assert.ok((await at(form)).height < 56); await end();
+});
+
 test("many steps that went well are one line; one that did not is never hidden in it", async () => {
 	const person = fs.realpathSync(newHome()), dir = path.join(person, "Bills"); fs.mkdirSync(dir); for (const f of ["a", "b", "c"]) fs.writeFileSync(path.join(dir, `${f}.txt`), f);
 	const read = (f: string) => ({ tool: "read_file", input: { path: `${dir}/${f}.txt` } }), calls = [{ tool: "read_file", input: { path: dir } }, read("a"), read("b"), read("b"), read("c"), read("gone"), read("a"), read("c")]; let n = 0;
