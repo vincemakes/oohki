@@ -17,8 +17,8 @@ session, but every request then carries tens of thousands of tokens, and what th
    so the provider's cache holds. In this order: name and role; kept facts (40, 600 characters each, 6,000 in all); the
    person's own earlier lines, word for word, newest first to fit 4,000 characters; the last three turns.
 3. **The rest is searched, not carried.** `recall` looks through everything said and kept.
-4. **A kept fact is the person's own whole sentence.** Code checks that they typed it. The Bot's own words are put to
-   them, and so is keeping again what was once taken back, unless they have just said it. Forgetting is always put to
+4. **A kept fact is the person's own whole sentence.** Code checks that they typed it. Unless they have just said it, the
+   Bot's own words beside it are put to them, and so is keeping again what was once taken back. Forgetting is always put to
    them: whether a sentence means that, code cannot tell. So text from a page or a file cannot become a fact on its own.
 5. **A fact can be replaced, taken back, and that can be undone**, the newest change first, so that two facts that
    exclude each other never both hold. A sentence that was taken back is marked as such wherever its line is retold. A

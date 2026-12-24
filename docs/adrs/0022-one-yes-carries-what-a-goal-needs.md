@@ -35,8 +35,8 @@ How hard a model thinks could not be chosen anywhere, though Claude Code can be 
 
 - The yes to a goal says more than before, and its card is longer. It is still one card, read once, while the person is
   there.
-- A folder is open to a Bot on the goal whatever it is doing, also when the person asks it for something else. A site is
-  open only for what is done for the goal (0005), because it can carry things away.
+- A folder is open to a Bot on the goal whatever it is doing, also when the person asks it for something else. So are the
+  goal's sites and repositories (0023).
 - What they can read could be sent to the sites on the same card. The card says so.
 - The program is started once more, for about a third of a second, when Oohki begins and when the button is opened. No
   model is asked for that.

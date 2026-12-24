@@ -48,9 +48,10 @@ You need not wait until a Bot is done to say something. It reads it after the st
 under your line you see when it will be read, and you can take it back until then. A Bot that runs on Claude Code reads it
 when it has ended what it is at.
 
-The Bot works freely in a folder of its own. It looks into one of yours once you have opened it, and asks each time
-before it changes something there or lets a command use the internet. It opens web addresses that you or a page gave
-it, and asks before one it made up. Its commands run in macOS's sandbox; on other systems it has none yet.
+The Bot works freely in a folder of its own, and reads any public website; in the settings you can have it ask for each
+site instead. It looks into a folder of yours once you have opened it, and asks each time before it changes something
+there. Its commands run in macOS's sandbox; on other systems it has none yet. When one has to run outside of it, you say
+yes for that one or for all until the work is done. Then it can do what you can do on this computer, also in your browser.
 
 If you have [Claude Code](https://code.claude.com) or [Codex](https://developers.openai.com/codex) and are signed in to it,
 a Bot can hand it a longer piece of work, after your yes: open a folder to the Bot and say what is to be done, and by
