@@ -114,7 +114,7 @@ export function codex({ env = process.env, program }: { readonly env?: NodeJS.Pr
 				const found = await where();
 				if (stopping || cutting) { finish({ how: "stopped", says: "" }); return; }
 				if (!found) { finish({ how: "failed", says: "", problem: MISSING }); return; }
-				line = serve(found, env, { args: allowed(job), cwd: job.folder, more: job.env, hear: heard });
+				line = serve(found, env, { args: allowed(job, env["TMPDIR"]), cwd: job.folder, more: job.env, hear: heard });
 				const { to } = line as { readonly to: Guarded };
 				if (to.pid !== undefined) say({ type: "process", id: to.pid });
 				talk(line).catch((e: unknown) => { refused = e instanceof Error ? e.message : String(e); to.close(); });
@@ -150,7 +150,7 @@ const toml = (values: Readonly<Record<string, string>>): string => `{${Object.en
 /** What it may do without asking, by whose ground it is on. Said for this run only, it goes before all settings, and none are
  *  written. That the folder is not trusted has to be said: otherwise it writes into the person's settings that it is, and what
  *  a repository brings for it runs. */
-function allowed({ folder, ground, shut, fixed, open, env }: Job): string[] {
+function allowed({ folder, ground, shut, fixed, open, env }: Job, temporary: string | undefined): string[] {
 	const files = {
 		":root": "read",
 		...(ground === "theirs" ? {} : { ":tmpdir": "write", [folder]: "write", ...Object.fromEntries(open.map((p) => [p, "write"])) }),
@@ -163,7 +163,8 @@ function allowed({ folder, ground, shut, fixed, open, env }: Job): string[] {
 		"features.exec_permission_approvals=true",
 		`projects={${JSON.stringify(folder)}={trust_level="untrusted"}}`,
 		// Its own rules for what a command is told may leave some of it out.
-		`shell_environment_policy.set=${toml(env)}`,
+		// zsh puts what is written with << into /tmp, which is not open, unless it is told of another place.
+		`shell_environment_policy.set=${toml({ ...(temporary ? { TMPPREFIX: path.join(temporary, "zsh") } : {}), ...env })}`,
 	].flatMap((s) => ["-c", s]);
 }
 
@@ -171,7 +172,8 @@ function allowed({ folder, ground, shut, fixed, open, env }: Job): string[] {
 const customs = (folder: string): string => fs.existsSync(path.join(folder, "AGENTS.md")) ? "\n\n(From Oohki: AGENTS.md in this folder says how they work here. Read it first.)" : "";
 
 /** Without the shell around it, where that can be told for certain. */
-const bare = (command: string): string => /^\S*\/(?:zsh|bash|sh) -l?c (?:'([^']*)'|([\w./-]+))$/.exec(command)?.slice(1).find((x) => x !== undefined) ?? command;
+const WRAPPED = /^\S*\/(?:zsh|bash|sh) -l?c (?:'([^']*)'|"((?:[^"\\$`]|\\["\\$`])*)"|([\w./-]+))$/;
+const bare = (command: string): string => { const [, plain, quoted, word] = WRAPPED.exec(command) ?? []; return plain ?? quoted?.replace(/\\(.)/g, "$1") ?? word ?? command; };
 
 function doing(item: Message, folder: string): Doing | undefined {
 	switch (item["type"]) {

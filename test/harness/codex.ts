@@ -50,7 +50,8 @@ async function work(task: string): Promise<void> {
 			const may = access(to) === "write" || await ask("item/fileChange/requestApproval", { itemId: id, reason: null }).then((a) => a?.decision === "accept"); if (may && access(to) !== "deny") { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.appendFileSync(to, s["content"] ?? "x"); } item("completed", { ...change, status: may ? "completed" : "declined" });
 		}
 		if (s["run"]) {
-			const command = `/bin/zsh -lc '${s["run"]}'`; item("started", { type: "commandExecution", id, command, commandActions: [{ type: "unknown", command: s["run"] }] });
+			// As Codex does it: in double quotes when there are single ones in it.
+			const command = `/bin/zsh -lc ${s["run"].includes("'") ? `"${s["run"].replace(/["\\$`]/g, "\\$&")}"` : `'${s["run"]}'`}`; item("started", { type: "commandExecution", id, command, commandActions: [{ type: "unknown", command: s["run"] }] });
 			const may = !s["loose"] && !s["net"] || await ask("item/commandExecution/requestApproval", { kind: "command", itemId: id, command, ...(s["net"] ? { additionalPermissions: { network: { enabled: true }, fileSystem: null } } : {}) }).then((a) => a?.decision === "accept"); if (may) fs.appendFileSync(at("ran"), `${s["run"]}\n`);
 		}
 		if (s["tool"]) fs.appendFileSync(at("tool"), `${JSON.stringify(await ask("mcpServer/elicitation/request", { serverName: s["tool"], mode: "form", message: "Allow it to send?", requestedSchema: { type: "object", properties: s["form"] ?? {} } }))}\n`);

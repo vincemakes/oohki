@@ -2,6 +2,7 @@
 import test, { suite } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { codex } from "../../src/harness/codex.ts";
 import { isThere } from "../../src/harness/process.ts";
@@ -14,9 +15,9 @@ const place = (): string => fs.realpathSync(newHome());
 suite("Codex", { concurrency: 3 }, () => {
 
 test("it does the work, says what it is at, and its last word and what it used come back", async () => {
-	const s = stand({ by: "codex" }), w = begin(s, todo({ write: "src/new.ts" }, { run: "npm test\nmore" }, { says: "All green." })), end = await w.end;
+	const s = stand({ by: "codex" }), w = begin(s, todo({ write: "src/new.ts" }, { run: "npm test\nmore" }, { run: `grep -c 'a b' "$HOME/\\x"` }, { says: "All green." })), end = await w.end;
 	assert.deepEqual(end, { how: "done", says: "All green.", used: { steps: 1, read: 120, kept: 3000, written: 40 } }); assert.equal(fs.readFileSync(path.join(w.folder, "src/new.ts"), "utf8"), "x"); assert.deepEqual(w.asks(), []);
-	assert.deepEqual(w.heard.flatMap((h) => h.type === "doing" && h.doing.kind !== "think" ? [h.doing] : []), [{ kind: "change", what: "src/new.ts" }, { kind: "run", what: "npm test" }]); const types = w.heard.map((h) => h.type); assert.ok(types.indexOf("session") < types.indexOf("doing", types.indexOf("process")), "how to go on is known before anything is done"); assert.equal(types.at(-1), "end"); assert.equal(types.filter((x) => x === "end").length, 1);
+	assert.deepEqual(w.heard.flatMap((h) => h.type === "doing" && h.doing.kind !== "think" ? [h.doing] : []), [{ kind: "change", what: "src/new.ts" }, { kind: "run", what: "npm test" }, { kind: "run", what: `grep -c 'a b' "$HOME/\\x"` }]); const types = w.heard.map((h) => h.type); assert.ok(types.indexOf("session") < types.indexOf("doing", types.indexOf("process")), "how to go on is known before anything is done"); assert.equal(types.at(-1), "end"); assert.equal(types.filter((x) => x === "end").length, 1);
 });
 
 test("a helper of its own that ends does not end the work", async () => {
@@ -34,11 +35,11 @@ test("what it may not do by itself is asked, and nothing happens before a yes or
 });
 
 test("whose ground it is on decides what is shut, and nothing of the person's own settings opens it", async () => {
-	const s = stand({ by: "codex" }), more = { shut: ["/o/token", '/o/a "b"'], fixed: ["/r/a.txt"], open: ["/r/.git"], env: { GIT_CONFIG_COUNT: "0" } }, seen: Record<string, string[]> = {}, folders: Record<string, string> = {};
+	const s = stand({ by: "codex", env: { TMPDIR: `${fs.realpathSync(os.tmpdir())}/` } }), zsh = path.join(fs.realpathSync(os.tmpdir()), "zsh"), more = { shut: ["/o/token", '/o/a "b"'], fixed: ["/r/a.txt"], open: ["/r/.git"], env: { GIT_CONFIG_COUNT: "0" } }, seen: Record<string, string[]> = {}, folders: Record<string, string> = {};
 	for (const ground of ["copy", "own", "theirs"] as const) { const w = begin(s, todo({ says: "ok" }), { ground, ...more }); await w.end; folders[ground] = w.folder; const { args } = s.calls().at(-1)!; assert.equal(args[0], "app-server"); seen[ground] = args.filter((_, i) => args[i - 1] === "-c"); }
 	const files = (ground: string): Record<string, string> => Object.fromEntries([...seen[ground]!.find((x) => x.startsWith("permissions.oohki="))!.matchAll(/"((?:[^"\\]|\\.)*)"="(\w+)"/g)].map((m) => [JSON.parse(`"${m[1]}"`), m[2]!])), shut = { ":root": "read", "/o/token": "deny", '/o/a "b"': "deny", "/r/a.txt": "read" };
 	assert.deepEqual(files("copy"), { ...shut, ":tmpdir": "write", "/r/.git": "write", [folders["copy"]!]: "write", [path.join(folders["copy"]!, ".git")]: "read" }); assert.deepEqual(files("own"), { ...shut, ":tmpdir": "write", "/r/.git": "write", [folders["own"]!]: "write" }); assert.deepEqual(files("theirs"), shut, "every change is asked for");
-	for (const [ground, set] of Object.entries(seen)) { for (const x of ['default_permissions="oohki"', 'approval_policy="on-request"', 'approvals_reviewer="user"', "features.exec_permission_approvals=true", `projects={${JSON.stringify(folders[ground])}={trust_level="untrusted"}}`, 'shell_environment_policy.set={"GIT_CONFIG_COUNT"="0"}']) assert.ok(set.includes(x), x); assert.match(set.find((x) => x.startsWith("permissions."))!, /network=\{enabled=false\}/); assert.ok(!set.some((x) => /^model/.test(x)), "the model is the person's choice"); }
+	for (const [ground, set] of Object.entries(seen)) { for (const x of ['default_permissions="oohki"', 'approval_policy="on-request"', 'approvals_reviewer="user"', "features.exec_permission_approvals=true", `projects={${JSON.stringify(folders[ground])}={trust_level="untrusted"}}`, `shell_environment_policy.set={"TMPPREFIX"=${JSON.stringify(zsh)},"GIT_CONFIG_COUNT"="0"}`]) assert.ok(set.includes(x), x); assert.match(set.find((x) => x.startsWith("permissions."))!, /network=\{enabled=false\}/); assert.ok(!set.some((x) => /^model/.test(x)), "the model is the person's choice"); }
 	assert.equal(s.text(".codex/config.toml"), "", "their settings stay as they are");
 });
 
