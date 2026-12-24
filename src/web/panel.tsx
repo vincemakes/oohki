@@ -19,14 +19,14 @@ import { Times } from "./times.tsx";
 type Go = (bot: string, line?: number) => void;
 type Fact = PageHolds["kept"][number];
 const TABS = ["work", "access", "who"] as const;
-type Tab = (typeof TABS)[number];
+export type Tab = (typeof TABS)[number];
 /** How many lines of its work are listed. */
 const FEW = 12;
 /** And how many of the things that were made. */
 const MADE = 5;
 
-export function Panel({ known, bot, mood, over, go, choose, hide }: { readonly known: Known; readonly bot: PageBot; readonly mood: Mood; readonly over: boolean; readonly go: Go; readonly choose: () => void; readonly hide: () => void }): ReactNode {
-	const [tab, setTab] = useState<Tab>("work"), chief = bot.id === known.bots[0]!.id, asking = bot.turns.filter((x) => x.state === "waiting"), stuck = bot.works.filter((w) => w.asks.length);
+export function Panel({ known, bot, mood, over, tab, setTab, go, choose, hide }: { readonly known: Known; readonly bot: PageBot; readonly mood: Mood; readonly over: boolean; readonly tab: Tab; readonly setTab: (tab: Tab) => void; readonly go: Go; readonly choose: () => void; readonly hide: () => void }): ReactNode {
+	const chief = bot.id === known.bots[0]!.id, asking = bot.turns.filter((x) => x.state === "waiting"), stuck = bot.works.filter((w) => w.asks.length);
 	return (
 		<aside className={`panel ${over ? "over" : ""}`} aria-label={t.about(bot.name)}>
 			<div className="band"><button className="tool" aria-label={t.hidePanel} title={t.hidePanel} onClick={hide}><Icon name="close" /></button></div>
@@ -163,7 +163,7 @@ function Kept({ bot, fact: { n, quote, note, said }, drop }: { readonly bot: str
 
 /** Colour, name, what it is there for, what it keeps and what it runs on: all that makes it this Bot. */
 function Who({ known, bot, chief, choose }: { readonly known: Known; readonly bot: PageBot; readonly chief: boolean; readonly choose: () => void }): ReactNode {
-	const called = bot.name === bot.job ? "" : bot.name, [name, setName] = useState(called), [does, setDoes] = useState(bot.does), [sure, setSure] = useState(false), [busy, setBusy] = useState(false), [wrong, setWrong] = useState("");
+	const called = bot.name === bot.job ? "" : bot.name, [name, setName] = useState(called), [does, setDoes] = useState(bot.does), [wrong, setWrong] = useState("");
 	const save = (change: Partial<PageFace>): void => {
 		const now = { id: bot.id, name: name.trim() || bot.job, does, colour: bot.colour, ...change };
 		setName(now.name === bot.job ? "" : now.name); setWrong("");
@@ -179,9 +179,6 @@ function Who({ known, bot, chief, choose }: { readonly known: Known; readonly bo
 			{!chief && <label className="field">{t.isFor}<textarea rows={3} value={does} maxLength={400} placeholder={t.doesHint} onChange={(e) => setDoes(e.target.value)} onBlur={() => save({})} onKeyDown={enter} /></label>}
 			<Memory key={bot.id} bot={bot} />
 			<Head>{t.runsOn}</Head><Item icon={<Icon name="model" />} title={bot.model ?? known.model ? inShort((bot.model ?? known.model)!, known) : t.noModel} more={bot.model ? known.sources.find((s) => s.id === bot.model!.source)?.label ?? "" : t.asOthers} does={choose} />
-			{!chief && (sure
-				? <div className="sure"><p>{t.letGoSure(bot.name)}</p><Do what={async () => { setBusy(!(await ask("dismiss", { bot: bot.id })).ok); }}>{t.letGo}</Do><button className="btn" onClick={() => setSure(false)}>{t.cancel}</button>{busy && <p>{t.letGoBusy}</p>}</div>
-				: <button className="btn" onClick={() => setSure(true)}>{t.letGo}</button>)}
 		</>
 	);
 }
