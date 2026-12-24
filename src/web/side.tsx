@@ -1,7 +1,9 @@
 // The column on the left: the chief, the other Bots, and what was said anywhere.
 import { useEffect, useState, type ReactNode } from "react";
 import type { PageBot, PageFound } from "../app/api.ts";
+import { Job } from "./hire.tsx";
 import { Icon } from "./icons.tsx";
+import { inShort, inWords } from "./model.tsx";
 import { ask, CHAT, type Known } from "./live.ts";
 import { brief, moodOf, news, useFace, type Mood } from "./mood.ts";
 import { plain } from "./plain.ts";
@@ -48,7 +50,7 @@ export function Side({ known, at, full, over, seen, go, show, hire, settings }: 
 				</>}
 			</div>
 			<footer>
-				{full && <span title={known.model?.model}>{known.model ? `${t.local} · ${known.model.model}` : t.noModel}</span>}
+				{full && <span title={known.model ? inWords(known.model, known) : undefined}>{known.model ? `${t.local} · ${inShort(known.model, known)}` : t.noModel}</span>}
 				<button className={known.model ? "tool" : "tool wanted"} aria-label={t.settings.title} title={t.settings.title} onClick={settings}><Icon name="settings" /></button>
 			</footer>
 		</aside>
@@ -60,7 +62,7 @@ function Row({ known, bot, on, full, seen, go }: { readonly known: Known; readon
 	return (
 		<button className={`bot ${bot.colour} ${on ? "on" : ""}`} aria-current={on} title={full ? undefined : bot.name} onClick={() => go(bot.id)}>
 			<span className="av"><Figure mood={mood} size={36} /></span>
-			{full && <><span className="what"><b>{bot.name}</b><small>{news(bot)}</small></span><span className="end">{last && <time>{brief(last.at)}</time>}{asks ? <em className="ask">{t.needsYou}</em> : !seen && <i className="dot" aria-label={t.unread} />}</span></>}
+			{full && <><span className="what"><b>{bot.name}<Job of={bot} /></b><small>{news(bot)}</small></span><span className="end">{last && <time>{brief(last.at)}</time>}{asks ? <em className="ask">{t.needsYou}</em> : !seen && <i className="dot" aria-label={t.unread} />}</span></>}
 			{!full && (asks || !seen) && <i className="dot" />}
 		</button>
 	);

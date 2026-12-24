@@ -12,10 +12,10 @@ import { assets, browser, KEY, set, talksSlowly } from "./browser.ts";
 test("from nothing to an answer: the line waits, a wrong key is refused, the right one lets it go on", async () => {
 	const { page, a, s, say, end } = await set((m) => `I heard: ${lastSaid(m)}`, { connect: false });
 	assert.ok(!page.url().includes(a.oohki.token), "the token is out of the address"); await say("Good morning"); await page.getByText("Your line is kept").waitFor();
-	await page.locator(".card").getByRole("button", { name: "Choose a model" }).click(); const dialog = page.getByRole("dialog"); assert.equal(await dialog.getByRole("radio", { checked: true }).count(), 0, "no source is chosen for the person");
-	await dialog.getByLabel("Another service").check(); await dialog.getByLabel("Address").fill(s.at); const key = dialog.getByLabel("Key, if it wants one"); assert.equal(await key.getAttribute("type"), "password");
+	await page.locator(".card").getByRole("button", { name: "Choose a model" }).click(); const dialog = page.getByRole("dialog"); assert.equal(await dialog.getByLabel("Provider").inputValue(), "", "none is chosen for the person");
+	await dialog.getByLabel("Provider").selectOption("Another service that speaks OpenAI's API"); await dialog.getByLabel("Address").fill(s.at); const key = dialog.getByLabel("Key, if it wants one"); assert.equal(await key.getAttribute("type"), "password");
 	await key.fill("sk-wrong-00000"); await key.press("Enter"); await dialog.getByText("This key was refused.").waitFor(); await key.fill(KEY); await key.press("Enter");
-	await dialog.getByLabel("small").check(); await dialog.getByRole("button", { name: "Use this model" }).click(); await page.getByText("I heard: Good morning").waitFor(); assert.equal(await dialog.count(), 0);
+	await dialog.getByLabel("Model").selectOption("small"); await page.getByText("I heard: Good morning").waitFor(); await until(async () => await key.inputValue() === ""); await dialog.getByRole("button", { name: "Done" }).click(); assert.equal(await dialog.count(), 0);
 	assert.ok(!(await page.content()).includes(KEY) && !(await page.evaluate(() => JSON.stringify({ ...localStorage }))).includes(KEY)); await end();
 });
 

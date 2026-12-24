@@ -5,8 +5,7 @@ import { createOpenAICompatProvider } from "@vincemakes/kiso-provider-openai";
 import { createOpenAIResponsesProvider } from "@vincemakes/kiso-provider-openai-responses";
 import { resolveContinuationScope } from "@vincemakes/kiso-runtime";
 import type { Connection } from "../bot/index.ts";
-import { EFFORTS, MODELS } from "../harness/claude-bot.ts";
-import type { PageSource } from "./api.ts";
+import type { PageOffer, PageSource } from "./api.ts";
 import { listedPrice, type Price } from "./prices.ts";
 
 interface Source extends PageSource {
@@ -29,9 +28,10 @@ const SOURCES: readonly Source[] = [
 ];
 
 /** Not a service but a program, with the person's own sign-in. */
-export const CLAUDE: PageSource = { id: "claude", label: "Claude Code, on your own plan", key: "none", models: MODELS, efforts: EFFORTS };
+export const CLAUDE = { id: "claude", label: "Claude Code, on your own plan", key: "none" } as const satisfies PageSource;
 
-export const pageSources = (claude: boolean): PageSource[] => [...SOURCES.map(({ id, label, key, address }) => ({ id, label, key, ...(address === undefined ? {} : { address }) })), ...(claude ? [CLAUDE] : [])];
+/** `claude`: the models it offers, if it can be used. */
+export const pageSources = (claude: readonly PageOffer[] | null): PageSource[] => [...SOURCES.map(({ id, label, key, address }) => ({ id, label, key, ...(address === undefined ? {} : { address }) })), ...(claude ? [{ ...CLAUDE, models: claude }] : [])];
 
 export class ModelError extends Error {
 	readonly code: string;

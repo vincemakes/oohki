@@ -53,8 +53,8 @@ export interface PageGiven { readonly by: PageHand; readonly title: string; read
 export interface PageTask extends PageHand { readonly id: number; readonly title: string; readonly state: PageTurn["state"]; readonly line?: number; readonly says?: string; readonly names?: readonly PageNamed[]; /** Why it did not go on, as a code; */ readonly problem?: string; /** and when it is tried again without them. */ readonly again?: number }
 /** A repository on GitHub. `isPrivate`: as GitHub said when the card was made. */
 export interface PageRepo { readonly name: string; readonly isPrivate?: boolean }
-/** `fresh`: the yes makes this Bot. `model`: what one that is there has of its own. */
-export interface PagePlan { readonly title: string; readonly what: string; readonly doneWhen: readonly string[]; readonly most: number; /** With a time they are not counted. */ readonly hours: number | null; readonly sites: readonly string[]; readonly repos: readonly PageRepo[]; /** To read in. */ readonly folders: readonly string[]; readonly team: readonly { readonly name: string; readonly does: string; readonly fresh: boolean; readonly model?: PageModel }[] }
+/** `fresh`: the yes makes this Bot, in this colour. `model`: what one that is there has of its own. */
+export interface PagePlan { readonly title: string; readonly what: string; readonly doneWhen: readonly string[]; readonly most: number; /** With a time they are not counted. */ readonly hours: number | null; readonly sites: readonly string[]; readonly repos: readonly PageRepo[]; /** To read in. */ readonly folders: readonly string[]; readonly team: readonly { readonly name: string; readonly job: string; readonly does: string; readonly colour: string; readonly fresh: boolean; readonly model?: PageModel }[] }
 export interface PageEnd { readonly id: number; readonly title: string; readonly state: Goal["state"]; readonly doneWhen: readonly string[]; readonly checks: readonly Check[]; readonly names?: readonly PageNamed[] }
 /** What several Bots work on. `rests`: nothing goes on for it until the person says something. `used`: tasks so far, of `most`, or as many as it takes `until` then. */
 export interface PageGoal extends Pick<Goal, "id" | "title" | "what" | "doneWhen" | "state" | "line" | "at" | "most" | "until"> { readonly rests: boolean; readonly used: number; /** Who is in on it, without the chief. */ readonly team: readonly string[]; readonly tasks: readonly PageTask[]; readonly endedAt?: number }
@@ -85,11 +85,11 @@ export interface PageSource {
 	readonly label: string;
 	readonly key: "needed" | "optional" | "none";
 	readonly address?: string;
-	/** Its models, where they are always the same and need not be asked for; */
-	readonly models?: readonly string[];
-	/** and how hard they can be told to think, from the least to the most. */
-	readonly efforts?: readonly string[];
+	/** Its models, where they are known without asking. */
+	readonly models?: readonly PageOffer[];
 }
+/** A model that can be chosen. `name`: with its version, where the place says it. `efforts`: how hard it can be told to think, from the least to the most. */
+export interface PageOffer { readonly id: string; readonly name?: string; readonly efforts?: readonly string[] }
 /** What stays from line to line: the person's sentences the Bot keeps, the folders and sites that are open to it, and what it does at a set time. */
 export interface PageHolds {
 	readonly kept: readonly { readonly n: number; readonly quote: string; readonly note?: string }[];
@@ -102,8 +102,8 @@ export const LONGEST = 500;
 /** The colours a Bot can have. `ink` is black on white, and white on black. */
 export const COLOURS = ["ink", "blue", "coral", "green", "violet", "orange", "pink"] as const;
 export type Colour = (typeof COLOURS)[number];
-/** Who a Bot is. `does`: what it is there for, in the person's words. */
-export interface PageFace { readonly id: string; readonly name: string; readonly does: string; readonly colour: Colour }
+/** Who a Bot is. `name`: what it is called, which the person can change. `job`: what it was made as, in a word, and that stays. `does`: what it is there for, in the person's words. */
+export interface PageFace { readonly id: string; readonly name: string; readonly job: string; readonly does: string; readonly colour: Colour }
 /** `model`: of its own. Null: the one all the others use. */
 export interface PageWho extends PageFace { readonly model: PageModel | null }
 /** `more`: there are turns before these. */
@@ -151,6 +151,8 @@ export type LiveEvent =
 	| { readonly type: "bot"; readonly bot: PageWho }
 	| { readonly type: "left"; readonly bot: string }
 	| { readonly type: "model"; readonly model: PageModel }
+	/** Claude Code is another version now, with other models. */
+	| { readonly type: "sources"; readonly sources: readonly PageSource[] }
 	/** Something was spent, or the limit is another. */
 	| { readonly type: "money"; readonly money: PageMoney }
 	/** They take more or less of the computer, or may. */
@@ -160,14 +162,15 @@ export type LiveEvent =
 
 /** `bot`: whom it is for. Nobody named is the chief. */
 interface To { readonly bot?: string }
+/** On a goal's card that waits, the one of this name. It holds with the yes. */
+interface OnCard { readonly card?: string; readonly name?: string }
 export interface Requests {
 	"say": To & { readonly text: string };
 	/** Say it in the team chat, to whom it names. `goal`: it is asked for that one. */
 	"post": { readonly text: string; readonly goal?: number };
 	/** Of the team chat, what was there before. */
 	"posts": { readonly before: number };
-	/** `runs`: with a yes to a goal, what some of those who are in on it shall run on, by their names. */
-	"answer": To & { readonly card: string; readonly yes: boolean; readonly runs?: Readonly<Record<string, PageModel>> };
+	"answer": To & { readonly card: string; readonly yes: boolean };
 	"stop": To & { readonly line: number };
 	"drop": { readonly line: number };
 	"retry": To;
@@ -187,9 +190,9 @@ export interface Requests {
 	/** Which models a key opens. Nothing is kept yet. An absent key means the one already kept for this place. */
 	"models": { readonly source: string; readonly address?: string; readonly key?: string };
 	/** `bot`: for this one only. Nobody named: for all that have none of their own. */
-	"connect": To & PageModel & { readonly key?: string };
+	"connect": To & OnCard & PageModel & { readonly key?: string };
 	/** This Bot uses what the others use again. */
-	"share": { readonly bot: string };
+	"share": { readonly bot: string } & OnCard;
 	"limit": Limits;
 	"room": RoomLimits;
 	/** Connect a service, */
@@ -212,8 +215,10 @@ export interface Requests {
 	"showSkills": Readonly<Record<never, never>>;
 	"older": To & { readonly before: number };
 	"find": { readonly text: string };
-	"hire": Omit<PageFace, "id">;
-	"change": PageFace;
+	/** Without a name it is called by its job, and the other way round. */
+	"hire": Omit<PageFace, "id" | "job"> & { readonly job?: string };
+	/** An empty name: by its job again. */
+	"change": Omit<PageFace, "job">;
 	/** What a waiting card to hand work over would mean: `line` and `step` say which. */
 	"look": To & { readonly line: number; readonly step: number };
 	/** Answer what a program asks for in its work, */
@@ -250,7 +255,7 @@ export interface Answers {
 	"close": { readonly ok: boolean };
 	"time": { readonly ok: boolean };
 	"files": { readonly ok: boolean };
-	"models": { readonly models: readonly string[] };
+	"models": { readonly models: readonly PageOffer[] };
 	"connect": { readonly ok: boolean };
 	"share": { readonly ok: boolean };
 	"limit": { readonly ok: boolean };

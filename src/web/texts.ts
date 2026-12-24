@@ -49,14 +49,14 @@ const en = {
 	wants: { open_folder: (p) => `Wants to look into ${p}`, write_file: (p) => `Wants to write ${p}`, edit_file: (p) => `Wants to change ${p}`, run: () => "Wants to run a command", read_page: (p) => `Wants to read ${p}`, hand_over: (p) => `Wants to hand over \u201c${p}\u201d`, begin_goal: (p) => `Wants to begin \u201c${p}\u201d`, upload: (p) => `Wants to upload to ${p}`, use_service: (p) => `Wants to use ${p}`, keep_skill: (p) => `Wants to keep how to do ${p}`, hire_bot: (p) => `Suggests a new bot: ${p}`, schedule: (p) => `Wants to put \u201c${p}\u201d on its schedule`, reach: (p) => `Wants to reach ${p}`, use_tool: (p) => `Wants to use \u201c${p}\u201d`, remember: () => "Wants to keep something", forget: () => "Wants to forget something" } as Readonly<Record<string, (place: string) => string>>,
 	wantsElse: () => "Wants your yes",
 	newBot: "New bot", newBotMore: "It has its own conversation, its own memory and its own folder. Of the others it sees only what they give it to do.",
-	name: "Name", does: "What is it there for?", doesHint: "Say it in your own words", colour: "Colour", cancel: "Cancel", create: "Create",
+	name: "Name", nickname: "Nickname", nicknameHint: "If you want to call it something else", job: "Its job", jobHint: "In a word: Writer, Tester, Bookkeeper", does: "What is it there for?", doesHint: "Say it in your own words", colour: "Colour", cancel: "Cancel", create: "Create",
 	colours: { ink: "Black and white", blue: "Blue", coral: "Coral", green: "Green", violet: "Violet", orange: "Orange", pink: "Pink" } as Readonly<Record<Colour, string>>,
 	ideas: [
-		{ name: "Writer", colour: "coral", does: "Drafts and edits what I write. Plain words, short sentences." },
-		{ name: "Builder", colour: "blue", does: "Works on my code. Small changes, and it runs the tests." },
-		{ name: "Reader", colour: "violet", does: "Reads long things for me and says what matters in them." },
-		{ name: "Ledger", colour: "green", does: "Looks after bills, receipts and sums. Never guesses a number." },
-	] as readonly { readonly name: string; readonly colour: Colour; readonly does: string }[],
+		{ job: "Writer", colour: "coral", does: "Drafts and edits what I write. Plain words, short sentences." },
+		{ job: "Builder", colour: "blue", does: "Works on my code. Small changes, and it runs the tests." },
+		{ job: "Reader", colour: "violet", does: "Reads long things for me and says what matters in them." },
+		{ job: "Ledger", colour: "green", does: "Looks after bills, receipts and sums. Never guesses a number." },
+	] as readonly { readonly job: string; readonly colour: Colour; readonly does: string }[],
 	tabs: { work: "What it does", access: "What it may do", memory: "What it remembers", look: "Name and look" },
 	chiefDoes: "Your chief", doesNothing: "Does what you ask",
 	lately: "Lately", latelyNone: "Nothing yet.", waitsForModel: "Waits for a model",
@@ -186,7 +186,7 @@ const en = {
 	insteadOf: "Instead of", itsNote: "Its note", itsWords: "In its words:",
 	kept: "Kept", keptInstead: "Kept, instead of", forgot: "No longer kept", undo: "Undo", undone: "Undone",
 	/** What a step did; what it was to do, when it has not; and what it is doing. */
-	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Opening"], run: ["Ran", "Run", "Running"], read_page: ["Read", "Read", "Reading"], try_page: ["Tried", "Try", "Trying"], hand_over: ["Handed over", "Hand over", "Handing over"], give_task: ["Gave", "Give", "Giving"], begin_goal: ["Began", "Begin", "Beginning"], end_goal: ["Ended", "End", "Ending"], read_skill: ["Read how to do", "Read how to do", "Reading how to do"], keep_skill: ["Kept how to do", "Keep how to do", "Keeping how to do"], see_service: ["Looked at", "Look at", "Looking at"], use_service: ["Used", "Use", "Using"], hire_bot: ["Added", "Add", "Adding"], schedule: ["Schedule:", "Schedule", "Scheduling"], search_web: ["Searched the web for", "Search the web for", "Searching the web for"], helper: ["Had a helper:", "Get a helper:", "Working with a helper:"], reach: ["Reached", "Reach", "Reaching"], upload: ["Uploaded to", "Upload to", "Uploading to"], use_tool: ["Used", "Use", "Using"], recall: ["Looked back for", "Look back for", "Looking back for"], remember: ["Kept", "Keep", "Keeping"], forget: ["Forgot", "Forget", "Forgetting"] } as Readonly<Record<string, readonly [string, string, string]>>,
+	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Opening"], run: ["Ran", "Run", "Running"], read_page: ["Read", "Read", "Reading"], try_page: ["Tried", "Try", "Trying"], hand_over: ["Handed over", "Hand over", "Handing over"], give_task: ["Gave", "Give", "Giving"], begin_goal: ["Began", "Begin", "Beginning"], end_goal: ["Ended", "End", "Ending"], read_skill: ["Read how to do", "Read how to do", "Reading how to do"], keep_skill: ["Kept how to do", "Keep how to do", "Keeping how to do"], see_service: ["Looked at", "Look at", "Looking at"], use_service: ["Used", "Use", "Using"], hire_bot: ["Added", "Add", "Adding"], set_model: ["Set", "Set", "Setting"], schedule: ["Schedule:", "Schedule", "Scheduling"], search_web: ["Searched the web for", "Search the web for", "Searching the web for"], helper: ["Had a helper:", "Get a helper:", "Working with a helper:"], reach: ["Reached", "Reach", "Reaching"], upload: ["Uploaded to", "Upload to", "Uploading to"], use_tool: ["Used", "Use", "Using"], recall: ["Looked back for", "Look back for", "Looking back for"], remember: ["Kept", "Keep", "Keeping"], forget: ["Forgot", "Forget", "Forgetting"] } as Readonly<Record<string, readonly [string, string, string]>>,
 	/** Several steps in one line. */
 	many: {
 		read_file: (n) => `read ${n === 1 ? "a file" : `${n} files`}`, write_file: (n) => `wrote ${n === 1 ? "a file" : `${n} files`}`, edit_file: (n) => `changed ${n === 1 ? "a file" : `${n} files`}`,
@@ -206,15 +206,14 @@ const en = {
 		view: "View", ended: "Oohki has ended", endedMore: "Something went wrong. Open it again: whatever it was doing goes on from where it was." },
 	model: {
 		title: "Choose a model", why: "Oohki has no model of its own. You bring one, and pay its service directly.",
-		where: "Where it comes from", address: "Address", key: "Key", keyOptional: "Key, if it wants one", keyHint: "Leave empty to use the one you gave before",
-		keyLasts: "The key goes into your Mac’s keychain. It is sent to this service and nowhere else.", share: "Use the same", keyDoesNotLast: "The key is kept until Oohki ends. It is sent to this service and nowhere else.",
-		titleOf: (name: string) => `What ${name} runs on`, whyOf: "It can have a model of its own.",
-		usual: "The one your plan comes with", claude: "Claude Code runs on this computer as you installed it, with the sign-in you have there. What it does counts against your plan. Its steps and questions are shown here.",
-		usualShort: "Plan default", effort: "How hard it thinks", more: "More\u2026", modelOf: (name: string) => `What ${name} runs on`, effortOf: (name: string) => `How hard ${name} thinks`,
-		only: (name: string) => `For ${name} only`, all: "For every Bot without one of its own",
+		where: "Provider", which: "Model", effort: "Effort", choose: "Choose\u2026", address: "Address", key: "Key", keyOptional: "Key, if it wants one", keyHint: "Empty: the one from before",
+		keyLasts: "The key goes into your Mac’s keychain. It is sent to this service and nowhere else.", keyDoesNotLast: "The key is kept until Oohki ends. It is sent to this service and nowhere else.",
+		titleOf: (name: string) => `What ${name} runs on`, only: (name: string) => `For ${name} only`, all: "For every Bot without one of its own",
+		shares: "So far it runs on what the others use.", share: "Use what the others use",
+		usual: "Plan default", asUsual: (name: string) => `${name} (plan default)`, claude: "Claude Code, as you installed it and signed in. It counts against your plan.",
 		/** The first: nothing is chosen. */
-		efforts: { "": "Default effort", low: "Low effort", medium: "Medium effort", high: "High effort", xhigh: "Extra high effort", max: "Max effort" } as Readonly<Record<string, string>>,
-		see: "See its models", looking: "Asking…", which: "Model", filter: "Filter", none: "No model with that name.", connect: "Use this model", close: "Close",
+		efforts: { "": "Default", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" } as Readonly<Record<string, string>>,
+		see: "See its models", looking: "Asking…", none: "It offers none", close: "Done",
 	},
 };
 export const t = en;

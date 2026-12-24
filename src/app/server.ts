@@ -7,7 +7,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { LONGEST, MOST_DOLLARS, MOST_GB, type Answers, type Colour, type LiveEvent, type PageTurn, type Requests } from "./api.ts";
 import { ServiceError } from "./link.ts";
 import { ModelError } from "./models.ts";
-import { NotABotError, type Oohki } from "./oohki.ts";
+import { NotABotError, type For, type Oohki } from "./oohki.ts";
 
 const PAGE = 40;
 const FOUND = 30;
@@ -34,7 +34,6 @@ const text = (v: unknown): string => { if (typeof v !== "string") throw new Refu
 const maybe = (v: unknown): string | undefined => v === undefined || v === null || v === "" ? undefined : text(v);
 const number = (v: unknown): number => { if (typeof v !== "number" || !Number.isSafeInteger(v)) throw new Refused(400, "bad_request", "a number expected"); return v; };
 const sure = (v: unknown): boolean => { if (typeof v !== "boolean") throw new Refused(400, "bad_request", "yes or no expected"); return v; };
-const some = (v: unknown): Readonly<Record<string, unknown>> => { if (typeof v !== "object" || v === null || Array.isArray(v)) throw new Refused(400, "bad_request", "names expected"); return v as Readonly<Record<string, unknown>>; };
 /** Null: no limit. Nothing at all is not a limit but a switch, and there is none. */
 const amount = (most: number) => (v: unknown): number | null => { if (v !== null && !(typeof v === "number" && v > 0 && v <= most)) throw new Refused(400, "bad_request", "an amount expected"); return v; };
 const dollars = amount(MOST_DOLLARS), gigabytes = amount(MOST_GB);
@@ -51,12 +50,18 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 
 	const remembers = (who: string, change: (who: string) => boolean): { readonly ok: boolean } => { const ok = change(who); if (ok) for (const l of live) l.remembers(who); return { ok }; };
 
+	/** Something runs on something else now, or would after a yes to the card in this line. */
+	const runs = ({ bot }: For, line: number | undefined): { readonly ok: boolean } => {
+		for (const l of live) if (line !== undefined) l.changed(line); else { l.send(bot === undefined ? { type: "model", model: oohki.model! } : { type: "bot", bot: oohki.who(bot) }); l.spent(); }
+		return { ok: true };
+	};
+
 	const handlers: Handlers = {
 		say: ({ bot, text: t }) => { const line = text(t); if (!line.trim()) throw new Refused(400, "bad_request", "nothing in this line"); return { id: bots.say(to(bot), line) }; },
 		post: ({ text: t, goal }) => { const line = text(t); if (!line.trim()) throw new Refused(400, "bad_request", "nothing in this line"); return { ids: bots.post(line, goal === undefined ? undefined : number(goal)) }; },
 		posts: ({ before }) => oohki.chat(PAGE, number(before)),
-		answer: async ({ bot, card, yes, runs }) => {
-			const changed = await oohki.answer(to(bot), text(card), sure(yes), runs === undefined ? undefined : Object.fromEntries(Object.entries(some(runs)).map(([name, m]) => { const { source, model, effort } = some(m), hard = maybe(effort); return [name, { source: text(source), model: text(model), ...(hard === undefined ? {} : { effort: hard }) }]; })));
+		answer: async ({ bot, card, yes }) => {
+			const changed = await oohki.answer(to(bot), text(card), sure(yes));
 			for (const who of changed ?? []) for (const l of live) l.send({ type: "bot", bot: oohki.who(who) });
 			return { ok: changed !== undefined };
 		},
@@ -71,13 +76,11 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		time: ({ bot, id, what }) => { const does = text(what); if (does !== "run" && does !== "on" && does !== "pause" && does !== "remove") throw new Refused(400, "bad_request", "no such thing to do"); return remembers(to(bot), (who) => bots.times.do(who, number(id), does)); },
 		files: ({ bot }) => { oohki.reveal?.(bots.filesOf(to(bot))); return { ok: oohki.reveal !== undefined }; },
 		models: async ({ source, address, key }) => ({ models: await oohki.models(text(source), maybe(address), maybe(key)) }),
-		connect: async ({ bot, source, address, key, model, effort }) => {
-			const who = maybe(bot) === undefined ? undefined : to(bot);
-			await oohki.connect(text(source), maybe(address), maybe(key), text(model), who, maybe(effort));
-			for (const l of live) { l.send(who === undefined ? { type: "model", model: oohki.model! } : { type: "bot", bot: oohki.who(who) }); l.spent(); }
-			return { ok: true };
+		connect: async ({ bot, card, name, source, address, key, model, effort }) => {
+			const whom = { bot: maybe(bot) === undefined ? undefined : to(bot), card: maybe(card), name: maybe(name) }, at = maybe(address), hard = maybe(effort);
+			return runs(whom, await oohki.connect({ source: text(source), model: text(model), ...(at === undefined ? {} : { address: at }), ...(hard === undefined ? {} : { effort: hard }) }, maybe(key), whom));
 		},
-		share: ({ bot }) => { const who = to(text(bot)); oohki.share(who); for (const l of live) { l.send({ type: "bot", bot: oohki.who(who) }); l.spent(); } return { ok: true }; },
+		share: ({ bot, card, name }) => { const whom = { bot: to(text(bot)), card: maybe(card), name: maybe(name) }; return runs(whom, oohki.share(whom)); },
 		limit: ({ day, month }) => {
 			oohki.limit({ day: dollars(day), month: dollars(month) });
 			for (const l of live) l.spent();
@@ -95,7 +98,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		showSkills: () => ({ ok: oohki.showSkills() }),
 		older: ({ bot, before }) => oohki.page(to(bot), PAGE, number(before)),
 		find: ({ text: t }) => ({ found: oohki.find(text(t), FOUND) }),
-		hire: ({ name, does, colour }) => { return { id: oohki.hire({ name: text(name), does: text(does), colour: text(colour) as Colour }).id }; },
+		hire: ({ name, job, does, colour }) => { return { id: oohki.hire({ name: text(name), job: maybe(job) ?? "", does: text(does), colour: text(colour) as Colour }).id }; },
 		change: ({ id, name, does, colour }) => { const face = oohki.change({ id: to(id), name: text(name), does: text(does), colour: text(colour) as Colour }); for (const l of live) l.send({ type: "bot", bot: face }); return { ok: true }; },
 		look: async ({ bot, line, step }) => ({ look: await oohki.look(to(bot), number(line), number(step)) }),
 		allow: ({ bot, work, ask, yes }) => ({ ok: works.answer(to(bot), number(work), text(ask), sure(yes)) }),
@@ -197,7 +200,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		}
 		end(): void { if (this.#timer) clearTimeout(this.#timer); this.#res.end(); }
 	}
-	const unwatch = [bots.watch((line) => { for (const l of live) l.changed(line); }), works.watch((w) => { for (const l of live) l.works(w.bot); }), oohki.watchHired((bot) => { for (const l of live) l.send({ type: "bot", bot }); }), oohki.spending.watch(() => { for (const l of live) l.spent(); }), oohki.room.watch(() => { for (const l of live) l.send({ type: "room", room: oohki.room.page }); }), oohki.services.watch(() => { for (const l of live) l.send({ type: "services", services: oohki.services.page }); }), oohki.skills.watch(() => { for (const l of live) l.send({ type: "skills", skills: oohki.skills.page }); })];
+	const unwatch = [bots.watch((line) => { for (const l of live) l.changed(line); }), works.watch((w) => { for (const l of live) l.works(w.bot); }), oohki.watchHired((bot) => { for (const l of live) l.send({ type: "bot", bot }); }), oohki.watchSources(() => { for (const l of live) l.send({ type: "sources", sources: oohki.sources }); }), oohki.spending.watch(() => { for (const l of live) l.spent(); }), oohki.room.watch(() => { for (const l of live) l.send({ type: "room", room: oohki.room.page }); }), oohki.services.watch(() => { for (const l of live) l.send({ type: "services", services: oohki.services.page }); }), oohki.skills.watch(() => { for (const l of live) l.send({ type: "skills", skills: oohki.skills.page }); })];
 
 	const answer = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
 		const own = `127.0.0.1:${(server.address() as { port: number }).port}`, hosts = [own, own.replace("127.0.0.1", "localhost")];

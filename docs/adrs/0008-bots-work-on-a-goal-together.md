@@ -54,6 +54,9 @@ on without being told to. That is also how a computer can work through a night f
     would begin new runs. The chief learns of it when it is next spoken to. It is written down in one step, and looked at
     before any line or program is taken up, so it holds as well when Oohki goes down in the middle, or when a line could
     not go on just then. Who stops only the line of one Bot stops that task, and what was given on for it.
+12. **A Bot has a job from the start, and a nickname if the person gives it one.** The job is what the chief called it when it
+   was made, and it stays. The nickname is the person's to set and to take back; without one the Bot is called by its job.
+   The chief is told both and finds the Bot by either, so a tester with a nickname is not made a second time.
 
 ## Consequences
 

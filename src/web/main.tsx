@@ -72,7 +72,7 @@ function App(): ReactNode {
 				</div>
 				{first ? <Hello bot={bot} chief={bot.id === known.bots[0]!.id} /> : <Talk key={bot.id} bot={bot} goals={goals} line={at.line} canReveal={known.canReveal} choose={choose} settings={settings} go={goThere} />}
 				<Composer key={`to ${bot.id}`} id={bot.id} known={known} label={t.placeholder(bot.name)} send={(text) => ask("say", { bot: bot.id, text })} stop={under && (() => ask("stop", { bot: bot.id, line: under.id }))} peeker={!first && <Figure mood={mood} size={58} />}
-					beside={(wrong) => <RunsOn known={known} bot={bot} chief={bot === known.bots[0]} choose={() => setDialog(own || bot !== known.bots[0] ? "own" : "model")} wrong={wrong} />} />
+					beside={<RunsOn key={bot.id} known={known} now={bot.model ?? known.model} whose={bot.name} {...(bot === known.bots[0] && !own ? { means: t.model.all, whom: {} } : { means: t.model.only(bot.name), own, whom: { bot: bot.id } })} />} />
 			</main>}
 			{!together && panel.shown && <Panel key={`of ${bot.id}`} known={known} bot={bot} mood={mood} over={panel.over} go={go} choose={() => setDialog("own")} hide={() => panel.show(false)} />}
 			{(side.over && side.shown || !together && panel.over && panel.shown) && <div className="scrim" onClick={away} />}

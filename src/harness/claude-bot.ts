@@ -15,14 +15,18 @@ type Input = Readonly<Record<string, unknown>>;
 type Stream = Parameters<Adapter["stream"]>[0];
 type Signal = Stream["signal"];
 
-/** The program's own short names for models. The first is what the plan comes with. */
-export const MODELS = ["default", "opus", "sonnet", "haiku", "fable"];
-/** Its words for how hard a model thinks, from the least to the most. Not named: what the program does by itself. */
-export const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+/** A model as the program offers it. `name`: with its version. `efforts`: its words for how hard that one thinks, from the least to the most. */
+export interface Model { readonly id: string; readonly name: string; readonly efforts: readonly string[] }
+/** The one that the plan comes with. */
+export const USUAL = "default";
+/** Its short names, until it has said itself what they stand for. */
+export const MODELS: readonly Model[] = [USUAL, "opus", "sonnet", "haiku", "fable"].map((id) => ({ id, name: id, efforts: ["low", "medium", "high", "xhigh", "max"] }));
 
 export interface ClaudeBot {
 	/** Why it can be given nothing just now, if so. Costs nothing. */
 	readonly trouble: () => Promise<Trouble | undefined>;
+	/** What it offers now: another version of it has other models. Undefined: it does not say. Costs nothing, for no conversation begins. */
+	readonly models: () => Promise<readonly Model[] | undefined>;
 	readonly talk: (stretch: { readonly id: string; readonly at: number }, place: Place, model: string, effort?: string) => { readonly adapter: Adapter; readonly program: Program };
 }
 
@@ -80,8 +84,27 @@ export function claudeBot({ env = process.env, program }: { readonly env?: NodeJ
 	const where = async () => { if (program) return { program, path: env["PATH"] ?? "" }; const at = await (found ??= find("claude", env)); if (!at) found = undefined; return at; };
 	return {
 		trouble: claudeCode({ env, ...(program ? { program } : {}) }).trouble,
+		models: async () => { const at = await where(); return at && offered(at, env); },
 		talk: (stretch, place, model, effort) => { const talk = new Talk({ env, where, stretch, place, model, effort }); return { adapter: talk, program: talk }; },
 	};
+}
+
+async function offered({ program, path: with_ }: { readonly program: string; readonly path: string }, env: NodeJS.ProcessEnv): Promise<readonly Model[] | undefined> {
+	const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "oohki-")); let models: readonly Model[] | undefined;
+	const to = guarded(program, ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence"], {
+		cwd, env: { ...passedOn(env), PATH: with_ }, hear: (m) => { if (m["type"] !== "control_response") return; models = modelsIn(m["response"]?.response?.models); to.close(); },
+	}), late = setTimeout(() => to.end(), 15_000);
+	to.send({ type: "control_request", request_id: randomUUID(), request: { subtype: "initialize" } });
+	await to.over;
+	clearTimeout(late);
+	fs.rmSync(cwd, { recursive: true, force: true });
+	return models;
+}
+function modelsIn(told: unknown): readonly Model[] | undefined {
+	const all = (Array.isArray(told) ? told : []).filter((x): x is Record<string, unknown> => typeof x?.value === "string" && x.value !== "");
+	// The usual one it calls by no name. It is one of the others.
+	const named = (x: Record<string, unknown>): string => text((x["value"] === USUAL ? all.find((o) => o["value"] !== USUAL && o["resolvedModel"] === x["resolvedModel"])?.["displayName"] ?? x["resolvedModel"] : x["displayName"]) || x["value"]);
+	return all.length ? all.map((x) => ({ id: text(x["value"]), name: named(x), efforts: Array.isArray(x["supportedEffortLevels"]) ? x["supportedEffortLevels"].filter((e) => typeof e === "string") : [] })) : undefined;
 }
 
 /** One stretch. The program runs while a line is worked on, and goes on with the same session for the next. */
@@ -291,7 +314,7 @@ class Talk implements Adapter, Program {
 			"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-prompt-tool", "stdio",
 			"--permission-mode", "acceptEdits", "--setting-sources", "", "--settings", this.#settings, "--disallowedTools", NOT_HERE.join(","),
 			"--strict-mcp-config", "--mcp-config", JSON.stringify({ mcpServers: { oohki: { type: "sdk", name: "oohki" } } }), "--allowedTools", "mcp__oohki",
-			"--append-system-prompt-file", role, ...(model === MODELS[0] ? [] : ["--model", model]), ...(effort === undefined ? [] : ["--effort", effort]), again ? "--resume" : "--session-id", this.#sessions[this.#session]!,
+			"--append-system-prompt-file", role, ...(model === USUAL ? [] : ["--model", model]), ...(effort === undefined ? [] : ["--effort", effort]), again ? "--resume" : "--session-id", this.#sessions[this.#session]!,
 		// One of Oohki's tools may wait for the person as long as they like.
 		], { cwd: place.own, env: { ...passedOn(env), PATH: found.path, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", MCP_TOOL_TIMEOUT: "2000000000" }, hear: (m) => this.#hear(m) });
 		this.#gone = to.over.then(({ code, complained, why }) => {
