@@ -6,6 +6,7 @@ export { at, DAYS, isNothing, LATE, type Schedules } from "./schedule.ts";
 export { MOST_FOR_GOAL, type Plan, type Team, type TeamOptions } from "./team.ts";
 export type { BotTool } from "./tools.ts";
 export { NOT_THERE, textIn, type Meanwhile, type Step, type Turn } from "./turns.ts";
+export { search } from "./recall.ts";
 export { writeWhole } from "./files.ts";
 export { day } from "./prompt.ts";
 export { siteOf } from "./web.ts";
