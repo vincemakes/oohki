@@ -93,7 +93,7 @@ export class Oohki {
 	all(limit: number): PageBot[] { return this.faces().map((f) => ({ ...f, holds: this.holds(f.id), works: this.running(f.id), ...this.page(f.id, limit) })); }
 
 	hire(face: Omit<PageFace, "id">): PageWho {
-		const { name, does, colour } = seemly(face), plain = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30) || "bot";
+		const { name, does, colour } = this.#seemly(face), plain = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30) || "bot";
 		let id = plain;
 		for (let n = 2; !this.bots.isFree(id); n++) id = `${plain}-${n}`;
 		this.bots.create({ id, name, role: roleOf(does) });
@@ -101,13 +101,22 @@ export class Oohki {
 		for (const n of this.#newcomers) n(this.who(id));
 		return this.who(id);
 	}
+	/** One line for the name, no more than fits, that nobody else has: a Bot is called by it. And a colour there is. */
+	#seemly({ name, does, colour }: Omit<PageFace, "id">, now?: PageWho): Omit<PageFace, "id"> {
+		const one = (text: string, most: number): string => text.replace(/\s+/g, " ").trim().slice(0, most), called = one(name.replace(/^[\s@]+/, ""), 30), same = (a: string): boolean => a.toLowerCase() === called.toLowerCase();
+		if (!called) throw new NotABotError("A Bot needs a name.");
+		if (!COLOURS.includes(colour as Colour)) throw new NotABotError("There is no such colour.");
+		// Two that had one name before this was looked at keep it until one of them gets another.
+		if (!(now && same(now.name)) && this.bots.list().some((b) => b.id !== now?.id && same(b.name))) throw new NotABotError(`There is a Bot called ${called} already.`);
+		return { name: called, does: one(does, 400), colour };
+	}
 	/** Told of every new Bot: the chief finds some too, once the person has said yes. */
 	watchHired(newcomer: (bot: PageWho) => void): () => void { this.#newcomers.add(newcomer); return () => { this.#newcomers.delete(newcomer); }; }
 	/** A colour that nobody has yet, if there is one. */
 	#free(): Colour { const taken = new Set(this.faces().map((f) => f.colour)); return COLOURS.find((c) => c !== "ink" && !taken.has(c)) ?? COLOURS[1 + this.bots.list().length % (COLOURS.length - 1)]!; }
 
 	change(face: PageFace): PageWho {
-		const { name, does, colour } = seemly(face), now = this.who(face.id), role = face.id === this.bot ? CHIEF.role : roleOf(does);
+		const now = this.who(face.id), { name, does, colour } = this.#seemly(face, now), role = face.id === this.bot ? CHIEF.role : roleOf(does);
 		if (now.name !== name || this.bots.list().find((b) => b.id === face.id)!.role !== role) this.bots.change(face.id, { name, role });
 		this.#keep({ ...this.#settings, looks: { ...this.#settings.looks, [face.id]: { does, colour } } });
 		return this.who(face.id);
@@ -309,14 +318,6 @@ const shown = (chosen: Chosen | undefined): PageModel | null => chosen ? { sourc
 const PLACED = new Set(["read_file", "write_file", "edit_file", "open_folder"]);
 
 const roleOf = (does: string): string => `You are one of the person's own Bots and you run on their computer.${does ? ` What you are there for, in their words: ${does}` : ""} Be brief, warm and exact.`;
-
-/** One line for the name, no more than fits, and a colour there is. */
-function seemly({ name, does, colour }: Omit<PageFace, "id">): Omit<PageFace, "id"> {
-	const one = (text: string, most: number): string => text.replace(/\s+/g, " ").trim().slice(0, most), called = one(name, 30);
-	if (!called) throw new NotABotError("A Bot needs a name.");
-	if (!COLOURS.includes(colour as Colour)) throw new NotABotError("There is no such colour.");
-	return { name: called, does: one(does, 400), colour };
-}
 
 /** A key as it was meant: people paste line ends and quotes along. */
 function clean(key: string | undefined): string | undefined {
