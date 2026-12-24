@@ -73,6 +73,10 @@ export interface BotsOptions {
 	readonly tools?: (bot: Bot) => readonly BotTool[];
 	/** How they work together. Without it each works for the person only. */
 	readonly team?: TeamOptions;
+	/** What they are told of how much of the computer they may take. */
+	readonly limits?: () => string | undefined;
+	/** Whether so much is taken that no further Bot should begin while another is at work. */
+	readonly full?: () => boolean;
 	readonly now?: () => number;
 	readonly timeZone?: string;
 	/** A new stretch begins after this long without a line, */
@@ -132,6 +136,8 @@ export class Bots {
 	readonly #hands = new Map<string, readonly BotTool[]>();
 	/** Bots at work now. */
 	readonly #busy = new Map<string, Promise<void>>();
+	/** Would be at work if there were room for it. */
+	readonly #held = new Set<string>();
 	readonly #watchers = new Set<(line: number) => void>();
 	/** Which connection is the one of now, counted, and with which each session's agent was made. */
 	#connection = 0;
@@ -541,6 +547,7 @@ export class Bots {
 
 	#wake(bot: string): void {
 		if (this.#busy.has(bot) || this.#closing) return;
+		if (this.#busy.size && this.#options.full?.()) { this.#held.add(bot); return; }
 		this.#busy.set(bot, Promise.resolve().then(() => this.#work(bot)));
 	}
 
@@ -564,7 +571,12 @@ export class Bots {
 			if (problem && connection === this.#connection) break;
 		}
 		this.#busy.delete(bot);
+		this.goOn();
 	}
+	/** Those that waited for room begin, if there is some. */
+	goOn(): void { const held = [...this.#held]; this.#held.clear(); for (const id of held) this.#wake(id); }
+	/** Somebody is at work, or waits for the person. */
+	get busy(): boolean { return this.#busy.size > 0; }
 
 	/** When it is tried again, if nobody is there to do it. `before`: the line as it was taken up. */
 	#later(before: Line, now: Line, { again, ...problem }: Problem): Problem {
@@ -672,7 +684,7 @@ export class Bots {
 		return writePrompt({
 			name: bot.name, role: bot.role, facts, takenBack, files: this.filesOf(bot.id), opened: this.opened(bot.id).map((d) => this.place(bot.id, d).shown),
 			last: this.turns(bot.id, { before: line.id, limit: LAST_TURNS }).map((t) => this.times.short(t)), lines: this.#lines.of(bot.id, { before: line.id }).map(theirs),
-			team: this.team?.told(bot.id), times: this.times.told(bot.id), now: this.#now(), timeZone: this.#zone,
+			team: this.team?.told(bot.id), times: this.times.told(bot.id), limits: this.#options.limits?.(), now: this.#now(), timeZone: this.#zone,
 		});
 	}
 

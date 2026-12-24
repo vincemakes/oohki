@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { gate, until } from "./scripted.ts";
-import { crew, give, plan, WAIT } from "./team.ts";
+import { begin, crew, give, plan, WAIT } from "./team.ts";
 
 const result = (t: { readonly steps: readonly { readonly result?: string }[] }, n = 0): string => t.steps[n]!.result!;
 
@@ -70,4 +70,10 @@ test("nobody is let go while others wait for them, or they for others", async ()
 
 test("without a team no Bot is offered any of it", async () => {
 	const c = crew({ alone: true }); await c.say("chief", "hi"); assert.doesNotMatch(JSON.stringify(c.log[0]!.request.tools), /give_task|begin_goal/); await c.bots.close();
+});
+
+test("with little memory left no further Bot begins while another is at work; they know the limits, and the chief when it gets tight", async () => {
+	let full = true; const c = crew({ full: () => full, limits: () => "You may take 4 GB.", next: () => "seen" }); c.bots.say("builder", plan([WAIT])); await until(() => c.bots.turns("builder")[0]?.steps.length); c.bots.say("writer", "hi"); await new Promise((r) => setTimeout(r, 100)); assert.equal(c.bots.turns("writer")[0]!.state, "queued");
+	c.bots.goOn(); assert.equal(c.bots.turns("writer")[0]!.state, "queued"); full = false; c.bots.goOn(); await until(() => c.bots.turns("writer")[0]!.state === "done"); full = true; c.bots.say("writer", "again"); await c.bots.stop("builder", c.bots.turns("builder")[0]!.id); await until(() => c.bots.turns("writer")[1]!.state === "done"); assert.ok(c.log.every((x) => x.system.includes("You may take 4 GB."))); await c.bots.close();
+	const d = crew({ note: () => "The disk gets full." }); d.bots.say("chief", plan([begin(), give("Builder", "Make it.")])); await d.yes(); await d.bots.quiet(); assert.match(d.bots.turns("chief")[1]!.said, /Tasks used: 1 of 24\.\nThe disk gets full\.\n/); await d.bots.close();
 });

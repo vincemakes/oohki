@@ -118,9 +118,9 @@ export function codex({ env = process.env, program }: { readonly env?: NodeJS.Pr
 				const { to } = line as { readonly to: Guarded };
 				if (to.pid !== undefined) say({ type: "process", id: to.pid });
 				talk(line).catch((e: unknown) => { refused = e instanceof Error ? e.message : String(e); to.close(); });
-				const { code, complained } = await to.over;
+				const { code, complained, why } = await to.over;
 				clearTimeout(closing);
-				finish(endOf(last, { says, stopping, refused, problem, code, complained }));
+				finish(endOf(last, { says, stopping, refused, problem, code, complained, why }));
 			};
 			say({ type: "doing", doing: { kind: "think", what: "" } });
 			begin().catch((e: unknown) => finish({ how: "failed", says: "", problem: { code: "other", message: masked(e instanceof Error ? e.message : String(e)) } }));
@@ -224,9 +224,10 @@ function questionOf(id: string, method: string, p: Message, changes: readonly Me
 	}
 }
 
-function endOf(last: Message | undefined, { says, stopping, refused, problem, code, complained }: { readonly says: string; readonly stopping: boolean; readonly refused: string; readonly problem: Trouble | undefined; readonly code: number | null; readonly complained: string }): Omit<End, "used"> {
+function endOf(last: Message | undefined, { says, stopping, refused, problem, code, complained, why: ended }: { readonly why?: string | undefined; readonly says: string; readonly stopping: boolean; readonly refused: string; readonly problem: Trouble | undefined; readonly code: number | null; readonly complained: string }): Omit<End, "used"> {
 	if (last?.["status"] === "completed") return { how: "done", says };
 	if (stopping) return { how: "stopped", says: "" };
+	if (ended) return { how: "failed", says: "", problem: { code: "ended", message: ended } };
 	if (/no rollout found|thread not found/i.test(refused)) return { how: "lost", says: "" };
 	const why = last?.["error"]?.codexErrorInfo;
 	if (problem || why === "unauthorized") return { how: "failed", says: "", problem: problem ?? SIGNED_OUT };

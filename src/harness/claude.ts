@@ -69,10 +69,10 @@ export function claudeCode({ env = process.env, program }: { readonly env?: Node
 				], { cwd: job.folder, env: { ...passedOn(env), PATH: found.path, ...job.env }, hear: heard });
 				if (to.pid !== undefined) say({ type: "process", id: to.pid });
 				to.send({ type: "user", message: { role: "user", content: job.task } });
-				const { code, complained } = await to.over;
+				const { code, complained, why } = await to.over;
 				clearTimeout(closing);
 				tidy(job.folder);
-				finish(endOf(last, { stopping, trouble, code, complained }));
+				finish(endOf(last, { stopping, trouble, code, complained, why }));
 			};
 			say({ type: "session", id: session });
 			say({ type: "doing", doing: { kind: "think", what: "" } });
@@ -146,10 +146,12 @@ function askOf(id: string, tool: string, input: Readonly<Record<string, unknown>
 	}
 }
 
-export function endOf(last: Record<string, any> | undefined, { stopping, trouble, code, complained }: { readonly stopping: boolean; readonly trouble: Trouble["code"] | undefined; readonly code: number | null; readonly complained: string }): Omit<End, "used"> {
+/** `why`: it was ended for this. */
+export function endOf(last: Record<string, any> | undefined, { stopping, trouble, code, complained, why }: { readonly why?: string | undefined; readonly stopping: boolean; readonly trouble: Trouble["code"] | undefined; readonly code: number | null; readonly complained: string }): Omit<End, "used"> {
 	const says = text(last?.["result"]), errors = [last?.["errors"] ?? [], complained].flat().map(text).join("\n");
 	if (last && last["subtype"] === "success" && !last["is_error"]) return { how: "done", says };
 	if (stopping) return { how: "stopped", says: "" };
+	if (why) return { how: "failed", says: "", problem: { code: "ended", message: why } };
 	if (/No conversation found with session ID/.test(errors)) return { how: "lost", says: "" };
 	if (trouble === "signed_out") return { how: "failed", says: "", problem: SIGNED_OUT };
 	// Its own sentence where it has one. What else it prints may be of its insides.

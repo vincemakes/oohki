@@ -9,10 +9,11 @@ import { claudeBot, MODELS, type ClaudeBot } from "../harness/claude-bot.ts";
 import { codex } from "../harness/codex.ts";
 import type { Harness } from "../harness/harness.ts";
 import { Works, type Look as Before, type Work } from "../harness/works.ts";
-import { COLOURS, type Colour, type PageBot, type PageChat, type PageFace, type PageFound, type PageGiven, type PageGoal, type PageHand, type PageHolds, type Limits, type PageModel, type PageMoney, type PagePost, type PageRunning, type PageSource, type PageStep, type PageTask, type PageTime, type PageTurn, type PageWho, type PageWork } from "./api.ts";
+import { COLOURS, type Colour, type PageBot, type PageChat, type PageFace, type PageFound, type PageGiven, type PageGoal, type PageHand, type PageHolds, type RoomLimits, type Limits, type PageModel, type PageMoney, type PagePost, type PageRunning, type PageSource, type PageStep, type PageTask, type PageTime, type PageTurn, type PageWho, type PageWork } from "./api.ts";
 import type { Keys } from "./keys.ts";
 import { CLAUDE, connection, isFree, listModels, ModelError, pageSources, placeOf } from "./models.ts";
 import { isPriced, type Price } from "./prices.ts";
+import { Room, roomFor } from "./room.ts";
 import { LIMITS, Spending } from "./spending.ts";
 
 const CHIEF = { id: "oohki", name: "Oohki", role: "You are the person's own assistant and you run on their computer. Be brief, warm and exact." };
@@ -22,7 +23,7 @@ type Look = Pick<PageFace, "does" | "colour">;
 /** `price`: as the service gave it when the model was chosen. */
 type Chosen = PageModel & { readonly window?: number; readonly price?: Price };
 /** `models`: of the Bots that have one of their own. */
-interface Settings { limits?: Limits; model?: Chosen; models?: Readonly<Record<string, Chosen>>; looks?: Readonly<Record<string, Look>> }
+interface Settings { limits?: Limits; room?: RoomLimits; model?: Chosen; models?: Readonly<Record<string, Chosen>>; looks?: Readonly<Record<string, Look>> }
 
 /** So many lines back a line that waits is looked for. */
 const PENDING = 200;
@@ -37,6 +38,8 @@ export class Oohki {
 	/** What the Bots have handed to other programs. */
 	readonly works: Works;
 	readonly spending: Spending;
+	/** What they take of this computer. */
+	readonly room: Room;
 	readonly #harnesses: readonly Harness[];
 	readonly #claude: ClaudeBot | null;
 	readonly #newcomers = new Set<(bot: PageWho) => void>();
@@ -59,10 +62,13 @@ export class Oohki {
 		this.#file = path.join(home, "settings.json");
 		this.#settings = fs.existsSync(this.#file) ? JSON.parse(fs.readFileSync(this.#file, "utf8")) as Settings : {};
 		this.spending = new Spending(path.join(home, "spending.sqlite"), { limits: this.#settings.limits ?? LIMITS, now: rest.now });
+		this.room = new Room({ home, limits: this.#settings.room ?? roomFor(), busy: () => this.bots.busy || this.works.busy });
+		this.room.watch(() => { if (!this.room.full) this.bots.goOn(); });
 		this.#harnesses = harnesses;
 		this.#claude = claude;
 		this.bots = new Bots({
-			home, ...rest, team: { chief: CHIEF.id, hire: ({ name, does }) => { const { id } = this.hire({ name, does, colour: this.#free() }); return this.bots.list().find((b) => b.id === id)!; }, does: (bot) => this.who(bot).does, awaits: (line) => this.works.awaits(line), halt: (line) => this.works.halt(line) },
+			home, ...rest, team: { chief: CHIEF.id, hire: ({ name, does }) => { const { id } = this.hire({ name, does, colour: this.#free() }); return this.bots.list().find((b) => b.id === id)!; }, does: (bot) => this.who(bot).does, awaits: (line) => this.works.awaits(line), halt: (line) => this.works.halt(line), note: () => this.room.tight },
+			limits: () => this.room.told, full: () => this.room.full,
 			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => harnesses.length ? [this.works.tool(bot.id)] : [],
 		});
 		this.works = new Works({ home, harnesses, reach: (bot, folder) => this.bots.reaches(bot, folder), agreed: (session, call) => this.bots.agreed(session, call), tell: (bot, news, text, of) => this.bots.tell(bot, news, text, of), lineOf: (bot) => this.bots.lineOf(bot), wanted: (line, folder) => this.bots.team?.wanted(line, folder) ?? true });
@@ -73,9 +79,9 @@ export class Oohki {
 	}
 
 	/** Take up what was left when Oohki last ended. */
-	start(): void { this.bots.start(); this.works.start(); }
+	start(): void { this.bots.start(); this.works.start(); this.room.start(); }
 	/** The works first: a Bot that is closed cannot be told of their end. */
-	async close(): Promise<void> { await this.works.close(); await this.bots.close(); this.spending.close(); }
+	async close(): Promise<void> { await this.room.close(); await this.works.close(); await this.bots.close(); this.spending.close(); }
 
 	#keep(settings: Settings): void { this.#settings = settings; writeWhole(this.#file, `${JSON.stringify(settings, null, "\t")}\n`); }
 
@@ -207,6 +213,13 @@ export class Oohki {
 		this.#keep({ ...this.#settings, limits });
 		this.spending.limits = limits;
 		if (!this.spending.over) for (const { id } of this.bots.list()) if (this.bots.turns(id, { limit: PENDING }).some((t) => t.state === "failed" && t.problem?.code.startsWith("spent_"))) this.bots.retry(id);
+	}
+
+	/** What may be taken from now on is looked at at once. */
+	allow(room: RoomLimits): void {
+		this.#keep({ ...this.#settings, room });
+		this.room.limits = room;
+		this.room.changed();
 	}
 
 	/** Newest `limit` turns, or those before a line. */

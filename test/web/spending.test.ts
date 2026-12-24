@@ -17,6 +17,12 @@ test("the settings hold a limit for the day and one for the month; each can be c
 	await page.getByRole("button", { name: "Done" }).click(); await end();
 });
 
+test("the settings hold how much memory and disk they may take, and say what they take now", async () => {
+	const { page, a, end } = await set(() => "ok"), limits = () => a.oohki.room.limits; await page.getByRole("button", { name: "Settings" }).click(); const memory = page.getByRole("textbox", { name: "Most memory" }), disk = page.getByRole("textbox", { name: "Most disk" }); assert.equal(await disk.inputValue(), "20"); assert.equal(await page.getByText(/^\d+(\.\d)? GB now$/).count(), 2);
+	await memory.fill("6 GB"); await memory.press("Enter"); await until(() => limits().memory === 6); await until(async () => await memory.inputValue() === "6"); await disk.fill(""); await disk.press("Enter"); await until(() => limits().disk === null); assert.equal(await disk.getAttribute("placeholder"), "No limit"); assert.equal(limits().memory, 6);
+	await page.setViewportSize({ width: 360, height: 640 }); await until(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await end();
+});
+
 test("what is typed while the amount before it is being saved stays", async () => {
 	const { page, a, end } = await set(() => "ok"), limits = () => a.oohki.spending.limits; await page.getByRole("button", { name: "Settings" }).click();
 	const day = page.getByRole("textbox", { name: "Most in a day" }), month = page.getByRole("textbox", { name: "Most in a month" }); await month.waitFor();

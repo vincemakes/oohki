@@ -46,7 +46,12 @@ export function printed(program: string, args: readonly string[], env: Record<st
 /** The guard holds a line to Oohki (3). When it breaks, because the work is over, the person said stop, or Oohki is gone, also
  *  after kill -9, everyone in the group is told to end, and ended three seconds later. */
 const AROUND = `( trap "" TERM HUP INT; read -r _ <&3; kill -TERM -$$; sleep 3; kill -KILL -$$ ) </dev/null >/dev/null 2>&1 &
+echo $! >&3
 exec "$@" 3<&-`;
+/** Those that run now. Whoever ends one from outside says why. */
+export const programs = new Map<number, (why: string) => void>();
+/** And who holds their lines. */
+export const guards = new Set<number>();
 
 export interface Guarded {
 	readonly pid: number | undefined;
@@ -55,15 +60,17 @@ export interface Guarded {
 	/** Nothing more will be sent. */
 	readonly close: () => void;
 	readonly end: () => void;
-	/** `complained`: the end of what it said about errors. */
-	readonly over: Promise<{ readonly code: number | null; readonly complained: string }>;
+	/** `complained`: the end of what it said about errors. `why`: it was ended for this. */
+	readonly over: Promise<{ readonly code: number | null; readonly complained: string; readonly why?: string | undefined }>;
 }
 
 /** Runs a program that speaks in lines of JSON. */
 export function guarded(program: string, args: readonly string[], { cwd, env, hear }: { readonly cwd: string; readonly env: Record<string, string>; readonly hear: (message: Record<string, any>) => void }): Guarded {
 	const child: ChildProcess = spawn("/bin/sh", ["-c", AROUND, "sh", program, ...args], { cwd, env, detached: true, stdio: ["pipe", "pipe", "pipe", "pipe"] });
 	const [to, out, err, line] = child.stdio as unknown as [Writable, Readable, Readable, Duplex];
-	let rest = "", complained = "";
+	let rest = "", complained = "", why: string | undefined, guard: number | undefined;
+	if (child.pid) programs.set(child.pid, (w) => { why = w; });
+	line.setEncoding("utf8").once("data", (s: string) => { guard = Number.parseInt(s, 10); guards.add(guard); });
 	for (const s of [to, out, err, line]) s.on("error", () => {});
 	out.setEncoding("utf8").on("data", (s: string) => {
 		const lines = (rest + s).split("\n");
@@ -79,10 +86,12 @@ export function guarded(program: string, args: readonly string[], { cwd, env, he
 		over: new Promise((done) => {
 			child.once("error", () => done({ code: null, complained }));
 			child.once("exit", (code) => {
+				programs.delete(child.pid!);
+				if (guard) guards.delete(guard);
 				// What it started and left behind goes too. Something of that may hold on to its output, so that is not waited for long.
 				end();
-				const all = setTimeout(() => done({ code, complained }), 500);
-				child.once("close", () => { clearTimeout(all); done({ code, complained }); });
+				const all = setTimeout(() => done({ code, complained, why }), 500);
+				child.once("close", () => { clearTimeout(all); done({ code, complained, why }); });
 			});
 		}),
 	};
