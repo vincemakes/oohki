@@ -1,5 +1,5 @@
 // Everything the page says. Another language is another object of this shape.
-import type { Colour, PageGoal, PageRunning } from "../app/api.ts";
+import type { Colour, How, PageGoal, PageRunning } from "../app/api.ts";
 
 const en = {
 	lang: "en",
@@ -61,6 +61,8 @@ const en = {
 	lately: "Lately", latelyNone: "Nothing yet.", waitsForModel: "Waits for a model",
 	states: { queued: "Waits its turn", working: "Working on it", waiting: "Needs you", failed: "Did not work", done: "Done", stopped: "Stopped", limit: "Not finished" },
 	itsFiles: "Its files", itsFolder: "Open its folder", itsFolderMore: "What it makes for you is in there",
+	/** What the Bots have made, and what a click on it does. */
+	made: { title: "What was made", all: (n: number) => n === 1 ? "One more" : `${n} more`, beyond: (n: number) => `${n} older ones are not listed.`, gone: "It is not there any more", how: { window: "Open it in a window of its own", program: "Open it", folder: "Show where it is" } as Readonly<Record<How, string>> },
 	waitsForYou: "Waits for you",
 	opened: "Folders it may read", openedMore: "Reads, and asks before it changes anything", openedHow: "Close one and it can no longer look inside.", openedNone: "None. It asks when it needs one, and you say yes or no.", close: "Close", closeIt: (what: string) => `Close ${what}`,
 	sites: "Websites it may read", sitesMore: "Any page there", sitesHow: "Close one and it asks again.",

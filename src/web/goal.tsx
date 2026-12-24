@@ -4,6 +4,7 @@ import type { PageEnd, PageGiven, PageGoal, PagePlan, PageTask, PageTurn } from 
 import { Do, isSpent, Said } from "./chat.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { ask } from "./live.ts";
+import { Made, Named } from "./made.tsx";
 import { when } from "./mood.ts";
 import { plain } from "./plain.ts";
 import { t } from "./texts.ts";
@@ -11,13 +12,16 @@ import { t } from "./texts.ts";
 type Go = (bot: string, line?: number) => void;
 /** Of the tasks that have ended, so many are seen at once. */
 const FEW = 5;
+/** Of what was made, too. */
+const MADE = 3;
+const made = (n: number): ReactNode => <h4>{t.made.title} · {n}</h4>;
 const WANTS = new Set<PageTask["state"]>(["waiting", "failed"]), OPEN = new Set<PageTask["state"]>(["queued", "working", "waiting", "failed"]);
 /** What could not go on and is tried again by itself does not need them. */
 const wantsThem = (x: PageTask): boolean => WANTS.has(x.state) && x.again === undefined;
 const FACE = { queued: "idle", working: "working", waiting: "ask", failed: "ask", done: "idle", stopped: "sleep", limit: "sleep" } as const satisfies Record<PageTurn["state"], string>;
 
-const Conditions = ({ of, marks = [] }: { readonly of: readonly string[]; readonly marks?: PageEnd["checks"] }): ReactNode => (
-	<ul className="conditions">{of.map((c, i) => { const m = marks[i], icon: IconName = m ? m.met ? "check" : "wrong" : "aim"; return <li key={i} className={m && !m.met ? "not" : ""}><Icon name={icon} /><span>{plain(c)}{m && <small>{m.met ? "" : `${t.goal.notMet} `}{plain(m.how)}{m.file && <> <code>{plain(m.file)}</code></>}</small>}</span></li>; })}</ul>
+const Conditions = ({ of, marks = [], names = [] }: { readonly of: readonly string[]; readonly marks?: PageEnd["checks"]; readonly names?: PageEnd["names"] }): ReactNode => (
+	<ul className="conditions">{of.map((c, i) => { const m = marks[i], file = names.find((n) => n.said === m?.file), icon: IconName = m ? m.met ? "check" : "wrong" : "aim"; return <li key={i} className={m && !m.met ? "not" : ""}><Icon name={icon} /><span>{plain(c)}{m && <small>{m.met ? "" : `${t.goal.notMet} `}{plain(m.how)}{m.file && <> {file ? <Named of={file}><code>{plain(m.file)}</code></Named> : <code>{plain(m.file)}</code>}</>}</small>}</span></li>; })}</ul>
 );
 
 /** Before it begins: what is wanted, how one will know, who does it, and how far a yes goes. */
@@ -59,6 +63,7 @@ export function Goal({ goal, halted, canReveal, settings, go, few = FEW }: { rea
 			<div className="body">
 				{open.map((x) => <Row key={x.id} task={x} go={go} />)}
 				{over.toReversed().slice(0, few).map((x) => <Row key={x.id} task={x} go={go} />)}
+				<Made goal={id} few={MADE} head={made} />
 				<details><summary>{until === null ? g.more(used, most) : g.moreUntil(used, when(until))}</summary><p>{plain(what)}</p><Conditions of={doneWhen} />{over.toReversed().slice(few).map((x) => <Row key={x.id} task={x} go={go} />)}</details>
 			</div>
 			{(rests || stuck.size > 0 || canReveal && used > 0) && <footer>
@@ -76,7 +81,7 @@ export function GoalEnd({ end, canReveal }: { readonly end: PageEnd; readonly ca
 	return (
 		<div className="card goal">
 			<header><b>{plain(end.title)}<small>{t.goal.states[end.state]}</small></b>{canReveal && <Do what={() => ask("showGoal", { goal: end.id })}>{t.work.show}</Do>}</header>
-			<div className="body"><Conditions of={end.doneWhen} marks={end.checks} /></div>
+			<div className="body"><Conditions of={end.doneWhen} marks={end.checks} names={end.names} /><Made goal={end.id} few={MADE} over head={made} /></div>
 		</div>
 	);
 }
@@ -95,7 +100,7 @@ export function Given({ given: { by, title, task, goal }, found }: { readonly gi
 export function Back({ tasks, go, found }: { readonly tasks: readonly PageTask[]; readonly go: Go; readonly found: boolean }): ReactNode {
 	return (
 		<div className={`card given ${found ? "found" : ""}`}>
-			{tasks.map((x) => <div key={x.id} className="body"><Row task={x} go={go} />{x.says && <details><summary>{t.goal.says(plain(x.name))}</summary><Said>{x.says}</Said></details>}</div>)}
+			{tasks.map((x) => <div key={x.id} className="body"><Row task={x} go={go} />{x.says && <details><summary>{t.goal.says(plain(x.name))}</summary><Said names={x.names}>{x.says}</Said></details>}</div>)}
 		</div>
 	);
 }
