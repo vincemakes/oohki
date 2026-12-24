@@ -180,14 +180,14 @@ function parts(text: string): string[] {
 }
 
 /** `said`: every line of the person. */
-export function webTools({ dir, said, hosts }: { readonly dir: string; readonly said: () => readonly string[]; readonly hosts?: FetchOptions["hosts"] }): { readonly tools: BotTool[]; readonly sites: KeptList } {
+export function webTools({ dir, said, open = () => [], hosts }: { readonly dir: string; readonly said: () => readonly string[]; /** Sites that are open for what the Bot does now. */ readonly open?: () => readonly string[]; readonly hosts?: FetchOptions["hosts"] }): { readonly tools: BotTool[]; readonly sites: KeptList } {
 	const sites = new KeptList(path.join(dir, "sites.json"));
 	/** Where the links on pages it has read lead. After a restart it has to read them again. */
 	const seen = new Set<string>();
 	/** For the other parts of a page, so that they are parts of the same one. */
 	const pages = new Map<string, Page>();
 	const given = (address: URL): boolean => seen.has(address.href) || said().some((line) => addressesIn(line).has(asKnown(address)));
-	const opened = (address: URL): boolean => sites.all().includes(site(address));
+	const opened = (address: URL): boolean => sites.all().includes(site(address)) || open().includes(site(address));
 
 	const readPage = defineTool<{ url: string; part?: number; find?: string; why?: string }>({
 		name: "read_page",

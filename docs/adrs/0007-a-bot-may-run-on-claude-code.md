@@ -33,7 +33,8 @@ cannot simply be used as an address (0006, point 9). But the program can be run 
 7. **A yes is for one step.** If Oohki goes down between the yes and the step, the very same step may be done once without
    asking again; anything else asks.
 8. **Each Bot can have its own choice**, and has the common one without it. Nothing changes over by itself: at a limit, or
-   signed out, the line stops, says so, and is kept until the person tries again or chooses otherwise.
+   signed out, the line stops, says so, and is kept until the person tries again or chooses otherwise. For a goal with a
+   time it is tried again by itself, on the same plan, when the program says there is more of it (0012).
 
 ## Consequences
 

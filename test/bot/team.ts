@@ -1,5 +1,5 @@
 // A chief, some Bots and a model that does what a line tells it to: what the tests of working together begin with.
-import type { Bot, BotsOptions, BotTool, Goal, Turn } from "../../src/bot/index.ts";
+import type { Bot, BotsOptions, BotTool, Goal, Problem, Turn } from "../../src/bot/index.ts";
 import { newHome, set, until, type Call, type Script, type Set } from "./scripted.ts";
 
 export const CHIEF: Bot = { id: "chief", name: "Oohki", role: "You help." }, BUILDER: Bot = { id: "builder", name: "Builder", role: "You build." }, WRITER: Bot = { id: "writer", name: "Writer", role: "You write." };
@@ -13,9 +13,9 @@ const wait: BotTool = { tool: { name: "wait", description: "", parameters: { typ
 export const GOAL = { title: "Games", what: "A site with small games.", done_when: ["There is a page", "Somebody played it"], team: [{ name: "Builder" }, { name: "Writer" }] };
 export const begin = (more: object = {}): Call => ({ tool: "begin_goal", input: { ...GOAL, ...more } });
 
-export function crew({ next = () => "seen", bots: with_ = [CHIEF, BUILDER, WRITER], alone = false, awaits, halt, tools = () => [], ...options }: { readonly alone?: boolean; readonly next?: (line: string, step: number) => string | Call | Promise<string | Call>; readonly bots?: readonly Bot[]; readonly awaits?: (line: number) => boolean; readonly halt?: (line: number) => void; readonly clock?: { now: number } } & Partial<BotsOptions> = {}): Crew {
+export function crew({ next = () => "seen", bots: with_ = [CHIEF, BUILDER, WRITER], alone = false, awaits, halt, tools = () => [], ...options }: { readonly alone?: boolean; readonly next?: (line: string, step: number) => string | Call | Promise<string | Call>; readonly bots?: readonly Bot[]; readonly awaits?: (line: number) => boolean; readonly halt?: (line: number) => void; readonly clock?: { now: number }; readonly trouble?: (bot: string) => Problem | undefined } & Partial<BotsOptions> = {}): Crew {
 	const script: Script = ({ line, step }) => {
-		if (/^\(From Oohki, not from the person\.\) (What the others|\nThe person lets)/.test(line.replace("person.)\n", "person.) \n"))) return next(line, step);
+		if (/^\(From Oohki, not from the person\.\) (What the others|\n(The person lets|Nothing goes on|Goal \d+,))/.test(line.replace("person.)\n", "person.) \n"))) return next(line, step);
 		const calls = JSON.parse(/^do: (\[.*\])$/m.exec(line)?.[1] ?? "[]") as Call[];
 		// The service says no, for good.
 		if (calls[step]?.tool === "refuse") throw Object.assign(new Error("no credit"), { code: "quota", retryable: false });
