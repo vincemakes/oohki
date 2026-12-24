@@ -36,6 +36,10 @@ In the desktop program a Bot can open a page or a game that it has made, play it
 page has no internet and no files but its own. A site with a server it can try as well: the server runs held like any
 command of a Bot, and only that page reaches it.
 
+What your Bots have made is listed beside the conversation and with the goal, and a file that they name can be clicked. A
+page or a game opens in a window of its own, also without internet; a document opens in the program your Mac has for it,
+and everything else is shown in Finder. With `npm start` there is no such window, and a page is shown in Finder too.
+
 What a Bot remembers are your own sentences, each in a file of its own. Beside the conversation you can put one in other
 words or drop it; from your next line on, the Bot goes by that.
 
@@ -72,6 +76,10 @@ your yes otherwise still does. Several Bots use more of your model or your plan 
 Give it a time, three days for example, and they do not count tasks and do not wait for you. What needs your yes and gets no
 answer within ten minutes they do without. When your plan has reached its limit they go on once there is more of it. Oohki
 keeps your computer awake meanwhile; leave it open and on power. When the time is over the chief tells you what there is.
+
+Name the GitHub repositories that what they make belongs in, and the goal's card shows them, private or public. After your
+yes they upload there by themselves until the goal ends, signed in as you through `gh`, which they never see; there is no
+way for them to overwrite history, delete a repository or upload a workflow.
 
 With several Bots there is a team chat. What you say there goes to the Bots you name with @, or to the chief, and only they
 answer. You see there what they give each other, what came of it, and what waits for your yes. A Bot reads what was said

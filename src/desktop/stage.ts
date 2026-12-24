@@ -1,13 +1,10 @@
-// Where a Bot's own page is tried: a window that nobody sees. What a Bot has written is not to be trusted, so the page has no
-// internet, no files but those beside it or its own server instead, no dialog, no sound, and nothing of Oohki's. It has a clock of its own, which
+// Where a Bot's own page is tried: a window that nobody sees, with no dialog and no sound. It has a clock of its own, which
 // only goes while something is done: a game does not go on while the Bot thinks.
 import fs from "node:fs";
-import path from "node:path";
-import { pathToFileURL } from "node:url";
-import { BrowserWindow, net, protocol, session, type Debugger, type NativeImage, type WebContents } from "electron";
+import { BrowserWindow, type Debugger, type NativeImage } from "electron";
 import { holdOf, lookAt, MOST, type Act, type Trial, type Tried } from "../app/stage.ts";
+import { addressOf, hold, HOME, keep } from "./held.ts";
 
-const SCHEME = "oohki-try", HOME = `${SCHEME}://page/`;
 /** So many pages are open at once, and tried at once; the one that was not used the longest gives way. */
 const PAGES = 4;
 /** Closed when it was not used for so long. */
@@ -17,9 +14,6 @@ const PATIENCE = 15_000;
 /** A finger that touches so soon after it moved over the page only stops what it set going. That is no tap, on a real phone neither. */
 const SETTLES = 700;
 const SIZES = { phone: [390, 844], computer: [1000, 700] } as const;
-
-/** Before the app is ready. */
-export const prepare = (): void => { protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]); };
 
 /** In every page before anything of its own. `go` lets its time pass, as fast as it does for a person. */
 const CLOCK = `(() => {
@@ -59,7 +53,6 @@ function keyOf(name: string): readonly [string, string, number] {
 	return known;
 }
 
-let opened = 0;
 class Page {
 	readonly file: string;
 	readonly phone: boolean;
@@ -82,39 +75,17 @@ class Page {
 		this.file = file;
 		this.phone = phone;
 		this.changed = at ? 0 : fs.statSync(file).mtimeMs;
-		this.#at = at ?? HOME + encodeURIComponent(path.basename(file));
+		this.#at = at ?? addressOf(file);
 		this.#home = at ? `${new URL(at).origin}/` : HOME;
-		const root = at ? "" : fs.realpathSync(path.dirname(file)), its = session.fromPartition(`try-${process.pid}-${++opened}`, { cache: false }), server = at ? new URL(at).host : undefined;
-		if (!server) its.protocol.handle(SCHEME, async (ask) => {
-			const wanted = path.join(root, decodeURIComponent(new URL(ask.url).pathname));
-			try {
-				const real = fs.realpathSync(fs.statSync(wanted).isDirectory() ? path.join(wanted, "index.html") : wanted);
-				// A link in the folder may lead out of it.
-				if (real.startsWith(root + path.sep)) return await net.fetch(pathToFileURL(real).href, { headers: ask.headers });
-			} catch { /* there is none */ }
-			this.#note(`Not found: ${path.relative(root, wanted)}`);
-			return new Response("", { status: 404 });
-		});
-		its.webRequest.onBeforeRequest(({ url }, answer) => {
-			const inside = /^(oohki-try|data|blob|devtools):/.test(url) || /^(http|ws):/.test(url) && new URL(url).host === server;
-			if (!inside && this.#missing.size < 10) this.#missing.add(url.slice(0, 200));
-			answer({ cancel: !inside });
-		});
-		if (server) its.webRequest.onCompleted(({ url, statusCode }) => { if (statusCode >= 400) this.#note(`${statusCode} for ${url.slice(this.#home.length - 1, 200)}`); });
-		// What does not go through there finds nobody either.
-		void its.setProxy({ proxyRules: "127.0.0.1:9", proxyBypassRules: `<-loopback>${server ? `;${server}` : ""}` });
-		its.setPermissionRequestHandler((_c, _what, answer) => answer(false));
-		its.setPermissionCheckHandler(() => false);
-		its.on("will-download", (e) => e.preventDefault());
+		const its = hold(at ? { server: new URL(at).host } : { file }, { lacks: (what) => this.#note(`Not found: ${what}`), refused: (url) => { if (this.#missing.size < 10) this.#missing.add(url.slice(0, 200)); } });
+		if (at) its.webRequest.onCompleted(({ url, statusCode }) => { if (statusCode >= 400) this.#note(`${statusCode} for ${url.slice(this.#home.length - 1, 200)}`); });
 		const [width, height] = this.size, w = this.#window = new BrowserWindow({
 			show: false, width, height, useContentSize: true, frame: false, skipTaskbar: true, fullscreenable: false,
 			// Not offscreen: that breaks down, and all of Oohki with it, when a finger leaves in the middle of a move.
 			webPreferences: { session: its, sandbox: true, contextIsolation: true, nodeIntegration: false, disableDialogs: true, backgroundThrottling: false, spellcheck: false },
 		}), c = w.webContents;
 		c.setAudioMuted(true);
-		c.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
-		c.setWindowOpenHandler(({ url }) => { this.#note(`It wanted to open ${url.slice(0, 200)}`); return { action: "deny" }; });
-		c.on("will-navigate", (e) => { if (!e.url.startsWith(this.#home)) { e.preventDefault(); this.#note(`It wanted to go to ${e.url.slice(0, 200)}`); } });
+		keep(c, this.#home, (to, url) => this.#note(`It wanted to ${to} ${url.slice(0, 200)}`));
 		c.on("render-process-gone", (_, { reason }) => { this.#note(`The page broke down: ${reason}`); });
 		this.#to = c.debugger;
 	}
@@ -216,9 +187,6 @@ async function inTime<T>(work: Promise<T>): Promise<T> {
 	try { return await Promise.race([work, new Promise<never>((_, no) => { late = setTimeout(() => no(new Hangs()), PATIENCE); })]); } finally { clearTimeout(late); }
 }
 class Hangs extends Error { constructor() { super("The page hangs: something in it never ends. It was closed."); } }
-
-/** Whether this belongs to a page that is tried. */
-export const isTried = (c: WebContents): boolean => c.session !== session.defaultSession;
 
 const pages = new Map<string, Page>(), queues = new Map<string, Promise<unknown>>();
 let pictures = 0;

@@ -104,6 +104,8 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		callOff: ({ goal }) => ({ ok: bots.team!.stop(number(goal)) }),
 		further: ({ goal }) => ({ ok: bots.team!.further(number(goal)) }),
 		showGoal: ({ goal }) => ({ ok: oohki.showGoal(number(goal)) }),
+		made: ({ bot, goal }) => oohki.made(goal === undefined ? { bot: to(bot) } : { goal: number(goal) }),
+		open: ({ bot, goal, path: at }) => ({ ok: oohki.open(goal === undefined ? { bot: to(bot) } : { goal: number(goal) }, text(at)) }),
 	};
 
 	/** One open page. Changed lines are collected and sent as they are at that moment; a page that reads slowly gets fewer, not stale ones. */
