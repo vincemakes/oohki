@@ -171,6 +171,7 @@ export class Bots {
 		this.team = options.team && new Team(options.team, {
 			home: this.#home, lines: this.#lines, now: this.#now, zone: this.#zone, bots: () => this.list(), turn: (line) => this.#turn(line), changed: (line) => this.#changed(line), agreed: (session, call) => this.agreed(session, call),
 			came: (line) => { this.#changed(line.id); this.#wake(line.bot); }, end: (line) => this.#end(line), isFile: (bot, given) => { const at = this.reaches(bot, given); return !!at && fs.existsSync(at.full) && fs.statSync(at.full).isFile(); },
+			folder: (bot, given) => { const r = this.#reachOf(bot), never = r.isMine(given) ? "It is one that you work in. Copy what the others need into the folder of the goal, once it is begun." : r.never(given); return never === undefined ? { full: r.full(given) } : { never }; },
 		});
 		this.times = new Schedules({
 			lines: this.#lines, now: this.#now, zone: this.#zone, turn: (line) => this.#turn(line), came: (line) => { this.#changed(line.id); this.#wake(line.bot); }, again: (bot) => this.#wake(bot), agreed: (session, call) => this.agreed(session, call),
@@ -219,7 +220,7 @@ export class Bots {
 
 	#take(bot: Bot): Bot {
 		this.#bots.set(bot.id, bot);
-		const dir = path.join(this.#home, "bots", bot.id), reach = new Reach({ dir, oohki: this.#home, person: this.#options.person ?? os.homedir(), shared: () => this.team?.shared(bot.id) ?? [] });
+		const dir = path.join(this.#home, "bots", bot.id), reach = new Reach({ dir, oohki: this.#home, person: this.#options.person ?? os.homedir(), shared: () => this.team?.shared(bot.id) ?? [], lent: () => this.team?.folders(bot.id) ?? [] });
 		this.#memory.set(bot.id, new Memory(dir));
 		this.#reach.set(bot.id, reach);
 		const web = webTools({ dir, said: () => [...this.#lines.of(bot.id).map((l) => theirs(l).text), ...this.times.of(bot.id).map((s) => s.task)], open: () => this.#sitesNow(bot.id), hosts: this.#options.hosts });
@@ -518,11 +519,11 @@ export class Bots {
 		const r = this.#reachOf(botId), by = r.root(given);
 		return by === undefined ? undefined : { full: r.full(given), by, own: r.mine().includes(by) };
 	}
-	placeOf(botId: string): Place { const r = this.#reachOf(botId); return { own: r.own, shared: () => r.mine().slice(1), shut: r.shut, opened: () => r.opened(), sites: () => this.#sitesNow(botId), reaches: (p) => r.root(p) !== undefined, agreed: (session, call) => this.agreed(session, call) }; }
+	placeOf(botId: string): Place { const r = this.#reachOf(botId); return { own: r.own, shared: () => r.mine().slice(1), shut: r.shut, opened: () => r.look(), sites: () => this.#sitesNow(botId), reaches: (p) => r.root(p) !== undefined, agreed: (session, call) => this.agreed(session, call) }; }
 	/** A command of the Bot's that serves a page on this computer, in the Bot's box, until the signal. */
 	serve(botId: string, command: string, { port, signal, heard }: { readonly port: number; readonly signal: AbortSignal; readonly heard: (text: string) => void }): Promise<Ran> {
 		const r = this.#reachOf(botId);
-		return runBoxed(command, { own: r.mine(), look: r.opened(), change: [], shut: r.shut, network: false, port, person: r.person, scratch: this.#scratch(botId), seconds: 86_400, signal, heard });
+		return runBoxed(command, { own: r.mine(), look: r.look(), change: [], shut: r.shut, network: false, port, person: r.person, scratch: this.#scratch(botId), seconds: 86_400, signal, heard });
 	}
 	/** A path as the Bot gave it, and as the person would write it; and the folder it is in, or is. */
 	place(botId: string, given: string): { readonly full: string; readonly shown: string; readonly folder: string } { const r = this.#reachOf(botId); return { full: r.full(given), shown: r.shown(given), folder: r.shown(r.folder(given)) }; }

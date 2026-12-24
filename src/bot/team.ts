@@ -19,7 +19,7 @@ const MOST_ALONE = 6;
 export const MOST_FOR_GOAL = 24;
 /** The chief gives it, and whoever gets it may give a part of it. */
 const DEEP = 2;
-const MOST_BOTS = 8, MOST_CONDITIONS = 6, MOST_SITES = 40, MOST_REPOS = 10;
+const MOST_BOTS = 8, MOST_CONDITIONS = 6, MOST_SITES = 40, MOST_REPOS = 10, MOST_FOLDERS = 10;
 /** A goal with a time goes on for so long at most, and for a day more when the person lets it. */
 const HOUR = 3_600_000, MOST_HOURS = 168, MORE = 24 * HOUR;
 /** After so many answers in a row in which the chief did nothing, it is the person's turn. */
@@ -64,6 +64,8 @@ export interface Hub {
 	readonly agreed: (session: string, call: string) => boolean;
 	/** Whether this is a file that the Bot can reach. */
 	readonly isFile: (bot: string, given: string) => boolean;
+	/** A folder of the person's as the Bot wrote it, or why it is never opened. */
+	readonly folder: (bot: string, given: string) => { readonly full: string } | { readonly never: string };
 }
 
 /** What is not the person's sentence says so first. */
@@ -88,10 +90,10 @@ const THEIRS = ", and only the person can change that", WHY: Readonly<Record<str
 	network: "its model service cannot be reached", timeout: "its model service does not answer", rate_limit: "its model service asks for a longer pause", overloaded: "its model service is overloaded",
 };
 const NO_YES: Still = { why: "it waits for the person's yes", theirs: true };
-type Begin = { title?: string; what?: string; done_when?: unknown[]; team?: { name?: string; does?: string }[]; hours?: number; sites?: unknown[]; repos?: unknown[] };
+type Begin = { title?: string; what?: string; done_when?: unknown[]; team?: { name?: string; does?: string }[]; hours?: number; sites?: unknown[]; repos?: unknown[]; folders?: unknown[] };
 type End = { goal?: number; checks?: { met?: boolean; how?: string; file?: string }[] };
 /** A goal as it would be begun. */
-export interface Plan { readonly title: string; readonly what: string; readonly doneWhen: readonly string[]; /** How long they go on by themselves, if there is a time. */ readonly hours: number | null; readonly sites: readonly string[]; /** On GitHub, `owner/name`. */ readonly repos: readonly string[]; readonly team: readonly { readonly name: string; readonly does: string; readonly bot?: string }[] }
+export interface Plan { readonly title: string; readonly what: string; readonly doneWhen: readonly string[]; /** How long they go on by themselves, if there is a time. */ readonly hours: number | null; readonly sites: readonly string[]; /** On GitHub, `owner/name`. */ readonly repos: readonly string[]; /** To read in, whole paths. */ readonly folders: readonly string[]; readonly team: readonly { readonly name: string; readonly does: string; readonly bot?: string }[] }
 
 export class Team {
 	readonly #with: TeamOptions;
@@ -127,6 +129,8 @@ export class Team {
 	folder(goal: number): string { return path.join(this.#goals, String(goal)); }
 	/** The folders of the goals it is in on, also when they have ended: what was made is still there. */
 	shared(bot: string): Shared[] { return this.#hub.lines.goals().filter((g) => bot === this.#with.chief || g.team.includes(bot)).map((g) => ({ dir: this.folder(g.id), name: g.title })); }
+	/** Folders of the person's that it reads in because they agreed to it with a goal that is open. */
+	folders(bot: string): string[] { return this.#hub.lines.goals().filter((g) => g.state === "open" && (bot === this.#with.chief || g.team.includes(bot))).flatMap((g) => g.folders); }
 	#linesOf(goal: Goal): Line[] { return this.#hub.lines.linesOf("goal", goal.id); }
 	/** The task that a line is a part of, and those that one came from. What the person asked for came from none. */
 	#above({ from }: Line): Task[] {
@@ -164,7 +168,7 @@ export class Team {
 	}
 
 	/** Why it cannot be begun like this, or what a yes would be to. */
-	plan({ title, what, done_when: doneWhen, team, hours, sites, repos }: Begin): Plan | string {
+	plan({ title, what, done_when: doneWhen, team, hours, sites, repos, folders }: Begin): Plan | string {
 		const conditions = Array.isArray(doneWhen) ? doneWhen.map((c) => one(c, 300)).filter(Boolean) : [], named = Array.isArray(team) ? team : [];
 		if (!one(title, 80) || !String(what ?? "").trim()) return "A goal needs a title, and what the person wants.";
 		if (!conditions.length || conditions.length > MOST_CONDITIONS) return `Say by what one can tell that it is reached: one to ${MOST_CONDITIONS} conditions that can be checked.`;
@@ -175,13 +179,16 @@ export class Team {
 		const wanted = Array.isArray(repos) ? repos.map((r) => one(r, 200)).filter(Boolean) : [], strangeRepo = wanted.find((r) => !repoOf(r)), places = wanted.map((r) => repoOf(r) ?? "").filter((r, i, all) => all.findIndex((x) => x.toLowerCase() === r.toLowerCase()) === i);
 		if (strangeRepo !== undefined) return `"${strangeRepo}" is no repository on GitHub. It is written owner/name.`;
 		if (places.length > MOST_REPOS) return `Name ${MOST_REPOS} repositories at most.`;
+		const wants = Array.isArray(folders) ? folders.map((f) => String(f ?? "").trim()).filter(Boolean).map((f) => ({ f, is: this.#hub.folder(this.#with.chief, f) })) : [], shut = wants.flatMap(({ f, is }) => "never" in is ? [`${one(f, 200)}: ${is.never}`] : [])[0];
+		if (shut !== undefined) return shut;
+		if (wants.length > MOST_FOLDERS) return `Name ${MOST_FOLDERS} folders at most.`;
 		if (!named.length || named.length > MOST_BOTS) return `Say who works on it: one to ${MOST_BOTS} Bots.`;
 		const bots = named.map((w) => { const bot = this.#find(w?.name), does = one(w?.does, 400); return bot ? { name: bot.name, does: this.#with.does(bot.id), bot: bot.id } : { name: one(w?.name, 30), does }; });
 		const strange = bots.find((b) => !b.bot && (!b.name || !b.does));
 		if (strange) return `There is no Bot "${strange.name}" yet. To have one made, say what it is there for.`;
 		if (bots.some((b) => b.bot === this.#with.chief)) return "You lead it, so you are not one of those who do it.";
 		if (new Set(bots.map((b) => b.name.toLowerCase())).size < bots.length) return "One of them is named twice.";
-		return { title: one(title, 80), what: String(what).trim().slice(0, 2_000), doneWhen: conditions, hours: hours ?? null, sites: [...new Set(open as string[])], repos: places, team: bots };
+		return { title: one(title, 80), what: String(what).trim().slice(0, 2_000), doneWhen: conditions, hours: hours ?? null, sites: [...new Set(open as string[])], repos: places, folders: [...new Set(wants.flatMap(({ is }) => "full" in is ? [is.full] : []))], team: bots };
 	}
 	/** The same, and whether its repositories can be uploaded to: better heard now than when the person is away. */
 	async #ready(input: Begin): Promise<Plan | string> { const plan = this.plan(input); return typeof plan === "string" || !plan.repos.length ? plan : await this.#with.repos?.(plan.repos) ?? plan; }
@@ -213,7 +220,7 @@ export class Team {
 	/** Whole by itself: whoever reads it may have been told nothing of it before. */
 	#standing(goal: Goal): string {
 		const tasks = this.#hub.lines.tasksFor(goal.id), open = tasks.filter((t) => t.state === "open"), who = (what: string, of: readonly Task[]): string => of.length ? ` ${what}: ${of.map((t) => `${this.#name(t.bot)} on "${t.title}"`).join(", ")}.` : "";
-		return `Goal ${goal.id}, "${goal.title}": ${short(goal.what, 600)}\nIt is reached when: ${goal.doneWhen.map((c, i) => `${i + 1}. ${c}`).join(" ")}\nIts folder: ${this.folder(goal.id)}. ${uploads(goal)}${goal.until === null ? `Tasks used: ${tasks.length} of ${goal.most}.` : this.#isOver(goal) ? "Its time is over: nothing more is given for it." : `You all have until ${clock(goal.until, this.#hub.zone)}: ${this.#left(goal.until)} left.`}${who("Under way", open.filter((t) => !this.#still.has(t.id)))}${who("Standing still", open.filter((t) => this.#still.has(t.id)))}${[this.#with.note?.()].map((n) => n ? `\n${n}` : "").join("")}`;
+		return `Goal ${goal.id}, "${goal.title}": ${short(goal.what, 600)}\nIt is reached when: ${goal.doneWhen.map((c, i) => `${i + 1}. ${c}`).join(" ")}\nIts folder: ${this.folder(goal.id)}. ${looks(goal)}${uploads(goal)}${goal.until === null ? `Tasks used: ${tasks.length} of ${goal.most}.` : this.#isOver(goal) ? "Its time is over: nothing more is given for it." : `You all have until ${clock(goal.until, this.#hub.zone)}: ${this.#left(goal.until)} left.`}${who("Under way", open.filter((t) => !this.#still.has(t.id)))}${who("Standing still", open.filter((t) => this.#still.has(t.id)))}${[this.#with.note?.()].map((n) => n ? `\n${n}` : "").join("")}`;
 	}
 
 	#left(until: number): string { const minutes = Math.max(0, Math.round((until - this.#hub.now()) / 60_000)); return minutes < 120 ? `${minutes} minutes` : `${Math.round(minutes / 60)} hours`; }
@@ -280,7 +287,7 @@ export class Team {
 		const { task: made, line: told } = lines.give({ step, goal, root, by: bot, line: line.id, bot: who.id, title: called, task: what, at: now(), instead: old?.id ?? null }, (id) => [
 			`${FROM} ${this.#who(bot)}, gives you task ${id}, "${called}"${serves ? `, for the goal "${serves.title}": ${short(serves.what, 600)}` : "."}`,
 			what,
-			`${serves ? `The folder ${this.folder(serves.id)} belongs to all who work on this goal. What others need goes there, and you work there as in your own. ${uploads(serves)}` : ""}Your last answer goes back to ${this.#name(bot)} as your report: say briefly what came of it, how you checked it, and what is open. What is long goes into a file. ${serves && serves.until !== null ? NOBODY : "The person may not be there. A call that needs their yes still waits for it, but do not ask them in words: what you cannot know you ask in the report."}`,
+			`${serves ? `The folder ${this.folder(serves.id)} belongs to all who work on this goal. What others need goes there, and you work there as in your own. ${looks(serves)}${uploads(serves)}` : ""}Your last answer goes back to ${this.#name(bot)} as your report: say briefly what came of it, how you checked it, and what is open. What is long goes into a file. ${serves && serves.until !== null ? NOBODY : "The person may not be there. A call that needs their yes still waits for it, but do not ask them in words: what you cannot know you ask in the report."}`,
 		].join("\n\n"));
 		if (old) this.#endLines(old);
 		came(told);
@@ -301,6 +308,7 @@ export class Team {
 						team: { type: "array", items: { type: "object", required: ["name"], additionalProperties: false, properties: { name: string("Of a Bot there is, or a new one."), does: string("Of a new one: what it is there for, also after this goal.") } }, description: "As few as it takes. One of them checks and does not only make." },
 						hours: number("Only when they gave a time for it: how long you all go on without them. Then there is no limit to the tasks."),
 						sites: { type: "array", items: { type: "string" }, description: "What is read or loaded from again and again, such as registry.npmjs.org. After the yes these are not asked for." },
+						folders: { type: "array", items: { type: "string" }, description: "Folders of theirs, from ~ or /, that you all have to read in for it. After the yes these are open to all of you until it ends: do not ask for them one by one before." },
 						...(this.#with.repos ? { repos: { type: "array", items: { type: "string" }, description: "GitHub repositories, owner/name, that they named for what is made. After the yes you all upload there without asking." } } : {}),
 					},
 				},
@@ -312,11 +320,11 @@ export class Team {
 					if (!goal) {
 						// It could not be begun when it was called, so they were not asked; and now it could.
 						if (!agreed(ctx.sessionId!, ctx.callId!)) { const ready = await this.#ready(input); return no(typeof ready === "string" ? ready : "The person was not asked. Put it to them again."); }
-						const { title, what, doneWhen, team, hours, sites, repos } = plan!;
-						goal = lines.beginGoal({ step, line: line!.id, title, what, doneWhen, team: team.map((b) => b.bot ?? this.#with.hire(b).id), at: now(), most: MOST_FOR_GOAL, until: hours === null ? null : now() + hours * HOUR, sites, repos });
+						const { title, what, doneWhen, team, hours, sites, repos, folders } = plan!;
+						goal = lines.beginGoal({ step, line: line!.id, title, what, doneWhen, team: team.map((b) => b.bot ?? this.#with.hire(b).id), at: now(), most: MOST_FOR_GOAL, until: hours === null ? null : now() + hours * HOUR, sites, repos, folders });
 					}
 					fs.mkdirSync(this.folder(goal.id), { recursive: true });
-					return yes(`They said yes. Goal ${goal.id} is begun with ${goal.team.map((id) => this.#name(id)).join(", ")}. Its folder: ${this.folder(goal.id)}. ${uploads(goal)}${goal.until === null ? `It may take ${goal.most} tasks.` : `You all have until ${clock(goal.until, this.#hub.zone)}. ${NOBODY}`}\n${LEAD}`);
+					return yes(`They said yes. Goal ${goal.id} is begun with ${goal.team.map((id) => this.#name(id)).join(", ")}. Its folder: ${this.folder(goal.id)}. ${looks(goal)}${uploads(goal)}${goal.until === null ? `It may take ${goal.most} tasks.` : `You all have until ${clock(goal.until, this.#hub.zone)}. ${NOBODY}`}\n${LEAD}`);
 				},
 			}),
 			// What would be refused anyway is not worth a card.
@@ -505,6 +513,7 @@ const group = (t: Task): string => `${t.line} ${t.goal ?? 0}`;
 /** Said once of what stands still. */
 const STILL = "Do not wait for what stands still, and do not ask after it: go on with what does not need it. When it goes on, you are told what came of it. If another can do it, or it can be done in another way, use give_task with instead_of. When nothing is missing without it, end the goal, and it ends too.";
 /** Told to whoever works on it. */
+const looks = ({ folders }: Goal): string => folders.length ? `You all can read in ${folders.join(", ")} until it ends, and change nothing there. ` : "";
 const uploads = ({ repos }: Goal): string => repos.length ? `What is finished for it goes to ${repos.join(", ")} on GitHub with upload, without asking. ` : "";
 
 /** Which of them is asked, code decides. */

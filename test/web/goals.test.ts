@@ -1,6 +1,8 @@
 // A goal in a real browser: what the person reads before the yes, how they see who is on what, and how they stop it or let it go on.
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { newHome, until } from "../bot/scripted.ts";
 import { lastSaid, standsFor } from "../app/page.ts";
 import { talker, todo } from "../harness/stand.ts";
@@ -54,9 +56,9 @@ test("a Bot that stopped at the limit is seen on the goal as such; the limit is 
 });
 
 test("a goal with a time: the card says for how long and what is open, a card that nobody answers is seen as that, and what is tried again says when", async () => {
-	let ahead = 0; const { page, a, s, say, end } = await set((m) => { const said = lastSaid(m), n = done(m); return said === "Go on for three days." ? [{ tool: "begin_goal", input: { ...GOAL, hours: 72, sites: ["registry.npmjs.org"] } }, give("Builder", "One", "LOOK")][n] ?? "ok" : said.includes("LOOK") ? n ? "I did without it." : ASKS : "Nothing more."; }, { app: { now: () => Date.now() + ahead } });
+	let ahead = 0; const person = fs.realpathSync(newHome()); for (const d of ["Docs", "Work/games"]) fs.mkdirSync(path.join(person, d), { recursive: true }); const { page, a, s, say, end } = await set((m) => { const said = lastSaid(m), n = done(m); return said === "Go on for three days." ? [{ tool: "begin_goal", input: { ...GOAL, hours: 72, sites: ["registry.npmjs.org"], folders: ["~/Docs", "~/Work/games"] } }, give("Builder", "One", "LOOK")][n] ?? "ok" : said.includes("LOOK") ? n ? "I did without it." : ASKS : "Nothing more."; }, { app: { now: () => Date.now() + ahead, person } });
 	const thread = page.locator(".thread"), card = page.locator(".card.aim"), goal = page.getByRole("region", { name: "Small games" }), bots = page.getByRole("complementary", { name: "Bots" });
-	await say("Go on for three days."); await card.waitFor(); const text = await card.innerText(); for (const x of [/by themselves for 3 days, or until it is reached/, /do not answer within ten minutes/, /Open without asking\s+registry\.npmjs\.org/]) assert.match(text, x);
+	await say("Go on for three days."); await card.waitFor(); const text = await card.innerText(); for (const x of [/by themselves for 3 days, or until it is reached/, /do not answer within ten minutes/, /Open without asking\s+registry\.npmjs\.org/, /Folders to read in\s+~\/Docs\s+~\/Work\/games\s+All of them can read/]) assert.match(text, x);
 	await card.getByRole("button", { name: "Yes", exact: true }).click(); await goal.getByText("One at work · one needs you").waitFor(); await goal.getByText(/one task so far · until /).waitFor(); a.oohki.bots.look(); ahead = 11 * 60_000; a.oohki.bots.look();
 	await thread.getByText("“Small games” goes on by itself.").first().waitFor(); await goal.getByText("Waits for you. Answer here, or let it go on.").waitFor(); assert.equal(await thread.getByText("“Small games” goes on by itself.").count(), 3);
 	await page.setViewportSize({ width: 1300, height: 800 }); await bots.getByRole("button", { name: /^Builder/ }).click(); await page.getByRole("complementary", { name: "About Builder" }).getByText(/You did not answer/).waitFor(); await bots.getByRole("button", { name: /^Oohki/ }).click();

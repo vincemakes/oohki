@@ -136,6 +136,7 @@ const en = {
 		title: "Goals", asks: (name: string) => `${name} puts a goal to you`,
 		means: (most: number) => `With your yes they go on by themselves until it is reached, for up to ${most} tasks. It uses your model or your plan. What needs your yes otherwise still does.`,
 		meansFor: (hours: number) => `With your yes they go on by themselves for ${hours % 24 ? hours === 1 ? "an hour" : `${hours} hours` : hours === 24 ? "a day" : `${hours / 24} days`}, or until it is reached, with as many tasks as it takes. They do not wait for you: what needs your yes is left out when you do not answer within ten minutes. When your plan is used up, they go on once there is more of it. Leave this computer open and on power.`,
+		folders: "Folders to read in", foldersWhy: "All of them can read what is in there until the goal ends, and change nothing.",
 		sites: "Open without asking", sitesWhy: "They read these sites, and their commands load from them. Whatever they can read could be sent there.",
 		repos: "Uploads to GitHub without asking", reposWhy: "What they make goes to these and to no other, signed in as you, until the goal ends. The history there stays.", isPrivate: "Private", isPublic: "Public: everybody can see what is there",
 		reached: "Reached when", who: "Who works on it", fresh: "New",

@@ -420,7 +420,7 @@ export class Oohki {
 		}
 		if (tool === "begin_goal" && state === "waiting") {
 			const plan = this.#team.plan(input);
-			return typeof plan === "string" ? {} : { plan: { title: plan.title, what: plan.what, doneWhen: plan.doneWhen, most: MOST_FOR_GOAL, hours: plan.hours, sites: plan.sites, repos: plan.repos.map((r) => this.uploads.known(r) ?? { name: r }), team: plan.team.map(({ name, does, bot }) => { const own = bot === undefined ? null : shown(this.#settings.models?.[bot]); return { name, does, fresh: !bot, ...(own ? { model: own } : {}) }; }) } };
+			return typeof plan === "string" ? {} : { plan: { title: plan.title, what: plan.what, doneWhen: plan.doneWhen, most: MOST_FOR_GOAL, hours: plan.hours, sites: plan.sites, repos: plan.repos.map((r) => this.uploads.known(r) ?? { name: r }), folders: plan.folders.map((f) => this.bots.place(bot, f).shown), team: plan.team.map(({ name, does, bot }) => { const own = bot === undefined ? null : shown(this.#settings.models?.[bot]); return { name, does, fresh: !bot, ...(own ? { model: own } : {}) }; }) } };
 		}
 		const g = tool === "end_goal" && state === "done" ? this.#team.goal(Number(input["goal"])) : undefined;
 		return g?.checks ? { ended: this.#end(g) } : {};
