@@ -10,7 +10,8 @@ import { eventsOf, heard } from "../web/heard.ts";
 import type { AtLogin } from "../web/login.ts";
 import { t } from "../web/texts.ts";
 import { calls, waiting, type Call } from "./calls.ts";
-import { clear, isTried, prepare, stage } from "./stage.ts";
+import { isHeld, prepare } from "./held.ts";
+import { clear, stage } from "./stage.ts";
 
 const home = process.env["OOHKI_HOME"] ?? path.join(os.homedir(), ".oohki"), own = path.join(home, "window"), sizeFile = path.join(own, "size.json");
 /** For tests: all of it happens, and nobody sees it. "login": as if the Mac had opened it. */
@@ -102,8 +103,8 @@ ipcMain.handle("at-login", (e, yes?: boolean): AtLogin => {
 
 /** The window stays with Oohki's own page. A link in an answer opens where the person opens links. */
 app.on("web-contents-created", (_, contents) => {
-	// That one has rules of its own, and they are narrower.
-	if (isTried(contents)) return;
+	// What a Bot has made has rules of its own, and they are narrower.
+	if (isHeld(contents)) return;
 	contents.on("will-navigate", (e) => { if (new URL(e.url).origin !== new URL(address).origin) e.preventDefault(); });
 	contents.on("will-attach-webview", (e) => { e.preventDefault(); });
 	contents.setWindowOpenHandler(({ url }) => {
