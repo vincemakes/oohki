@@ -36,6 +36,10 @@ In the desktop program a Bot can open a page or a game that it has made, play it
 page has no internet and no files but its own. A site with a server it can try as well: the server runs held like any
 command of a Bot, and only that page reaches it.
 
+What your Bots have made is listed beside the conversation and with the goal, and a file that they name can be clicked. A
+page or a game opens in a window of its own, also without internet; a document opens in the program your Mac has for it,
+and everything else is shown in Finder. With `npm start` there is no such window, and a page is shown in Finder too.
+
 What a Bot remembers are your own sentences, each in a file of its own. Beside the conversation you can put one in other
 words or drop it; from your next line on, the Bot goes by that.
 
