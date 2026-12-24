@@ -33,7 +33,8 @@ In Settings you say how much memory and disk your Bots may take together. Over i
 and the Bots know that. Oohki deletes nothing for it.
 
 In the desktop program a Bot can open a page or a game that it has made, play it and look at it. You see nothing of that; the
-page has no internet and no files but its own.
+page has no internet and no files but its own. A site with a server it can try as well: the server runs held like any
+command of a Bot, and only that page reaches it.
 
 What a Bot remembers are your own sentences, each in a file of its own. Beside the conversation you can put one in other
 words or drop it; from your next line on, the Bot goes by that.

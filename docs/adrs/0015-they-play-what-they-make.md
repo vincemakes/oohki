@@ -27,7 +27,8 @@ has: to open it, to play, and to look.
 
 - Only a model that can look at pictures sees them. A Bot on Claude Code does. One on a plain model has the errors, the
   text and the scripts.
-- A game that needs a server, or something from the internet, does not run in it. The Bot is told what was missing.
+- What needs something from the internet does not run in it. The Bot is told what was missing. A site with a server of its
+  own: 0020.
 - Sound, video and CSS animations go on by the real clock.
 - The window is hidden and not offscreen: Electron 45 breaks down in an offscreen one when a finger leaves in the middle of a
   move, and Oohki would go down with it.
