@@ -7,6 +7,7 @@ import { KeysUntilExit } from "../../src/app/keys.ts";
 import { newHome, until } from "../bot/scripted.ts";
 import { app, connected, ended, lastIsResult, lastSaid, open, service } from "./page.ts";
 
+const today = (): string => new Intl.DateTimeFormat("en-CA", { dateStyle: "short" }).format();
 /** fetch does not let a caller lie about Host. */
 const raw = (url: string, headers: Record<string, string>, path = "/api/say", method = "POST", body = '{"text":"hi"}') => new Promise<{ status: number; body: string; headers: http.IncomingHttpHeaders }>((done, failed) => {
 	const req = http.request(new URL(path, url), { method, headers }, (res) => { let b = ""; res.on("data", (d) => { b += d; }); res.on("end", () => done({ status: res.statusCode!, body: b, headers: res.headers })); });
@@ -113,7 +114,7 @@ test("what is kept is changed, taken back and wanted again from the page; every 
 	const said = "I never fly at night.", a = await connected((m) => lastIsResult(m) ? "ok" : { tool: "remember", input: { quote: lastSaid(m) } }), p = await a.page(), kept = () => p.events.findLast((e) => e.type === "holds")?.holds.kept, undoable = (id: number) => p.turns.get(id)?.steps[0]?.memory?.undoable;
 	const { id } = await a.ask("say", { text: said }); await ended(p, id); await until(() => kept()?.length === 1 && undoable(id)); const before = p.events.filter((e) => e.type === "holds").length;
 	assert.equal((await a.ask("forget", { fact: 1 })).ok, true); await until(() => kept()?.length === 0 && undoable(id) === false); assert.equal((await a.ask("forget", { fact: 1 })).ok, false);
-	assert.equal((await a.ask("restore", { fact: 1 })).ok, true); await until(() => kept()?.length === 1 && undoable(id)); assert.equal((await a.ask("correct", { fact: 1, quote: "I fly at night only." })).ok, true); await until(() => undoable(id) === false); assert.deepEqual(kept(), [{ n: 2, quote: "I fly at night only." }]);
+	assert.equal((await a.ask("restore", { fact: 1 })).ok, true); await until(() => kept()?.length === 1 && undoable(id)); assert.equal((await a.ask("correct", { fact: 1, quote: "I fly at night only." })).ok, true); await until(() => undoable(id) === false); assert.deepEqual(kept(), [{ n: 2, quote: "I fly at night only.", said: today() }]);
 	assert.equal(p.events.filter((e) => e.type === "holds").length, before + 3, "said once for each change"); assert.deepEqual((await a.page()).state().bots[0]!.holds.kept, kept());
 	for (const [body, status] of [[{ fact: 2, quote: "  " }, 400], [{ fact: 2, quote: "x".repeat(501) }, 400], [{ fact: 2, quote: "x", note: "x".repeat(501) }, 400], [{ fact: "2", quote: "x" }, 400], [{ fact: 2, quote: "x", bot: "nobody" }, 404]] as const) assert.equal((await a.ask("correct", body as never)).status, status);
 	assert.deepEqual(a.oohki.bots.facts("oohki").map((f) => f.quote), ["I fly at night only."]); await a.close();
@@ -122,7 +123,7 @@ test("what is kept is changed, taken back and wanted again from the page; every 
 test("the page is told what is kept and what is open: at first, and whenever it is another", async () => {
 	const person = fs.realpathSync(newHome()), dir = path.join(person, "Bills"), said = "I never fly at night."; fs.mkdirSync(dir);
 	const a = await connected((m) => lastIsResult(m) ? "ok" : lastSaid(m) === said ? { tool: "remember", input: { quote: said } } : { tool: "read_file", input: { path: dir } }, { person }), p = await a.page(), now = () => p.events.findLast((e) => e.type === "holds")?.holds; assert.deepEqual(p.state().bots[0]!.holds, { kept: [], open: [], sites: [], times: [] });
-	const { id } = await a.ask("say", { text: said }); await until(() => now()?.kept.length); assert.deepEqual(now(), { kept: [{ n: 1, quote: said }], open: [], sites: [], times: [] });
+	const { id } = await a.ask("say", { text: said }); await until(() => now()?.kept.length); assert.deepEqual(now(), { kept: [{ n: 1, quote: said, said: today() }], open: [], sites: [], times: [] });
 	const two = await a.ask("say", { text: "look" }), card = await until(() => p.turns.get(two.id)?.steps.find((s) => s.card)); await a.ask("answer", { card: card.card!, yes: true }); await until(() => now()?.open.length); assert.deepEqual(now()!.open, ["~/Bills"]); await ended(p, two.id);
 	const again = await a.page(); assert.deepEqual(again.state().bots[0]!.holds, now()); assert.equal((await a.ask("close", { folder: "~/Bills" })).ok, true); await until(() => now()?.open.length === 0);
 	await a.ask("undo", { line: id, execution: p.turns.get(id)!.steps[0]!.execution! }); await until(() => now()?.kept.length === 0); assert.equal(p.events.filter((e) => e.type === "holds").length, 4, "said once for each change"); await a.close();
@@ -150,7 +151,7 @@ test("several Bots: each has its own conversation, memory and folder, and one th
 	assert.deepEqual(p.state().bots.map(({ id, name, colour }) => [id, name, colour]), [["oohki", "Oohki", "ink"]]);
 	const { id } = await a.ask("hire", { name: " Ledger ", does: "Never guesses a number.", colour: "green" }), twin = await a.ask("hire", { name: "Ledger!", does: "", colour: "blue" }); assert.deepEqual([id, twin.id, bots()], ["ledger", "ledger-2", ["oohki", "ledger", "ledger-2"]]);
 	assert.deepEqual(await until(() => p.events.find((e) => e.type === "bot")), { type: "bot", bot: { id, name: "Ledger", job: "Ledger", does: "Never guesses a number.", colour: "green", model: null } }); assert.match(a.oohki.bots.list().find((b) => b.id === id)!.role, /Never guesses a number\./);
-	const one = await a.ask("say", { bot: id, text: "Keep this for me." }); await ended(p, one.id); assert.deepEqual(p.events.findLast((e) => e.type === "holds"), { type: "holds", bot: id, holds: { kept: [{ n: 1, quote: "Keep this for me." }], open: [], sites: [], times: [] } });
+	const one = await a.ask("say", { bot: id, text: "Keep this for me." }); await ended(p, one.id); assert.deepEqual(p.events.findLast((e) => e.type === "holds"), { type: "holds", bot: id, holds: { kept: [{ n: 1, quote: "Keep this for me.", said: today() }], open: [], sites: [], times: [] } });
 	assert.equal(p.events.findLast((e) => e.type === "turn")!.bot, id); assert.equal(a.oohki.bots.turns("oohki").length, 0); assert.deepEqual(a.oohki.bots.facts("oohki"), []); assert.notEqual(a.oohki.bots.filesOf(id), a.oohki.bots.filesOf("oohki"));
 	assert.equal((await a.ask("change", { id, name: "Bookkeeper", does: "Bills.", colour: "pink" })).ok, true); const again = (await a.page()).state().bots.find((b) => b.id === id)!; assert.deepEqual([again.name, again.does, again.colour, again.turns.length], ["Bookkeeper", "Bills.", "pink", 1]);
 	assert.equal((await a.ask("dismiss", { bot: "oohki" })).ok, false, "the chief stays"); assert.equal((await a.ask("dismiss", { bot: id })).ok, true); await until(() => p.events.some((e) => e.type === "left" && e.bot === id)); assert.deepEqual(bots(), ["oohki", "ledger-2"]);

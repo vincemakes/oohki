@@ -17,11 +17,12 @@ export const str = (v: unknown): string => typeof v === "string" ? plain(v) : v 
 
 const small = (words: string): string => words[0]!.toLowerCase() + words.slice(1);
 const NAMED = new Set(["hand_over", "begin_goal", "end_goal", "recall", "remember", "forget"]);
-/** One step in one line. `waits`: the person is asked about another one first. `short`: a file by its name, a page by its site. */
-export function says({ tool, input, state, unanswered, place, site, memory, concerns }: PageStep, { waits = false, short = false } = {}): string {
+/** One step in one line. `waits`: the person is asked about another one first. `short`: a file by its name, a page by its site. `asked`: only what it was to do. */
+export function says({ tool, input, state, unanswered, place, site, memory, concerns }: PageStep, { waits = false, short = false, asked = false } = {}): string {
 	const words = t.did[tool], [done, todo, doing] = words ?? t.did["use_tool"]!;
-	const all = place === undefined ? str(memory?.added ?? memory?.removed ?? input["quote"] ?? concerns ?? input["query"] ?? input["command"]).split("\n")[0]! : plain(place), brief = !short ? all : site !== undefined ? plain(site) : /^((read|write|edit)_file|try_page)$/.test(tool) ? all.split("/").findLast(Boolean) ?? all : all;
-	const what = !words ? tool : NAMED.has(tool) ? `\u201c${brief}\u201d` : brief;
+	const all = place === undefined ? str(memory?.added ?? memory?.removed ?? input["quote"] ?? concerns ?? input["query"] ?? input["command"]).split("\n")[0]! : plain(place), brief = !short ? all : tool === "run" ? called(str(input["command"])) : site !== undefined ? plain(site) : /^((read|write|edit)_file|try_page)$/.test(tool) ? all.split("/").findLast(Boolean) ?? all : all;
+	const kept = short ? cut(brief, BRIEF - wide(doing) - 1) : brief, what = !words ? tool : NAMED.has(tool) ? `\u201c${kept}\u201d` : kept;
+	if (asked) return `${todo} ${what}`;
 	return state === "done" ? `${done} ${what}` : state === "running" && !waits ? `${doing} ${what}` : t.step[state === "running" ? "next" : unanswered ? "unanswered" : state](`${small(todo)} ${what}`, `${small(doing)} ${what}`);
 }
 
@@ -37,11 +38,33 @@ const FILES = new Set(["write_file", "edit_file"]);
  *  some give their answer first, and look something up or write it down after that. A card says itself what it is for. */
 export const staysBefore = (s: PageStep): boolean => !!s.before && (isLong(s.before) || !isOnTheWay(s) && !s.changes && !FILES.has(s.tool));
 
-/** What it is at, in a few words. Its own, when it has said so in this answer. */
+/** So wide is the line that says what it is at: four or five words, or ten characters of Chinese, which are wider. */
+const BRIEF = 32;
+const wide = (s: string): number => [...s].reduce((n, c) => n + (c > "\u2e7f" ? 3.2 : 1), 0);
+/** What was given to a step, cut where a word ends. */
+function cut(s: string, most: number): string {
+	if (wide(s) <= most) return s;
+	const kept: string[] = [];
+	let n = 1;
+	for (const c of s) { n += wide(c); if (n > most) break; kept.push(c); }
+	const text = kept.join(""), word = text.lastIndexOf(" ");
+	return `${(word > text.length / 3 ? text.slice(0, word) : text).trimEnd()}\u2026`;
+}
+/** Of these a command is not told by what it runs. */
+const BY_THE_WAY = /^(cd|export|set|source|echo|mkdir|sleep|true|for|while|if|done|fi|\(|#.*)$/;
+/** Of a command, the program and what it is told to do: "npm test" of "cd ~/games && CI=1 npm test -- --run". */
+export function called(command: string): string {
+	const all = command.split(/&&|\|\||[;|\n]/).map((c) => c.trim().replace(/^(?:(?:do|then|else|\w+=\S*)\s+)+/, "").split(/\s+/)), [program = "", ...told] = all.find(([w]) => w && !BY_THE_WAY.test(w)) ?? all[0]!;
+	const last = (w: string): string => w.replace(/^["']|["']$/g, "").split("/").findLast(Boolean) ?? w, what = told[0] === "run" ? told.slice(0, 2) : told.slice(0, 1);
+	return [last(program), ...what.filter((w) => /^[\w@~./][^=<>$*"']*$/.test(w)).map(last)].join(" ");
+}
+
+/** What it is at, in a few words. Its own, when it has said so in this answer and can be that brief: the first of a long sentence will do. */
 export function doing({ steps, reply, trying }: PageTurn): string {
 	const now = steps.slice(Math.max(0, steps.findLastIndex((s) => !s.with))), said = now[0]?.before;
 	if (trying) return t.trying;
 	if (isLong(reply)) return t.writing;
 	if (!now.length) return t.thinking;
-	return said && !isLong(said) ? bare(said) : says({ ...(now.find((s) => s.state === "running") ?? now.at(-1)!), state: "running" }, { short: true });
+	const own = said && !isLong(said) ? bare(said).split(/[.,;:!?\u2026](?:\s|$)|[\uff0c\u3002\uff1b\uff1a\uff01\uff1f]/)[0]!.trim() : "";
+	return own && wide(own) <= BRIEF ? own : says({ ...(now.find((s) => s.state === "running") ?? now.at(-1)!), state: "running" }, { short: true });
 }

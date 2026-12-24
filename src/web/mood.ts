@@ -4,7 +4,7 @@ import type { AvatarState } from "./avatar.ts";
 import type { PageBot } from "../app/api.ts";
 import type { Known } from "./live.ts";
 import { plain } from "./plain.ts";
-import { bare, doing, wants } from "./said.ts";
+import { bare, called, doing, wants } from "./said.ts";
 import { t } from "./texts.ts";
 
 export type Mood = "ready" | "working" | "needsYou" | "noModel" | "away";
@@ -37,6 +37,11 @@ export function when(at: number): string {
 	const d = new Date(at), ago = daysAgo(d);
 	return `${ago === 0 ? t.today : ago === 1 ? t.yesterday : ago === -1 ? t.tomorrow : d.toLocaleDateString(t.lang, { day: "numeric", month: "long", ...(ago > 300 ? { year: "numeric" } : {}) })} ${clock(d)}`;
 }
+/** "today", or the date, for a day as it is written down: "2026-12-24". */
+export function dayOf(written: string): string {
+	const [y, m, d] = written.split("-").map(Number) as [number, number, number], day = new Date(y, m - 1, d), ago = daysAgo(day);
+	return ago === 0 ? t.today.toLowerCase() : ago === 1 ? t.yesterday.toLowerCase() : t.onDay(day.toLocaleDateString(t.lang, { day: "numeric", month: "long", ...(ago > 300 ? { year: "numeric" } : {}) }));
+}
 /** How long something took. */
 export const lasted = (ms: number): string => { const m = Math.round(ms / 60_000); return m < 1 ? t.seconds(Math.max(1, Math.round(ms / 1000))) : m < 60 ? t.minutes(m) : t.hours(Math.floor(m / 60), m % 60); };
 /** For the end of a row: as short as can be. */
@@ -49,7 +54,7 @@ export function brief(at: number): string {
 export function justNow(mood: Mood, { turns, works }: PageBot): string {
 	const asking = turns.find((x) => x.state === "waiting"), busy = turns.find((x) => x.state === "working"), stuck = works.find((w) => w.asks.length), under = works.at(-1);
 	if (mood === "needsYou") return asking ? wants(asking) : stuck ? t.work.wants(stuck.by) : t[mood];
-	if (mood === "working") return busy ? doing(busy) : under ? `${under.by}: ${t.work.doing[under.doing.kind](plain(under.doing.what))}` : t[mood];
+	if (mood === "working") return busy ? doing(busy) : under ? `${under.by}: ${t.work.doing[under.doing.kind](under.doing.kind === "run" ? called(plain(under.doing.what)) : plain(under.doing.what))}` : t[mood];
 	return t[mood];
 }
 

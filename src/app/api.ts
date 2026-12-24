@@ -57,7 +57,7 @@ export interface PageRepo { readonly name: string; readonly isPrivate?: boolean 
 export interface PagePlan { readonly title: string; readonly what: string; readonly doneWhen: readonly string[]; readonly most: number; /** With a time they are not counted. */ readonly hours: number | null; readonly sites: readonly string[]; readonly repos: readonly PageRepo[]; /** To read in. */ readonly folders: readonly string[]; readonly team: readonly { readonly name: string; readonly job: string; readonly does: string; readonly colour: string; readonly fresh: boolean; readonly model?: PageModel }[] }
 export interface PageEnd { readonly id: number; readonly title: string; readonly state: Goal["state"]; readonly doneWhen: readonly string[]; readonly checks: readonly Check[]; readonly names?: readonly PageNamed[] }
 /** What several Bots work on. `rests`: nothing goes on for it until the person says something. `used`: tasks so far, of `most`, or as many as it takes `until` then. */
-export interface PageGoal extends Pick<Goal, "id" | "title" | "what" | "doneWhen" | "state" | "line" | "at" | "most" | "until"> { readonly rests: boolean; readonly used: number; /** Who is in on it, without the chief. */ readonly team: readonly string[]; readonly tasks: readonly PageTask[]; readonly endedAt?: number }
+export interface PageGoal extends Pick<Goal, "id" | "title" | "what" | "doneWhen" | "state" | "line" | "at" | "most" | "until"> { readonly rests: boolean; readonly used: number; /** Who is in on it, without the chief. */ readonly team: readonly string[]; /** What is open to them until it ends: to read in, to read from, and to upload to. */ readonly folders: readonly string[]; readonly sites: readonly string[]; readonly repos: readonly string[]; readonly tasks: readonly PageTask[]; readonly endedAt?: number }
 
 /** One thing in the team chat. `to`: whom the person asked, and the line that each of them got. */
 export type PagePost = { readonly id: number; readonly at: number } & (
@@ -92,7 +92,7 @@ export interface PageSource {
 export interface PageOffer { readonly id: string; readonly name?: string; readonly efforts?: readonly string[] }
 /** What stays from line to line: the person's sentences the Bot keeps, the folders and sites that are open to it, and what it does at a set time. */
 export interface PageHolds {
-	readonly kept: readonly { readonly n: number; readonly quote: string; readonly note?: string }[];
+	readonly kept: readonly { readonly n: number; readonly quote: string; readonly note?: string; /** The day they said it: "2026-12-24". */ readonly said: string }[];
 	readonly open: readonly string[];
 	readonly sites: readonly string[];
 	readonly times: readonly PageTime[];

@@ -1,6 +1,6 @@
-// Beside the conversation: who the Bot is, what it does, what it may, what it remembers, and how it looks.
+// Beside the conversation: what the Bot is at, what it may do, and who it is.
 import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { LONGEST, type PageBot, type PageFace, type PageHolds, type PageTurn, type PageWork } from "../app/api.ts";
+import { LONGEST, type PageBot, type PageFace, type PageGoal, type PageHolds, type PageStep, type PageTurn, type PageWork } from "../app/api.ts";
 import { Do, isSpent } from "./chat.tsx";
 import { standing } from "./goal.tsx";
 import { Job, Swatches } from "./hire.tsx";
@@ -8,18 +8,18 @@ import { Icon, type IconName } from "./icons.tsx";
 import { ask, RefusedError, type Known } from "./live.ts";
 import { Made } from "./made.tsx";
 import { inShort } from "./model.tsx";
-import { justNow, moodOf, news, when, type Mood } from "./mood.ts";
+import { dayOf, justNow, moodOf, news, when, type Mood } from "./mood.ts";
 import { plain } from "./plain.ts";
-import { wants } from "./said.ts";
+import { called, says, wants } from "./said.ts";
 import { Figure } from "./side.tsx";
-import { Steps } from "./steps.tsx";
+import { ICON, Steps } from "./steps.tsx";
 import { t } from "./texts.ts";
 import { Times } from "./times.tsx";
 
 type Go = (bot: string, line?: number) => void;
 type Fact = PageHolds["kept"][number];
-const TABS = { work: "list", access: "shield", memory: "book", look: "look" } as const satisfies Record<string, IconName>;
-type Tab = keyof typeof TABS;
+const TABS = ["work", "access", "who"] as const;
+type Tab = (typeof TABS)[number];
 /** How many lines of its work are listed. */
 const FEW = 12;
 /** And how many of the things that were made. */
@@ -32,14 +32,17 @@ export function Panel({ known, bot, mood, over, go, choose, hide }: { readonly k
 			<div className="band"><button className="tool" aria-label={t.hidePanel} title={t.hidePanel} onClick={hide}><Icon name="close" /></button></div>
 			<div className="who">
 				<div className="tile"><Figure mood={mood} size={86} /></div>
-				<h2>{bot.name}</h2>{!chief && <Job of={bot} />}<p>{chief ? t.chiefDoes : bot.does || t.doesNothing}</p>
+				<h2>{bot.name}</h2>{chief ? <p>{t.chiefDoes}</p> : <Job of={bot} />}
 				<span className={`stat ${mood}`} title={justNow(mood, bot)}><i /><span>{justNow(mood, bot)}</span></span>
 			</div>
 			<div className="tabs" role="tablist">
-				{(Object.keys(TABS) as Tab[]).map((k) => <button key={k} role="tab" aria-selected={k === tab} aria-label={t.tabs[k]} title={t.tabs[k]} onClick={() => setTab(k)}><Icon name={TABS[k]} />{k === "access" && asking.length + stuck.length > 0 && <em>{asking.length + stuck.length}</em>}</button>)}
+				{TABS.map((k) => <button key={k} role="tab" aria-selected={k === tab} aria-label={t.tabs[k]} title={t.tabs[k]} onClick={() => setTab(k)}>
+					{k === "work" ? <Icon name="list" /> : k === "access" ? <Icon name="shield" /> : <oohki-avatar size={22} />}
+					{k === "access" && asking.length + stuck.length > 0 && <em>{asking.length + stuck.length}</em>}
+				</button>)}
 			</div>
 			<div className="inside" role="tabpanel" aria-label={t.tabs[tab]}>
-				{tab === "work" ? <Work known={known} bot={bot} chief={chief} go={go} /> : tab === "access" ? <Access web={known.web} bot={bot} asking={asking} stuck={stuck} go={go} /> : tab === "memory" ? <Memory bot={bot} /> : <Look known={known} bot={bot} chief={chief} choose={choose} />}
+				{tab === "work" ? <Work known={known} bot={bot} chief={chief} go={go} /> : tab === "access" ? <Access web={known.web} bot={bot} goals={known.goals.filter((g) => g.state === "open" && (chief || g.team.includes(bot.id)))} asking={asking} stuck={stuck} go={go} /> : <Who known={known} bot={bot} chief={chief} choose={choose} />}
 			</div>
 		</aside>
 	);
@@ -55,38 +58,61 @@ const Item = ({ icon, title, more, does, open }: { readonly icon: ReactNode; rea
 const STATE: Readonly<Record<PageTurn["state"], IconName>> = { queued: "clock", working: "play", waiting: "hand", failed: "wrong", done: "check", stopped: "stopped", limit: "stopped" };
 /** What one line has come to. */
 const standsAt = (x: PageTurn): string => `${x.problem?.code === "no_model" ? t.waitsForModel : x.problem?.again !== undefined ? t.goesOn(when(x.problem.again)) : isSpent(x.problem?.code) ? t.goal.atLimit : t.states[x.state]} \u00b7 ${when(x.at)}`;
+const NOW = new Set<PageTurn["state"]>(["working", "waiting", "failed"]);
 function Work({ known, bot, chief, go }: { readonly known: Known; readonly bot: PageBot; readonly chief: boolean; readonly go: Go }): ReactNode {
-	const lines = bot.turns.slice(-FEW).reverse(), others = known.bots.slice(1), newest = lines[0]?.id, [chosen, setChosen] = useState<number>();
+	const { turns, works, holds: { times } } = bot, now = turns.filter((x) => NOW.has(x.state)), next = turns.filter((x) => x.state === "queued"), done = turns.filter((x) => !NOW.has(x.state) && x.state !== "queued").slice(-FEW).reverse();
+	const others = known.bots.slice(1), newest = turns.at(-1)?.id, [chosen, setChosen] = useState<number>();
 	// The steps of one line are seen: of the one it is at, or else of the newest, until the person chooses another.
 	useEffect(() => setChosen(undefined), [newest]);
-	const open = chosen ?? lines.find((x) => x.state === "working" || x.state === "waiting")?.id ?? newest;
+	const open = chosen ?? now.find((x) => x.state !== "failed")?.id ?? done[0]?.id;
+	const row = (x: PageTurn): ReactNode => <Fragment key={x.id}>
+		<Item icon={<Icon name={x.problem && (x.problem.code === "no_model" || x.problem.again !== undefined) ? "clock" : STATE[x.state]} />} title={plain(x.said)} more={x.state === "done" ? when(x.at) : x.state === "queued" && !x.problem && now.length > 0 ? t.afterThis : standsAt(x)} open={x.steps.length ? x.id === open : undefined} does={() => { setChosen(x.id === open && x.steps.length ? 0 : x.id); go(bot.id, x.id); }} />
+		{x.id === open && x.steps.length > 0 && <Steps turn={x} />}
+	</Fragment>;
 	return (
 		<>
-			{chief && known.goals.length > 0 && <><Head end={known.goals.length}>{t.goal.title}</Head>{known.goals.toReversed().map((g) => <Item key={g.id} icon={<Icon name={g.state === "open" ? "aim" : g.state === "done" ? "check" : "stopped"} />} title={plain(g.title)} more={g.state === "open" ? standing(g, bot.turns.some((x) => x.state === "failed" && x.problem?.again === undefined)) : `${standing(g)} \u00b7 ${when(g.endedAt!)}`} does={() => go(bot.id, g.line)} />)}</>}
-			{bot.works.length > 0 && <><Head end={bot.works.length}>{t.work.running}</Head>{bot.works.map((w) => <Item key={w.id} icon={<Icon name={w.asks.length ? "hand" : "give"} />} title={plain(w.title)} more={`${w.by} · ${w.asks.length ? t.work.waits : t.work.doing[w.doing.kind](plain(w.doing.what))}`} />)}</>}
+			{chief && known.goals.length > 0 && <><Head end={known.goals.length}>{t.goal.title}</Head>{known.goals.toReversed().map((g) => <Item key={g.id} icon={<Icon name={g.state === "open" ? "aim" : g.state === "done" ? "check" : "stopped"} />} title={plain(g.title)} more={g.state === "open" ? standing(g, turns.some((x) => x.state === "failed" && x.problem?.again === undefined)) : `${standing(g)} \u00b7 ${when(g.endedAt!)}`} does={() => go(bot.id, g.line)} />)}</>}
+			{now.length + works.length > 0 && <><Head>{t.now}</Head>{now.map(row)}{works.map((w) => <Item key={`work ${w.id}`} icon={<Icon name={w.asks.length ? "hand" : "give"} />} title={plain(w.title)} more={`${w.by} \u00b7 ${w.asks.length ? t.work.waits : t.work.doing[w.doing.kind](w.doing.kind === "run" ? called(plain(w.doing.what)) : plain(w.doing.what))}`} />)}</>}
+			{next.length + times.length > 0 && <><Head end={next.length + times.length}>{t.next}</Head>{next.map(row)}<Times bot={bot} go={go} /></>}
 			<Made key={bot.id} bot={bot.id} few={MADE} head={(n) => <Head end={n}>{t.made.title}</Head>} />
-			<Times bot={bot} go={go} />
-			<Head>{t.lately}</Head>
-			{lines.length ? lines.map((x) => <Fragment key={x.id}>
-				<Item icon={<Icon name={x.problem && (x.problem.code === "no_model" || x.problem.again !== undefined) ? "clock" : STATE[x.state]} />} title={plain(x.said)} more={standsAt(x)} open={x.steps.length ? x.id === open : undefined} does={() => { setChosen(x.id === open && x.steps.length ? 0 : x.id); go(bot.id, x.id); }} />
-				{x.id === open && x.steps.length > 0 && <Steps turn={x} />}
-			</Fragment>) : <p>{t.latelyNone}</p>}
+			{done.length > 0 && <><Head>{t.done}</Head>{done.map(row)}</>}
+			{turns.length + works.length + times.length === 0 && <p>{t.nothingYet}</p>}
 			{known.canReveal && <><Head>{t.itsFiles}</Head><Item icon={<Icon name="folder" />} title={t.itsFolder} more={t.itsFolderMore} does={() => void ask("files", { bot: bot.id }).catch(() => {})} /></>}
 			{chief && others.length > 0 && <><Head end={others.length}>{t.bots}</Head>{others.map((b) => <div key={b.id} className={b.colour}><Item icon={<Figure mood={moodOf(known, b)} size={28} />} title={b.name} more={news(b)} does={() => go(b.id)} /></div>)}</>}
 		</>
 	);
 }
 
-function Access({ web, bot, asking, stuck, go }: { readonly web: boolean; readonly bot: PageBot; readonly asking: readonly PageTurn[]; readonly stuck: readonly PageWork[]; readonly go: Go }): ReactNode {
-	const { open, sites } = bot.holds;
+/** What the person said yes to, the newest first: once each, with how often, and all websites as one, for there can be hundreds. An upload to a repository of the goal has no card, for it had its yes with the goal. */
+function agreed(turns: readonly PageTurn[]): { readonly step: PageStep; readonly at: number; readonly line: number; readonly times: number; readonly withGoal: boolean; readonly sites: ReadonlySet<string> }[] {
+	const all = new Map<string, ReturnType<typeof agreed>[number]>();
+	for (const { id: line, at, steps } of turns.toReversed()) for (const step of steps.toReversed()) {
+		const withGoal = step.tool === "upload" && step.state === "done" && !step.agreed;
+		if (!step.agreed && !withGoal) continue;
+		const isSite = step.tool === "read_page" || step.tool === "reach", key = isSite ? "" : says(step, { asked: true }), had = all.get(key), sites = new Set(had?.sites).add(isSite ? step.site ?? step.place ?? "" : "");
+		all.set(key, had ? { ...had, times: had.times + 1, sites } : { step, at, line, times: 1, withGoal, sites });
+	}
+	return [...all.values()];
+}
+/** How far that yes went, for a goal: who and what came with it. */
+const reach = ({ tool, input }: PageStep): string => tool === "begin_goal" ? (["team", "folders", "sites", "repos"] as const).flatMap((k) => Array.isArray(input[k]) && input[k].length ? [t.cameWith[k](input[k].length)] : []).join(", ") : "";
+
+function Access({ web, bot, goals, asking, stuck, go }: { /** Any site is open to all Bots. */ readonly web: boolean; readonly bot: PageBot; /** Those it is in on. */ readonly goals: readonly PageGoal[]; readonly asking: readonly PageTurn[]; readonly stuck: readonly PageWork[]; readonly go: Go }): ReactNode {
+	const { open, sites } = bot.holds, yes = agreed(bot.turns), closes = open.length + (web ? 0 : sites.length) > 0, lent = goals.flatMap((g) => [...g.folders, ...g.sites, ...g.repos]).length;
 	const row = (icon: IconName, name: string, more: string, close: () => Promise<unknown>): ReactNode => <div key={name} className="item"><span className="ic"><Icon name={icon} /></span><span className="what"><b title={name}>{plain(name)}</b><small>{more}</small></span><button className="btn" aria-label={t.closeIt(name)} onClick={() => void close().catch(() => {})}>{t.close}</button></div>;
 	return (
 		<>
 			{asking.length + stuck.length > 0 && <><Head end={asking.length + stuck.length}>{t.waitsForYou}</Head>{stuck.map((w) => <Item key={`work ${w.id}`} icon={<Icon name="hand" />} title={t.work.wants(w.by)} more={plain(w.title)} />)}{asking.map((x) => <Item key={x.id} icon={<Icon name="hand" />} title={wants(x)} more={plain(x.said)} does={() => go(bot.id, x.id)} />)}</>}
 			<Head>{t.opened}</Head>
 			{open.map((folder) => row("folder", folder, t.openedMore, () => ask("close", { bot: bot.id, folder })))}
-			<p>{open.length ? t.openedHow : t.openedNone}</p>
-			{web ? <><Head>{t.sites}</Head><p>{t.sitesAll}</p></> : sites.length > 0 && <><Head>{t.sites}</Head>{sites.map((site) => row("web", site, t.sitesMore, () => ask("close", { bot: bot.id, site })))}<p>{t.sitesHow}</p></>}
+			{web ? <Item icon={<Icon name="web" />} title={t.anySite} more={t.anySiteMore} /> : sites.map((site) => row("web", site, t.sitesMore, () => ask("close", { bot: bot.id, site })))}
+			{goals.map((g) => <Fragment key={g.id}>
+				{g.folders.map((f) => <Item key={f} icon={<Icon name="folder" />} title={plain(f)} more={t.lentRead} />)}
+				{g.repos.map((r) => <Item key={r} icon={<Icon name="send" />} title={plain(r)} more={t.lentUpload} />)}
+				{!web && g.sites.length > 0 && <details className="time"><summary className="item"><span className="ic"><Icon name="web" /></span><span className="what"><b>{t.lentSites(g.sites.length)}</b><small>{t.lentRead}</small></span></summary><div><p>{g.sites.map(plain).join(", ")}</p></div></details>}
+			</Fragment>)}
+			{closes ? <p>{t.openedHow}</p> : !web && !lent && <p>{t.openedNone}</p>}
+			{yes.length > 0 && <><Head end={yes.length}>{t.saidYes}</Head>{yes.slice(0, FEW).map(({ step, at, line, times, withGoal, sites }) => <Item key={step.id} icon={<Icon name={ICON[step.tool] ?? "check"} />} title={sites.size > 1 ? t.readSites(sites.size) : says(step, { asked: true })} more={[withGoal ? t.withGoal : when(at), times > 1 && sites.size === 1 ? t.times.often(times) : "", reach(step)].filter(Boolean).join(" \u00b7 ")} does={() => go(bot.id, line)} />)}{bot.more && <p>{t.saidYesMore}</p>}</>}
 		</>
 	);
 }
@@ -97,7 +123,7 @@ function Memory({ bot }: { readonly bot: PageBot }): ReactNode {
 	const shown = [...kept, ...dropped.filter((f) => !kept.some((k) => k.n === f.n))].sort((a, b) => b.n - a.n);
 	return (
 		<>
-			<Head {...(kept.length ? { end: kept.length } : {})}>{t.keeps(bot.name)}</Head>
+			<Head {...(kept.length ? { end: kept.length } : {})}>{t.keeps}</Head>
 			{shown.map((f) => kept.includes(f)
 				? <Kept key={f.n} bot={bot.id} fact={f} drop={async () => { if ((await ask("forget", { bot: bot.id, fact: f.n })).ok) setDropped((all) => [...all.filter((x) => x.n !== f.n), f]); }} />
 				: <div key={f.n} className="kept"><div><s>{plain(f.quote)}</s><small>{t.forgot}</small></div><Do what={() => ask("restore", { bot: bot.id, fact: f.n })}>{t.undo}</Do></div>)}
@@ -107,7 +133,7 @@ function Memory({ bot }: { readonly bot: PageBot }): ReactNode {
 }
 
 const oneLine = (s: string): string => s.replace(/\s+/g, " ").trim();
-function Kept({ bot, fact: { n, quote, note }, drop }: { readonly bot: string; readonly fact: Fact; readonly drop: () => Promise<void> }): ReactNode {
+function Kept({ bot, fact: { n, quote, note, said }, drop }: { readonly bot: string; readonly fact: Fact; readonly drop: () => Promise<void> }): ReactNode {
 	const [words, setWords] = useState<string>(), [more, setMore] = useState("");
 	const save = async (): Promise<void> => {
 		if (!words?.trim()) return;
@@ -122,7 +148,7 @@ function Kept({ bot, fact: { n, quote, note }, drop }: { readonly bot: string; r
 		if (e.key === "Escape") { e.stopPropagation(); setWords(undefined); }
 	};
 	if (words === undefined) return (
-		<div className="kept"><div><q>{plain(quote)}</q>{note && <small>{plain(note)}</small>}</div>
+		<div className="kept"><div><q>{plain(quote)}</q>{note && <small>{plain(note)}</small>}<small>{t.youSaid(dayOf(said))}</small></div>
 			<button aria-label={t.changeIt(plain(quote))} title={t.change} onClick={() => { setWords(quote); setMore(note ?? ""); }}><Icon name="change" /></button>
 			<button aria-label={t.dropIt(plain(quote))} title={t.dropKept} onClick={() => void drop().catch(() => {})}><Icon name="close" /></button></div>
 	);
@@ -135,7 +161,8 @@ function Kept({ bot, fact: { n, quote, note }, drop }: { readonly bot: string; r
 	);
 }
 
-function Look({ known, bot, chief, choose }: { readonly known: Known; readonly bot: PageBot; readonly chief: boolean; readonly choose: () => void }): ReactNode {
+/** Colour, name, what it is there for, what it keeps and what it runs on: all that makes it this Bot. */
+function Who({ known, bot, chief, choose }: { readonly known: Known; readonly bot: PageBot; readonly chief: boolean; readonly choose: () => void }): ReactNode {
 	const called = bot.name === bot.job ? "" : bot.name, [name, setName] = useState(called), [does, setDoes] = useState(bot.does), [sure, setSure] = useState(false), [busy, setBusy] = useState(false), [wrong, setWrong] = useState("");
 	const save = (change: Partial<PageFace>): void => {
 		const now = { id: bot.id, name: name.trim() || bot.job, does, colour: bot.colour, ...change };
@@ -149,8 +176,8 @@ function Look({ known, bot, chief, choose }: { readonly known: Known; readonly b
 			<Head>{t.colour}</Head><Swatches colour={bot.colour} pick={(colour) => save({ colour })} />
 			<label className="field">{t.nickname}<input value={name} maxLength={30} placeholder={bot.job} onChange={(e) => setName(e.target.value)} onBlur={() => save({})} onKeyDown={enter} /></label>
 			{wrong && <p role="alert">{wrong}</p>}
-			{!chief && <div className="field">{t.job}<output>{bot.job}</output></div>}
-			{!chief && <label className="field">{t.does}<textarea rows={3} value={does} maxLength={400} placeholder={t.doesHint} onChange={(e) => setDoes(e.target.value)} onBlur={() => save({})} onKeyDown={enter} /></label>}
+			{!chief && <label className="field">{t.isFor}<textarea rows={3} value={does} maxLength={400} placeholder={t.doesHint} onChange={(e) => setDoes(e.target.value)} onBlur={() => save({})} onKeyDown={enter} /></label>}
+			<Memory key={bot.id} bot={bot} />
 			<Head>{t.runsOn}</Head><Item icon={<Icon name="model" />} title={bot.model ?? known.model ? inShort((bot.model ?? known.model)!, known) : t.noModel} more={bot.model ? known.sources.find((s) => s.id === bot.model!.source)?.label ?? "" : t.asOthers} does={choose} />
 			{!chief && (sure
 				? <div className="sure"><p>{t.letGoSure(bot.name)}</p><Do what={async () => { setBusy(!(await ask("dismiss", { bot: bot.id })).ok); }}>{t.letGo}</Do><button className="btn" onClick={() => setSure(false)}>{t.cancel}</button>{busy && <p>{t.letGoBusy}</p>}</div>

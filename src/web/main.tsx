@@ -57,16 +57,19 @@ function App(): ReactNode {
 	/** One that is gone has no conversation any more. */
 	goes.current = (id, line) => { if (known.bots.some((b) => b.id === id)) go(id, line); };
 	const asks = together && asksIn(known), busy = together ? busyIn(known) : 0, team = asks ? "needsYou" : known.link !== "open" ? "away" : busy ? "working" : "ready";
+	/** Beside the three buttons of the window, above the conversation. In the column it would be under them: this area moves the window, and what is said last of a place holds. */
+	const unfold = !side.shown && <button className="tool unfold" aria-label={t.showSide} title={t.showSide} onClick={() => side.show(true)}><Icon name="column" /></button>;
 	return (
 		<div className={`app ${together ? "ink" : bot.colour}`}>
-			<Side known={known} at={together ? CHAT : bot.id} full={side.shown} over={side.over} seen={seen} go={go} show={side.show} hire={() => setDialog("hire")} settings={settings} />
+			<Side known={known} at={together ? CHAT : bot.id} full={side.shown} over={side.over} seen={seen} go={go} hide={() => side.show(false)} hire={() => setDialog("hire")} settings={settings} />
 			{together && <main className="main">
-				<div className="band"><div className="pill"><Pair bots={known.bots} size={20} /><b>{t.team.title}</b><span className={`stat ${team}`} role="status"><i /><span>{team === "working" ? t.goal.busy(busy) : t[team]}</span></span></div></div>
+				<div className="band">{unfold}<div className="pill"><Pair bots={known.bots} size={20} /><b>{t.team.title}</b><span className={`stat ${team}`} role="status"><i /><span>{team === "working" ? t.goal.busy(busy) : t[team]}</span></span></div></div>
 				{known.chat.posts.length || known.goals.some((g) => g.state === "open") || busy || asks ? <TeamChat known={known} choose={(b) => { if (b.model) go(b.id); setDialog(b.model ? "own" : "model"); }} settings={settings} go={goThere} /> : <NoTalk bots={known.bots} />}
 				<ToTeam known={known} />
 			</main>}
 			{!together && <main className="main">
 				<div className="band">
+					{unfold}
 					<button className="pill" title={t.about(bot.name)} aria-expanded={panel.shown} onClick={() => panel.show(!panel.shown)}><Figure mood={mood} size={24} /><b>{bot.name}</b><span className={`stat ${mood}`} role="status"><i /><span>{panel.shown ? t[mood] : justNow(mood, bot)}</span></span></button>
 					{!panel.shown && <button className="tool" aria-label={t.showPanel} title={t.showPanel} onClick={() => panel.show(true)}><Icon name="panel" /></button>}
 				</div>
