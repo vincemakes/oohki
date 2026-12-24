@@ -11,7 +11,7 @@ const en = {
 	helloMore: "Say what you need. It is one conversation that goes on.", helloOther: "Say what you need.",
 	/** What it can do today, to begin with. They go into the box, not off. */
 	starts: ["Have a look at a folder of mine and tell me what is in it", "Remember that I like short answers", "Write a packing list for a weekend at the sea and save it"],
-	older: "Show earlier",
+	older: "Show earlier", latest: "Show the latest",
 	placeholder: (name: string) => `Message ${name}`, send: "Send",
 	queued: "Waits for the lines before it", soon: "Read as soon as this step is done", afterCard: "Read when you have answered the card", takeBack: "Take back",
 	stop: "Stop", stopped: "You stopped this.",

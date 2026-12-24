@@ -1,7 +1,10 @@
 // What one scrolls through: it grows at its end, and is loaded at its beginning.
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Icon } from "./icons.tsx";
 import { t } from "./texts.ts";
 
+/** So close to the end one is at it. */
+const NEAR = 60;
 const sizeOf = (v: HTMLElement): string => `${v.clientWidth} ${v.clientHeight}`;
 
 interface Props {
@@ -18,11 +21,14 @@ interface Props {
 	/** An element that is looked for, and how to load as far back as it is. */
 	readonly find?: string | undefined;
 	readonly reach?: () => Promise<void>;
+	/** What goes on, for whoever is not at the end: somebody works, or waits for them. */
+	readonly now: "working" | "needsYou" | undefined;
 	readonly children: ReactNode;
 }
 
-export function Grows({ first, said = 0, parts, more, older, find, reach, children }: Props): ReactNode {
-	const view = useRef<HTMLDivElement>(null), atEnd = useRef(true), top = useRef(0), before = useRef({ first, said, height: 0 }), loading = useRef(false), size = useRef("");
+export function Grows({ first, said = 0, parts, more, older, find, reach, now, children }: Props): ReactNode {
+	const view = useRef<HTMLDivElement>(null), atEnd = useRef(true), top = useRef(0), before = useRef({ first, said, height: 0 }), loading = useRef(false), size = useRef(""), [away, setAway] = useState(false);
+	const below = (): number => { const v = view.current!; return v.scrollHeight - v.scrollTop - v.clientHeight; }, look = (): void => setAway(!atEnd.current && below() >= NEAR);
 	// Where it is set to is noted too, or a small turn of the wheel in the same moment would not be seen as one upwards.
 	const toEnd = (): void => { const v = view.current!; v.scrollTop = v.scrollHeight; top.current = v.scrollTop; };
 	// The end stays in view while it grows, unless the person has scrolled away from it; what is loaded above moves nothing.
@@ -30,11 +36,11 @@ export function Grows({ first, said = 0, parts, more, older, find, reach, childr
 		const v = view.current!, was = before.current;
 		if (first !== undefined && was.first !== undefined && first < was.first) v.scrollTop += v.scrollHeight - was.height;
 		else if (atEnd.current || said > was.said) toEnd();
-		before.current = { first, said, height: v.scrollHeight };
+		before.current = { first, said, height: v.scrollHeight }; look();
 	}, parts);
 	// Also when the window or the box below changes its size. What scrolls because of that was not scrolled by the person.
 	useEffect(() => {
-		const v = view.current!, sized = new ResizeObserver(() => { size.current = sizeOf(v); if (atEnd.current) toEnd(); });
+		const v = view.current!, sized = new ResizeObserver(() => { size.current = sizeOf(v); if (atEnd.current) toEnd(); look(); });
 		sized.observe(v);
 		return () => sized.disconnect();
 	}, []);
@@ -53,19 +59,26 @@ export function Grows({ first, said = 0, parts, more, older, find, reach, childr
 	// every word that comes. On the way down it is reached a little before it. What only became shorter was not scrolled, and
 	// being told that it stands where it was set to says nothing.
 	const scrolled = (): void => {
-		const v = view.current!, by = v.scrollTop - top.current, near = v.scrollHeight - v.scrollTop - v.clientHeight;
+		const v = view.current!, by = v.scrollTop - top.current, near = below();
 		top.current = v.scrollTop;
 		if (sizeOf(v) !== size.current) return;
-		if (by > 0 || v.scrollHeight < before.current.height) atEnd.current = near < 60; else if (by < 0 && near >= 2) atEnd.current = false;
+		if (by > 0 || v.scrollHeight < before.current.height) atEnd.current = near < NEAR; else if (by < 0 && near >= 2) atEnd.current = false;
+		look();
 	};
 	// The wheel is heard before anything has moved: a browser begins slowly, and a word that comes just then would undo it.
-	const wheeled = ({ deltaY }: React.WheelEvent): void => { const v = view.current!; if (deltaY < 0 && v.scrollTop > 0) atEnd.current = false; else if (deltaY > 0 && v.scrollHeight - v.scrollTop - v.clientHeight < 2) atEnd.current = true; };
+	const wheeled = ({ deltaY }: React.WheelEvent): void => { const v = view.current!; if (deltaY < 0 && v.scrollTop > 0) atEnd.current = false; else if (deltaY > 0 && below() < 2) atEnd.current = true; };
+	// Whoever opens something at the end wants to read it from its beginning.
+	const opened = ({ target }: React.MouseEvent): void => { if ((target as Element).closest("summary, [aria-expanded]")) requestAnimationFrame(() => { if (!view.current) return; if (below() >= NEAR) atEnd.current = false; look(); }); };
+	const back = (): void => { atEnd.current = true; toEnd(); look(); }, label = now ? `${t[now]}. ${t.latest}` : t.latest;
 	return (
-		<div className="thread" ref={view} onScroll={scrolled} onWheel={wheeled}>
-			<div className="col">
-				{more && <button className="btn older" onClick={() => void load()}>{t.older}</button>}
-				{children}
+		<>
+			<div className="thread" ref={view} onScroll={scrolled} onWheel={wheeled} onClick={opened}>
+				<div className="col">
+					{more && <button className="btn older" onClick={() => void load()}>{t.older}</button>}
+					{children}
+				</div>
 			</div>
-		</div>
+			{away && <div className="latest"><button className={now} aria-label={label} title={t.latest} onClick={back}>{now === "needsYou" && <span>{t.needsYou}</span>}{now === "working" && <i className="dots"><b /><b /><b /></i>}<Icon name="down" /></button></div>}
+		</>
 	);
 }
