@@ -590,6 +590,8 @@ export class Bots {
 		// What names its own time may be a little early.
 		return { ...problem, tries, again: again !== undefined && again > at ? again + 60_000 : at + waits[Math.min(tries, waits.length) - 1]! };
 	}
+	/** The repositories that are open for what a Bot does now. */
+	repos(botId: string): readonly string[] { const line = this.#lines.next(this.#bot(botId).id); return line && this.team?.repos(line) || []; }
 	#sitesNow(bot: string): readonly string[] { const line = this.#lines.next(bot); return line && this.team?.sites(line) || []; }
 
 	/** Bring one line to its end, from wherever it stands. The log says where that is. Returns what stopped it, if something did. */
