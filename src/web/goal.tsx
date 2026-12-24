@@ -41,7 +41,7 @@ export function Aim({ plan, card, bot, name }: { readonly plan: PagePlan; readon
 			<div className="body">
 				<p><b>{plain(plan.title)}</b></p><p>{plain(plan.what)}</p>
 				<h4>{g.reached}</h4><Conditions of={plan.doneWhen} />
-				<h4>{g.who}</h4><ul className="crew">{plan.team.map((b) => <li key={b.name}><oohki-avatar size={22} /><span><span className="member"><b>{plain(b.name)}</b>{b.fresh && <em>{g.fresh}</em>}{on(b)}</span><small>{plain(b.does) || t.doesNothing}</small></span></li>)}</ul>
+				<h4>{g.who}</h4><ul className="crew">{plan.team.map((b) => <li key={b.name} className={b.colour}><oohki-avatar size={22} /><span><span className="member"><b>{plain(b.name)}</b>{b.fresh && <em>{g.fresh}</em>}{on(b)}</span><small>{plain(b.does) || t.doesNothing}</small></span></li>)}</ul>
 				{plan.folders.length > 0 && <><h4>{g.folders}</h4><ul className="conditions">{plan.folders.map((f) => <li key={f}><Icon name="folder" /><span>{plain(f)}</span></li>)}</ul><p><small>{g.foldersWhy}</small></p></>}
 				{plan.sites.length > 0 && <><h4>{g.sites}</h4><p>{plan.sites.map(plain).join(", ")}<br /><small>{g.sitesWhy}</small></p></>}
 				{plan.repos.length > 0 && <><h4>{g.repos}</h4><ul className="conditions">{plan.repos.map((r) => <li key={r.name}><Icon name="send" /><span>{plain(r.name)}{r.isPrivate !== undefined && <small>{r.isPrivate ? g.isPrivate : g.isPublic}</small>}</span></li>)}</ul><p><small>{g.reposWhy}</small></p></>}

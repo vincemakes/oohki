@@ -146,8 +146,11 @@ export class Oohki {
 	}
 	/** Told of every new Bot: the chief finds some too, once the person has said yes. */
 	watchHired(newcomer: (bot: PageWho) => void): () => void { this.#newcomers.add(newcomer); return () => { this.#newcomers.delete(newcomer); }; }
-	/** A colour that nobody has yet, if there is one. */
-	#free(): Colour { const taken = new Set(this.faces().map((f) => f.colour)); return COLOURS.find((c) => c !== "ink" && !taken.has(c)) ?? COLOURS[1 + this.bots.list().length % (COLOURS.length - 1)]!; }
+	/** The colours that the next Bots get, one after another: those that nobody has yet, then all of them again. */
+	#free(n = 1): Colour[] {
+		const all = COLOURS.filter((c) => c !== "ink"), taken = new Set(this.faces().map((f) => f.colour)), free = all.filter((c) => !taken.has(c)), { length } = this.bots.list();
+		return Array.from({ length: n }, (_, i) => free[i] ?? all[(length + i) % all.length]!);
+	}
 
 	change(face: PageFace): PageWho {
 		const now = this.who(face.id), { name, does, colour } = this.#seemly(face, now), role = face.id === this.bot ? CHIEF.role : roleOf(does);
@@ -210,7 +213,7 @@ export class Oohki {
 
 	/** One that the chief finds. What was chosen for it on the card of a goal holds from its first line on. */
 	#cast({ name, does }: Pick<PageFace, "name" | "does">): ReturnType<Bots["list"]>[number] {
-		const { [name.toLowerCase()]: model, ...cast } = this.#settings.cast ?? {}, { id } = this.hire({ name, does, colour: this.#free() }, model);
+		const { [name.toLowerCase()]: model, ...cast } = this.#settings.cast ?? {}, { id } = this.hire({ name, does, colour: this.#free()[0]! }, model);
 		if (model) this.#keep({ ...this.#settings, cast });
 		return this.bots.list().find((b) => b.id === id)!;
 	}
@@ -419,8 +422,8 @@ export class Oohki {
 			return { sets: { title, task, time, days, date, next, ...(was ? { was: { time: was.time, days: was.days, date: was.date } } : {}) } };
 		}
 		if (tool === "begin_goal" && state === "waiting") {
-			const plan = this.#team.plan(input);
-			return typeof plan === "string" ? {} : { plan: { title: plan.title, what: plan.what, doneWhen: plan.doneWhen, most: MOST_FOR_GOAL, hours: plan.hours, sites: plan.sites, repos: plan.repos.map((r) => this.uploads.known(r) ?? { name: r }), folders: plan.folders.map((f) => this.bots.place(bot, f).shown), team: plan.team.map(({ name, does, bot }) => { const own = bot === undefined ? null : shown(this.#settings.models?.[bot]); return { name, does, fresh: !bot, ...(own ? { model: own } : {}) }; }) } };
+			const plan = this.#team.plan(input), colours = typeof plan === "string" ? [] : this.#free(plan.team.length);
+			return typeof plan === "string" ? {} : { plan: { title: plan.title, what: plan.what, doneWhen: plan.doneWhen, most: MOST_FOR_GOAL, hours: plan.hours, sites: plan.sites, repos: plan.repos.map((r) => this.uploads.known(r) ?? { name: r }), folders: plan.folders.map((f) => this.bots.place(bot, f).shown), team: plan.team.map(({ name, does, bot }) => { const own = bot === undefined ? null : shown(this.#settings.models?.[bot]); return { name, does, colour: bot === undefined ? colours.shift()! : this.who(bot).colour, fresh: !bot, ...(own ? { model: own } : {}) }; }) } };
 		}
 		const g = tool === "end_goal" && state === "done" ? this.#team.goal(Number(input["goal"])) : undefined;
 		return g?.checks ? { ended: this.#end(g) } : {};
