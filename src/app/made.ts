@@ -6,9 +6,10 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { How } from "./api.ts";
+import type { Site, SiteOf } from "./sites.ts";
 
-/** What can be done with a file here. A page is only opened where there is a window for it. */
-export type Openers = Partial<Readonly<Record<How, (file: string) => void>>>;
+/** What can be done with a file here. A page is only opened where there is a window for it. `site`: at this address; done when its window is closed. */
+export type Openers = Partial<Readonly<Record<How, (file: string) => void>>> & { readonly site?: (at: string, name: string) => Promise<void> };
 
 const PAGE = /\.html?$/i, DOCUMENT = /\.(md|txt|pdf|csv|tsv|rtf|docx|xlsx|pptx)$/i, PICTURE = /\.(svg|png|jpe?g|gif|webp|heic|mp3|wav|m4a|aac|mp4|mov)$/i;
 /** Everything that is not known to be harmless is shown and not opened. An .svg can hold a script, so it is a page. */
@@ -26,11 +27,13 @@ function pageOf(dir: string, folder: string): string | undefined {
 	return undefined;
 }
 
-export interface Found { /** What is opened. */ readonly full: string; /** From the folder on, as the disk spells it. */ readonly path: string; readonly how: How }
+export interface Found { /** What is opened. */ readonly full: string; /** From the folder on, as the disk spells it. */ readonly path: string; readonly how: How; readonly site?: Site }
 /** What a name leads to in this folder, which is a real one. Undefined: nothing, or something outside. */
-export function find(dir: string, given: string): Found | undefined {
+export function find(dir: string, given: string, siteOf: SiteOf = () => undefined): Found | undefined {
 	for (const name of new Set([given, decoded(given)])) try {
 		const asked = path.resolve(dir, /^file:/i.test(name) ? fileURLToPath(name) : name.replace(/^~(?=\/)/, os.homedir())), at = path.join(fs.realpathSync.native(path.dirname(asked)), path.basename(asked));
+		const site = siteOf(at);
+		if (site && (at === dir || inside(dir, at)) && fs.statSync(at).isDirectory()) return { full: at, path: path.relative(dir, at) || ".", how: "window", site };
 		if (!inside(dir, at)) continue;
 		const real = fs.realpathSync.native(at), is = fs.statSync(real);
 		// A link that leads out is shown as what it is.
@@ -48,7 +51,7 @@ export interface Thing extends Found { readonly title: string; readonly page: bo
 const LOOKED = 40_000;
 /** Everything in a folder that somebody would want to open. What belongs to a page is not named beside it, and a picture deep in a
  *  folder mostly belongs to something. */
-export async function thingsIn(dir: string): Promise<Thing[]> {
+export async function thingsIn(dir: string, siteOf: SiteOf = () => undefined): Promise<Thing[]> {
 	const all: Thing[] = []; let left = LOOKED;
 	const list = async (at: string): Promise<fs.Dirent[]> => { const some = await fs.promises.readdir(path.join(dir, at), { withFileTypes: true }).catch(() => []); left -= some.length; return some.filter((e) => !/^\.|^node_modules$/.test(e.name)); };
 	const age = async (at: string): Promise<number> => (await fs.promises.stat(path.join(dir, at)).catch(() => undefined))?.mtimeMs ?? 0;
@@ -58,24 +61,27 @@ export async function thingsIn(dir: string): Promise<Thing[]> {
 		return last;
 	};
 	for (const rest = [""]; rest.length && left > 0;) {
-		const at = rest.shift()!, some = await list(at), page = some.some((e) => BUILT.includes(e.name) || e.name === "index.html") ? pageOf(dir, path.join(dir, at)) : undefined;
-		if (at && page) { all.push({ full: page, path: at, how: "window", title: at, page: true, at: await newest(at) }); continue; }
+		const at = rest.shift()!, some = await list(at), site = siteOf(path.join(dir, at)), page = some.some((e) => BUILT.includes(e.name) || e.name === "index.html") ? pageOf(dir, path.join(dir, at)) : undefined;
+		// Its pages may be there as files too, and what they call themselves tells which.
+		if (site) all.push({ full: site.folder, path: at || ".", how: "window", title: site.title, page: true, at: await newest(at), site });
+		else if (at && page) { all.push({ full: page, path: at, how: "window", title: at, page: true, at: await newest(at) }); continue; }
 		for (const e of some) {
 			const its = path.join(at, e.name), full = path.join(dir, its), isPage = PAGE.test(e.name);
 			if (e.isDirectory()) rest.push(its);
 			else if (e.isFile() && (isPage ? e.name !== "index.html" || page === full : DOCUMENT.test(e.name) || !at && PICTURE.test(e.name))) all.push({ full, path: its, how: howOf(e.name), title: its, page: isPage, at: await age(its) });
 		}
 	}
-	return all;
+	const sites = all.filter((x) => x.site);
+	return all.filter((x) => x.site || !x.page || !sites.some(({ full, title }) => inside(full, x.full) && title === titleOf(x)));
 }
 
 const MEANS: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: "\"", "#39": "'" };
 /** A page by what it calls itself, everything else by its name. */
-export function titleOf({ page, full, path: at }: Thing): string {
+export function titleOf({ page, full, path: at, site }: Thing): string {
 	const start = Buffer.alloc(4_096);
 	let said = "";
-	if (page) try { const file = fs.openSync(full, "r"); try { said = /<title[^>]*>([^<]*)/i.exec(start.toString("utf8", 0, fs.readSync(file, start, 0, start.length, 0)))?.[1] ?? ""; } finally { fs.closeSync(file); } } catch { /* it has just gone */ }
-	return said.replace(/&(amp|lt|gt|quot|#39);/g, (_, x: string) => MEANS[x]!).replace(/\s+/g, " ").trim().slice(0, 80) || path.basename(at);
+	if (site) said = site.title; else if (page) try { const file = fs.openSync(full, "r"); try { said = /<title[^>]*>([^<]*)/i.exec(start.toString("utf8", 0, fs.readSync(file, start, 0, start.length, 0)))?.[1] ?? ""; } finally { fs.closeSync(file); } } catch { /* it has just gone */ }
+	return said.replace(/&(amp|lt|gt|quot|#39);/g, (_, x: string) => MEANS[x]!).replace(/\s+/g, " ").trim().slice(0, 80) || path.basename(at === "." ? full : at);
 }
 
 const WHICH = `ObjC.import("AppKit"); function run([ending]) { const kind = $.NSClassFromString("UTType").typeWithFilenameExtension(ending), app = kind.isNil() ? kind : $.NSWorkspace.sharedWorkspace.URLForApplicationToOpenContentType(kind); return app.isNil() ? "" : ObjC.unwrap(app.path); }`;

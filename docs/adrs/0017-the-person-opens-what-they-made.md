@@ -38,7 +38,6 @@ in at any time, see what is there, and play it.
   that was handed over has its own card (0006).
 - What a game saves is there until Oohki ends, and then gone. A game that needs more than one evening will show whether it
   should be kept.
-- What needs a server or something from the internet does not run in it. A Bot can try such a site (0020), but that server
-  ends when the Bot is done with it, and the person cannot start it from here.
+- What needs something from the internet does not run in it. A site with a server of its own does (0021).
 - At most 40,000 files and folders are looked at for a list, the nearest first, and 200 things are shown. The rest is counted.
 - On a system without macOS only pages can be opened.

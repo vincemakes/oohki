@@ -59,7 +59,7 @@ export const holdOf = (a: Act): number => a.hold ?? TIMES.hold;
 type Input = { path?: string; serve?: string; phone?: boolean; anew?: boolean; do?: Act[] };
 
 /** `reach`: the file, where the Bot may look at it. */
-export function tryPage({ bot, reach, looks, stage, serving }: { readonly bot: string; readonly reach: (given: string) => string | undefined; readonly looks: string; readonly stage: Stage; /** Without it there are files only. */ readonly serving?: Serving }): BotTool {
+export function tryPage({ bot, reach, looks, stage, serving, opened }: { readonly bot: string; readonly reach: (given: string) => string | undefined; readonly looks: string; readonly stage: Stage; /** Without it there are files only. */ readonly serving?: Serving; /** Told of a site that could be opened. */ readonly opened?: (command: string, path: string, title: string) => Promise<void> }): BotTool {
 	const pair = (n: number, description: string) => ({ type: "array", items: { type: "number" }, minItems: n, maxItems: n, description });
 	return {
 		tool: defineTool<Input>({
@@ -90,6 +90,7 @@ export function tryPage({ bot, reach, looks, stage, serving }: { readonly bot: s
 					const { at, begun } = await serving!.at(bot, serve, anew), to = new URL(given, `${at}/`);
 					if (to.origin !== at) return no("With serve, path is an address on your own server, such as /.");
 					const tried = await stage({ bot, file, at: to.href, phone, anew: begun, acts, looks }), printed = serving!.printed(bot);
+					await opened?.(serve, to.pathname + to.search, tried.title);
 					return { content: toldOf(tried) + (printed ? `\nThe server printed:\n${printed}` : ""), isError: false };
 				} catch (e) { return no(e instanceof Error ? e.message : String(e)); }
 			},

@@ -272,7 +272,8 @@ export interface Answers {
 	"showGoal": { readonly ok: boolean };
 	/** `more`: so many are left out. */
 	"made": { readonly made: readonly PageMade[]; readonly more: number };
-	"open": { readonly ok: boolean };
+	/** `wrong`: it is there, and its server did not start. */
+	"open": { readonly ok: boolean; readonly wrong?: string };
 }
 export type { Problem };
 export interface Refusal { readonly error: Problem }
