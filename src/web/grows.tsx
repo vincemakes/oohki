@@ -5,9 +5,10 @@ import { t } from "./texts.ts";
 const sizeOf = (v: HTMLElement): string => `${v.clientWidth} ${v.clientHeight}`;
 
 interface Props {
-	/** The numbers of what stands first and last. */
+	/** The number of what stands first. */
 	readonly first: number | undefined;
-	readonly last: number | undefined;
+	/** And of the last that the person said: whoever says something wants to see what comes of it. */
+	readonly said: number | undefined;
 	/** It may be longer whenever one of these is another. */
 	readonly parts: readonly unknown[];
 	/** There is something before the first. */
@@ -20,18 +21,20 @@ interface Props {
 	readonly children: ReactNode;
 }
 
-export function Grows({ first, last, parts, more, older, find, reach, children }: Props): ReactNode {
-	const view = useRef<HTMLDivElement>(null), atEnd = useRef(true), before = useRef({ first, last, height: 0 }), loading = useRef(false), size = useRef("");
+export function Grows({ first, said = 0, parts, more, older, find, reach, children }: Props): ReactNode {
+	const view = useRef<HTMLDivElement>(null), atEnd = useRef(true), top = useRef(0), before = useRef({ first, said, height: 0 }), loading = useRef(false), size = useRef("");
+	// Where it is set to is noted too, or a small turn of the wheel in the same moment would not be seen as one upwards.
+	const toEnd = (): void => { const v = view.current!; v.scrollTop = v.scrollHeight; top.current = v.scrollTop; };
 	// The end stays in view while it grows, unless the person has scrolled away from it; what is loaded above moves nothing.
 	useLayoutEffect(() => {
 		const v = view.current!, was = before.current;
 		if (first !== undefined && was.first !== undefined && first < was.first) v.scrollTop += v.scrollHeight - was.height;
-		else if (atEnd.current || last !== was.last) v.scrollTop = v.scrollHeight;
-		before.current = { first, last, height: v.scrollHeight };
+		else if (atEnd.current || said > was.said) toEnd();
+		before.current = { first, said, height: v.scrollHeight };
 	}, parts);
 	// Also when the window or the box below changes its size. What scrolls because of that was not scrolled by the person.
 	useEffect(() => {
-		const v = view.current!, sized = new ResizeObserver(() => { size.current = sizeOf(v); if (atEnd.current) v.scrollTop = v.scrollHeight; });
+		const v = view.current!, sized = new ResizeObserver(() => { size.current = sizeOf(v); if (atEnd.current) toEnd(); });
 		sized.observe(v);
 		return () => sized.disconnect();
 	}, []);
@@ -46,8 +49,19 @@ export function Grows({ first, last, parts, more, older, find, reach, children }
 	// The height of the last change is no longer right once the window or an opened step has changed it.
 	const measure = (): void => { before.current.height = view.current!.scrollHeight; };
 	const load = async (): Promise<void> => { if (!loading.current) { loading.current = true; await older(measure).catch(() => {}); loading.current = false; } };
+	// Whoever scrolls up, however little, leaves the end at once: held there until some way off, they would be pulled back with
+	// every word that comes. On the way down it is reached a little before it. What only became shorter was not scrolled, and
+	// being told that it stands where it was set to says nothing.
+	const scrolled = (): void => {
+		const v = view.current!, by = v.scrollTop - top.current, near = v.scrollHeight - v.scrollTop - v.clientHeight;
+		top.current = v.scrollTop;
+		if (sizeOf(v) !== size.current) return;
+		if (by > 0 || v.scrollHeight < before.current.height) atEnd.current = near < 60; else if (by < 0 && near >= 2) atEnd.current = false;
+	};
+	// The wheel is heard before anything has moved: a browser begins slowly, and a word that comes just then would undo it.
+	const wheeled = ({ deltaY }: React.WheelEvent): void => { const v = view.current!; if (deltaY < 0 && v.scrollTop > 0) atEnd.current = false; else if (deltaY > 0 && v.scrollHeight - v.scrollTop - v.clientHeight < 2) atEnd.current = true; };
 	return (
-		<div className="thread" ref={view} onScroll={(e) => { const v = e.currentTarget; if (sizeOf(v) === size.current) atEnd.current = v.scrollHeight - v.scrollTop - v.clientHeight < 60; }}>
+		<div className="thread" ref={view} onScroll={scrolled} onWheel={wheeled}>
 			<div className="col">
 				{more && <button className="btn older" onClick={() => void load()}>{t.older}</button>}
 				{children}

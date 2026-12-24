@@ -24,7 +24,7 @@ export const isSpent = (code: string | undefined): boolean => code?.startsWith("
 export function Thread({ bot, goals, line, canReveal, choose, settings, go }: { readonly bot: PageBot; readonly goals: readonly PageGoal[]; readonly go: Go; readonly line: number | undefined; readonly canReveal: boolean; readonly choose: () => void; readonly settings: () => void }): ReactNode {
 	const { id, turns, works } = bot, asks = turns.some((x) => x.state === "waiting");
 	return (
-		<Grows first={turns[0]?.id} last={turns.at(-1)?.id} parts={[turns, works, goals]} more={bot.more} older={(before) => older(id, before)} find={line === undefined ? undefined : `line-${line}`} reach={() => reach(id, line!)}>
+		<Grows first={turns[0]?.id} said={turns.findLast((x) => x.news === undefined)?.id} parts={[turns, works, goals]} more={bot.more} older={(before) => older(id, before)} find={line === undefined ? undefined : `line-${line}`} reach={() => reach(id, line!)}>
 			{turns.map((turn, i) => {
 				const last = turns[i - 1];
 				return <Fragment key={turn.id}>{(!last || turn.at - last.at > HOUR) && <div className="when">{when(turn.at)}</div>}<OneTurn turn={turn} asks={!!turn.soon && asks} found={turn.id === line} bot={id} name={bot.name} canReveal={canReveal} choose={choose} settings={settings} go={go} /></Fragment>;
