@@ -8,5 +8,5 @@ export type { BotTool } from "./tools.ts";
 export { NOT_THERE, textIn, type Meanwhile, type Step, type Turn } from "./turns.ts";
 export { writeWhole } from "./files.ts";
 export { day } from "./prompt.ts";
-export { siteOf } from "./web.ts";
-export { canBox } from "./box.ts";
+export { repoOf, siteOf } from "./web.ts";
+export { canBox, runBoxed } from "./box.ts";

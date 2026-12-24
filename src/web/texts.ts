@@ -45,7 +45,7 @@ const en = {
 		login: "Open when you log in", loginMore: "It waits in the Dock and opens no window by itself.", loginAsks: "Your Mac has this switched off. Allow Oohki in System Settings, General, Login Items.", loginRefused: "Your Mac did not take it. You can add Oohki yourself in System Settings, General, Login Items." },
 	local: "Local", you: "You", on: "On it:", sayHi: "Say what you need",
 	/** What it waits for, in a few words. */
-	wants: { open_folder: (p) => `Wants to look into ${p}`, write_file: (p) => `Wants to write ${p}`, edit_file: (p) => `Wants to change ${p}`, run: () => "Wants to run a command", read_page: (p) => `Wants to read ${p}`, hand_over: (p) => `Wants to hand over \u201c${p}\u201d`, begin_goal: (p) => `Wants to begin \u201c${p}\u201d`, hire_bot: (p) => `Suggests a new bot: ${p}`, schedule: (p) => `Wants to put \u201c${p}\u201d on its schedule`, reach: (p) => `Wants to reach ${p}`, use_tool: (p) => `Wants to use \u201c${p}\u201d`, remember: () => "Wants to keep something", forget: () => "Wants to forget something" } as Readonly<Record<string, (place: string) => string>>,
+	wants: { open_folder: (p) => `Wants to look into ${p}`, write_file: (p) => `Wants to write ${p}`, edit_file: (p) => `Wants to change ${p}`, run: () => "Wants to run a command", read_page: (p) => `Wants to read ${p}`, hand_over: (p) => `Wants to hand over \u201c${p}\u201d`, begin_goal: (p) => `Wants to begin \u201c${p}\u201d`, upload: (p) => `Wants to upload to ${p}`, hire_bot: (p) => `Suggests a new bot: ${p}`, schedule: (p) => `Wants to put \u201c${p}\u201d on its schedule`, reach: (p) => `Wants to reach ${p}`, use_tool: (p) => `Wants to use \u201c${p}\u201d`, remember: () => "Wants to keep something", forget: () => "Wants to forget something" } as Readonly<Record<string, (place: string) => string>>,
 	wantsElse: () => "Wants your yes",
 	newBot: "New bot", newBotMore: "It has its own conversation, its own memory and its own folder. Of the others it sees only what they give it to do.",
 	name: "Name", does: "What is it there for?", doesHint: "Say it in your own words", colour: "Colour", cancel: "Cancel", create: "Create",
@@ -92,6 +92,9 @@ const en = {
 		runLoose: "Outside its sandbox: it could do whatever you can do on this computer.",
 		reach: (name: string, host: string) => `${name} wants to reach ${host}`,
 		reachWhy: "Whatever it can read could be sent there. A yes is for this line only.",
+		upload: (name: string, repo: string) => `${name} wants to upload to ${repo}`,
+		uploadWhy: (isPrivate: boolean | undefined) => `${isPrivate === undefined ? "" : isPrivate ? "It is private. " : "It is public: everybody can see what is there. "}A yes is for this upload only.`,
+		uploadWhat: (folder: string, into: string) => `${/^\.?\/?$/.test(folder) ? "All that is in its folder" : `What is in ${folder}`}${into ? `, into ${into}` : ""}`,
 	},
 	/** Where the person and all their Bots talk. */
 	team: {
@@ -107,6 +110,7 @@ const en = {
 		means: (most: number) => `With your yes they go on by themselves until it is reached, for up to ${most} tasks. It uses your model or your plan. What needs your yes otherwise still does.`,
 		meansFor: (hours: number) => `With your yes they go on by themselves for ${hours % 24 ? hours === 1 ? "an hour" : `${hours} hours` : hours === 24 ? "a day" : `${hours / 24} days`}, or until it is reached, with as many tasks as it takes. They do not wait for you: what needs your yes is left out when you do not answer within ten minutes. When your plan is used up, they go on once there is more of it. Leave this computer open and on power.`,
 		sites: "Open without asking", sitesWhy: "They read these sites, and their commands load from them. Whatever they can read could be sent there.",
+		repos: "Uploads to GitHub without asking", reposWhy: "What they make goes to these and to no other, signed in as you, until the goal ends. The history there stays.", isPrivate: "Private", isPublic: "Public: everybody can see what is there",
 		reached: "Reached when", who: "Who works on it", fresh: "New",
 		busy: (n: number) => n === 1 ? "One at work" : `${n} at work`, wants: (n: number) => n === 1 ? "one needs you" : `${n} need you`, thinks: "Thinks about what comes next", stuck: "Could not go on. See above.",
 		rests: "Waits for you. Answer here, or let it go on.", usedUp: (most: number) => `Has used its ${most} tasks. Let it go on for more.`, isOver: "Its time is over. Let it go on for a day more.", further: "Let it go on", atLimit: "At your limit",
@@ -154,7 +158,7 @@ const en = {
 	insteadOf: "Instead of", itsNote: "Its note", itsWords: "In its words:",
 	kept: "Kept", keptInstead: "Kept, instead of", forgot: "No longer kept", undo: "Undo", undone: "Undone",
 	/** What a step did; what it was to do, when it has not; and what it is doing. */
-	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Opening"], run: ["Ran", "Run", "Running"], read_page: ["Read", "Read", "Reading"], try_page: ["Tried", "Try", "Trying"], hand_over: ["Handed over", "Hand over", "Handing over"], give_task: ["Gave", "Give", "Giving"], begin_goal: ["Began", "Begin", "Beginning"], end_goal: ["Ended", "End", "Ending"], hire_bot: ["Added", "Add", "Adding"], schedule: ["Schedule:", "Schedule", "Scheduling"], search_web: ["Searched the web for", "Search the web for", "Searching the web for"], helper: ["Had a helper:", "Get a helper:", "Working with a helper:"], reach: ["Reached", "Reach", "Reaching"], use_tool: ["Used", "Use", "Using"], recall: ["Looked back for", "Look back for", "Looking back for"], remember: ["Kept", "Keep", "Keeping"], forget: ["Forgot", "Forget", "Forgetting"] } as Readonly<Record<string, readonly [string, string, string]>>,
+	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Opening"], run: ["Ran", "Run", "Running"], read_page: ["Read", "Read", "Reading"], try_page: ["Tried", "Try", "Trying"], hand_over: ["Handed over", "Hand over", "Handing over"], give_task: ["Gave", "Give", "Giving"], begin_goal: ["Began", "Begin", "Beginning"], end_goal: ["Ended", "End", "Ending"], hire_bot: ["Added", "Add", "Adding"], schedule: ["Schedule:", "Schedule", "Scheduling"], search_web: ["Searched the web for", "Search the web for", "Searching the web for"], helper: ["Had a helper:", "Get a helper:", "Working with a helper:"], reach: ["Reached", "Reach", "Reaching"], upload: ["Uploaded to", "Upload to", "Uploading to"], use_tool: ["Used", "Use", "Using"], recall: ["Looked back for", "Look back for", "Looking back for"], remember: ["Kept", "Keep", "Keeping"], forget: ["Forgot", "Forget", "Forgetting"] } as Readonly<Record<string, readonly [string, string, string]>>,
 	/** Several steps in one line. */
 	many: {
 		read_file: (n) => `read ${n === 1 ? "a file" : `${n} files`}`, write_file: (n) => `wrote ${n === 1 ? "a file" : `${n} files`}`, edit_file: (n) => `changed ${n === 1 ? "a file" : `${n} files`}`,

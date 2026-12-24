@@ -70,6 +70,10 @@ Give it a time, three days for example, and they do not count tasks and do not w
 answer within ten minutes they do without. When your plan has reached its limit they go on once there is more of it. Oohki
 keeps your computer awake meanwhile; leave it open and on power. When the time is over the chief tells you what there is.
 
+Name the GitHub repositories that what they make belongs in, and the goal's card shows them, private or public. After your
+yes they upload there by themselves until the goal ends, signed in as you through `gh`, which they never see; there is no
+way for them to overwrite history, delete a repository or upload a workflow.
+
 With several Bots there is a team chat. What you say there goes to the Bots you name with @, or to the chief, and only they
 answer. You see there what they give each other, what came of it, and what waits for your yes. A Bot reads what was said
 meanwhile when you next name it, so following along costs nothing. What you say to a Bot alone stays between you two.

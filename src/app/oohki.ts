@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
-import { Bots, canBox, isNothing, LATE, MOST_FOR_GOAL, NoModelError, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type Post, type Task, type Team, type Turn } from "../bot/index.ts";
+import { Bots, canBox, isNothing, LATE, MOST_FOR_GOAL, NoModelError, repoOf, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type Post, type Task, type Team, type Turn } from "../bot/index.ts";
 import { claudeCode } from "../harness/claude.ts";
 import { claudeBot, MODELS, type ClaudeBot } from "../harness/claude-bot.ts";
 import { codex } from "../harness/codex.ts";
@@ -19,6 +19,7 @@ import { Room, roomFor } from "./room.ts";
 import { Serving } from "./serving.ts";
 import { LIMITS, Spending } from "./spending.ts";
 import { tryPage, type Stage } from "./stage.ts";
+import { Uploads, type UploadsOptions } from "./uploads.ts";
 
 const CHIEF = { id: "oohki", name: "Oohki", role: "You are the person's own assistant and you run on their computer. Be brief, warm and exact." };
 
@@ -46,6 +47,8 @@ export class Oohki {
 	/** What the Bots have handed to other programs. */
 	readonly works: Works;
 	readonly spending: Spending;
+	/** What the Bots put on GitHub. */
+	readonly uploads: Uploads;
 	/** What they take of this computer. */
 	readonly room: Room;
 	readonly #harnesses: readonly Harness[];
@@ -64,7 +67,7 @@ export class Oohki {
 	readonly #openers: Openers;
 	#settings: Settings;
 
-	constructor({ home, keys, reveal = process.platform === "darwin" ? (folder) => { spawn("/usr/bin/open", [folder], { stdio: "ignore" }); } : undefined, harnesses = [claudeCode(), codex()], claude = claudeBot(), stage, openers: open = openers, ...rest }: { readonly home: string; readonly keys: Keys; /** The programs a Bot can hand work to. */ readonly harnesses?: readonly Harness[]; /** A Bot can run on it. Null: none can. */ readonly claude?: ClaudeBot | null; readonly reveal?: ((folder: string) => void) | undefined; /** Where Bots try the pages they make. */ readonly stage?: Stage; /** How a file is opened for the person. */ readonly openers?: Openers } & Pick<BotsOptions, "now" | "pauseMs" | "person" | "hosts">) {
+	constructor({ home, keys, reveal = process.platform === "darwin" ? (folder) => { spawn("/usr/bin/open", [folder], { stdio: "ignore" }); } : undefined, harnesses = [claudeCode(), codex()], claude = claudeBot(), stage, github = {}, openers: open = openers, ...rest }: { readonly home: string; readonly keys: Keys; /** The programs a Bot can hand work to. */ readonly harnesses?: readonly Harness[]; /** A Bot can run on it. Null: none can. */ readonly claude?: ClaudeBot | null; readonly reveal?: ((folder: string) => void) | undefined; /** Where Bots try the pages they make. */ readonly stage?: Stage; /** For tests: another GitHub. */ readonly github?: Pick<UploadsOptions, "env" | "address">; /** How a file is opened for the person. */ readonly openers?: Openers } & Pick<BotsOptions, "now" | "pauseMs" | "person" | "hosts">) {
 		this.reveal = reveal;
 		this.#openers = open;
 		fs.mkdirSync(home, { recursive: true, mode: 0o700 });
@@ -75,12 +78,13 @@ export class Oohki {
 		this.spending = new Spending(path.join(home, "spending.sqlite"), { limits: this.#settings.limits ?? LIMITS, now: rest.now });
 		this.room = new Room({ home, limits: this.#settings.room ?? roomFor(), busy: () => this.bots.busy || this.works.busy });
 		this.room.watch(() => { if (!this.room.full) this.bots.goOn(); });
+		this.uploads = new Uploads({ ...github, home, reach: (bot, folder) => this.bots.reaches(bot, folder), open: (bot) => this.bots.repos(bot), agreed: (session, call) => this.bots.agreed(session, call), shut: (bot) => this.bots.placeOf(bot).shut });
 		this.#harnesses = harnesses;
 		this.#claude = claude;
 		this.bots = new Bots({
-			home, ...rest, team: { chief: CHIEF.id, hire: ({ name, does }) => { const { id } = this.hire({ name, does, colour: this.#free() }); return this.bots.list().find((b) => b.id === id)!; }, does: (bot) => this.who(bot).does, awaits: (line) => this.works.awaits(line), asks: (line) => this.works.asks(line), halt: (line) => this.works.halt(line), note: () => this.room.tight },
+			home, ...rest, team: { chief: CHIEF.id, hire: ({ name, does }) => { const { id } = this.hire({ name, does, colour: this.#free() }); return this.bots.list().find((b) => b.id === id)!; }, does: (bot) => this.who(bot).does, awaits: (line) => this.works.awaits(line), asks: (line) => this.works.asks(line), halt: (line) => this.works.halt(line), note: () => this.room.tight, repos: (names) => this.uploads.trouble(names) },
 			limits: () => this.room.told, full: () => this.room.full,
-			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => [...(harnesses.length ? [this.works.tool(bot.id)] : []), ...(stage ? [tryPage({ bot: bot.id, reach: (given) => this.bots.reaches(bot.id, given)?.full, looks: path.join(this.bots.placeOf(bot.id).own, ".looks"), stage, ...(canBox ? { serving: this.#serving } : {}) })] : [])],
+			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => [...(harnesses.length ? [this.works.tool(bot.id)] : []), this.uploads.tool(bot.id), ...(stage ? [tryPage({ bot: bot.id, reach: (given) => this.bots.reaches(bot.id, given)?.full, looks: path.join(this.bots.placeOf(bot.id).own, ".looks"), stage, ...(canBox ? { serving: this.#serving } : {}) })] : [])],
 		});
 		this.works = new Works({ home, harnesses, reach: (bot, folder) => this.bots.reaches(bot, folder), agreed: (session, call) => this.bots.agreed(session, call), tell: (bot, news, text, of) => this.bots.tell(bot, news, text, of), lineOf: (bot) => this.bots.lineOf(bot), wanted: (line, folder) => this.bots.team?.wanted(line, folder) ?? true });
 		if (!this.bots.list().some((b) => b.id === CHIEF.id)) this.bots.create(CHIEF);
@@ -361,7 +365,7 @@ export class Oohki {
 		}
 		if (tool === "begin_goal" && state === "waiting") {
 			const plan = this.#team.plan(input);
-			return typeof plan === "string" ? {} : { plan: { title: plan.title, what: plan.what, doneWhen: plan.doneWhen, most: MOST_FOR_GOAL, hours: plan.hours, sites: plan.sites, team: plan.team.map(({ name, does, bot }) => ({ name, does, fresh: !bot })) } };
+			return typeof plan === "string" ? {} : { plan: { title: plan.title, what: plan.what, doneWhen: plan.doneWhen, most: MOST_FOR_GOAL, hours: plan.hours, sites: plan.sites, repos: plan.repos.map((r) => this.uploads.known(r) ?? { name: r }), team: plan.team.map(({ name, does, bot }) => ({ name, does, fresh: !bot })) } };
 		}
 		const g = tool === "end_goal" && state === "done" ? this.#team.goal(Number(input["goal"])) : undefined;
 		return g?.checks ? { ended: this.#end(g) } : {};
@@ -376,6 +380,7 @@ export class Oohki {
 		if (tool === "hand_over" || tool === "begin_goal") return { place: String(input["title"] ?? "") };
 		if (tool === "give_task") return { place: `${String(input["to"] ?? "")}: ${String(input["title"] ?? "")}` };
 		if (tool === "schedule") return { place: String(input["title"] ?? this.bots.times.get(Number(input["number"]))?.title ?? "") };
+		if (tool === "upload") { const name = repoOf(String(input["to"] ?? "")) ?? String(input["to"] ?? ""); return { place: name, ...(state === "waiting" ? { repo: this.uploads.known(name) ?? { name } } : {}) }; }
 		if (tool === "hire_bot") return { place: String(input["name"] ?? "") };
 		if (tool === "end_goal") return { place: this.#team.goal(Number(input["goal"]))?.title ?? "" };
 		// What Claude Code does beside files and commands.
