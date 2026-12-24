@@ -26,6 +26,8 @@ export interface Bot {
 	readonly id: string;
 	readonly name: string;
 	readonly role: string;
+	/** The chief whose team it is in: itself, when it is one. Absent: the first one's. */
+	readonly team?: string | undefined;
 }
 
 /** How to reach a model: kiso's own words for it. `windowTokens`: how much the model takes in. */
@@ -87,7 +89,7 @@ export interface BotsOptions {
 	readonly web?: () => boolean;
 	/** More tools than every Bot has. */
 	readonly tools?: (bot: Bot) => readonly BotTool[];
-	/** How they work together. Without it each works for the person only. */
+	/** How they work together, and who is the first chief. Without it each works for the person only. */
 	readonly team?: TeamOptions;
 	/** What they are told of how much of the computer they may take. */
 	readonly limits?: () => string | undefined;
@@ -143,7 +145,8 @@ export class Bots {
 	readonly #store: SessionStore;
 	readonly #service: SessionService;
 	readonly #bots = new Map<string, Bot>();
-	readonly team: Team | undefined;
+	/** By their chiefs, the first of them first. No team knows of what another does. */
+	readonly #teams = new Map<string, Team>();
 	/** What they do at a set time. */
 	readonly times: Schedules;
 	readonly #memory = new Map<string, Memory>();
@@ -180,14 +183,10 @@ export class Bots {
 		this.#now = options.now ?? Date.now;
 		this.#zone = options.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 		fs.mkdirSync(path.join(this.#home, "bots"), { recursive: true });
-		this.#lines = new Lines(path.join(this.#home, "oohki.sqlite"));
+		this.#lines = new Lines(path.join(this.#home, "oohki.sqlite"), options.team && { first: options.team.chief, of: (bot) => this.chiefOf(bot) });
 		this.#store = new SessionStore(path.join(this.#home, "sessions"));
 		this.#service = createSessionService({ store: this.#store, open: (id) => this.#open(id) });
-		this.team = options.team && new Team(options.team, {
-			home: this.#home, lines: this.#lines, now: this.#now, zone: this.#zone, bots: () => this.list(), turn: (line) => this.#turn(line), changed: (line) => this.#changed(line), agreed: (session, call) => this.agreed(session, call), web: () => this.#web,
-			came: (line) => { this.#changed(line.id); this.#wake(line.bot); }, end: (line) => this.#end(line), isFile: (bot, given) => { const at = this.reaches(bot, given); return !!at && fs.existsSync(at.full) && fs.statSync(at.full).isFile(); },
-			folder: (bot, given) => { const r = this.#reachOf(bot), never = r.isMine(given) ? "It is one that you work in. Copy what the others need into the folder of the goal, once it is begun." : r.never(given); return never === undefined ? { full: r.full(given) } : { never }; },
-		});
+		if (options.team) this.#gather(options.team.chief);
 		this.times = new Schedules({
 			lines: this.#lines, now: this.#now, zone: this.#zone, turn: (line) => this.#turn(line), came: (line) => { this.#changed(line.id); this.#wake(line.bot); }, again: (bot) => this.#wake(bot), agreed: (session, call) => this.agreed(session, call),
 		});
@@ -196,6 +195,28 @@ export class Bots {
 			if (fs.existsSync(file)) this.#take({ ...JSON.parse(fs.readFileSync(file, "utf8")) as Omit<Bot, "id">, id });
 		}
 	}
+
+	// ---- the teams ------------------------------------------------------------
+
+	/** From now on this one is a chief. */
+	#gather(chief: string): void {
+		this.#teams.set(chief, new Team({ ...this.#options.team!, chief }, {
+			home: this.#home, lines: this.#lines, now: this.#now, zone: this.#zone, bots: () => this.#of(chief), isOurs: (bot) => this.chiefOf(bot) === chief, several: () => this.#teams.size > 1, turn: (line) => this.#turn(line), changed: (line) => this.#changed(line), agreed: (session, call) => this.agreed(session, call), web: () => this.#web,
+			came: (line) => { this.#changed(line.id); this.#wake(line.bot); }, end: (line) => this.#end(line), isFile: (bot, given) => { const at = this.reaches(bot, given); return !!at && fs.existsSync(at.full) && fs.statSync(at.full).isFile(); },
+			folder: (bot, given) => { const r = this.#reachOf(bot), never = r.isMine(given) ? "It is one that you work in. Copy what the others need into the folder of the goal, once it is begun." : r.never(given); return never === undefined ? { full: r.full(given) } : { never }; },
+		}));
+	}
+	/** Who leads each of them. */
+	get chiefs(): string[] { return [...this.#teams.keys()]; }
+	/** The first. */
+	get team(): Team | undefined { return this.#teams.get(this.#options.team?.chief ?? ""); }
+	/** Who leads the team that a Bot is in, or was in when it was let go. */
+	chiefOf(bot: string): string { const team = (this.#bots.get(bot) ?? this.#gone(bot))?.team; return team !== undefined && this.#teams.has(team) ? team : this.#options.team?.chief ?? ""; }
+	teamOf(bot: string): Team | undefined { return this.#teams.get(this.chiefOf(bot)); }
+	/** The one that has a goal. */
+	teamOn(goal: number): Team | undefined { const line = this.#lines.goal(goal)?.line; return line === undefined ? undefined : this.teamOf(this.#lines.get(line)!.bot); }
+	#of(chief: string): Bot[] { return this.list().filter((b) => this.chiefOf(b.id) === chief); }
+	#settle(): void { for (const team of this.#teams.values()) team.settle(); }
 
 	// ---- the Bots -------------------------------------------------------------
 
@@ -206,23 +227,24 @@ export class Bots {
 		if (!this.isFree(bot.id)) throw new Error(`there is a Bot "${bot.id}" already, or there was`);
 		const dir = path.join(this.#home, "bots", bot.id);
 		fs.mkdirSync(dir, { recursive: true });
-		writeWhole(path.join(dir, "bot.json"), `${JSON.stringify({ name: bot.name, role: bot.role }, null, "\t")}\n`);
-		return this.#take({ id: bot.id, name: bot.name, role: bot.role });
+		const { id, name, role, team } = bot;
+		writeWhole(path.join(dir, "bot.json"), `${JSON.stringify({ name, role, team }, null, "\t")}\n`);
+		return this.#take({ id, name, role, team });
 	}
 
 	/** Another name or another role. The next line is answered by who it is then. */
-	change(id: string, { name, role }: Omit<Bot, "id">): Bot {
-		const bot = { id: this.#bot(id).id, name, role };
-		writeWhole(path.join(this.#home, "bots", id, "bot.json"), `${JSON.stringify({ name, role }, null, "\t")}\n`);
+	change(id: string, { name, role }: Pick<Bot, "name" | "role">): Bot {
+		const { team } = this.#bot(id), bot = { id, name, role, team };
+		writeWhole(path.join(this.#home, "bots", id, "bot.json"), `${JSON.stringify({ name, role, team }, null, "\t")}\n`);
 		this.#bots.set(id, bot);
 		this.#lines.closeStretch(id);
 		return bot;
 	}
 
-	/** Let a Bot go. False while it is at work, or others wait for it or it for them. Its folder is put aside and not deleted,
+	/** Let a Bot go. False while it is at work, or others wait for it or it for them, and for a chief. Its folder is put aside and not deleted,
 	 *  and its id is not given to another: the lines said to it are still stored under it. */
 	dismiss(id: string): boolean {
-		if (this.#busy.has(this.#bot(id).id) || this.team?.needs(id)) return false;
+		if (this.#busy.has(this.#bot(id).id) || this.#teams.has(id) || this.teamOf(id)?.needs(id)) return false;
 		this.times.leave(id);
 		fs.mkdirSync(path.join(this.#home, "dismissed"), { recursive: true });
 		fs.renameSync(path.join(this.#home, "bots", id), path.join(this.#home, "dismissed", id));
@@ -235,7 +257,8 @@ export class Bots {
 
 	#take(bot: Bot): Bot {
 		this.#bots.set(bot.id, bot);
-		const dir = path.join(this.#home, "bots", bot.id), reach = new Reach({ dir, oohki: this.#home, person: this.#options.person ?? os.homedir(), shared: () => this.team?.shared(bot.id) ?? [], lent: () => this.team?.folders(bot.id) ?? [] });
+		if (bot.team === bot.id && this.#options.team && !this.#teams.has(bot.id)) this.#gather(bot.id);
+		const dir = path.join(this.#home, "bots", bot.id), reach = new Reach({ dir, oohki: this.#home, person: this.#options.person ?? os.homedir(), shared: () => this.teamOf(bot.id)?.shared(bot.id) ?? [], lent: () => this.teamOf(bot.id)?.folders(bot.id) ?? [] });
 		this.#memory.set(bot.id, new Memory(dir));
 		this.#reach.set(bot.id, reach);
 		const web = webTools({ dir, said: () => [...this.#lines.of(bot.id).map((l) => theirs(l).text), ...this.times.of(bot.id).map((s) => s.task)], open: () => this.#lentSites(bot.id), all: () => this.#web, hosts: this.#options.hosts });
@@ -255,17 +278,17 @@ export class Bots {
 	// ---- what the person does -------------------------------------------------
 
 	/** Take up what was left when Oohki last ended. */
-	start(): void { for (const id of this.#bots.keys()) { const line = this.#lines.next(id); if (line) this.#noteRead(line); } this.team?.settle(); for (const id of this.#bots.keys()) this.#wake(id); this.times.look(); this.#beat ??= setInterval(() => this.look(), BEAT).unref(); }
+	start(): void { for (const id of this.#bots.keys()) { const line = this.#lines.next(id); if (line) this.#noteRead(line); } this.#settle(); for (const id of this.#bots.keys()) this.#wake(id); this.times.look(); this.#beat ??= setInterval(() => this.look(), BEAT).unref(); }
 
 	/** What only time brings: a goal's time is over, something is tried again, a card is not answered, others have waited long enough. */
 	look(): void {
 		if (this.#closing) return;
-		this.team?.settle();
+		this.#settle();
 		const now = this.#now(), open = new Set<string>();
 		for (const id of this.#bots.keys()) {
 			const line = this.#lines.next(id);
 			if (line?.state === "failed" && line.problem?.again !== undefined && line.problem.again <= now) this.#wake(id);
-			if (!line?.session || !this.team?.alone(line)) continue;
+			if (!line?.session || !this.teamOf(id)?.alone(line)) continue;
 			for (const { card } of this.#turn(line).steps) if (card) {
 				open.add(card);
 				const since = this.#asked.get(card) ?? now;
@@ -290,20 +313,21 @@ export class Bots {
 		return id;
 	}
 
-	/** Say something in the team chat: to whom it names, or else to the chief. `goal`: it is asked for that one. Those of them who are
-	 *  not in on it, and all when it has ended meanwhile, are asked all the same. */
-	post(text: string, goal?: number): number[] {
-		if (!this.team) throw new Error("These Bots have no team chat.");
+	/** Say something in a team's chat: to whom of them it names, or else to the chief. `goal`: it is asked for that one of theirs. Those
+	 *  who are not in on it, and all when it has ended meanwhile, are asked all the same. `chief`: whose team, if not the first. */
+	post(text: string, goal?: number, chief = this.#options.team?.chief ?? ""): number[] {
+		const team = this.#teams.get(chief);
+		if (!team) throw new Error("These Bots have no team chat.");
 		if (this.#closing) throw new Error("Oohki is closing.");
 		const line = text.replaceAll("\0", "");
 		if (!line.trim()) throw new Error("There is nothing in this line.");
-		const chief = this.team.chief, to = named(line, this.list().sort((a, b) => Number(b.id === chief) - Number(a.id === chief)));
+		const to = named(line, this.#of(chief).sort((a, b) => Number(b.id === chief) - Number(a.id === chief)));
 		const title = to.reduce((s, b) => s.replaceAll(new RegExp(`@${b.name.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}[\\s,:]*`, "gi"), ""), line).replace(/\s+/g, " ").trim() || line.trim();
-		const lines = this.#lines.say(to.length ? to.map((b) => b.id) : [chief], line, this.#now(), goal !== undefined && this.team.goal(goal)?.state === "open" ? { id: goal, chief, title: title.length > 80 ? `${title.slice(0, 79)}\u2026` : title } : undefined);
+		const lines = this.#lines.say(to.length ? to.map((b) => b.id) : [chief], line, this.#now(), goal !== undefined && team.goals().some((g) => g.id === goal && g.state === "open") ? { id: goal, chief, title: title.length > 80 ? `${title.slice(0, 79)}\u2026` : title } : undefined);
 		for (const l of lines) { this.#changed(l.id); this.#bring(l.bot); this.#wake(l.bot); }
 		return lines.map((l) => l.id);
 	}
-	/** What is in the team chat, oldest first. */
+	/** What is in a team's chat, oldest first. */
 	posts(page?: Page): Post[] { return this.#lines.posts(page); }
 	/** The lines that one post was, and whose they are. None when all were taken back. */
 	saidAt(post: number): { readonly line: number; readonly bot: string; readonly text: string; readonly goal: number | null }[] { return this.#lines.linesAt(post).map((l) => ({ line: l.id, bot: l.bot, text: l.text, goal: l.from.goal })); }
@@ -313,8 +337,11 @@ export class Bots {
 	inChat(lineId: number): boolean { const l = this.#lines.get(lineId); return !!l && (!this.#lines.isAnswer(l) || this.#lines.inChat(l)); }
 	/** Also of one that was let go: what it said is still there. */
 	nameOf(botId: string): string {
-		const there = this.#bots.get(botId), file = path.join(this.#home, "dismissed", botId, "bot.json");
-		return there?.name ?? (fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, "utf8")) as Omit<Bot, "id">).name : botId);
+		return (this.#bots.get(botId) ?? this.#gone(botId))?.name ?? botId;
+	}
+	#gone(id: string): Omit<Bot, "id"> | undefined {
+		const file = path.join(this.#home, "dismissed", id, "bot.json");
+		return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) as Omit<Bot, "id"> : undefined;
 	}
 
 	/** The line a Bot is on. */
@@ -324,7 +351,7 @@ export class Bots {
 	 *  `of`: the line it came from. What that belonged to, this belongs to; and when that is over, nobody has to hear of it. */
 	tell(botId: string, news: string, text: string, of?: number): void {
 		const from = of === undefined ? undefined : this.#lines.get(of);
-		if (from && this.team?.over(from)) return;
+		if (from && this.teamOf(from.bot)?.over(from)) return;
 		const line = this.#lines.addNews(this.#bot(botId).id, news, text, this.#now(), from && { ...from.from, root: from.from.root ?? from.id });
 		if (!line) return;
 		this.#changed(line.id);
@@ -393,8 +420,9 @@ export class Bots {
 		if (this.#busy.has(line.bot) && this.#lines.next(line.bot)?.id === lineId || !this.#fetchBack(line)) return false;
 		const with_ = this.#lines.readIn(lineId);
 		this.#takeBack(line);
-		for (const l of [line, ...with_]) this.team?.forget(l.id);
-		this.team?.settle();
+		const team = this.teamOf(line.bot);
+		for (const l of [line, ...with_]) team?.forget(l.id);
+		team?.settle();
 		this.#bring(line.bot);
 		return true;
 	}
@@ -619,20 +647,21 @@ export class Bots {
 
 	/** One line after another. The end is decided and noted in one step, so a line that comes in meanwhile wakes it again. */
 	async #work(bot: string): Promise<void> {
+		const team = this.teamOf(bot);
 		for (;;) {
 			const line = this.#closing ? undefined : this.#lines.next(bot);
 			if (!line) break;
 			let problem: Problem | null = null;
 			const connection = this.#connection;
 			// It may have been stopped while nobody was at it, or while it could not go on.
-			if (!this.team?.over(line)) try { problem = await this.#do(line); } catch (e) { problem = problemOf(e); }
+			if (!team?.over(line)) try { problem = await this.#do(line); } catch (e) { problem = problemOf(e); }
 			if (this.#closing) break;
 			this.#stops.delete(line.id);
 			const now = this.#lines.get(line.id)!;
-			if ((now.state === "queued" || now.state === "working" || now.state === "failed") && this.team?.over(now)) { this.#leave(line.id); problem = null; }
+			if ((now.state === "queued" || now.state === "working" || now.state === "failed") && team?.over(now)) { this.#leave(line.id); problem = null; }
 			if (problem) this.#lines.fail(line.id, this.#later(line, now, problem));
 			this.#changed(line.id);
-			this.team?.settle();
+			team?.settle();
 			// What failed with the connection of before is tried with the new one, not left lying.
 			if (problem && connection === this.#connection) break;
 		}
@@ -651,14 +680,14 @@ export class Bots {
 
 	/** When it is tried again, if nobody is there to do it. `before`: the line as it was taken up. */
 	#later(before: Line, now: Line, { again, ...problem }: Problem): Problem {
-		if (!this.team?.alone(now) || THEIRS.has(problem.code)) return problem;
+		if (!this.teamOf(now.bot)?.alone(now) || THEIRS.has(problem.code)) return problem;
 		const at = this.#now(), tries = (before.problem?.tries ?? 0) + 1, waits = problem.code === "limit" ? AT_LIMIT : WAITS;
 		// What names its own time may be a little early.
 		return { ...problem, tries, again: again !== undefined && again > at ? again + 60_000 : at + waits[Math.min(tries, waits.length) - 1]! };
 	}
 	/** The repositories that are open to a Bot. */
-	repos(botId: string): readonly string[] { return this.team?.repos(this.#bot(botId).id) ?? []; }
-	#lentSites(bot: string): readonly string[] { return this.team?.sites(bot) ?? []; }
+	repos(botId: string): readonly string[] { return this.teamOf(this.#bot(botId).id)?.repos(botId) ?? []; }
+	#lentSites(bot: string): readonly string[] { return this.teamOf(bot)?.sites(bot) ?? []; }
 
 	/** Bring one line to its end, from wherever it stands. The log says where that is. Returns what stopped it, if something did. */
 	async #do(stored: Line): Promise<Problem | null> {
@@ -702,7 +731,7 @@ export class Bots {
 			&& day(last.at, this.#zone) === day(this.#now(), this.#zone) && last.knew === this.#known(line.bot)
 			&& estimateTokens(projectMessages(this.#service.events(last.id))) <= (this.#options.roomTokens ?? 30_000);
 		const stretch = goesOn ? last : this.#lines.newStretch(line.bot, this.#promptFor(line), this.#now()), hears = this.#lines.isAnswer(line) && this.#lines.inChat(line);
-		return this.#lines.begin(line.id, stretch.id, this.#service.events(stretch.id).at(-1)?.seq ?? -1, hears ? this.#lines.posts({ limit: 1 })[0]?.id ?? 0 : null);
+		return this.#lines.begin(line.id, stretch.id, this.#service.events(stretch.id).at(-1)?.seq ?? -1, hears ? this.#lines.posts({ team: this.chiefOf(line.bot), limit: 1 })[0]?.id ?? 0 : null);
 	}
 
 	/** What a line brings with it from the team chat: where it was said, and what else was said there meanwhile. It is made anew when
@@ -720,8 +749,8 @@ export class Bots {
 	#toOthers(line: Line): string { const to = line.post === null ? [] : this.#lines.linesAt(line.post).filter((l) => l.bot !== line.bot).map((l) => this.nameOf(l.bot)); return to.length ? `, to ${to.join(", ")} as well` : ""; }
 	/** What was said in the team chat after one post and up to another. `anew`: and the newest of what was said before. */
 	#unheard(bot: string, from: number, upto: number, anew = false): string {
-		const logs: Logs = new Map(), heard = (after: number, before: number): { readonly told: Heard[]; readonly more: boolean } => {
-			const some = [true, false].map((byPerson) => this.#lines.posts({ after, before, byPerson, limit: UNREAD }));
+		const logs: Logs = new Map(), team = this.chiefOf(bot), heard = (after: number, before: number): { readonly told: Heard[]; readonly more: boolean } => {
+			const some = [true, false].map((byPerson) => this.#lines.posts({ team, after, before, byPerson, limit: UNREAD }));
 			return { told: some.flat().sort((a, b) => a.id - b.id).flatMap((p) => this.#heard(p, bot, logs) ?? []), more: some.some((s) => s.length === UNREAD) };
 		}, fresh = heard(from, upto + 1);
 		return hearing(fresh.told, anew ? heard(0, from + 1).told : [], fresh.more, this.#zone);
@@ -757,7 +786,7 @@ export class Bots {
 		return writePrompt({
 			name: bot.name, role: bot.role, facts, takenBack, files: this.filesOf(bot.id), opened: this.opened(bot.id).map((d) => this.place(bot.id, d).shown),
 			last: this.turns(bot.id, { before: line.id, limit: LAST_TURNS }).map((t) => this.times.short(t)), lines: this.#lines.of(bot.id, { before: line.id }).map(theirs),
-			team: this.team?.told(bot.id), times: this.times.told(bot.id), limits: this.#options.limits?.(), now: this.#now(), timeZone: this.#zone,
+			team: this.teamOf(bot.id)?.told(bot.id), times: this.times.told(bot.id), limits: this.#options.limits?.(), now: this.#now(), timeZone: this.#zone,
 		});
 	}
 
@@ -815,13 +844,13 @@ export class Bots {
 			nextFact: () => this.#lines.number(`fact of ${bot.id}`),
 			noted: (execution) => this.#lines.change(execution),
 			noteChange: (execution, added, removed) => this.#lines.noteChange({ execution, bot: bot.id, added, removed }),
-		}), ...this.#hands.get(bot.id)!, this.times.tool(bot.id), ...(this.team?.tools(bot.id) ?? []), ...(this.#options.tools?.(bot) ?? [])];
+		}), ...this.#hands.get(bot.id)!, this.times.tool(bot.id), ...(this.teamOf(bot.id)?.tools(bot.id) ?? []), ...(this.#options.tools?.(bot) ?? [])];
 	}
 
 	/** Everything said before the line being answered. */
 	#passages(bot: string): Passage[] {
 		const now = this.#lines.next(bot)?.id, logs: Logs = new Map();
-		return [...this.#lines.posts().flatMap((p): Passage[] => { const h = this.#heard(p, bot, logs); return h ? [{ from: `team chat, ${h.who}, ${day(h.at, this.#zone)}`, text: h.text, ...(h.line === undefined ? {} : { line: h.line }) }] : []; }), ...this.turns(bot, now === undefined ? {} : { before: now }).map((t) => this.times.short(t)).flatMap((t) => {
+		return [...this.#lines.posts({ team: this.chiefOf(bot) }).flatMap((p): Passage[] => { const h = this.#heard(p, bot, logs); return h ? [{ from: `team chat, ${h.who}, ${day(h.at, this.#zone)}`, text: h.text, ...(h.line === undefined ? {} : { line: h.line }) }] : []; }), ...this.turns(bot, now === undefined ? {} : { before: now }).map((t) => this.times.short(t)).flatMap((t) => {
 			const when = day(t.at, this.#zone);
 			return [{ from: `${t.news === undefined ? "they" : "Oohki"}, ${when}`, text: t.said, line: t.id }, ...(t.meanwhile ?? []).map((m) => ({ from: `they, ${when}`, text: m.said, line: t.id })), ...t.steps.flatMap((s) => s.before ? [{ from: `you, ${when}`, text: s.before, line: t.id }] : []), ...(t.reply ? [{ from: `you, ${when}`, text: t.reply, line: t.id }] : [])];
 		})];

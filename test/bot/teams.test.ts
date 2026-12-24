@@ -1,0 +1,75 @@
+// Several teams, each with a chief of its own: what one says, does and is allowed the others never come to know.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import type { Bot, Turn } from "../../src/bot/index.ts";
+import { Lines } from "../../src/bot/lines.ts";
+import { newHome, until } from "./scripted.ts";
+import { begin, BUILDER, CHIEF, crew, give, plan, WAIT, WRITER, type Crew } from "./team.ts";
+
+const JUNO: Bot = { id: "juno", name: "Juno", role: "You help.", team: "juno" }, COOK: Bot = { id: "cook", name: "Cook", role: "You cook.", team: "juno" };
+/** Another Builder: a name is only taken in its own team. */
+const OTHER: Bot = { id: "builder-2", name: "Builder", role: "You build shelves.", team: "juno" };
+const two = (options: Parameters<typeof crew>[0] = {}): Crew => crew({ bots: [CHIEF, BUILDER, WRITER, JUNO, COOK, OTHER], ...options });
+const results = (t: Turn): string[] => t.steps.map((s) => s.result ?? "");
+const system = (c: Crew, name: string): string => c.log.findLast((a) => a.system.includes(`You are ${name}`))!.system;
+const post = async (c: Crew, text: string, chief?: string): Promise<number[]> => { const ids = c.bots.post(text, undefined, chief); await c.bots.quiet(); return ids; };
+const chat = (c: Crew, team: string): string[] => c.bots.posts({ team }).map((p) => `${p.by ?? "person"} ${p.kind}`);
+
+test("each chief leads its own Bots, finds them by name and is told of no others; so are those who work for it", async () => {
+	const c = two(); await c.say("chief", "Hello."); await c.say("juno", "Hello."); await c.say("cook", "Hello.");
+	assert.match(system(c, "Oohki"), /There are: Builder \(builds\); Writer \(writes\)\./); assert.doesNotMatch(system(c, "Oohki"), /Juno|Cook/);
+	assert.match(system(c, "Juno"), /You are the chief of one of the person's teams of Bots\. .*only the person can take something from one to another\. There are: Cook .*; Builder /); assert.doesNotMatch(system(c, "Juno"), /Writer|Oohki, the chief/);
+	assert.match(system(c, "Cook"), /You work beside others: .*Juno, the chief/); assert.doesNotMatch(system(c, "Cook"), /Writer|Oohki, the chief/);
+	const t = await c.say("juno", plan([give("Builder", "A shelf."), give("Writer", "A slogan."), give("Oohki", "Help."), give("writer", "By its id.")])), said = results(t);
+	assert.match(said[0]!, /^Given to Builder/); for (const x of said.slice(1)) assert.match(x, /There is no Bot "(Writer|Oohki|writer)"\. There are: Cook .*Builder [^;]*\.$/);
+	assert.deepEqual([c.bots.turns("builder").length, c.bots.turns("builder-2").length], [0, 1]); assert.deepEqual([c.bots.turns("chief").length, c.bots.turns("juno").length], [1, 3], "what came of it is told to who gave it"); await c.bots.close();
+});
+
+test("a chief of its own can do what the first can, and one that it finds is in its team", async () => {
+	const c = two(), id = c.bots.say("juno", plan([{ tool: "hire_bot", input: { name: "Gardener", does: "gardens" } }, give("Gardener", "Water it.")])); await c.yes("juno"); await c.bots.quiet(); assert.match(results(c.bots.turn(id)!)[1]!, /^Given to Gardener/);
+	c.bots.say("juno", plan([begin({ team: [{ name: "Cook" }, { name: "Writer", does: "writes menus" }] })])); await c.yes("juno"); await c.bots.quiet();
+	assert.deepEqual([c.goal().team, c.bots.teamOn(1)!.chief, c.bots.team!.goals()], [["cook", "writer-of-juno"], "juno", []], "the Writer of the others is none it could have named"); assert.deepEqual(["gardener", "writer-of-juno", "writer"].map((b) => c.bots.chiefOf(b)), ["juno", "juno", "chief"]); await c.bots.close();
+});
+
+test("a team chat is its own: who is named there, who hears of it, and what can be recalled", async () => {
+	const c = two(); await post(c, "The door code is 4711."); await post(c, "@Builder Paint it blue."); await post(c, "We have guests on Friday.", "juno"); await post(c, "@Builder @Writer A shelf.", "juno");
+	assert.deepEqual([c.bots.turns("builder").length, c.bots.turns("builder-2").length, c.bots.turns("writer").length], [1, 1, 0]); assert.deepEqual([chat(c, "chief"), chat(c, "juno")], [["person said", "chief answer", "person said", "builder answer"], ["person said", "juno answer", "person said", "builder-2 answer"]]);
+	const heard = JSON.stringify(c.log.filter((a) => a.line.includes("A shelf.")).map((a) => a.request.messages)); assert.match(heard, /guests on Friday/); assert.doesNotMatch(heard, /4711|blue/);
+	const recall = async (bot: string, query: string): Promise<string> => results(await c.say(bot, plan([{ tool: "recall", input: { query } }])))[0]!;
+	assert.match(await recall("builder", "door code"), /4711/); assert.match(await recall("builder-2", "guests"), /Friday/); for (const bot of ["juno", "cook", "builder-2"]) assert.doesNotMatch(await recall(bot, "door code"), /4711/); assert.doesNotMatch(await recall("chief", "guests on Friday"), /We have guests/);
+	const line = c.bots.turns("chief")[0]!.id; assert.doesNotMatch(results(await c.say("juno", plan([{ tool: "recall", input: { line } }])))[0]!, /4711/); assert.throws(() => c.bots.post("Hello", undefined, "cook"), /no team chat/); await c.bots.close();
+});
+
+test("a goal is its team's: what was agreed to for it, its folder and its end are nothing to the others", async () => {
+	const away = fs.realpathSync(newHome()), c = two(); c.bots.say("chief", plan([begin({ sites: ["example.com"], folders: [away] })])); await c.yes(); await c.bots.quiet(); const goal = c.goal(), folder = c.bots.team!.folder(goal.id);
+	assert.deepEqual(["chief", "builder", "juno", "cook"].map((b) => [c.bots.teamOf(b)!.sites(b).length, c.bots.teamOf(b)!.folders(b).length, c.bots.teamOf(b)!.shared(b).length]), [[1, 1, 1], [1, 1, 1], [0, 0, 0], [0, 0, 0]]);
+	fs.writeFileSync(path.join(folder, "plan.md"), "secret"); assert.ok(c.bots.reaches("builder", path.join(folder, "plan.md"))); for (const b of ["juno", "cook"]) assert.equal(c.bots.reaches(b, path.join(folder, "plan.md")), undefined);
+	const t = await c.say("juno", plan([give("Cook", "Soup.", { goal: goal.id }), { tool: "end_goal", input: { goal: goal.id, checks: [{ met: true, how: "seen" }, { met: true, how: "seen" }] } }])); assert.deepEqual(results(t), ["There is no goal 1.", "There is no goal 1."]); assert.equal(c.goal().state, "open"); assert.doesNotMatch(system(c, "Juno"), /Games/);
+	const ids = c.bots.post("@Cook Soup.", goal.id, "juno"); await c.bots.quiet(); assert.deepEqual([c.bots.saidAt(c.bots.posts({ team: "juno" })[0]!.id)[0]!.goal, c.bots.turn(ids[0]!)!.state], [null, "done"], "nor can it be asked for there"); assert.equal(c.bots.teamOn(1)!.stop(1), true); assert.deepEqual(chat(c, "chief").at(-1), "person ended"); assert.equal(chat(c, "juno").includes("person ended"), false); await c.bots.close();
+});
+
+test("after a restart every one is where it was, and what was under way in each team goes on there", async () => {
+	const c = two(); c.bots.say("chief", plan([give("Builder", plan([WAIT]))])); c.bots.say("juno", plan([give("Cook", plan([WAIT]))])); await until(() => ["builder", "cook"].every((b) => c.bots.turns(b)[0]?.steps.length)); await c.bots.close();
+	const d = two({ home: c.home }); assert.deepEqual([d.bots.chiefs, ["builder", "cook", "builder-2"].map((b) => d.bots.chiefOf(b))], [["chief", "juno"], ["chief", "juno", "juno"]]); d.bots.start(); for (const b of ["builder", "cook"]) { const line = await until(() => d.bots.turns(b)[0]?.state === "working" || d.bots.turns(b)[0]?.state === "waiting" || d.bots.turns(b)[0]?.state === "done" ? d.bots.turns(b)[0] : undefined); await d.bots.stop(b, line.id); }
+	await d.bots.quiet(); for (const [chief, other] of [["chief", "Cook"], ["juno", "Builder"]] as const) { const told = d.bots.turns(chief).at(-1)!; assert.match(told.news!, /^tasks/); assert.doesNotMatch(told.said, new RegExp(other)); }
+	d.bots.change("cook", { name: "Chef", role: "You cook." }); await d.bots.close(); const e = two({ home: c.home }); assert.equal(e.bots.chiefOf("cook"), "juno", "another name is no other team"); await e.bots.close();
+});
+
+test("of a task that stands still, and of one that had ended when Oohki went down, its own chief is told, and by whom it was done", async () => {
+	const away = { code: "network" }, c = two({ down: away }); await c.say("juno", plan([give("Cook", plan([{ tool: "refuse", input: away }]))])); c.bots.say("juno", plan([give("Builder", plan([WAIT]))])); await until(() => c.bots.turns("juno")[1]?.state === "done" && c.bots.turns("builder-2")[0]?.steps.length); await c.bots.close();
+	const db = new DatabaseSync(path.join(c.home, "oohki.sqlite")); db.exec("UPDATE task SET state = 'done', says = 'A shelf.', ended_at = 1 WHERE bot = 'builder-2'"); db.close(); const d = two({ home: c.home, down: away }), told = (): string[] => d.bots.turns("juno").slice(2).map((t) => t.said); d.bots.start(); await until(() => told().length === 1); assert.match(told()[0]!, /which you gave to Builder, is done\. It says:\nA shelf\./);
+	await d.bots.quiet(); assert.equal(d.bots.turns("cook")[0]!.state, "failed"); d.bots.look(); d.clock.now += 6 * 60_000; d.bots.look(); await until(() => told().length === 2); assert.match(told()[1]!, /which you gave to Cook, stands still since .*: it could not go on: its model service cannot be reached\./); await d.bots.quiet(); assert.equal(d.bots.turns("chief").length, 0); await d.bots.close();
+});
+
+test("a chief is not let go, one that was let go still belongs where it was, and its name says so", async () => {
+	const c = two(); await post(c, "@Cook Soup.", "juno"); assert.deepEqual(["chief", "juno"].map((b) => c.bots.dismiss(b)), [false, false]); assert.equal(c.bots.dismiss("cook"), true); assert.deepEqual([c.bots.chiefOf("cook"), c.bots.nameOf("cook")], ["juno", "Cook"]); assert.equal(chat(c, "juno").length, 2); await c.bots.close();
+});
+
+test("what is there from before there were several teams is the first one's", async () => {
+	const c = crew(); await post(c, "Not before Friday."); await c.bots.close(); const file = path.join(c.home, "oohki.sqlite"), db = new DatabaseSync(file); db.exec("ALTER TABLE post DROP COLUMN team"); db.close(); assert.doesNotMatch(fs.readFileSync(path.join(c.home, "bots", "builder", "bot.json"), "utf8"), /team/);
+	const d = two({ home: c.home }); assert.deepEqual([chat(d, "chief"), chat(d, "juno")], [["person said", "chief answer"], []]); assert.equal(d.bots.chiefOf("builder"), "chief"); await d.bots.close();
+	const lines = new Lines(file, { first: "chief", of: () => "chief" }); assert.deepEqual(lines.posts().map((p) => p.team), ["chief", "chief"]); lines.close();
+});
