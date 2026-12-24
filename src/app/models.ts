@@ -5,6 +5,7 @@ import { createOpenAICompatProvider } from "@vincemakes/kiso-provider-openai";
 import { createOpenAIResponsesProvider } from "@vincemakes/kiso-provider-openai-responses";
 import { resolveContinuationScope } from "@vincemakes/kiso-runtime";
 import type { Connection } from "../bot/index.ts";
+import { EFFORTS, MODELS } from "../harness/claude-bot.ts";
 import type { PageSource } from "./api.ts";
 import { listedPrice, type Price } from "./prices.ts";
 
@@ -28,7 +29,7 @@ const SOURCES: readonly Source[] = [
 ];
 
 /** Not a service but a program, with the person's own sign-in. */
-export const CLAUDE: PageSource = { id: "claude", label: "Claude Code, on your own plan", key: "none" };
+export const CLAUDE: PageSource = { id: "claude", label: "Claude Code, on your own plan", key: "none", models: MODELS, efforts: EFFORTS };
 
 export const pageSources = (claude: boolean): PageSource[] => [...SOURCES.map(({ id, label, key, address }) => ({ id, label, key, ...(address === undefined ? {} : { address }) })), ...(claude ? [CLAUDE] : [])];
 

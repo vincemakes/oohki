@@ -25,8 +25,10 @@ export class Reach {
 	readonly #oohki: string;
 	readonly #opened: KeptList;
 	readonly #shared: () => readonly Shared[];
+	readonly #lent: () => readonly string[];
 
-	constructor({ dir, oohki, person, shared = () => [] }: { readonly dir: string; readonly oohki: string; readonly person: string; readonly shared?: () => readonly Shared[] }) {
+	/** `lent`: folders that are open to it as long as something else lasts. */
+	constructor({ dir, oohki, person, shared = () => [], lent = () => [] }: { readonly dir: string; readonly oohki: string; readonly person: string; readonly shared?: () => readonly Shared[]; readonly lent?: () => readonly string[] }) {
 		fs.mkdirSync(path.join(dir, "files"), { recursive: true });
 		const files = path.join(fs.realpathSync.native(dir), "files");
 		this.own = fs.realpathSync.native(files);
@@ -35,11 +37,15 @@ export class Reach {
 		this.#oohki = fs.realpathSync.native(oohki);
 		this.#opened = new KeptList(path.join(dir, "opened.json"));
 		this.#shared = shared;
+		this.#lent = lent;
 	}
 
 	/** Where it works as it likes: its own folder first. */
 	mine(): string[] { return [this.own, ...this.#shared().map((s) => s.dir)]; }
+	/** Opened to this Bot by a yes of its own, and until the person closes it. */
 	opened(): string[] { return this.#opened.all(); }
+	/** All that it may look into and not change. */
+	look(): string[] { return [...new Set([...this.opened(), ...this.#lent()])]; }
 	open(p: string): void { this.#opened.add(this.full(p)); }
 	/** `p`: as it is kept, or as it is shown. */
 	close(p: string): boolean { return this.#opened.remove(this.opened().find((d) => d === p || this.shown(d) === p) ?? p); }
@@ -47,7 +53,7 @@ export class Reach {
 	/** Where a name leads once every link is followed, spelled as the disk spells it: to a Mac, ~/library is ~/Library. */
 	full(p: string): string { return diskPath(path.resolve(this.own, p.replace(/^~(?=\/|$)/, this.person))).replace(/^\/System\/Volumes\/Data(?=\/)/, ""); }
 	/** The folder that makes it reachable, if one does. */
-	root(p: string): string | undefined { const full = this.full(p); return [...this.mine(), ...this.opened()].find((d) => within(d, full)); }
+	root(p: string): string | undefined { const full = this.full(p); return [...this.mine(), ...this.look()].find((d) => within(d, full)); }
 	/** As the person would write it. */
 	shown(p: string): string {
 		const full = this.full(p), shared = this.#shared().find((s) => within(s.dir, full));
@@ -58,6 +64,8 @@ export class Reach {
 	/** Shut whatever is opened. */
 	get shut(): string[] { return [this.person, this.#oohki]; }
 
+	/** Whether it is written as something in a folder where Bots work. A link there may lead elsewhere by the time it is used. */
+	isMine(p: string): boolean { const at = path.resolve(this.own, p.replace(/^~(?=\/|$)/, this.person)); return this.mine().some((d) => within(d, at) || within(d, this.full(p))); }
 	/** Why this can never be opened. */
 	never(p: string): string | undefined {
 		const full = this.full(p);
@@ -153,7 +161,7 @@ export function handTools(reach: Reach, scratch: string, agreed: (session: strin
 		execute: async ({ command, changes = [], network = false, seconds = 60 }, ctx) => {
 			const shut = changes.find((p) => !reach.root(p));
 			if (shut !== undefined) return shutOff(shut);
-			const { output, end, loose } = await runBoxed(command, { own: reach.mine(), look: reach.opened(), change: changes.map((p) => reach.full(p)), shut: reach.shut, network, person: reach.person, scratch, seconds, signal: ctx.signal });
+			const { output, end, loose } = await runBoxed(command, { own: reach.mine(), look: reach.look(), change: changes.map((p) => reach.full(p)), shut: reach.shut, network, person: reach.person, scratch, seconds, signal: ctx.signal });
 			// What the system says to a command does not tell whose rule it met, or that there is a way.
 			const limits = MET.test(output) ? `(If that was a limit of yours: it writes in your folder and in what changes names, and reads there and in opened folders. read_file asks the person to open one.${network ? "" : " Without network it has no internet."})` : "";
 			if (end === 0) return yes([output || "Done. It printed nothing.", limits].filter(Boolean).join("\n"));

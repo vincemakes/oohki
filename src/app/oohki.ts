@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
 import { Bots, canBox, isNothing, LATE, MOST_FOR_GOAL, NoModelError, repoOf, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type Post, type Task, type Team, type Turn } from "../bot/index.ts";
 import { claudeCode } from "../harness/claude.ts";
-import { claudeBot, MODELS, type ClaudeBot } from "../harness/claude-bot.ts";
+import { claudeBot, EFFORTS, MODELS, type ClaudeBot } from "../harness/claude-bot.ts";
 import { codex } from "../harness/codex.ts";
 import type { Harness } from "../harness/harness.ts";
 import { Works, type Look as Before, type Work } from "../harness/works.ts";
@@ -30,8 +30,8 @@ const CHIEF = { id: "oohki", name: "Oohki", role: "You are the person's own assi
 type Look = Pick<PageFace, "does" | "colour">;
 /** `price`: as the service gave it when the model was chosen. */
 type Chosen = PageModel & { readonly window?: number; readonly price?: Price };
-/** `models`: of the Bots that have one of their own. */
-interface Settings { limits?: Limits; room?: RoomLimits; model?: Chosen; models?: Readonly<Record<string, Chosen>>; services?: readonly Service[]; looks?: Readonly<Record<string, Look>> }
+/** `models`: of the Bots that have one of their own. `cast`: of those that a goal is just making, by name. */
+interface Settings { limits?: Limits; room?: RoomLimits; model?: Chosen; models?: Readonly<Record<string, Chosen>>; cast?: Readonly<Record<string, Chosen>>; services?: readonly Service[]; looks?: Readonly<Record<string, Look>> }
 
 /** So many lines back a line that waits is looked for. */
 const PENDING = 200;
@@ -94,7 +94,7 @@ export class Oohki {
 		this.services = new Services({ keys, kept: this.#settings.services ?? [], keep: (services) => this.#keep({ ...this.#settings, services }), changed: () => this.bots.reconnected(), agreed: (session, call) => this.bots.agreed(session, call), filesOf: (bot) => this.bots.filesOf(bot), patience });
 		this.skills = new Skills(home, () => this.bots.reconnected());
 		this.bots = new Bots({
-			home, ...rest, team: { chief: CHIEF.id, hire: ({ name, does }) => { const { id } = this.hire({ name, does, colour: this.#free() }); return this.bots.list().find((b) => b.id === id)!; }, does: (bot) => this.who(bot).does, awaits: (line) => this.works.awaits(line), asks: (line) => this.works.asks(line), halt: (line) => this.works.halt(line), note: () => this.room.tight, repos: (names) => this.uploads.trouble(names) },
+			home, ...rest, team: { chief: CHIEF.id, hire: (who) => this.#cast(who), does: (bot) => this.who(bot).does, awaits: (line) => this.works.awaits(line), asks: (line) => this.works.asks(line), halt: (line) => this.works.halt(line), note: () => this.room.tight, repos: (names) => this.uploads.trouble(names) },
 			limits: () => this.room.told, full: () => this.room.full,
 			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => [...(harnesses.length ? [this.works.tool(bot.id)] : []), this.uploads.tool(bot.id), ...(stage ? [tryPage({ bot: bot.id, reach: (given) => this.bots.reaches(bot.id, given)?.full, looks: path.join(this.bots.placeOf(bot.id).own, ".looks"), stage, ...(canBox ? { serving: this.#serving, opened: (...how) => this.#tried(bot.id, ...how) } : {}) })] : []), ...this.services.tools(bot.id), ...this.skills.tools()],
 		});
@@ -126,12 +126,12 @@ export class Oohki {
 
 	all(limit: number): PageBot[] { return this.faces().map((f) => ({ ...f, holds: this.holds(f.id), works: this.running(f.id), ...this.page(f.id, limit) })); }
 
-	hire(face: Omit<PageFace, "id">): PageWho {
+	hire(face: Omit<PageFace, "id">, model?: Chosen): PageWho {
 		const { name, does, colour } = this.#seemly(face), plain = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30) || "bot";
 		let id = plain;
 		for (let n = 2; !this.bots.isFree(id); n++) id = `${plain}-${n}`;
 		this.bots.create({ id, name, role: roleOf(does) });
-		this.#keep({ ...this.#settings, looks: { ...this.#settings.looks, [id]: { does, colour } } });
+		this.#keep({ ...this.#settings, looks: { ...this.#settings.looks, [id]: { does, colour } }, ...(model ? { models: { ...this.#settings.models, [id]: model } } : {}) });
 		for (const n of this.#newcomers) n(this.who(id));
 		return this.who(id);
 	}
@@ -189,7 +189,7 @@ export class Oohki {
 		if (!chosen) throw new NoModelError();
 		if (chosen.source === CLAUDE.id) {
 			if (!this.#claude) throw new NoModelError("Claude Code cannot be used here.");
-			return { model: chosen.model, windowTokens: 200_000, ...this.#claude.talk(stretch, this.bots.placeOf(bot), chosen.model) };
+			return { model: chosen.model, windowTokens: 200_000, ...this.#claude.talk(stretch, this.bots.placeOf(bot), chosen.model, chosen.effort) };
 		}
 		const place = placeOf(chosen.source, chosen.address), key = await this.#keys.get(place.account);
 		if (!key && place.source.key === "needed") throw new NoModelError("The key for this model is not in the keychain.");
@@ -208,13 +208,37 @@ export class Oohki {
 		return (await listModels(place, clean(key) ?? await this.#keys.get(place.account))).map((m) => m.id);
 	}
 
+	/** One that the chief finds. What was chosen for it on the card of a goal holds from its first line on. */
+	#cast({ name, does }: Pick<PageFace, "name" | "does">): ReturnType<Bots["list"]>[number] {
+		const { [name.toLowerCase()]: model, ...cast } = this.#settings.cast ?? {}, { id } = this.hire({ name, does, colour: this.#free() }, model);
+		if (model) this.#keep({ ...this.#settings, cast });
+		return this.bots.list().find((b) => b.id === id)!;
+	}
+	/** Of Claude Code only: what it runs on elsewhere is looked up at the service first. */
+	#known({ source, model, effort }: PageModel): Chosen {
+		if (source !== CLAUDE.id || !this.#claude) throw new ModelError("no_source", "It cannot be chosen from here.");
+		if (!MODELS.includes(model)) throw new ModelError("no_model", `There is no model "${model}" there.`);
+		if (effort !== undefined && !EFFORTS.includes(effort)) throw new ModelError("no_effort", `It does not know the effort "${effort}".`);
+		return { source, model, ...(effort === undefined ? {} : { effort }) };
+	}
+	/** Answer a card. `runs`: what those who are in on the goal shall run on, by name. Returns who of them runs on something else now;
+	 *  one that the goal makes gets it when it is made, also after a crash. Undefined: the answer came too late. */
+	async answer(bot: string, card: string, yes: boolean, runs?: Readonly<Record<string, PageModel>>): Promise<string[] | undefined> {
+		const wanted = Object.entries(runs ?? {}).map(([name, model]) => [name.toLowerCase(), this.#known(model)] as const), { cast } = this.#settings;
+		if (yes && runs) this.#keep({ ...this.#settings, cast: Object.fromEntries(wanted) });
+		if (!await this.bots.answer(bot, card, yes)) { if (yes && runs) this.#keep({ ...this.#settings, cast: cast ?? {} }); return undefined; }
+		return yes ? this.bots.list().flatMap(({ id, name }) => { const model = wanted.find(([n]) => n === name.toLowerCase())?.[1]; if (!model || id === this.bot) return []; this.#choose(model, id); return [id]; }) : [];
+	}
+
 	/** `bot`: for this one only. */
-	async connect(source: string, address: string | undefined, key: string | undefined, model: string, bot?: string): Promise<void> {
+	async connect(source: string, address: string | undefined, key: string | undefined, model: string, bot?: string, effort?: string): Promise<void> {
 		if (source === CLAUDE.id && this.#claude) {
-			if (!(await this.models(source, undefined, undefined)).includes(model)) throw new ModelError("no_model", `There is no model "${model}" there.`);
-			this.#choose({ source, model }, bot);
+			// Whether it is there and signed in, too.
+			await this.models(source, undefined, undefined);
+			this.#choose(this.#known({ source, model, ...(effort === undefined ? {} : { effort }) }), bot);
 			return;
 		}
+		if (effort !== undefined) throw new ModelError("no_effort", "How hard it thinks cannot be chosen there.");
 		const place = placeOf(source, address), given = clean(key), id = model.trim();
 		if (!id) throw new ModelError("no_model", "Choose a model.");
 		const listed = (await listModels(place, given ?? await this.#keys.get(place.account))).find((m) => m.id === id);
@@ -396,7 +420,7 @@ export class Oohki {
 		}
 		if (tool === "begin_goal" && state === "waiting") {
 			const plan = this.#team.plan(input);
-			return typeof plan === "string" ? {} : { plan: { title: plan.title, what: plan.what, doneWhen: plan.doneWhen, most: MOST_FOR_GOAL, hours: plan.hours, sites: plan.sites, repos: plan.repos.map((r) => this.uploads.known(r) ?? { name: r }), team: plan.team.map(({ name, does, bot }) => ({ name, does, fresh: !bot })) } };
+			return typeof plan === "string" ? {} : { plan: { title: plan.title, what: plan.what, doneWhen: plan.doneWhen, most: MOST_FOR_GOAL, hours: plan.hours, sites: plan.sites, repos: plan.repos.map((r) => this.uploads.known(r) ?? { name: r }), folders: plan.folders.map((f) => this.bots.place(bot, f).shown), team: plan.team.map(({ name, does, bot }) => { const own = bot === undefined ? null : shown(this.#settings.models?.[bot]); return { name, does, fresh: !bot, ...(own ? { model: own } : {}) }; }) } };
 		}
 		const g = tool === "end_goal" && state === "done" ? this.#team.goal(Number(input["goal"])) : undefined;
 		return g?.checks ? { ended: this.#end(g) } : {};
@@ -450,7 +474,7 @@ export class Oohki {
 
 /** Which word of its input says what a step of Claude Code's is about. */
 const OF_CLAUDE: Readonly<Record<string, string>> = { search_web: "query", helper: "title", reach: "host", use_tool: "tool" };
-const shown = (chosen: Chosen | undefined): PageModel | null => chosen ? { source: chosen.source, model: chosen.model, ...(chosen.address ? { address: chosen.address } : {}) } : null;
+const shown = (chosen: Chosen | undefined): PageModel | null => chosen ? { source: chosen.source, model: chosen.model, ...(chosen.address ? { address: chosen.address } : {}), ...(chosen.effort ? { effort: chosen.effort } : {}) } : null;
 
 /** The tools that are about one file or folder. */
 const PLACED = new Set(["read_file", "write_file", "edit_file", "open_folder", "try_page"]);

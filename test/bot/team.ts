@@ -16,10 +16,10 @@ export const begin = (more: object = {}): Call => ({ tool: "begin_goal", input: 
 /** `how`: as another service says it. */
 const REFUSED = (how: object = {}): Error => Object.assign(new Error("not with sk-secret"), { code: "quota", retryable: false }, how);
 
-export function crew({ next = () => "seen", bots: with_ = [CHIEF, BUILDER, WRITER], alone = false, down = false, awaits, asks, halt, note, repos, tools = () => [], ...options }: { readonly alone?: boolean; /** What the service has refused once it refuses again. */ readonly down?: boolean; readonly next?: (line: string, step: number) => string | Call | Promise<string | Call>; readonly bots?: readonly Bot[]; readonly awaits?: (line: number) => boolean; readonly asks?: (line: number) => boolean; readonly halt?: (line: number) => void; readonly note?: () => string | undefined; readonly repos?: (names: readonly string[]) => Promise<string | undefined>; readonly clock?: { now: number }; readonly trouble?: (bot: string) => Problem | undefined } & Partial<BotsOptions> = {}): Crew {
+export function crew({ next = () => "seen", bots: with_ = [CHIEF, BUILDER, WRITER], alone = false, down = false, awaits, asks, halt, note, repos, tools = () => [], ...options }: { readonly alone?: boolean; /** What the service has refused once it refuses again, and how. */ readonly down?: boolean | object; readonly next?: (line: string, step: number) => string | Call | Promise<string | Call>; readonly bots?: readonly Bot[]; readonly awaits?: (line: number) => boolean; readonly asks?: (line: number) => boolean; readonly halt?: (line: number) => void; readonly note?: () => string | undefined; readonly repos?: (names: readonly string[]) => Promise<string | undefined>; readonly clock?: { now: number }; readonly trouble?: (bot: string) => Problem | undefined } & Partial<BotsOptions> = {}): Crew {
 	const script: Script = ({ line, step }) => {
 		if (/^\(From Oohki, not from the person\.\) (What the others|\n(The person lets|Nothing goes on|Goal \d+,))/.test(line.replace("person.)\n", "person.) \n"))) return next(line, step);
-		if (down && line.includes("the connection broke")) throw REFUSED();
+		if (down && line.includes("the connection broke")) throw REFUSED(down === true ? {} : down);
 		const calls = JSON.parse(/^do: (\[.*\])$/m.exec(line)?.[1] ?? "[]") as Call[];
 		// The service says no, for good.
 		if (calls[step]?.tool === "refuse") throw REFUSED(calls[step].input);

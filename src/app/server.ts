@@ -34,6 +34,7 @@ const text = (v: unknown): string => { if (typeof v !== "string") throw new Refu
 const maybe = (v: unknown): string | undefined => v === undefined || v === null || v === "" ? undefined : text(v);
 const number = (v: unknown): number => { if (typeof v !== "number" || !Number.isSafeInteger(v)) throw new Refused(400, "bad_request", "a number expected"); return v; };
 const sure = (v: unknown): boolean => { if (typeof v !== "boolean") throw new Refused(400, "bad_request", "yes or no expected"); return v; };
+const some = (v: unknown): Readonly<Record<string, unknown>> => { if (typeof v !== "object" || v === null || Array.isArray(v)) throw new Refused(400, "bad_request", "names expected"); return v as Readonly<Record<string, unknown>>; };
 /** Null: no limit. Nothing at all is not a limit but a switch, and there is none. */
 const amount = (most: number) => (v: unknown): number | null => { if (v !== null && !(typeof v === "number" && v > 0 && v <= most)) throw new Refused(400, "bad_request", "an amount expected"); return v; };
 const dollars = amount(MOST_DOLLARS), gigabytes = amount(MOST_GB);
@@ -54,7 +55,11 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		say: ({ bot, text: t }) => { const line = text(t); if (!line.trim()) throw new Refused(400, "bad_request", "nothing in this line"); return { id: bots.say(to(bot), line) }; },
 		post: ({ text: t, goal }) => { const line = text(t); if (!line.trim()) throw new Refused(400, "bad_request", "nothing in this line"); return { ids: bots.post(line, goal === undefined ? undefined : number(goal)) }; },
 		posts: ({ before }) => oohki.chat(PAGE, number(before)),
-		answer: async ({ bot, card, yes }) => ({ ok: await bots.answer(to(bot), text(card), sure(yes)) }),
+		answer: async ({ bot, card, yes, runs }) => {
+			const changed = await oohki.answer(to(bot), text(card), sure(yes), runs === undefined ? undefined : Object.fromEntries(Object.entries(some(runs)).map(([name, m]) => { const { source, model, effort } = some(m), hard = maybe(effort); return [name, { source: text(source), model: text(model), ...(hard === undefined ? {} : { effort: hard }) }]; })));
+			for (const who of changed ?? []) for (const l of live) l.send({ type: "bot", bot: oohki.who(who) });
+			return { ok: changed !== undefined };
+		},
 		stop: async ({ bot, line }) => ({ ok: await bots.stop(to(bot), number(line)) }),
 		drop: ({ line }) => ({ ok: bots.drop(number(line)) }),
 		retry: ({ bot }) => { bots.retry(to(bot)); return { ok: true }; },
@@ -66,9 +71,9 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		time: ({ bot, id, what }) => { const does = text(what); if (does !== "run" && does !== "on" && does !== "pause" && does !== "remove") throw new Refused(400, "bad_request", "no such thing to do"); return remembers(to(bot), (who) => bots.times.do(who, number(id), does)); },
 		files: ({ bot }) => { oohki.reveal?.(bots.filesOf(to(bot))); return { ok: oohki.reveal !== undefined }; },
 		models: async ({ source, address, key }) => ({ models: await oohki.models(text(source), maybe(address), maybe(key)) }),
-		connect: async ({ bot, source, address, key, model }) => {
+		connect: async ({ bot, source, address, key, model, effort }) => {
 			const who = maybe(bot) === undefined ? undefined : to(bot);
-			await oohki.connect(text(source), maybe(address), maybe(key), text(model), who);
+			await oohki.connect(text(source), maybe(address), maybe(key), text(model), who, maybe(effort));
 			for (const l of live) { l.send(who === undefined ? { type: "model", model: oohki.model! } : { type: "bot", bot: oohki.who(who) }); l.spent(); }
 			return { ok: true };
 		},

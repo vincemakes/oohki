@@ -7,7 +7,7 @@ import { Composer, typed } from "./composer.tsx";
 import { Hire } from "./hire.tsx";
 import { Icon } from "./icons.tsx";
 import { ask, CHAT, listen, look, moved, stand, start, watch, type Place } from "./live.ts";
-import { ChooseModel } from "./model.tsx";
+import { ChooseModel, RunsOn } from "./model.tsx";
 import { justNow, moodOf } from "./mood.ts";
 import { Panel } from "./panel.tsx";
 import { lastIn, lastOf, useSeen } from "./seen.ts";
@@ -71,7 +71,8 @@ function App(): ReactNode {
 					{!panel.shown && <button className="tool" aria-label={t.showPanel} title={t.showPanel} onClick={() => panel.show(true)}><Icon name="panel" /></button>}
 				</div>
 				{first ? <Hello bot={bot} chief={bot.id === known.bots[0]!.id} /> : <Talk key={bot.id} bot={bot} goals={goals} line={at.line} canReveal={known.canReveal} choose={choose} settings={settings} go={goThere} />}
-				<Composer key={`to ${bot.id}`} id={bot.id} known={known} label={t.placeholder(bot.name)} send={(text) => ask("say", { bot: bot.id, text })} stop={under && (() => ask("stop", { bot: bot.id, line: under.id }))} peeker={!first && <Figure mood={mood} size={58} />} />
+				<Composer key={`to ${bot.id}`} id={bot.id} known={known} label={t.placeholder(bot.name)} send={(text) => ask("say", { bot: bot.id, text })} stop={under && (() => ask("stop", { bot: bot.id, line: under.id }))} peeker={!first && <Figure mood={mood} size={58} />}
+					beside={(wrong) => <RunsOn known={known} bot={bot} chief={bot === known.bots[0]} choose={() => setDialog(own || bot !== known.bots[0] ? "own" : "model")} wrong={wrong} />} />
 			</main>}
 			{!together && panel.shown && <Panel key={`of ${bot.id}`} known={known} bot={bot} mood={mood} over={panel.over} go={go} choose={() => setDialog("own")} hide={() => panel.show(false)} />}
 			{(side.over && side.shown || !together && panel.over && panel.shown) && <div className="scrim" onClick={away} />}

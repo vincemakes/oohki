@@ -53,8 +53,8 @@ export interface PageGiven { readonly by: PageHand; readonly title: string; read
 export interface PageTask extends PageHand { readonly id: number; readonly title: string; readonly state: PageTurn["state"]; readonly line?: number; readonly says?: string; readonly names?: readonly PageNamed[]; /** Why it did not go on, as a code; */ readonly problem?: string; /** and when it is tried again without them. */ readonly again?: number }
 /** A repository on GitHub. `isPrivate`: as GitHub said when the card was made. */
 export interface PageRepo { readonly name: string; readonly isPrivate?: boolean }
-/** `fresh`: the yes makes this Bot. */
-export interface PagePlan { readonly title: string; readonly what: string; readonly doneWhen: readonly string[]; readonly most: number; /** With a time they are not counted. */ readonly hours: number | null; readonly sites: readonly string[]; readonly repos: readonly PageRepo[]; readonly team: readonly { readonly name: string; readonly does: string; readonly fresh: boolean }[] }
+/** `fresh`: the yes makes this Bot. `model`: what one that is there has of its own. */
+export interface PagePlan { readonly title: string; readonly what: string; readonly doneWhen: readonly string[]; readonly most: number; /** With a time they are not counted. */ readonly hours: number | null; readonly sites: readonly string[]; readonly repos: readonly PageRepo[]; /** To read in. */ readonly folders: readonly string[]; readonly team: readonly { readonly name: string; readonly does: string; readonly fresh: boolean; readonly model?: PageModel }[] }
 export interface PageEnd { readonly id: number; readonly title: string; readonly state: Goal["state"]; readonly doneWhen: readonly string[]; readonly checks: readonly Check[]; readonly names?: readonly PageNamed[] }
 /** What several Bots work on. `rests`: nothing goes on for it until the person says something. `used`: tasks so far, of `most`, or as many as it takes `until` then. */
 export interface PageGoal extends Pick<Goal, "id" | "title" | "what" | "doneWhen" | "state" | "line" | "at" | "most" | "until"> { readonly rests: boolean; readonly used: number; /** Who is in on it, without the chief. */ readonly team: readonly string[]; readonly tasks: readonly PageTask[]; readonly endedAt?: number }
@@ -85,6 +85,10 @@ export interface PageSource {
 	readonly label: string;
 	readonly key: "needed" | "optional" | "none";
 	readonly address?: string;
+	/** Its models, where they are always the same and need not be asked for; */
+	readonly models?: readonly string[];
+	/** and how hard they can be told to think, from the least to the most. */
+	readonly efforts?: readonly string[];
 }
 /** What stays from line to line: the person's sentences the Bot keeps, the folders and sites that are open to it, and what it does at a set time. */
 export interface PageHolds {
@@ -128,7 +132,8 @@ export interface NewService { readonly name: string; readonly address?: string |
 export interface PageSkill { readonly name: string; readonly when: string }
 /** `broken`: folders in which none can be read, and why. */
 export interface PageSkills { readonly there: readonly PageSkill[]; readonly broken: readonly { readonly dir: string; readonly reason: string }[] }
-export interface PageModel { readonly source: string; readonly model: string; readonly address?: string }
+/** `effort`: one of its source's. Not named: what the model does by itself. */
+export interface PageModel { readonly source: string; readonly model: string; readonly address?: string; readonly effort?: string }
 
 export type LiveEvent =
 	/** `bots`: the chief first. */
@@ -161,7 +166,8 @@ export interface Requests {
 	"post": { readonly text: string; readonly goal?: number };
 	/** Of the team chat, what was there before. */
 	"posts": { readonly before: number };
-	"answer": To & { readonly card: string; readonly yes: boolean };
+	/** `runs`: with a yes to a goal, what some of those who are in on it shall run on, by their names. */
+	"answer": To & { readonly card: string; readonly yes: boolean; readonly runs?: Readonly<Record<string, PageModel>> };
 	"stop": To & { readonly line: number };
 	"drop": { readonly line: number };
 	"retry": To;
@@ -181,7 +187,7 @@ export interface Requests {
 	/** Which models a key opens. Nothing is kept yet. An absent key means the one already kept for this place. */
 	"models": { readonly source: string; readonly address?: string; readonly key?: string };
 	/** `bot`: for this one only. Nobody named: for all that have none of their own. */
-	"connect": To & { readonly source: string; readonly address?: string; readonly key?: string; readonly model: string };
+	"connect": To & PageModel & { readonly key?: string };
 	/** This Bot uses what the others use again. */
 	"share": { readonly bot: string };
 	"limit": Limits;
