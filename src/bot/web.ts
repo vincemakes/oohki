@@ -237,3 +237,5 @@ export function webTools({ dir, said, open = () => [], hosts }: { readonly dir: 
 
 /** The site an address is on, as it is kept and shown. */
 export const siteOf = (given: string): string | undefined => { const a = webAddress(given); return typeof a === "string" ? undefined : site(a); };
+/** A repository on GitHub as it is named there, `owner/name`, also when it was given as an address. */
+export const repoOf = (given: string): string | undefined => /^(?:https:\/\/github\.com\/)?([A-Za-z0-9][A-Za-z0-9-]*\/(?!\.{1,2}(?:$|\/))[\w.-]+?)(?:\.git)?\/?$/i.exec(given.trim())?.[1];

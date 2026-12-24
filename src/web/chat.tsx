@@ -123,6 +123,7 @@ export function Told({ step, line, bot, name, canReveal }: { readonly step: Page
 			: tool === "read_page" ? [t.asks.read(name, step.site ?? place), t.asks.readWhy]
 			: tool === "run" ? [t.asks.run(name), [step.changes ? t.asks.runChanges(plain(step.changes.join(", "))) : "", input["network"] === true ? t.asks.runNetwork : "", input["loose"] === true ? t.asks.runLoose : ""].filter(Boolean).join(" ")]
 			: tool === "reach" ? [t.asks.reach(name, place), t.asks.reachWhy]
+			: tool === "upload" ? [t.asks.upload(name, place), t.asks.uploadWhy(step.repo?.isPrivate)]
 			: tool === "hire_bot" ? [t.asks.hire(name, place), t.asks.hireWhy]
 			: tool === "remember" ? [t.asks.remember(name), t.asks.rememberWhy] : tool === "forget" ? [t.asks.forget(name), t.asks.forgetWhy] : [t.asks.other(name, tool === "use_tool" ? place : tool), ""];
 		return (
