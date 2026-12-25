@@ -80,7 +80,7 @@ test("the connection breaks: what was read is not read again, what was not is br
 });
 
 test("an answer that was given before it came is not lost", () => {
-	const line = { id: 1, bot: "nest", text: "One.", state: "done", at: 0, session: "s", after: -1, news: null, problem: null } as Line, two = { ...line, id: 2, text: "Two." };
+	const line = { id: 1, bot: "nest", text: "One.", state: "done", at: 0, session: "s", after: -1, news: null, problem: null, pictures: [] as readonly string[] } as Line, two = { ...line, id: 2, text: "Two." };
 	const events = [{ type: "user_input", content: "One." }, { type: "text_delta", text: "First." }, { type: "text_end" }, { type: "user_input", content: bring(two, "09:00") }, { type: "text_delta", text: "Second." }, { type: "text_end" }, { type: "terminal", outcome: { kind: "completed" } }].map((e, seq) => ({ seq, ...e })) as unknown as Event[];
 	const turn = readTurn(line, events); assert.equal(turn.reply, "First.\n\nSecond."); assert.deepEqual(turn.meanwhile, [{ line: 2, said: "Two.", steps: 0 }]);
 });

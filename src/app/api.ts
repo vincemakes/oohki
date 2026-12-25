@@ -38,7 +38,7 @@ export interface PageNamed extends PageFile { readonly said: string }
 export interface PageMade extends PageFile { readonly title: string; readonly at: number }
 
 /** `names`: the files that its answer names. `work`: that has ended, when this is where it was told. `given`: another Bot gave this to it. `handed`: another chief handed this over. `back`: what came of the tasks it gave, and which of them stand still. `goes`: the title of a goal that the person let go on here. `byItself`: a goal with a time went on without them, or its time was over. `timed`: it was time for this. `chat`: what comes of it is seen in the team chat too. */
-export type PageTurn = Omit<Turn, "steps" | "meanwhile" | "readIn"> & { readonly meanwhile?: readonly (Meanwhile & { readonly chat?: true })[]; readonly chat?: true; readonly byItself?: "alone" | "over"; readonly steps: readonly PageStep[]; readonly names?: readonly PageNamed[]; readonly work?: PageWork; readonly given?: PageGiven; readonly handed?: PageParcel & { readonly by: PageHand; readonly files: readonly PageNamed[] }; readonly back?: readonly PageTask[]; readonly goes?: string; readonly timed?: PageTimed };
+export type PageTurn = Omit<Turn, "steps" | "meanwhile" | "readIn"> & { readonly meanwhile?: readonly (Meanwhile & { readonly chat?: true; readonly pictures?: readonly string[] })[]; readonly chat?: true; readonly byItself?: "alone" | "over"; readonly steps: readonly PageStep[]; readonly names?: readonly PageNamed[]; readonly work?: PageWork; readonly given?: PageGiven; readonly handed?: PageParcel & { readonly by: PageHand; readonly files: readonly PageNamed[] }; readonly back?: readonly PageTask[]; readonly goes?: string; readonly timed?: PageTimed };
 
 /** `time`: "09:00". `days`: "mon" and so on, none is every day. `date`: once, on this day. `next`: when that is, or would be if it is paused; not there when it has passed. */
 export interface PageWhen { readonly time: string; readonly days: readonly string[]; readonly date: string | null; readonly next?: number }
@@ -65,7 +65,7 @@ export interface PageGoal extends Pick<Goal, "id" | "title" | "what" | "doneWhen
 
 /** One thing in the team chat. `to`: whom the person asked, and the line that each of them got. */
 export type PagePost = { readonly id: number; readonly at: number } & (
-	| { readonly kind: "said"; readonly text: string; readonly to: readonly (PageHand & { readonly line: number })[]; readonly goal?: string }
+	| { readonly kind: "said"; readonly text: string; readonly pictures?: readonly string[]; readonly to: readonly (PageHand & { readonly line: number })[]; readonly goal?: string }
 	| { readonly kind: "answer"; readonly by: PageHand; readonly line: number; readonly text: string; readonly names?: readonly PageNamed[]; readonly state: PageTurn["state"]; readonly timed?: PageTimed }
 	| { readonly kind: "given" | "report"; readonly by: PageHand; readonly task: PageTask }
 	| { readonly kind: "begun"; readonly by: PageHand; readonly title: string }
@@ -176,10 +176,16 @@ export type LiveEvent =
 interface To { readonly bot?: string }
 /** On a goal's card that waits, the one of this name. It holds with the yes. */
 interface OnCard { readonly card?: string; readonly name?: string }
+/** `pictures`: as they are in a file, in base64. With one there need be no words. */
+interface Sent { readonly text: string; readonly pictures?: readonly string[] }
+/** So many go with one line, each of so many bytes at most. Every model that looks at pictures takes one of this size. */
+export const MOST_PICTURES = 8, MOST_BYTES = 3_500_000;
 export interface Requests {
-	"say": To & { readonly text: string };
+	"say": To & Sent;
 	/** Say it in the team chat, to whom it names. `goal`: it is asked for that one. */
-	"post": { readonly team?: string; readonly text: string; readonly goal?: number };
+	"post": Sent & { readonly team?: string; readonly goal?: number };
+	/** One of those that were sent, by its name. */
+	"picture": { readonly name: string };
 	/** Of the team chat, what was there before. */
 	"posts": { readonly team?: string; readonly before: number };
 	"answer": To & { readonly card: string; readonly yes: boolean };
@@ -261,6 +267,8 @@ export interface Requests {
 export interface Answers {
 	"say": { readonly id: number };
 	"post": { readonly ids: readonly number[] };
+	/** An address that has all of it. */
+	"picture": { readonly url: string };
 	"posts": PageChat;
 	"answer": { readonly ok: boolean };
 	"stop": { readonly ok: boolean };

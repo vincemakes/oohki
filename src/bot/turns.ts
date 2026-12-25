@@ -29,6 +29,8 @@ export interface Turn {
 	readonly id: number;
 	readonly at: number;
 	readonly said: string;
+	/** The names of those the person sent with it. */
+	readonly pictures?: readonly string[];
 	/** Set when Oohki said it and not the person: the name of what happened. */
 	readonly news?: string;
 	/** `queued`: waits for the lines before it. `waiting`: waits for the person. `stopped`: by the person. `limit`: ended before it was finished. */
@@ -51,13 +53,16 @@ export interface Meanwhile {
 	readonly answer?: number;
 }
 
+/** What a line says that is nothing but pictures. */
+export const NO_WORDS = "(a picture)";
+
 /** What a line is brought with while the Bot is at another: the words as they are, and under them which line it is. By that it
  *  is known in the log, which alone says whether it was read. `where`: said to it alone, or in the team chat; `news`: what else was said there. */
 export const bring = (line: Line, at: string, where = "", news = ""): { readonly type: "text"; readonly text: string }[] => [line.text, `\n\n(From Oohki: line ${line.id}, said ${where}at ${at}, while you were at work. They wait for a word from you: begin your next message with one or two short sentences to them about it, which they see at once. In that same message go on with the work, with this taken in. Your last answer is for this as well.${news && `\n${news}`})\n\n`].map((text) => ({ type: "text", text }));
-/** Several that came together are one after the other, two parts each. What a person types is never at the place of the second. */
+/** Several that came together are one after the other, two parts each, pictures aside. What a person types is never at the place of the second. */
 export function brought(content: unknown): { readonly line: number; readonly said: string }[] {
 	if (!Array.isArray(content)) return [];
-	const parts = content.map((b: { text?: string }) => b.text ?? ""), all = parts.flatMap((p, i) => { const [, line] = i % 2 ? /^\n\n\(From Oohki: line (\d+), said /.exec(p) ?? [] : []; return line === undefined ? [] : [{ line: Number(line), said: parts[i - 1]! }]; });
+	const parts = content.filter((b: { type?: string }) => b.type !== "image").map((b: { text?: string }) => b.text ?? ""), all = parts.flatMap((p, i) => { const [, line] = i % 2 ? /^\n\n\(From Oohki: line (\d+), said /.exec(p) ?? [] : []; return line === undefined ? [] : [{ line: Number(line), said: parts[i - 1]! }]; });
 	return all.length * 2 === parts.length ? all : [];
 }
 
@@ -135,5 +140,5 @@ export function readTurn(line: Line, events: readonly Event[]): Turn {
 	const state: Turn["state"] = line.state === "queued" || line.state === "failed" ? line.state
 		: line.state === "working" ? (list.some((s) => s.state === "waiting") ? "waiting" : "working")
 		: line.state === "stopped" || outcome?.kind === "aborted" ? "stopped" : outcome?.kind === "completed" ? "done" : "limit";
-	return { id: line.id, at: line.at, said: line.text, ...(line.news === null ? {} : { news: line.news }), state, steps: list, reply: [...answered, text.trim()].filter(Boolean).join("\n\n"), ...(meanwhile.length ? { meanwhile } : {}), ...(line.problem ? { problem: line.problem } : {}) };
+	return { id: line.id, at: line.at, said: line.text, ...(line.pictures.length ? { pictures: line.pictures } : {}), ...(line.news === null ? {} : { news: line.news }), state, steps: list, reply: [...answered, text.trim()].filter(Boolean).join("\n\n"), ...(meanwhile.length ? { meanwhile } : {}), ...(line.problem ? { problem: line.problem } : {}) };
 }

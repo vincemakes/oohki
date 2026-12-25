@@ -6,7 +6,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import type { Turn } from "../../src/bot/index.ts";
 import { isThere } from "../../src/harness/process.ts";
-import { cardOf, newHome, until } from "../bot/scripted.ts";
+import { BLUE, cardOf, newHome, RED, until } from "../bot/scripted.ts";
 import { brain, type Brain } from "./brain.ts";
 import { todo } from "./stand.ts";
 
@@ -60,3 +60,9 @@ suite("kill -9", { concurrency: 3 }, () => { for (const [when, where] of [["when
 	if (where === "read") { assert.match(told, /- they said: "Make it blue\."\n- run /); assert.doesNotMatch(told, /They wait for a word/); assert.equal(all.length, 3); }
 	await b.close();
 }); });
+
+test("a picture is given to it as one, with the first line, with a later one, and with a word while it is at work", async () => {
+	const look = (b: Brain): string[][] => b.stand.all("seen").map((c) => c.map((x: { type: string; source?: { type: string; media_type: string; data: string } }) => x.source ? `${x.source.type} ${x.source.media_type} ${x.source.data}` : x.type)), [red, blue] = [RED, BLUE].map((p) => `base64 image/png ${p.toString("base64")}`);
+	const b = brain(), first = b.bots.say("nest", "/What is this?", [RED]); await b.bots.quiet(); assert.match(b.bots.turn(first)!.reply, /^I heard: \u2060\/What is this\?/); b.bots.say("nest", "And this?", [BLUE]); await b.bots.quiet(); assert.deepEqual(look(b), [[red, "text"], [blue, "text"]]); assert.match(b.stand.all("heard")[0].line, /is the file \S+\/pictures\/nest\/\w+\.png\./); await b.close();
+	const c = await at({}, { run: "two" }, { says: "All done." }); c.b.bots.say("nest", "Like this.", [RED]); await came(c.b, 2); c.open(); await c.b.bots.quiet(); assert.deepEqual(look(c.b), [[red, "text"]]); const t = c.b.bots.turn(c.id)!; assert.deepEqual([t.meanwhile!.map((m) => m.said), saidAfter(t), t.reply], [["Like this."], ["Yes: Like this."], "All done."]); await c.b.close();
+});
