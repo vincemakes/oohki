@@ -223,7 +223,7 @@ const en = {
 		view: "View", ended: "Oohki has ended", endedMore: "Something went wrong. Open it again: whatever it was doing goes on from where it was." },
 	model: {
 		title: "Choose a model", why: "Oohki has no model of its own. You bring one, and pay its service directly.",
-		where: "Provider", which: "Model", effort: "Effort", choose: "Choose\u2026", address: "Address", key: "Key", keyOptional: "Key, if it wants one", keyHint: "Empty: the one from before",
+		where: "Provider", which: "Model", effort: "Effort", choose: "Choose\u2026", address: "Address", key: "Key", keyOptional: "Key, if it wants one", keyHint: "Empty: as before",
 		keyLasts: "The key goes into your Mac’s keychain. It is sent to this service and nowhere else.", keyDoesNotLast: "The key is kept until Oohki ends. It is sent to this service and nowhere else.",
 		titleOf: (name: string) => `What ${name} runs on`, only: (name: string) => `For ${name} only`, all: "For every Bot without one of its own",
 		shares: "So far it runs on what the others use.", share: "Use what the others use",

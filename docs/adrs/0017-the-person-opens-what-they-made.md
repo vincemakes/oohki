@@ -11,11 +11,13 @@ in at any time, see what is there, and play it.
 
 ## Decision
 
-1. **What was made is listed where one looks anyway:** beside the conversation with a Bot, and with the goal. First the pages,
-   then the rest, each with the newest first; a few at once and the others behind one click.
+1. **What was made is listed where one looks anyway:** beside the conversation with a Bot, and with the goal. First what
+   can be opened and used, the newest first; a few at once and the others behind one click. The papers of the work, which
+   soon are hundreds, are one line below it; where there is nothing else, they are the list.
 2. **Results, not files.** A folder with an `index.html` is one entry with the page's own title, as new as the newest file in
    it. Its sources, pictures and data are not listed. Beside those there are documents, and pictures or sound that lie at the
-   top of the folder. Of a project that was built, it is the built page.
+   top of the folder. Of a project that was built, it is the built page. A copy that lies deeper in the folders is not
+   listed, and a single page that lies deep in them or has no title counts as a paper.
 3. **A name can be clicked where a Bot writes it**, in code, in a link or in plain words, if there is such a file. If there is
    none, it stays a word.
 4. **The server finds the file, not the page.** What the page sends is a name and whose folder. It is looked for anew at each

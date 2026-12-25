@@ -32,16 +32,19 @@ function One({ thing }: { readonly thing: PageMade }): ReactNode {
 
 /** `few`: so many are seen at once. `over`: nobody works on it any more, so it stays as it is. */
 export function Made({ goal, bot, few, over = false, head }: Pick<PageFile, "goal" | "bot"> & { readonly few: number; readonly over?: boolean; readonly head: (n: number) => ReactNode }): ReactNode {
-	const [{ made, more }, setMade] = useState<Answers["made"]>({ made: [], more: 0 }), now = useSyncExternalStore(watch, () => over ? "" : beat()), [asked] = useState({ at: 0 });
+	const [all, setMade] = useState<Answers["made"]>({ made: [], papers: [], more: { made: 0, papers: 0 } }), now = useSyncExternalStore(watch, () => over ? "" : beat()), [asked] = useState({ at: 0 });
 	useEffect(() => {
 		const timer = setTimeout(() => { asked.at = Date.now(); void ask("made", { ...(goal === undefined ? {} : { goal }), ...(bot === undefined ? {} : { bot }) }).then(setMade).catch(() => {}); }, Math.max(0, asked.at + EVERY - Date.now()));
 		return () => clearTimeout(timer);
 	}, [goal, bot, now, asked]);
 	const row = (x: PageMade): ReactNode => <One key={`${x.goal ?? ""} ${x.path}`} thing={x} />;
+	// Where there is nothing but papers, they are what was made.
+	const only = !all.made.length, made = only ? all.papers : all.made, more = only ? all.more.papers : all.more.made, papers = only ? [] : all.papers, older = (n: number): ReactNode => n > 0 && <p>{t.made.beyond(n)}</p>;
 	return made.length > 0 && (
 		<section className="made" aria-label={t.made.title}>
 			{head(made.length + more)}{made.slice(0, few).map(row)}
-			{made.length > few && <details><summary>{t.made.all(made.length + more - few)}</summary>{made.slice(few).map(row)}{more > 0 && <p>{t.made.beyond(more)}</p>}</details>}
+			{made.length > few && <details><summary>{t.made.all(made.length + more - few)}</summary>{made.slice(few).map(row)}{older(more)}</details>}
+			{papers.length > 0 && <details><summary>{t.made.papers(papers.length + all.more.papers)}</summary>{papers.map(row)}{older(all.more.papers)}</details>}
 		</section>
 	);
 }

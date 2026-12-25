@@ -76,12 +76,31 @@ export async function thingsIn(dir: string, siteOf: SiteOf = () => undefined): P
 }
 
 const MEANS: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: "\"", "#39": "'" };
-/** A page by what it calls itself, everything else by its name. */
-export function titleOf({ page, full, path: at, site }: Thing): string {
+/** What a page calls itself. Empty: nothing, or it is a pattern that others are made of. */
+function saysIts({ page, full, site }: Thing): string {
 	const start = Buffer.alloc(4_096);
 	let said = "";
 	if (site) said = site.title; else if (page) try { const file = fs.openSync(full, "r"); try { said = /<title[^>]*>([^<]*)/i.exec(start.toString("utf8", 0, fs.readSync(file, start, 0, start.length, 0)))?.[1] ?? ""; } finally { fs.closeSync(file); } } catch { /* it has just gone */ }
-	return said.replace(/&(amp|lt|gt|quot|#39);/g, (_, x: string) => MEANS[x]!).replace(/\s+/g, " ").trim().slice(0, 80) || path.basename(at === "." ? full : at);
+	return /\{\{|<%|\$\{/.test(said) ? "" : said.replace(/&(amp|lt|gt|quot|#39);/g, (_, x: string) => MEANS[x]!).replace(/\s+/g, " ").trim().slice(0, 80);
+}
+/** A page by what it calls itself, everything else by its name. */
+export const titleOf = (x: Thing): string => saysIts(x) || path.basename(x.path === "." ? x.full : x.path);
+
+const deep = (x: Thing): number => x.path === "." ? 0 : x.path.split(path.sep).length;
+/** What the person would open, and beside it the papers, each the newest first. A page that is alone in its file is one of the papers
+ *  when it has no name or lies deep: it mostly helps with something. Where pages have the same name, those that lie deeper than
+ *  another are copies of it. `most`: so many are named, and the others counted, for to have its name each is opened. */
+export function sorted<T extends { readonly thing: Thing }>(all: readonly T[], most: number): { readonly made: readonly (T & { readonly title: string })[]; readonly papers: readonly T[]; readonly left: number } {
+	const made: (T & { readonly title: string })[] = [], papers: T[] = [], first = new Map<string, number>(); let left = 0;
+	for (const x of [...all].sort((a, b) => b.thing.at - a.thing.at)) {
+		const { thing } = x, whole = !!thing.site || path.basename(thing.full) === "index.html";
+		if (!thing.page || !whole && deep(thing) > 2) { papers.push(x); continue; }
+		if (made.length === most) { left++; continue; }
+		const title = saysIts(thing); if (!title && !whole) { papers.push(x); continue; }
+		made.push({ ...x, title: title || titleOf(thing) });
+		if (title) first.set(title, Math.min(first.get(title) ?? Infinity, deep(thing)));
+	}
+	return { made: made.filter(({ title, thing }) => deep(thing) <= (first.get(title) ?? Infinity)), papers, left };
 }
 
 const WHICH = `ObjC.import("AppKit"); function run([ending]) { const kind = $.NSClassFromString("UTType").typeWithFilenameExtension(ending), app = kind.isNil() ? kind : $.NSWorkspace.sharedWorkspace.URLForApplicationToOpenContentType(kind); return app.isNil() ? "" : ObjC.unwrap(app.path); }`;

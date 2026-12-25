@@ -10,9 +10,9 @@ import { claudeBot, MODELS, type ClaudeBot, type Model } from "../harness/claude
 import { codex } from "../harness/codex.ts";
 import type { Harness } from "../harness/harness.ts";
 import { Works, type Look as Before, type Work } from "../harness/works.ts";
-import { COLOURS, type Answers, type Colour, type PageBot, type PageChat, type PageEnd, type PageFace, type PageFile, type PageFound, type PageGiven, type PageGoal, type PageHand, type PageHolds, type RoomLimits, type Limits, type PageModel, type PageMoney, type PageNamed, type PageOffer, type PagePost, type PageRunning, type PageSource, type PageStep, type PageTask, type PageTeam, type PageTime, type PageTurn, type PageWho, type PageWork } from "./api.ts";
+import { COLOURS, type Answers, type Colour, type PageBot, type PageChat, type PageEnd, type PageFace, type PageFile, type PageFound, type PageGiven, type PageGoal, type PageHand, type PageHolds, type RoomLimits, type Limits, type PageMade, type PageModel, type PageMoney, type PageNamed, type PageOffer, type PagePost, type PageRunning, type PageSource, type PageStep, type PageTask, type PageTeam, type PageTime, type PageTurn, type PageWho, type PageWork } from "./api.ts";
 import type { Keys } from "./keys.ts";
-import { find, openers, thingsIn, titleOf, type Found, type Openers } from "./made.ts";
+import { find, openers, sorted, thingsIn, titleOf, type Found, type Openers, type Thing } from "./made.ts";
 import { CLAUDE, connection, isFree, listModels, ModelError, pageSources, placeOf } from "./models.ts";
 import { namesIn } from "./names.ts";
 import { isPriced, type Price } from "./prices.ts";
@@ -50,8 +50,8 @@ export class NotABotError extends Error {}
 const ENDED = 8;
 /** Of so many steps it is known where they were. */
 const WERE = 20_000;
-/** So many of the things that were made are listed. */
-const MADE = 200;
+/** So many of the things that were made are listed, and of the papers beside them. */
+const MADE = 200, PAPERS = 40;
 /** Whose things: those made for a goal, or a Bot's. */
 type Of = Pick<PageFile, "bot" | "goal">;
 
@@ -499,8 +499,9 @@ export class Oohki {
 	}
 	async made({ bot, goal }: Of): Promise<Answers["made"]> {
 		const places = goal === undefined ? this.#folders(bot!) : this.#team.goal(goal) ? [{ goal, dir: this.#team.folder(goal) }] : [];
-		const all = (await Promise.all(places.map(async ({ dir, ...of }) => (await thingsIn(dir, this.#siteOf)).map((thing) => ({ of, thing }))))).flat().sort((a, b) => Number(b.thing.page) - Number(a.thing.page) || b.thing.at - a.thing.at);
-		return { made: all.slice(0, MADE).map(({ of, thing }) => ({ ...of, path: thing.path, title: titleOf(thing), at: thing.at, ...this.#way(thing) })), more: Math.max(0, all.length - MADE) };
+		const { made, papers, left } = sorted((await Promise.all(places.map(async ({ dir, ...of }) => (await thingsIn(dir, this.#siteOf)).map((thing) => ({ of, thing }))))).flat(), MADE);
+		const one = (title: string, of: Of, thing: Thing): PageMade => ({ ...of, path: thing.path, title, at: thing.at, ...this.#way(thing) });
+		return { made: made.map(({ title, of, thing }) => one(title, of, thing)), papers: papers.slice(0, PAPERS).map(({ of, thing }) => one(titleOf(thing), of, thing)), more: { made: left, papers: Math.max(0, papers.length - PAPERS) } };
 	}
 	/** Whatever the page sends is looked for anew, in that folder only. */
 	async open({ bot, goal }: Of, at: string): Promise<Answers["open"]> {
