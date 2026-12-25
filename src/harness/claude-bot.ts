@@ -9,7 +9,7 @@ import type { Adapter, Message, ToolResult } from "@vincemakes/kiso-core";
 import { brought, NOT_THERE, siteOf, textIn, type BotTool, type Place, type Problem, type Program, type Word } from "../bot/index.ts";
 import { claudeCode, endOf, MISSING, tidy, troubleIn } from "./claude.ts";
 import type { Trouble } from "./harness.ts";
-import { find, guarded, passedOn, text, type Guarded } from "./process.ts";
+import { find, guarded, passedOn, temporary, text, type Guarded } from "./process.ts";
 
 type Input = Readonly<Record<string, unknown>>;
 type Stream = Parameters<Adapter["stream"]>[0];
@@ -330,7 +330,7 @@ class Talk implements Adapter, Program {
 		if (signal?.aborted) throw new Error("stopped");
 		if (!found) { this.#trouble = MISSING; this.#over = true; this.#items.push({ end: undefined }); return; }
 		// In a file, for everybody on this computer sees how a program was started.
-		const told = fs.mkdtempSync(path.join(os.tmpdir(), "oohki-")), role = path.join(told, "role.md");
+		const told = fs.mkdtempSync(path.join(os.tmpdir(), "oohki-")), role = path.join(told, "role.md"), own = temporary();
 		fs.writeFileSync(role, `${prompt}\n\n${TOLD}`, { mode: 0o600 });
 		this.#settings = this.#held(); this.#lost = false;
 		const to = this.#to = guarded(found.program, [
@@ -339,9 +339,10 @@ class Talk implements Adapter, Program {
 			"--strict-mcp-config", "--mcp-config", JSON.stringify({ mcpServers: { oohki: { type: "sdk", name: "oohki" } } }), "--allowedTools", "mcp__oohki",
 			"--append-system-prompt-file", role, ...(model === USUAL ? [] : ["--model", model]), ...(effort === undefined ? [] : ["--effort", effort]), again ? "--resume" : "--session-id", this.#sessions[this.#session]!,
 		// One of Oohki's tools may wait for the person as long as they like.
-		], { cwd: place.own, env: { ...passedOn(env), PATH: found.path, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", MCP_TOOL_TIMEOUT: "2000000000" }, hear: (m) => this.#hear(m) });
+		], { cwd: place.own, env: { ...passedOn(env), ...own.env, PATH: found.path, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", MCP_TOOL_TIMEOUT: "2000000000" }, hear: (m) => this.#hear(m) });
 		this.#gone = to.over.then(({ code, complained, why }) => {
 			fs.rmSync(told, { recursive: true, force: true });
+			own.gone();
 			tidy(place.own);
 			const end = endOf(this.#last, { stopping: this.#stopping, trouble: this.#code, code, complained, why });
 			this.#lost = end.how === "lost" || /Session ID \S+ is already in use/.test(complained);
