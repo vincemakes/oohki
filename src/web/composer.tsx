@@ -1,6 +1,7 @@
 // Where the person writes.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
+import type { Colour } from "../app/api.ts";
 import { Icon } from "./icons.tsx";
 import { RefusedError, type Known } from "./live.ts";
 import { t } from "./texts.ts";
@@ -14,6 +15,8 @@ interface Props {
 	readonly id: string;
 	readonly known: Known;
 	readonly label: string;
+	/** Of those who read it: its edge has them while one writes. */
+	readonly colours: readonly Colour[];
 	readonly send: (text: string) => Promise<unknown>;
 	/** What stops what is under way, if something is. */
 	readonly stop?: (() => Promise<unknown>) | undefined;
@@ -27,7 +30,13 @@ interface Props {
 	readonly beside?: ReactNode;
 }
 
-export function Composer({ id, known, label, send, stop, peeker, hint, above, beside }: Props): ReactNode {
+/** Black and white is no colour. One alone goes along the whole edge. */
+function edge(colours: readonly Colour[]): CSSProperties | undefined {
+	const its = [...new Set(colours)].filter((c) => c !== "ink").map((c) => `color-mix(in srgb, var(--${c}) 62%, var(--card))`);
+	return its.length ? { "--of": [...its, its[0]!].slice(0, Math.max(2, its.length)).join(", ") } as CSSProperties : undefined;
+}
+
+export function Composer({ id, known, label, colours, send, stop, peeker, hint, above, beside }: Props): ReactNode {
 	const [text, setText] = useState(drafts.get(id) ?? ""), [notSent, setNotSent] = useState(""), sending = useRef(false), box = useRef<HTMLTextAreaElement>(null);
 	useEffect(() => { drafts.set(id, text); }, [id, text]);
 	useEffect(() => {
@@ -53,7 +62,7 @@ export function Composer({ id, known, label, send, stop, peeker, hint, above, be
 		<div className="composer">
 			{peeker && <div className="peeker" aria-hidden="true">{peeker}</div>}
 			{above?.(text, put)}
-			<form className="box" onSubmit={(e) => { e.preventDefault(); void off(); }}>
+			<form className="box" style={edge(colours)} onSubmit={(e) => { e.preventDefault(); void off(); }}>
 				<textarea ref={box} rows={1} autoFocus value={text} placeholder={label} aria-label={label}
 					onChange={(e) => setText(e.target.value)}
 					// While an input method is composing, Enter picks a word and must not send.

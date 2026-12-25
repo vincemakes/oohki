@@ -18,29 +18,38 @@ const own = (home: string, bot = "oohki"): string => path.join(fs.realpathSync(h
 const page = (title: string): string => `<!doctype html><title>${title}</title>`;
 const short = ({ title, path, how }: PageMade) => [title, path, how];
 
-test("what was made is listed as a person would name it: a game is one thing, pages first, the newest first, and no sources", async () => {
+test("what was made is listed as a person would name it: a game is one thing, the newest first, the papers beside it, and no sources", async () => {
 	const { openers } = opened(), a = await connected(() => "ok", { openers }), dir = own(a.home);
 	put(dir, {
 		"plan.md": "# Plan", "games/night/js/game.js": "1", "games/tide/index.html": page("Tide &amp; Time"), "games/night/index.html": page("Night\n Kitchen"), "games/night/about.html": page("About"), "games/night/art/cat.png": "x",
 		"built/index.html": `<script type=module src=/src/main.ts></script>`, "built/dist/index.html": page("Built"), "built/src/main.ts": "1", "built/package.json": "{}", "built/node_modules/x/index.html": page("Not mine"), "docs/research.pdf": "x", "docs/shot.png": "x", "poster.png": "x", "notes/page.html": page(""), "tool.sh": "x", "src/a.ts": "x", ".cache/index.html": page("Hidden"), "node_modules/y/index.html": page("Nor this"),
 	});
 	fs.symlinkSync(newHome(), path.join(dir, "out"));
-	const { made, more } = await a.ask("made", {}); assert.equal(more, 0);
-	assert.deepEqual(made.map(short), [["Night Kitchen", "games/night", "window"], ["Tide & Time", "games/tide", "window"], ["Built", "built", "window"], ["page.html", "notes/page.html", "window"], ["plan.md", "plan.md", "program"], ["research.pdf", "docs/research.pdf", "program"], ["poster.png", "poster.png", "program"]]);
+	const { made, papers, more } = await a.ask("made", {}); assert.deepEqual(more, { made: 0, papers: 0 });
+	assert.deepEqual(made.map(short), [["Night Kitchen", "games/night", "window"], ["Tide & Time", "games/tide", "window"], ["Built", "built", "window"]]);
+	assert.deepEqual(papers.map(short), [["plan.md", "plan.md", "program"], ["research.pdf", "docs/research.pdf", "program"], ["poster.png", "poster.png", "program"], ["page.html", "notes/page.html", "window"]], "a page without a name is one of them");
 	assert.ok(Math.abs(made[0]!.at - (Date.now() - 60_000)) < 10_000, "as new as the newest file in it"); await a.close();
 });
 
 test("two hundred games are two hundred entries, the newest first, and the rest is counted", async () => {
 	const a = await connected(() => "ok", { openers: opened().openers }), dir = own(a.home); put(dir, Object.fromEntries(Array.from({ length: 205 }, (_, i) => [`games/g${i}/index.html`, page(`Game ${i}`)])));
-	put(dir, { "games/g7/src/game.js": "x" }); const { made, more } = await a.ask("made", {}); assert.equal(made[0]!.title, "Game 7", "a file deep in it is the newest"); assert.deepEqual([made.length, more], [200, 5]); assert.equal(new Set(made.map((x) => x.path)).size, 200); await a.close();
+	put(dir, { "games/g7/src/game.js": "x" }); const { made, more } = await a.ask("made", {}); assert.equal(made[0]!.title, "Game 7", "a file deep in it is the newest"); assert.deepEqual([made.length, more.made], [200, 5]); assert.equal(new Set(made.map((x) => x.path)).size, 200); await a.close();
+});
+
+test("a page that only helps with something is one of the papers, and a copy of something is not listed", async () => {
+	const a = await connected(() => "ok", { openers: opened().openers }); put(own(a.home), {
+		"reviews/before/night-2/index.html": page("Night"), "games/night/index.html": page("Night"), "site/preview/public/index.html": page("All games"), "site/public/index.html": page("All games"), "reviews/tools/frame.html": page("Frame"), "money/month.html": page("The first month"), "site/page.html": page("{{title}}"),
+		"games/one/index.html": page("App"), "games/two/index.html": page("App"), "reviews/tools/walk/index.html": "",
+	});
+	const { made, papers } = await a.ask("made", {}); assert.deepEqual(made.map((x) => `${x.title}: ${x.path}`), ["Night: games/night", "All games: site/public", "The first month: money/month.html", "App: games/one", "App: games/two", "walk: reviews/tools/walk"], "two that lie side by side are two things"); assert.deepEqual(papers.map((x) => x.path), ["reviews/tools/frame.html", "site/page.html"]); await a.close();
 });
 
 const GOAL = { title: "Games", what: "Small games.", done_when: ["There is one"], team: [{ name: "Builder", does: "builds" }] };
 test("a goal's folder: listed with the goal and with each Bot that is in on it; what a report and the chat name in it can be opened", async () => {
 	const { log, openers } = opened(), a = await connected((m) => { const said = lastSaid(m), n = m.slice(m.findLastIndex((x) => x.role === "user")).filter((x) => x.role === "tool").length; return said.startsWith("Go.") ? [{ tool: "begin_goal", input: GOAL }, { tool: "give_task", input: { to: "Builder", title: "One", task: "Make it." } }][n] ?? "They are on it." : said.includes("Make it.") ? "It is in games/night, and the plan is README.md." : "All is well."; }, { openers }), p = await a.page(), goal = path.join(fs.realpathSync(a.home), "oohki/goals/1");
 	put(goal, { "games/night/index.html": page("Night"), "README.md": "of the goal" }); const { id } = await a.ask("say", { text: "Go." }); await a.ask("answer", { card: (await until(() => p.turns.get(id)?.steps.find((s) => s.card))).card!, yes: true }); await a.oohki.bots.quiet(); put(own(a.home, "builder"), { "README.md": "its own", "own.md": "x" });
-	assert.deepEqual((await a.ask("made", { goal: 1 })).made.map(short), [["Night", "games/night", "window"], ["README.md", "README.md", "program"]]); assert.deepEqual((await a.ask("made", { goal: 9 })).made, []);
-	const of = (await a.ask("made", { bot: "builder" })).made; assert.deepEqual(of.map((x) => `${x.title} ${x.goal ?? x.bot}`).sort(), ["Night 1", "README.md 1", "README.md builder", "own.md builder"]); assert.equal((await a.ask("made", {})).made.length, 2, "the chief leads it");
+	const its = await a.ask("made", { goal: 1 }); assert.deepEqual([its.made.map(short), its.papers.map(short)], [[["Night", "games/night", "window"]], [["README.md", "README.md", "program"]]]); assert.deepEqual((await a.ask("made", { goal: 9 })).made, []);
+	const all = async (what: object) => { const { made, papers } = await a.ask("made", what); return [...made, ...papers]; }, of = await all({ bot: "builder" }); assert.deepEqual(of.map((x) => `${x.title} ${x.goal ?? x.bot}`).sort(), ["Night 1", "README.md 1", "README.md builder", "own.md builder"]); assert.equal((await all({})).length, 2, "the chief leads it");
 	const wanted = [{ said: "games/night", goal: 1, path: "games/night", how: "window" }, { said: "README.md", goal: 1, path: "README.md", how: "program" }], later = await a.page(), turns = [...later.turns.values()]; assert.deepEqual(turns.find((t) => t.given)!.names, wanted, "what is made for the goal comes before its own"); assert.deepEqual(turns.find((t) => t.back)!.back![0]!.names, wanted);
 	const report = a.oohki.chat(40).posts.find((x) => x.kind === "report")!; assert.deepEqual("task" in report && report.task.names, wanted);
 	for (const f of of) assert.equal((await a.ask("open", f)).ok, true); assert.deepEqual(log.map(([how, f]) => `${how} ${path.relative(fs.realpathSync(a.home), f)}`).sort(), ["program oohki/bots/builder/files/README.md", "program oohki/bots/builder/files/own.md", "program oohki/goals/1/README.md", "window oohki/goals/1/games/night/index.html"]); assert.equal((await a.ask("open", { goal: 9, path: "README.md" })).ok, false); await a.close();
@@ -64,7 +73,7 @@ test("only what lies in the folder is opened, by its real path; programs, script
 
 test("without a window a page is shown where it is and not opened; where nothing can be opened nothing can be clicked", async () => {
 	const { log, openers: { folder } } = opened(), a = await connected(() => "It is in `p.html`.", { openers: { folder } }), file: PageFile = { path: "p.html" }; put(own(a.home), { "p.html": page("P"), "d.md": "x" });
-	assert.deepEqual((await a.ask("made", {})).made.map(short), [["P", "p.html", "folder"], ["d.md", "d.md", "folder"]]); await a.ask("open", file); assert.deepEqual(log, [["folder", path.join(own(a.home), "p.html")]]); await a.close();
+	const { made, papers } = await a.ask("made", {}); assert.deepEqual([...made, ...papers].map(short), [["P", "p.html", "folder"], ["d.md", "d.md", "folder"]]); await a.ask("open", file); assert.deepEqual(log, [["folder", path.join(own(a.home), "p.html")]]); await a.close();
 	const b = await connected(() => "It is in `p.html`.", { openers: {} }), p = await b.page(); put(own(b.home), { "p.html": page("P") }); assert.deepEqual((await b.ask("made", {})).made.map(short), [["P", "p.html", undefined]]); assert.equal((await b.ask("open", file)).ok, false); assert.equal((await ended(p, (await b.ask("say", { text: "?" })).id)).names, undefined); await b.close();
 });
 

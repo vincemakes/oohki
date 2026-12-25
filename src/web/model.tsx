@@ -3,6 +3,7 @@ import type { PageBot, PageModel, PageOffer } from "../app/api.ts";
 import { Icon } from "./icons.tsx";
 import { ask, RefusedError, type Known } from "./live.ts";
 import { plain } from "./plain.ts";
+import { Select } from "./select.tsx";
 import { t } from "./texts.ts";
 
 const m = t.model;
@@ -18,8 +19,12 @@ export const inWords = (now: PageModel, known: Known): string => [inShort(now, k
 /** `now`: what it runs on. `own`: whether it has that for itself; undefined where there is nobody whose model it could use. `whom`: for a Bot, for one on a card, or for all. */
 interface Runs { readonly known: Known; readonly now: PageModel | null; readonly own?: boolean | undefined; readonly whom: { readonly bot?: string; readonly card?: string; readonly name?: string } }
 
+/** What is chosen or typed stands at the end of its line. */
+const Line = ({ name, children }: { readonly name: string; readonly children: ReactNode }): ReactNode => <div className="set"><span className="what"><b>{name}</b></span>{children}</div>;
+const Typed = ({ name, children }: { readonly name: string; readonly children: ReactNode }): ReactNode => <label className="set"><span className="what"><b>{name}</b></span>{children}</label>;
+
 /** Where a model comes from, which one, and how hard it thinks. What is chosen holds at once. The key is held here only, until it is handed over or this closes. */
-function Choose({ known, now, own, whom }: Runs): ReactNode {
+export function Choose({ known, now, own, whom }: Runs): ReactNode {
 	const [source, setSource] = useState(now?.source ?? ""), [address, setAddress] = useState(now?.address), [key, setKey] = useState(""), [listed, setListed] = useState<readonly PageOffer[]>(), [wanted, setWanted] = useState<PageModel>(), [busy, setBusy] = useState(false), [wrong, setWrong] = useState(""), asked = useRef(0);
 	const from = known.sources.find((s) => s.id === source), at = from?.address === undefined ? {} : { address: address ?? from.address }, models = from?.models ?? listed;
 	// What was chosen is shown until it holds.
@@ -45,19 +50,18 @@ function Choose({ known, now, own, whom }: Runs): ReactNode {
 	};
 	return (
 		<div className="choose">
-			<label className="field">{m.where}<select value={source} onChange={(e) => anew(() => { setSource(e.target.value); setAddress(undefined); setKey(""); })}>{!source && <option value="" disabled>{m.choose}</option>}{known.sources.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></label>
-			{from && from.key !== "none" && <div className="key" onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void see(); } }}>
-				{from.address !== undefined && <label className="field">{m.address}<input value={address ?? from.address} placeholder="https://" spellCheck={false} autoCapitalize="off" onChange={(e) => anew(() => setAddress(e.target.value))} /></label>}
-				<label className="field">{from.key === "needed" ? m.key : m.keyOptional}<input type="password" value={key} placeholder={m.keyHint} autoComplete="off" onChange={(e) => anew(() => setKey(e.target.value))} /></label>
-				<p className="small">{known.keysLast ? m.keyLasts : m.keyDoesNotLast}</p>
-				{!models && <button type="button" className="btn acc" disabled={busy} onClick={() => void see()}>{busy ? m.looking : m.see}</button>}
-			</div>}
-			{models && <label className="field">{m.which}<select value={there?.model ?? ""} disabled={!!wanted} onChange={(e) => hold(models.find((x) => x.id === e.target.value)!, there?.effort)}>
-				{!there && <option value="" disabled>{models.length ? m.choose : m.none}</option>}{there && !offer && <option value={there.model}>{plain(there.model)}</option>}
-				{models.map((x) => <option key={x.id} value={x.id}>{x.id === USUAL && x.name && x.name !== USUAL ? m.asUsual(plain(x.name)) : nameOf(x)}</option>)}</select></label>}
-			{offer && efforts.length > 0 && <label className="field">{m.effort}<select value={there?.effort ?? ""} disabled={!!wanted} onChange={(e) => hold(offer, e.target.value)}>{["", ...efforts].map((x) => <option key={x} value={x}>{inEffort(x)}</option>)}</select></label>}
+			<div className="sets">
+				<Line name={m.where}><Select name={m.where} of={known.sources.map((s) => ({ id: s.id, says: s.label }))} now={source} none={m.choose} pick={(id) => anew(() => { setSource(id); setAddress(undefined); setKey(""); })} /></Line>
+				{from && from.key !== "none" && <div className="key" onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void see(); } }}>
+					{from.address !== undefined && <Typed name={m.address}><input value={address ?? from.address} placeholder="https://" spellCheck={false} autoCapitalize="off" onChange={(e) => anew(() => setAddress(e.target.value))} /></Typed>}
+					<Typed name={from.key === "needed" ? m.key : m.keyOptional}><input type="password" value={key} placeholder={m.keyHint} autoComplete="off" onChange={(e) => anew(() => setKey(e.target.value))} /></Typed>
+				</div>}
+				{models && <Line name={m.which}><Select name={m.which} of={[...there && !offer ? [{ id: there.model, says: plain(there.model) }] : [], ...models.map((x) => ({ id: x.id, says: x.id === USUAL && x.name && x.name !== USUAL ? m.asUsual(plain(x.name)) : nameOf(x) }))]} now={there?.model} none={models.length ? m.choose : m.none} off={!!wanted || !models.length} pick={(id) => hold(models.find((x) => x.id === id)!, there?.effort)} /></Line>}
+				{offer && efforts.length > 0 && <Line name={m.effort}><Select name={m.effort} of={["", ...efforts].map((x) => ({ id: x, says: inEffort(x) }))} now={there?.effort ?? ""} off={!!wanted} pick={(id) => hold(offer, id)} /></Line>}
+			</div>
+			{from && from.key !== "none" && !models && <button type="button" className="btn acc" disabled={busy} onClick={() => void see()}>{busy ? m.looking : m.see}</button>}
 			{wrong && <p className="wrong" role="alert">{wrong}</p>}
-			{from?.key === "none" && <p className="small">{m.claude}</p>}
+			{from && <p className="small">{from.key === "none" ? m.claude : known.keysLast ? m.keyLasts : m.keyDoesNotLast}</p>}
 			{own === false && <p className="small">{m.shares}</p>}
 			{own && whom.bot !== undefined && <button type="button" className="btn" onClick={() => { setWrong(""); void ask("share", { ...whom, bot: whom.bot! }).then(() => { if (known.model) { const { source: s, address: a } = known.model; anew(() => { setSource(s); setAddress(a); setKey(""); }); } }, (e: unknown) => setWrong(why(e))); }}>{m.share}</button>}
 		</div>

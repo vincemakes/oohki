@@ -250,7 +250,7 @@ export interface Requests {
 	"further": { readonly goal: number };
 	/** or show its folder. */
 	"showGoal": { readonly goal: number };
-	/** What was made for a goal, or by a Bot and for the goals it is in on: pages first, each the newest first. */
+	/** What was made for a goal, or by a Bot and for the goals it is in on. */
 	"made": To & { readonly goal?: number };
 	/** Open one of these, or show where it is. */
 	"open": To & { readonly goal?: number; readonly path: string };
@@ -299,8 +299,8 @@ export interface Answers {
 	"callOff": { readonly ok: boolean };
 	"further": { readonly ok: boolean };
 	"showGoal": { readonly ok: boolean };
-	/** `more`: so many are left out. */
-	"made": { readonly made: readonly PageMade[]; readonly more: number };
+	/** What the person would open, and the papers beside it, each the newest first. `more`: so many are left out. */
+	"made": { readonly made: readonly PageMade[]; readonly papers: readonly PageMade[]; readonly more: { readonly made: number; readonly papers: number } };
 	/** `wrong`: it is there, and its server did not start. */
 	"open": { readonly ok: boolean; readonly wrong?: string };
 }
