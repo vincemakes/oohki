@@ -9,6 +9,14 @@ import type { Duplex, Readable, Writable } from "node:stream";
 const PASSED_ON = /^(PATH|HOME|USER|LOGNAME|SHELL|LANG|LC_.*|TZ|TERM|TMPDIR|XDG_\w+|(https?|all|no)_proxy|NODE_EXTRA_CA_CERTS|CLAUDE_CONFIG_DIR|CODEX_HOME)$/i;
 export const passedOn = (env: NodeJS.ProcessEnv): Record<string, string> => Object.fromEntries(Object.entries(env).filter(([n, v]) => v !== undefined && PASSED_ON.test(n)) as [string, string][]);
 
+/** A temporary folder for one run of a program that works. The usual one is everybody's, and who tidies up there by name takes other
+ *  people's work along. It is right under /tmp because Claude Code, told of a long path, takes the one that all its sessions share. */
+export function temporary(): { readonly folder: string; readonly env: Readonly<Record<string, string>>; readonly gone: () => void } {
+	const folder = fs.mkdtempSync(path.join(fs.realpathSync("/tmp"), "oohki-"));
+	// Nobody waits for it: there may be a lot in it, and somebody who still ends may add to it.
+	return { folder, env: { TMPDIR: folder, CLAUDE_CODE_TMPDIR: folder }, gone: () => { fs.promises.rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 1_000 }).catch(() => {}); } };
+}
+
 function on(where: string, name: string): string | undefined {
 	return where.split(":").filter((d) => d.startsWith("/")).map((d) => path.join(d, name)).find((f) => { try { fs.accessSync(f, fs.constants.X_OK); return fs.statSync(f).isFile(); } catch { return false; } });
 }

@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Ask, Doing, End, Harness, Job, Run, Trouble, Used } from "./harness.ts";
-import { find, from, guarded, masked, passedOn, text, type Guarded } from "./process.ts";
+import { find, from, guarded, masked, passedOn, temporary, text, type Guarded } from "./process.ts";
 
 const MISSING: Trouble = { code: "missing", message: "Codex is not installed on this computer, or Oohki cannot find it." };
 const SIGNED_OUT: Trouble = { code: "signed_out", message: "Codex is not signed in. The person signs in themselves: open a terminal, type codex, and follow what it says." };
@@ -114,11 +114,13 @@ export function codex({ env = process.env, program }: { readonly env?: NodeJS.Pr
 				const found = await where();
 				if (stopping || cutting) { finish({ how: "stopped", says: "" }); return; }
 				if (!found) { finish({ how: "failed", says: "", problem: MISSING }); return; }
-				line = serve(found, env, { args: allowed(job, env["TMPDIR"]), cwd: job.folder, more: job.env, hear: heard });
+				const own = temporary();
+				line = serve(found, env, { args: allowed(job, own.folder), cwd: job.folder, more: { ...own.env, ...job.env }, hear: heard });
 				const { to } = line as { readonly to: Guarded };
 				if (to.pid !== undefined) say({ type: "process", id: to.pid });
 				talk(line).catch((e: unknown) => { refused = e instanceof Error ? e.message : String(e); to.close(); });
 				const { code, complained, why } = await to.over;
+				own.gone();
 				clearTimeout(closing);
 				finish(endOf(last, { says, stopping, refused, problem, code, complained, why }));
 			};
@@ -150,7 +152,7 @@ const toml = (values: Readonly<Record<string, string>>): string => `{${Object.en
 /** What it may do without asking, by whose ground it is on. Said for this run only, it goes before all settings, and none are
  *  written. That the folder is not trusted has to be said: otherwise it writes into the person's settings that it is, and what
  *  a repository brings for it runs. */
-function allowed({ folder, ground, shut, fixed, open, env }: Job, temporary: string | undefined): string[] {
+function allowed({ folder, ground, shut, fixed, open, env }: Job, temporary: string): string[] {
 	const files = {
 		":root": "read",
 		...(ground === "theirs" ? {} : { ":tmpdir": "write", [folder]: "write", ...Object.fromEntries(open.map((p) => [p, "write"])) }),
@@ -164,7 +166,7 @@ function allowed({ folder, ground, shut, fixed, open, env }: Job, temporary: str
 		`projects={${JSON.stringify(folder)}={trust_level="untrusted"}}`,
 		// Its own rules for what a command is told may leave some of it out.
 		// zsh puts what is written with << into /tmp, which is not open, unless it is told of another place.
-		`shell_environment_policy.set=${toml({ ...(temporary ? { TMPPREFIX: path.join(temporary, "zsh") } : {}), ...env })}`,
+		`shell_environment_policy.set=${toml({ TMPPREFIX: path.join(temporary, "zsh"), ...env })}`,
 	].flatMap((s) => ["-c", s]);
 }
 
