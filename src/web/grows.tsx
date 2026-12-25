@@ -38,8 +38,9 @@ export function Grows({ first, said = 0, parts, more, older, find, reach, now, c
 		else if (atEnd.current || said > was.said) toEnd();
 		before.current = { first, said, height: v.scrollHeight }; look();
 	}, parts);
-	// Also when the window or the box below changes its size. What scrolls because of that was not scrolled by the person.
-	useEffect(() => {
+	// Also when the window or the box below changes its size. What scrolls because of that was not scrolled by the person. It ends in
+	// the same moment as the conversation leaves the page: a little later, and it could still be told of a size, with nothing there.
+	useLayoutEffect(() => {
 		const v = view.current!, sized = new ResizeObserver(() => { size.current = sizeOf(v); if (atEnd.current) toEnd(); look(); });
 		sized.observe(v);
 		return () => sized.disconnect();
