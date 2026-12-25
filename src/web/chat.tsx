@@ -7,6 +7,7 @@ import { Icon } from "./icons.tsx";
 import { ask, older, reach } from "./live.ts";
 import { Named, withNames } from "./made.tsx";
 import { when } from "./mood.ts";
+import { Mine } from "./pictures.tsx";
 import { plain } from "./plain.ts";
 import { isAnswer, isLong, isTold, staysBefore, str } from "./said.ts";
 import { OneStep, Some, together, What } from "./steps.tsx";
@@ -51,7 +52,7 @@ const OneTurn = memo(function OneTurn({ turn, asks, found, bot, name, canReveal,
 				: turn.given ? <div id={`line-${line}`} className="told"><Given given={turn.given} found={found} /></div>
 				: turn.handed ? <div id={`line-${line}`}><HandedOver handed={turn.handed} found={found} /></div>
 				: turn.back ? <div id={`line-${line}`} className="told"><Back tasks={turn.back} go={go} found={found} /></div>
-				: turn.goes !== undefined ? <div id={`line-${line}`} className="sys">{t.goal[turn.byItself ?? "goes"](plain(turn.goes))}</div> : <div id={`line-${line}`} className={found ? "me found" : "me"}>{turn.said}</div>}
+				: turn.goes !== undefined ? <div id={`line-${line}`} className="sys">{t.goal[turn.byItself ?? "goes"](plain(turn.goes))}</div> : <Mine id={`line-${line}`} found={found} pictures={turn.pictures}>{turn.said}</Mine>}
 			{turn.chat && turn.news === undefined && <div className="sys mine">{t.team.here}</div>}
 			{state === "queued" && (turn.news === undefined || turn.given || turn.timed) && <div className="sys mine">{!turn.soon ? t.queued : asks ? t.afterCard : t.soon}<Do what={() => ask("drop", { line })}>{t.takeBack}</Do></div>}
 			{state === "queued" && turn.handed && <div className="sys">{t.queued}</div>}
@@ -59,7 +60,7 @@ const OneTurn = memo(function OneTurn({ turn, asks, found, bot, name, canReveal,
 				const before = steps.slice(cuts[i - 1] ?? 0, cut).filter(isHere);
 				return <Fragment key={`cut ${cut}`}>
 					{before.length > 0 && <div className="oo"><oohki-avatar size={26} state="idle" /><div className="stack">{shown(before)}</div></div>}
-					{meanwhile.filter((m) => m.steps === cut).map((m) => <Fragment key={m.line}><div id={`line-${m.line}`} className="me">{m.said}</div>{m.chat && <div className="sys mine">{t.team.here}</div>}</Fragment>)}
+					{meanwhile.filter((m) => m.steps === cut).map((m) => <Fragment key={m.line}><Mine id={`line-${m.line}`} pictures={m.pictures}>{m.said}</Mine>{m.chat && <div className="sys mine">{t.team.here}</div>}</Fragment>)}
 				</Fragment>;
 			})}
 			{(busy || here.length > 0 || reply || problem) && (
