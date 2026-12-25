@@ -1,5 +1,5 @@
 // What the person has connected, and how one more is connected.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { PageService } from "../app/api.ts";
 import { ask, RefusedError, type Known } from "./live.ts";
 import { plain } from "./plain.ts";
@@ -8,7 +8,7 @@ import { t } from "./texts.ts";
 const s = t.services;
 
 /** How it stands, in a few words. */
-export function stands({ state, problem, tools = [] }: PageService): string {
+function stands({ state, problem, tools = [] }: PageService): string {
 	if (state === "ready") { const free = tools.filter((x) => x.reads).length; return s.has(tools.length, free); }
 	return [s.states[state], problem && plain(problem)].filter(Boolean).join(" ");
 }
@@ -37,7 +37,7 @@ function Add({ known, busy, act, cancel, done }: { readonly known: Known; readon
 	return (
 		<form onSubmit={(e) => { e.preventDefault(); act(async () => { await ask("addService", { name, ...(by === "address" ? { address, key } : { command, secrets }) }); done(); }); }}>
 			<label className="field">{t.name}<input value={name} maxLength={30} placeholder={s.nameHint} {...field} onChange={(e) => setName(e.target.value)} /></label>
-			<fieldset disabled={busy}><legend>{s.where}</legend>{(["address", "command"] as const).map((x) => <label key={x} className="pick"><input type="radio" name="by" checked={x === by} onChange={() => setBy(x)} />{s.by[x]}</label>)}</fieldset>
+			<div className="field">{s.where}<div className="tabs" role="radiogroup" aria-label={s.where}>{(["address", "command"] as const).map((x) => <button key={x} type="button" role="radio" aria-checked={x === by} disabled={busy} onClick={() => setBy(x)}>{s.by[x]}</button>)}</div></div>
 			{by === "address" ? <>
 				<label className="field">{t.model.address}<input value={address} placeholder="https://" {...field} onChange={(e) => setAddress(e.target.value)} /></label>
 				<label className="field">{t.model.keyOptional}<input type="password" value={key} placeholder={s.keyHint} {...field} onChange={(e) => setKey(e.target.value)} /></label>
@@ -52,17 +52,17 @@ function Add({ known, busy, act, cancel, done }: { readonly known: Known; readon
 	);
 }
 
-export function Services({ known, close }: { readonly known: Known; readonly close: () => void }): ReactNode {
-	const dialog = useRef<HTMLDialogElement>(null), { services } = known, [adds, setAdds] = useState(!services.length), [busy, setBusy] = useState(false), [wrong, setWrong] = useState("");
-	useEffect(() => { dialog.current!.showModal(); void ask("checkServices", {}).catch(() => {}); }, []);
+export function Services({ known }: { readonly known: Known }): ReactNode {
+	const { services } = known, [adds, setAdds] = useState(false), [busy, setBusy] = useState(false), [wrong, setWrong] = useState("");
+	useEffect(() => { void ask("checkServices", {}).catch(() => {}); }, []);
 	const act = (what: () => Promise<unknown>): void => { setBusy(true); setWrong(""); void what().catch((e: unknown) => setWrong(e instanceof RefusedError ? plain(e.message) : t.gone)).finally(() => setBusy(false)); };
+	const more = <button type="button" className="btn" onClick={() => setAdds(true)}>{services.length ? s.another : s.connectOne}</button>;
 	return (
-		<dialog className="dlg ink services" ref={dialog} onClose={close} aria-label={s.title}>
-			<h2>{s.title}</h2><p>{s.why}</p>
-			{services.length > 0 && <ul>{services.map((x) => <One key={x.id} of={x} busy={busy} act={act} />)}</ul>}
-			{adds && <Add known={known} busy={busy} act={act} cancel={services.length ? () => setAdds(false) : close} done={() => setAdds(false)} />}
+		<section className="services"><p>{s.why}</p>
+			{services.length > 0 ? <ul className="sets">{services.map((x) => <One key={x.id} of={x} busy={busy} act={act} />)}</ul> : !adds && <div className="sets"><div className="set"><span className="what"><small>{s.none}</small></span>{more}</div></div>}
+			{adds && <div className="sets form"><Add known={known} busy={busy} act={act} cancel={() => setAdds(false)} done={() => setAdds(false)} /></div>}
 			{wrong && <p className="wrong" role="alert">{wrong}</p>}
-			{!adds && <footer><button type="button" className="btn" onClick={() => setAdds(true)}>{services.length ? s.another : s.connectOne}</button><button type="button" className="btn" onClick={close}>{t.settings.close}</button></footer>}
-		</dialog>
+			{!adds && services.length > 0 && more}
+		</section>
 	);
 }

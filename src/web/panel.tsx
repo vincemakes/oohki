@@ -25,11 +25,11 @@ const FEW = 12;
 /** And how many of the things that were made. */
 const MADE = 5;
 
-export function Panel({ known, bot, mood, over, tab, setTab, go, choose, hide }: { readonly known: Known; readonly bot: PageBot; readonly mood: Mood; readonly over: boolean; readonly tab: Tab; readonly setTab: (tab: Tab) => void; readonly go: Go; readonly choose: () => void; readonly hide: () => void }): ReactNode {
+export function Panel({ known, bot, mood, over, tab, setTab, go, choose }: { readonly known: Known; readonly bot: PageBot; readonly mood: Mood; readonly over: boolean; readonly tab: Tab; readonly setTab: (tab: Tab) => void; readonly go: Go; readonly choose: () => void }): ReactNode {
 	const chief = bot.id === known.bots[0]!.id, asking = bot.turns.filter((x) => x.state === "waiting"), stuck = bot.works.filter((w) => w.asks.length);
 	return (
 		<aside className={`panel ${over ? "over" : ""}`} aria-label={t.about(bot.name)}>
-			<div className="band"><button className="tool" aria-label={t.hidePanel} title={t.hidePanel} onClick={hide}><Icon name="close" /></button></div>
+			<div className="band" />
 			<div className="who">
 				<div className="tile"><Figure mood={mood} size={86} /></div>
 				<h2>{bot.name}</h2>{chief ? <p>{t.chiefDoes}</p> : <Job of={bot} />}
@@ -37,7 +37,7 @@ export function Panel({ known, bot, mood, over, tab, setTab, go, choose, hide }:
 			</div>
 			<div className="tabs" role="tablist">
 				{TABS.map((k) => <button key={k} role="tab" aria-selected={k === tab} aria-label={t.tabs[k]} title={t.tabs[k]} onClick={() => setTab(k)}>
-					{k === "work" ? <Icon name="list" /> : k === "access" ? <Icon name="shield" /> : <oohki-avatar size={22} />}
+					{k === "work" ? <Icon name="activity" /> : k === "access" ? <Icon name="shield" /> : <oohki-avatar size={22} />}
 					{k === "access" && asking.length + stuck.length > 0 && <em>{asking.length + stuck.length}</em>}
 				</button>)}
 			</div>

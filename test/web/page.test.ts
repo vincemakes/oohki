@@ -7,15 +7,15 @@ import path from "node:path";
 import { KeysUntilExit } from "../../src/app/keys.ts";
 import { newHome, until } from "../bot/scripted.ts";
 import { app, lastIsResult, lastSaid, service } from "../app/page.ts";
-import { assets, browser, KEY, set, talksSlowly } from "./browser.ts";
+import { choose, assets, browser, KEY, set, talksSlowly } from "./browser.ts";
 
 test("from nothing to an answer: the line waits, a wrong key is refused, the right one lets it go on", async () => {
 	const { page, a, s, say, end } = await set((m) => `I heard: ${lastSaid(m)}`, { connect: false });
 	assert.ok(!page.url().includes(a.oohki.token), "the token is out of the address"); await say("Good morning"); await page.getByText("Your line is kept").waitFor();
-	await page.locator(".card").getByRole("button", { name: "Choose a model" }).click(); const dialog = page.getByRole("dialog"); assert.equal(await dialog.getByLabel("Provider").inputValue(), "", "none is chosen for the person");
-	await dialog.getByLabel("Provider").selectOption("Another service that speaks OpenAI's API"); await dialog.getByLabel("Address").fill(s.at); const key = dialog.getByLabel("Key, if it wants one"); assert.equal(await key.getAttribute("type"), "password");
+	await page.locator(".card").getByRole("button", { name: "Choose a model" }).click(); const dialog = page.getByRole("dialog"); assert.equal(await dialog.getByRole("combobox", { name: "Provider" }).innerText(), "Choose\u2026", "none is chosen for the person");
+	await choose(dialog, "Provider", "Another service that speaks OpenAI's API"); await dialog.getByLabel("Address").fill(s.at); const key = dialog.getByLabel("Key, if it wants one"); assert.equal(await key.getAttribute("type"), "password");
 	await key.fill("sk-wrong-00000"); await key.press("Enter"); await dialog.getByText("This key was refused.").waitFor(); await key.fill(KEY); await key.press("Enter");
-	await dialog.getByLabel("Model").selectOption("small"); await page.getByText("I heard: Good morning").waitFor(); await until(async () => await key.inputValue() === ""); await dialog.getByRole("button", { name: "Done" }).click(); assert.equal(await dialog.count(), 0);
+	await choose(dialog, "Model", "small"); await page.getByText("I heard: Good morning").waitFor(); await until(async () => await key.inputValue() === ""); await dialog.getByRole("button", { name: "Done" }).click(); assert.equal(await dialog.count(), 0);
 	assert.ok(!(await page.content()).includes(KEY) && !(await page.evaluate(() => JSON.stringify({ ...localStorage }))).includes(KEY)); await end();
 });
 
@@ -138,7 +138,7 @@ test("while it works the conversation shows only that it does; what it is at sta
 	]), { page, a, end } = await set(() => "", { connect: false, app: { person } }), at = await slow.listen(), thread = page.locator(".thread"), panel = page.getByRole("complementary", { name: "About Oohki" }), beside = panel.locator(".stat"), pill = page.locator(".pill .stat"); await a.ask("connect", { source: "other", address: at, model: "small" } as never); await page.setViewportSize({ width: 1300, height: 800 });
 	const box = page.getByRole("textbox", { name: "Message Oohki" }); await box.fill("Compare my two offers."); await box.press("Enter"); await beside.getByText("Thinking").waitFor(); assert.equal((await thread.innerText()).trim().split("\n").at(-1), "Compare my two offers."); await thread.getByRole("img", { name: "Working" }).waitFor(); slow.next();
 	await beside.getByText("Wants to look into ~/Offers").waitFor(); await panel.getByText("Will read ~/Offers/mill.txt").waitFor(); assert.doesNotMatch(await thread.innerText(), /Reading|mill|both/, "it does not say that it reads what it may not yet"); await page.getByRole("button", { name: "Yes", exact: true }).click();
-	await beside.getByText("I'll read both offers first", { exact: true }).waitFor(); assert.doesNotMatch(await thread.innerText(), /both|north/); await panel.getByText("Read ~/Offers/mill.txt").waitFor(); assert.equal(await pill.innerText(), "Working"); await panel.getByRole("button", { name: "Close", exact: true }).click(); await pill.getByText("I'll read both offers first", { exact: true }).waitFor();
+	await beside.getByText("I'll read both offers first", { exact: true }).waitFor(); assert.doesNotMatch(await thread.innerText(), /both|north/); await panel.getByText("Read ~/Offers/mill.txt").waitFor(); assert.equal(await pill.innerText(), "Working"); await page.getByRole("button", { name: "Details" }).click(); await pill.getByText("I'll read both offers first", { exact: true }).waitFor();
 	await page.setViewportSize({ width: 400, height: 800 }); await until(() => page.locator(".pill b").evaluate((name) => name.scrollWidth <= name.clientWidth)); // It is whole, as soon as the lists beside it have made room.
 	await page.locator(".pill").getByText(/^I'll read both/).waitFor(); await page.setViewportSize({ width: 1300, height: 800 }); await page.getByRole("button", { name: "Details" }).click(); slow.next();
 	await beside.getByText("Reading none.txt").waitFor(); slow.next(); await thread.getByText(/^The mill is cheaper/).waitFor(); await thread.getByText("Compare my two offers.").nth(1).waitFor(); slow.next(); await thread.getByText("Good luck with it.").waitFor(); await beside.getByText("Ready").waitFor();
@@ -159,15 +159,23 @@ test("what is written has the whole line once it is long, and what one can do go
 	await box.fill("line\n".repeat(40)); assert.ok((await at())[0].height <= 220); await box.fill("Good morning"); assert.ok((await at())[2].height < 56); await end();
 });
 
-test("with only the figures shown, the button that brings the names back is above the conversation, beside the window's own", async () => {
-	const { page, end } = await set(() => "ok"), at = async (what: ReturnType<typeof page.locator>) => (await what.boundingBox())!; await page.setViewportSize({ width: 1300, height: 800 });
-	await page.getByRole("button", { name: "Show only the figures" }).click(); const names = page.getByRole("button", { name: "Show the names too" }), [b, m] = [await at(names), await at(page.locator("main"))]; assert.ok(b.x >= m.x && b.x < m.x + 20 && b.y < 30, `${b.x - m.x}, ${b.y}`); await names.click(); await names.waitFor({ state: "detached" }); await end();
+test("the list goes away whole; its button stays where it is, and gets a dot when there is something new", async () => {
+	const { page, a, end } = await set(() => "ok"); await page.setViewportSize({ width: 1300, height: 800 }); const { id } = await a.ask("hire", { name: "Ledger", does: "", colour: "green" }), list = page.getByRole("complementary", { name: "Bots" }), hide = page.getByRole("button", { name: "Hide the list" }), show = page.getByRole("button", { name: /^Show the list/ });
+	const at = await hide.boundingBox(); await hide.click(); await list.waitFor({ state: "detached" }); assert.deepEqual(await show.boundingBox(), at); assert.equal((await page.locator("main").boundingBox())!.x, 0); assert.equal(await show.locator(".dot").count(), 0);
+	await a.ask("say", { bot: id, text: "Good morning" }); await page.getByRole("button", { name: "Show the list: something is new" }).waitFor(); assert.ok(await show.locator(".dot.green").isVisible());
+	await page.reload(); await show.locator(".dot").waitFor(); assert.equal(await list.count(), 0, "it stays away"); await show.click(); await list.getByRole("button", { name: /^Ledger/ }).click(); await hide.click(); await page.getByRole("textbox", { name: "Message Ledger" }).waitFor(); assert.equal(await show.locator(".dot").count(), 0); await end();
 });
 
-test("with only the figures shown, the chief has a star and a dot for what is new, each in a place of its own", async () => {
-	const { page, a, end } = await set(() => "ok"); await page.setViewportSize({ width: 1300, height: 800 }); const { id } = await a.ask("hire", { name: "Ledger", does: "", colour: "green" }); await page.getByRole("button", { name: /^Ledger/ }).first().click(); await page.getByRole("textbox", { name: "Message Ledger" }).waitFor();
-	await page.getByRole("button", { name: "Show only the figures" }).click(); assert.ok(id); await a.ask("say", { text: "Good morning" }); const chief = page.locator(".slim .chief"); await chief.locator(".dot").waitFor();
+test("the chief has a star and a dot for what is new, each in a place of its own", async () => {
+	const { page, a, end } = await set(() => "ok"); await page.setViewportSize({ width: 1300, height: 800 }); await a.ask("hire", { name: "Ledger", does: "", colour: "green" }); await page.getByRole("button", { name: /^Ledger/ }).first().click(); await page.getByRole("textbox", { name: "Message Ledger" }).waitFor();
+	await a.ask("say", { text: "Good morning" }); const chief = page.locator(".side .chief"); await chief.locator(".dot").waitFor();
 	const [star, dot, all] = await chief.evaluate((e) => [e.querySelector(".icon")!, e.querySelector(".dot")!, e].map((x) => x.getBoundingClientRect().toJSON() as DOMRect) as [DOMRect, DOMRect, DOMRect]); assert.ok(star.right <= dot.left || dot.right <= star.left || star.bottom <= dot.top || dot.bottom <= star.top, JSON.stringify({ star, dot })); assert.ok(star.left >= all.left && dot.right <= all.right, JSON.stringify({ star, dot, all })); await end();
+});
+
+test("a list to choose from works with the keys, and only it closes with Escape", async () => {
+	const { page, a, end } = await set(() => "ok"); await page.getByRole("button", { name: "Settings" }).click(); const it = page.getByRole("dialog", { name: "Settings" }), which = it.getByRole("combobox", { name: "Model" }), focused = () => page.evaluate(() => document.activeElement!.getAttribute("role") === "option" && document.activeElement!.textContent); await it.getByRole("button", { name: "Models" }).click();
+	await which.focus(); await page.keyboard.press("ArrowDown"); await it.getByRole("option", { name: "small", selected: true }).waitFor(); await until(async () => await focused() === "small"); await page.keyboard.press("Escape"); await it.getByRole("option").first().waitFor({ state: "detached" }); assert.ok(await it.isVisible()); assert.ok(await which.evaluate((e) => e === document.activeElement));
+	await page.keyboard.press("ArrowDown"); await until(async () => await focused() === "small"); await page.keyboard.press("l"); assert.equal(await focused(), "large"); await page.keyboard.press("Home"); assert.equal(await focused(), "small"); await page.keyboard.press("End"); await page.keyboard.press("Enter"); await until(() => a.oohki.model?.model === "large"); await which.getByText("large").waitFor(); await page.keyboard.press("Escape"); await it.waitFor({ state: "detached" }); await end();
 });
 
 test("many steps that went well are one line; one that did not is never hidden in it", async () => {
@@ -188,7 +196,7 @@ test("one yes to any site ends the cards for sites, and only those; it is seen w
 	const calls = [{ tool: "read_page", input: { url: "http://ferry.example/a", why: "x" } }, { tool: "read_page", input: { url: "http://train.example/b", why: "x" } }, { tool: "schedule", input: { title: "Look", task: "Look.", time: "09:00" } }]; let n = 0;
 	const { page, a, say, end } = await set(() => calls[n++] ?? "There.", { shut: true, app: { hosts: { "ferry.example": "127.0.0.1:9", "train.example": "127.0.0.1:9" } } }), card = page.locator(".card"), any = page.getByRole("button", { name: "Yes, to any site" }); await page.setViewportSize({ width: 1300, height: 800 }); await say("Go on.");
 	await card.getByText(/for all your Bots, until you change it in Settings/).waitFor(); await any.click(); await card.getByText("Oohki wants to do this on a schedule").waitFor(); assert.equal(await any.count(), 0); await page.getByRole("tab", { name: "What it may do" }).click(); await page.getByText("Any public website", { exact: true }).waitFor(); await card.getByRole("button", { name: "Yes", exact: true }).click(); await page.locator(".thread").getByText("There.").waitFor();
-	await page.getByRole("button", { name: "Settings" }).click(); const it = page.getByRole("switch", { name: "Any website without asking" }); assert.equal(await it.getAttribute("aria-checked"), "true"); await it.click(); await until(() => !a.oohki.web); await page.getByRole("button", { name: "Done" }).click(); await page.getByText("Any public site.").waitFor({ state: "detached" }); await end();
+	await page.getByRole("button", { name: "Settings" }).click(); const it = page.getByRole("switch", { name: "Any website without asking" }); assert.equal(await it.getAttribute("aria-checked"), "true"); await it.click(); await until(() => !a.oohki.web); await page.getByRole("button", { name: "Back to Oohki" }).click(); await page.getByText("Any public site.").waitFor({ state: "detached" }); await end();
 });
 
 test("whoever scrolls up a little while it writes stays there, and is not thrown to the end by what others bring; what they say themselves is in view", async () => {

@@ -115,7 +115,7 @@ export function ToTeam({ known }: { readonly known: OfTeam }): ReactNode {
 	const fits = (text: string): typeof goals => { const who = asked(text); return goals.filter((x) => x.state === "open" && who.some((b) => x.team.includes(b.id))); };
 	const goalOf = (text: string): number | undefined => { const some = fits(text); return picked === undefined ? some.length === 1 ? some[0]!.id : undefined : some.find((x) => x.id === picked)?.id; };
 	return (
-		<Composer id={place} known={known} label={known.teams.length > 1 ? t.placeholder(nameOf(known)) : g.placeholder}
+		<Composer id={place} known={known} label={known.teams.length > 1 ? t.placeholder(nameOf(known)) : g.placeholder} colours={known.bots.map((b) => b.colour)}
 			send={async (text) => { const goal = goalOf(text); await ask("post", { team: team.id, text, ...(goal === undefined ? {} : { goal }) }); pick(undefined); }}
 			hint={(text) => { const who = asked(text); return who.length ? g.goes(who.map((b) => plain(b.name))) : g.toChief(plain(bots[0]!.name)); }}
 			above={(text, put) => {

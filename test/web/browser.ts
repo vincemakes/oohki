@@ -2,7 +2,7 @@
 import http from "node:http";
 import { after, before } from "node:test";
 import assert from "node:assert/strict";
-import { chromium, type Browser, type Page } from "playwright-core";
+import { chromium, type Browser, type Locator, type Page } from "playwright-core";
 import { buildPage } from "../../scripts/build.ts";
 import { newHome, until } from "../bot/scripted.ts";
 import { app, service, type App } from "../app/page.ts";
@@ -18,6 +18,9 @@ after(async () => { await Promise.all([...left].map((close) => close())); await 
 async function painted(page: Page): Promise<void> {
 	await page.waitForFunction(() => performance.getEntriesByName("first-contentful-paint").length > 0);
 }
+
+/** Chooses from a list that the page draws itself. */
+export async function choose(of: Locator, name: string, what: string): Promise<void> { await of.getByRole("combobox", { name }).click(); await of.getByRole("option", { name: what, exact: true }).click(); }
 
 type Answer = Parameters<typeof service>[1];
 /** `shut`: the person wants to be asked for each website. */
