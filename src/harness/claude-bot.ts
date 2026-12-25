@@ -9,7 +9,7 @@ import type { Adapter, Message, ToolResult } from "@vincemakes/kiso-core";
 import { brought, NOT_THERE, siteOf, textIn, type BotTool, type Place, type Problem, type Program, type Word } from "../bot/index.ts";
 import { claudeCode, endOf, MISSING, tidy, troubleIn } from "./claude.ts";
 import type { Trouble } from "./harness.ts";
-import { find, guarded, passedOn, temporary, text, type Guarded } from "./process.ts";
+import { find, guarded, nodeOn, passedOn, temporary, text, type Guarded } from "./process.ts";
 
 type Input = Readonly<Record<string, unknown>>;
 type Stream = Parameters<Adapter["stream"]>[0];
@@ -135,6 +135,7 @@ class Talk implements Adapter, Program {
 	readonly #hosts = new Set<string>();
 	/** What leaves the sandbox does so without a card until this line is answered: they said yes to all of it. */
 	#loose = false;
+	#node: readonly string[] = [];
 	#settings = "";
 	#last: Record<string, any> | undefined;
 	/** One for each time that it came to an end: with a word that it had not read, it goes on by itself. */
@@ -296,8 +297,8 @@ class Talk implements Adapter, Program {
 		});
 	}
 	#held(): string {
-		const { own, shared, shut, opened } = this.#with.place, together = shared(), node = path.dirname(path.dirname(fs.realpathSync(process.execPath)));
-		return JSON.stringify({ autoMemoryEnabled: false, permissions: { additionalDirectories: together }, sandbox: { enabled: true, failIfUnavailable: true, filesystem: { denyRead: [...["/Users", "/home", "/Volumes"].filter((d) => fs.existsSync(d)), ...shut], allowRead: [own, ...together, ...opened(), node], allowWrite: together } } });
+		const { own, shared, shut, opened } = this.#with.place, together = shared();
+		return JSON.stringify({ autoMemoryEnabled: false, permissions: { additionalDirectories: together }, sandbox: { enabled: true, failIfUnavailable: true, filesystem: { denyRead: [...["/Users", "/home", "/Volumes"].filter((d) => fs.existsSync(d)), ...shut], allowRead: [own, ...together, ...opened(), ...this.#node], allowWrite: together } } });
 	}
 
 	/** Starts it with what it has not heard yet. */
@@ -332,7 +333,7 @@ class Talk implements Adapter, Program {
 		// In a file, for everybody on this computer sees how a program was started.
 		const told = fs.mkdtempSync(path.join(os.tmpdir(), "oohki-")), role = path.join(told, "role.md"), own = temporary();
 		fs.writeFileSync(role, `${prompt}\n\n${TOLD}`, { mode: 0o600 });
-		this.#settings = this.#held(); this.#lost = false;
+		this.#node = nodeOn(found.path); this.#settings = this.#held(); this.#lost = false;
 		const to = this.#to = guarded(found.program, [
 			"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--replay-user-messages", "--permission-prompt-tool", "stdio",
 			"--permission-mode", "acceptEdits", "--setting-sources", "", "--settings", this.#settings, "--disallowedTools", NOT_HERE.join(","),

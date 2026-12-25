@@ -20,6 +20,12 @@ test("it runs as it is: its own tools and sign-in, the role in a file, none of t
 	const offered = b.stand.all("offered")[0].map((t: { name: string }) => t.name); assert.deepEqual(offered.sort(), ["forget", "open_folder", "recall", "remember", "schedule"]); assert.ok(!after("--disallowedTools").includes("WebFetch")); await b.close();
 });
 
+test("its commands have the person's node and npm, wherever those are, and not the one that Oohki itself runs on; what npm fetches goes with the run", async () => {
+	const b = brain(), own = path.join(b.stand.home, ".node/bin"); fs.mkdirSync(own, { recursive: true }); fs.writeFileSync(path.join(own, "node"), "", { mode: 0o755 }); fs.symlinkSync(path.join(own, "node"), path.join(b.stand.home, "bin/node")); await b.say("hi");
+	const { args, env } = b.stand.calls()[0]!, may = JSON.parse(args[args.indexOf("--settings") + 1]!).sandbox.filesystem.allowRead as string[]; assert.deepEqual(may.filter((p) => /node/.test(p)), [own, path.join(b.stand.home, ".node/lib")]); assert.ok(!may.some((p) => process.execPath.startsWith(p)));
+	assert.equal(env["NPM_CONFIG_CACHE"], path.join(env["TMPDIR"]!, `claude-${process.getuid!()}`, "npm")); await b.close();
+});
+
 test("no key of Oohki's environment goes along", async () => {
 	process.env["ANTHROPIC_API_KEY"] = "sk-ant-not-to-be-passed"; try { const b = brain(); await b.say("hi"); assert.equal(b.stand.calls()[0]!.env["ANTHROPIC_API_KEY"], undefined); await b.close(); } finally { delete process.env["ANTHROPIC_API_KEY"]; }
 });
