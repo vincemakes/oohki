@@ -4,7 +4,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { LONGEST, MOST_DOLLARS, MOST_GB, type Answers, type Colour, type LiveEvent, type PageTurn, type Requests } from "./api.ts";
+import { LONGEST, MOST_CORES, MOST_DOLLARS, MOST_GB, type Answers, type Colour, type LiveEvent, type PageTurn, type Requests } from "./api.ts";
 import { ServiceError } from "./link.ts";
 import { ModelError } from "./models.ts";
 import { NotABotError, type For, type Oohki } from "./oohki.ts";
@@ -40,7 +40,7 @@ const number = (v: unknown): number => { if (typeof v !== "number" || !Number.is
 const sure = (v: unknown): boolean => { if (typeof v !== "boolean") throw new Refused(400, "bad_request", "yes or no expected"); return v; };
 /** Null: no limit. Nothing at all is not a limit but a switch, and there is none. */
 const amount = (most: number) => (v: unknown): number | null => { if (v !== null && !(typeof v === "number" && v > 0 && v <= most)) throw new Refused(400, "bad_request", "an amount expected"); return v; };
-const dollars = amount(MOST_DOLLARS), gigabytes = amount(MOST_GB);
+const dollars = amount(MOST_DOLLARS), gigabytes = amount(MOST_GB), cores = amount(MOST_CORES);
 
 type Handlers = { readonly [K in keyof Requests]: (body: { readonly [F in keyof Requests[K]]: unknown }) => Answers[K] | Promise<Answers[K]> };
 
@@ -95,7 +95,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			return { ok: true };
 		},
 		web: async ({ on }) => { const done = oohki.openWeb(sure(on)); for (const l of live) l.send({ type: "web", web: oohki.web }); await done; return { ok: true }; },
-		room: ({ memory, disk }) => { oohki.allow({ memory: gigabytes(memory), disk: gigabytes(disk) }); return { ok: true }; },
+		room: (given) => { oohki.allow({ memory: gigabytes(given.memory), disk: gigabytes(given.disk), cores: cores(given.cores) }); return { ok: true }; },
 		addService: ({ name, address, key, command, secrets }) => oohki.services.add({ name: text(name), address: maybe(address), key: maybe(key), command: maybe(command), secrets: maybe(secrets) }),
 		signIn: async ({ id }) => ({ ok: await oohki.services.signIn(text(id)) }),
 		turnService: async ({ id, on }) => ({ ok: await oohki.services.turn(text(id), sure(on)) }),

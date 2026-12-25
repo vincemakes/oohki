@@ -102,7 +102,7 @@ export class Oohki {
 		const { picks } = this.#settings;
 		if (typeof picks?.["card"] === "string") this.#settings.picks = { [CHIEF.id]: picks as unknown as Picks };
 		this.spending = new Spending(path.join(home, "spending.sqlite"), { limits: this.#settings.limits ?? LIMITS, now: rest.now });
-		this.room = new Room({ home, limits: this.#settings.room ?? roomFor(), busy: () => this.bots.busy || this.works.busy });
+		this.room = new Room({ home, limits: { ...roomFor(), ...this.#settings.room }, busy: () => this.bots.busy || this.works.busy });
 		this.room.watch(() => { if (!this.room.full) this.bots.goOn(); });
 		this.uploads = new Uploads({ ...github, home, reach: (bot, folder) => this.bots.reaches(bot, folder), open: (bot) => this.bots.repos(bot), agreed: (session, call) => this.bots.agreed(session, call), shut: (bot) => this.bots.placeOf(bot).shut });
 		this.#harnesses = harnesses;
