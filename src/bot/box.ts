@@ -39,12 +39,8 @@ const TEXTUTIL = String.raw`(regex #"^/private/var/folders/[^/]+/[^/]+/T/Tempora
  *  this person's builds: those stay shut, and then they take one of their own, which ends with the command. */
 const WORKS = String.raw`(allow file-read-data file-read-xattr file-write* (regex #"^/private/var/folders/[^/]+/[^/]+/T/(TemporaryItems/NSIRD_|TemporaryDirectory\.|swbuild\.tmp\.|ResultBundle_|actool-|ibtoold-|Untitled-[^/]+\.uicatalog|[0-9A-F]+-[0-9A-F]+-[0-9A-F]+-[0-9A-F]+-[0-9A-F]+)"))`;
 /** What Xcode and the simulators need besides. */
-const XCODE = String.raw`(allow pseudo-tty)
-(allow file-read-data file-write-data file-ioctl (literal "/dev/ptmx") (regex #"^/dev/ttys[0-9]+$"))
-${WORKS}
-(allow system-socket)
-(allow network-outbound (regex #"^/private/var/tmp/com\.apple\.launchd\.[^/]+/com\.apple\.testmanagerd\."))
-(allow mach-lookup (global-name-prefix "com.apple.CoreSimulator.") (global-name "com.apple.PowerManagement.control"))`;
+const XCODE = String.raw`${WORKS}
+(allow mach-lookup (global-name-prefix "com.apple.CoreSimulator."))`;
 /** The node Oohki runs on may lie in the person's home. */
 const NODE = path.dirname(path.dirname(fs.realpathSync(process.execPath)));
 
@@ -160,12 +156,21 @@ esac
 exec /usr/bin/mktemp -p "$TMPDIR" "$@"
 `;
 /** Xcode's programs hold what they start in a sandbox of their own, and within another one the system refuses that. The system's
- *  xcrun looks up where they are in a file that all programs share. */
+ *  xcrun looks up where they are in a file that all programs share. Tests in a simulator would wait for ever: see simulator.ts. */
 const HELD = `#!/bin/sh
 name=\${0##*/}
 [ "$name" = xcrun ] && case "$1" in -*) exec /usr/bin/xcrun "$@" ;; ?*) name=$1; shift ;; esac
 case "$name $1" in
-	"xcodebuild "*) set -- -IDEPackageSupportDisableManifestSandbox=1 -IDEPackageSupportDisablePluginExecutionSandbox=1 "$@" ;;
+	"xcodebuild "*)
+		was=
+		for a; do
+			case "$was $a" in
+				"-scheme "* | "-target "* | "-configuration "*) ;;
+				*" test" | *" test-without-building") echo "Tests do not run from a command. Build with xcodebuild build-for-testing, then call the tool xcode with tests." >&2; exit 64 ;;
+			esac
+			was=$a
+		done
+		set -- -IDEPackageSupportDisableManifestSandbox=1 -IDEPackageSupportDisablePluginExecutionSandbox=1 "$@" ;;
 	"swiftc "*) set -- -disable-sandbox "$@" ;;
 	"swift build" | "swift test" | "swift run" | "swift package") verb=$1; shift; set -- "$verb" --disable-sandbox "$@" ;;
 esac
@@ -183,7 +188,7 @@ function xcode(scratch: string, base: Readonly<Record<string, string>>): { reado
 }
 /** Apple's git and python as they are. The ones in /usr/bin look them up in a file that all programs share. */
 let developer: string | undefined;
-const developerFolder = (): string => developer ??= canBox ? spawnSync("/usr/bin/xcode-select", ["-p"], { encoding: "utf8" }).stdout.trim() : "";
+export const developerFolder = (): string => developer ??= canBox ? spawnSync("/usr/bin/xcode-select", ["-p"], { encoding: "utf8" }).stdout.trim() : "";
 /** Apple's small package of tools for the terminal has neither simulators nor xcodebuild. */
 export const hasXcode = (): boolean => fs.existsSync(path.join(developerFolder(), "usr/bin/simctl"));
 

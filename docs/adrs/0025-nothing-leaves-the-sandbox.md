@@ -30,13 +30,16 @@ Of the 100 commands that had asked to leave the sandbox in the first two days, t
    inside like the others. This holds for Bots and for work that is handed over. Codex asks before it leaves its sandbox:
    it is refused, and is told beforehand that it can ask for the internet or a folder alone.
 2. **Xcode has a box of Oohki's**, with the tool `xcode`: a shell command, held by the same rules as the commands of the
-   other Bots (0004), with openings for what Xcode, Swift packages and simulators need. Claude Code's own sandbox cannot
-   be opened for them: tests in a simulator need a terminal, and it has no setting for one.
+   other Bots (0004), with openings for what Xcode, Swift packages and simulators need. Claude Code's own sandbox has one
+   set of rules for all commands, and these openings are for Xcode's programs alone.
 3. **It is not asked for**, because it can do no more than what is not asked for otherwise: it writes in the Bot's folder,
    the goal's and one more that is a home for Xcode's things; it reads what is open to the Bot; it has no internet, no
    keychain, and does not reach other programs.
-4. **Only a Bot on a program is offered it, and only where there is an Xcode.** It costs about 200 tokens of a request.
-5. **The person's node and npm are open to read**, wherever they are. Oohki, started from the Dock, runs on a node inside
+4. **Tests in a simulator are run by Oohki**, with one fixed command and in no box. A Bot builds them in the box, and names
+   to the same tool the file that came of it, the simulator and the tests. Nothing else of the command is the Bot's: not a
+   setting, not an environment, and the home it runs with is empty.
+5. **Only a Bot on a program is offered it, and only where there is an Xcode.** It costs about 280 tokens of a request.
+6. **The person's node and npm are open to read**, wherever they are. Oohki, started from the Dock, runs on a node inside
    its own app, and had opened that one.
 
 This takes the place of point 3 of 0023.
@@ -50,6 +53,12 @@ This takes the place of point 3 of 0023.
   they use there are open, and no others.
 - One of them, `ibtoold`, is shared by all builds of a person and keeps the rights of whoever started it. Started from a
   sandbox it broke the builds outside. Its pipes are shut here, and then Xcode starts one for this build alone.
+- Tests go through another such service, `DTServiceHub`. There is one for each person, whoever asks first starts it, and
+  it can start programs. Open to the box, one from outside could start a Bot's programs outside, and one from the box
+  would serve the person's own Xcode with the rights of the box. Two helpers that run as root would have had to be opened
+  as well, and with both a test still did not begin. So the box refuses `xcodebuild test` at once and says what to do
+  instead.
+- Xcode's look at the whole simulator after a failed or stopped test is off. It took longer than the tests.
 
 ## Consequences
 
@@ -58,7 +67,8 @@ This takes the place of point 3 of 0023.
   a service outside. What of this is needed gets a way of its own, made for it.
 - Pages and games are tried with `try_page` (0021), as before. A browser that a command starts by itself does not come up,
   neither Chrome nor the one of Playwright: Claude Code's sandbox has no setting for what they need.
-- A program in a simulator is started by the system and not by the command, so it is not in the box. What a Bot
+- A program in a simulator is started by the system and not by the command, so it is not in the box. That is so for tests
+  as it is for the app itself. What the command for them adds is what Xcode does with a file that a Bot has made. What a Bot
   has written could, as an app in a simulator, read files of the person's. This box is there against mistakes. It does not
   hold somebody who means to get out.
 - The simulators are the person's, all of them. A command can end or delete one that is not the Bot's.

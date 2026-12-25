@@ -6,6 +6,7 @@ import { defineTool, type Tool, type ToolContext, type ToolResult } from "@vince
 import { diskPath, editFileTool, readFileTool, writeFileTool, type WorkspaceToolsOptions } from "@vincemakes/kiso-tools-node";
 import { canBox, hasXcode, runBoxed, type Ran } from "./box.ts";
 import { KeptList } from "./files.ts";
+import { runTests, SIMULATOR, TEST, type Tests } from "./simulator.ts";
 import type { BotTool } from "./tools.ts";
 import { CUT_OFF } from "./turns.ts";
 
@@ -13,6 +14,7 @@ const yes = (content: string): ToolResult => ({ content, isError: false });
 const no = (content: string): ToolResult => ({ content, isError: true, errorKind: "precondition" });
 export const within = (dir: string, p: string): boolean => p === dir || p.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
 
+const isFile = (full: string): boolean => { try { return fs.statSync(full).isFile(); } catch { return false; } };
 const isFolder = (full: string): boolean => { try { return fs.statSync(full).isDirectory(); } catch { return false; } };
 
 /** A folder that a Bot has together with others, and what the person calls it. */
@@ -175,14 +177,31 @@ export function handTools(reach: Reach, scratch: string, agreed: (session: strin
 		},
 	});
 
-	const xcode = defineTool<{ command: string; seconds?: number }>({
+	const xcode = defineTool<{ command?: string; tests?: Tests; seconds?: number }>({
 		name: "xcode",
-		description: "Run a shell command that needs Xcode, Swift packages or an iPhone simulator, which your Bash cannot use. It reads and writes where your Bash does, without the internet and without signing. $HOME is one of your own and stays, $TMPDIR goes when the command ends: put what you want to read later into your folder.",
+		description: "Run a shell command that needs Xcode, Swift packages or an iPhone simulator, which your Bash cannot use. It reads and writes where your Bash does, without the internet and without signing. $HOME is one of your own and stays, $TMPDIR goes when the command ends: put what you want to read later into your folder. Or run an app's tests in a simulator: these take tests in place of a command.",
 		parameters: {
-			type: "object", required: ["command"], additionalProperties: false,
-			properties: { command: string("For /bin/sh on macOS."), seconds: { type: "integer", minimum: 1, maximum: 3600, description: "How long it may take. 600 if left out." } },
+			type: "object", additionalProperties: false,
+			properties: {
+				command: string("For /bin/sh on macOS."),
+				tests: {
+					type: "object", required: ["file", "simulator"], additionalProperties: false, description: "Tests that a command has built with xcodebuild build-for-testing.",
+					properties: { file: string("The .xctestrun it made in Build/Products."), simulator: string("Its id."), only: { type: "array", items: { type: "string" }, description: "Target, Target/Class or Target/Class/test. All if left out." } },
+				},
+				seconds: { type: "integer", minimum: 1, maximum: 3600, description: "How long it may take. 600 if left out." },
+			},
 		},
-		execute: async ({ command, seconds = 600 }, ctx) => told(await runBoxed(command, { own: reach.mine(), look: reach.look(), change: [], shut: reach.shut, network: false, xcode: true, person: reach.person, scratch, seconds, signal: ctx.signal }), seconds),
+		execute: async ({ command, tests, seconds = 600 }, ctx) => {
+			if ((command === undefined) === (tests === undefined)) return no("Give a command or tests, one of the two.");
+			if (command !== undefined) return told(await runBoxed(command, { own: reach.mine(), look: reach.look(), change: [], shut: reach.shut, network: false, xcode: true, person: reach.person, scratch, seconds, signal: ctx.signal }), seconds);
+			const { file, simulator, only } = tests!, full = reach.full(file);
+			if (!reach.root(file)) return no(`${file} is not in a folder of yours.`);
+			if (!full.endsWith(".xctestrun") || !isFile(full)) return no(`${file} is not an .xctestrun file. xcodebuild build-for-testing makes one in Build/Products of its -derivedDataPath.`);
+			if (!SIMULATOR.test(simulator)) return no("simulator is the id of one, as xcrun simctl list devices shows it.");
+			const odd = only?.find((t) => !TEST.test(t));
+			if (odd !== undefined) return no(`${odd} names no test. Target, Target/Class or Target/Class/test does.`);
+			return told(await runTests({ file: full, simulator, ...(only ? { only } : {}) }, { scratch, seconds, signal: ctx.signal }), seconds);
+		},
 	});
 
 	return [
