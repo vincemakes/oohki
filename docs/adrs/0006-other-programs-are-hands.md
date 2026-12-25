@@ -47,8 +47,7 @@ hours, longer than a conversation stands still and longer than Oohki may be runn
   run. By itself Claude Code gives the commands of all its sessions one folder, `/tmp/claude-<uid>`, open to its sandbox, and
   keeps there what its sessions work on. A Bot that tidied up in it by name took the files of other sessions along. Codex
   opens the temporary folder of all the person's programs. The path has to be short: with a long one Claude Code was seen
-  (2.1.358) to go back to the common folder without a word. A command with a yes to leave the sandbox still reaches
-  everything the person does.
+  (2.1.358) to go back to the common folder without a word. No command leaves the sandbox (0025).
 - Codex is given a sandbox of its own making for each ground, for one run and without touching the person's settings. It is
   also told not to trust the folder: otherwise it writes into those settings that it does, and runs what a repository
   brings for it. So with Codex a repository's own settings do not count; what its AGENTS.md says is pointed out to it.

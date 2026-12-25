@@ -108,7 +108,7 @@ export function codex({ env = process.env, program }: { readonly env?: NodeJS.Pr
 				thread = text((await call(thread ? "thread/resume" : "thread/start", { ...(thread ? { threadId: thread } : {}), cwd: job.folder }))["thread"]?.id);
 				if (stopping || cutting) { to.end(); return; }
 				say({ type: "session", id: thread });
-				await call("turn/start", { threadId: thread, input: [{ type: "text", text: `${job.task}${customs(job.folder)}`, text_elements: [] }] });
+				await call("turn/start", { threadId: thread, input: [{ type: "text", text: `${job.task}${customs(job.folder)}${STAYS}`, text_elements: [] }] });
 			};
 			const begin = async (): Promise<void> => {
 				const found = await where();
@@ -170,6 +170,8 @@ function allowed({ folder, ground, shut, fixed, open, env }: Job, temporary: str
 	].flatMap((s) => ["-c", s]);
 }
 
+/** Refused, it only hears that somebody said no. */
+const STAYS = "\n\n(From Oohki: no command runs outside your sandbox. One that needs the internet or another folder can ask for just that.)";
 /** In a folder it does not trust, it does not look at this by itself. */
 const customs = (folder: string): string => fs.existsSync(path.join(folder, "AGENTS.md")) ? "\n\n(From Oohki: AGENTS.md in this folder says how they work here. Read it first.)" : "";
 
@@ -206,7 +208,9 @@ function questionOf(id: string, method: string, p: Message, changes: readonly Me
 		case "item/commandExecution/requestApproval": {
 			const more = p["additionalPermissions"], host = p["networkApprovalContext"]?.host;
 			if (host) return { ask: { id, kind: "reach", what: text(host) }, reply: decision };
-			return { ask: { id, kind: "run", what: bare(text(p["command"] ?? p["reason"])), ...(more ? {} : { loose: true }), ...(more?.network?.enabled ? { net: true } : {}), ...(more?.fileSystem ? { input: JSON.stringify(more.fileSystem, null, 2) } : {}) }, reply: decision };
+			// Without a word of what more it needs, it would run outside its sandbox.
+			if (!more) return { reply: decision };
+			return { ask: { id, kind: "run", what: bare(text(p["command"] ?? p["reason"])), ...(more.network?.enabled ? { net: true } : {}), ...(more.fileSystem ? { input: JSON.stringify(more.fileSystem, null, 2) } : {}) }, reply: decision };
 		}
 		case "item/fileChange/requestApproval": {
 			const before = side(changes, "-", folder), after = side(changes, "+", folder);

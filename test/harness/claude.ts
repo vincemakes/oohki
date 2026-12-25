@@ -1,5 +1,6 @@
 // Stands in for Claude Code: speaks as version 2.1.303 was seen to speak, and does what its task says, step by step. A step is
-// {write, content} | {run, loose?} | {net} | {tool} | {wait: file} | {ends: code} | {hang: true}; {says} is its last word.
+// {write, content} | {run, loose?, ruled?} | {net} | {tool} | {wait: file} | {ends: code} | {hang: true}; {says} is its last word.
+// `loose`: it wants to run it outside its sandbox, and does so inside when its settings say that nothing leaves it; `ruled`: a rule says ask.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -42,7 +43,7 @@ for (const s of steps) {
 		const to = path.resolve(s["write"]), input = { file_path: to, content: s["content"] ?? "x" }; use("Write", input);
 		if (free && to.startsWith(process.cwd() + path.sep) || await may("Write", input)) { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.appendFileSync(to, String(input.content)); }
 	}
-	if (s["run"]) { const input = { command: s["run"], ...(s["loose"] ? { dangerouslyDisableSandbox: true } : {}) }; use("Bash", input); if (s["loose"] || !free) { if (await may("Bash", input)) fs.appendFileSync(at("ran"), `${s["run"]}\n`); } else fs.appendFileSync(at("ran"), `${s["run"]}\n`); }
+	if (s["run"]) { const input = { command: s["run"], ...(s["loose"] ? { dangerouslyDisableSandbox: true } : {}) }; const leaves = s["loose"] && JSON.parse(has("--settings")!).sandbox?.allowUnsandboxedCommands !== false; use("Bash", input); if (!(leaves || s["ruled"] || !free) || await may("Bash", input)) fs.appendFileSync(at(leaves ? "outside" : "ran"), `${s["run"]}\n`); }
 	if (s["net"]) fs.appendFileSync(at("net"), `${await may("SandboxNetworkAccess", { host: s["net"] })}\n`);
 	if (s["tool"]) fs.appendFileSync(at("tool"), `${await may(s["tool"], { questions: [] })}\n`);
 	if (s["wait"]) while (!fs.existsSync(s["wait"])) if (await Promise.race([stop, new Promise((r) => setTimeout(r, 15))]) === "stop") end({ subtype: "error_during_execution", is_error: true, terminal_reason: "aborted_streaming" }, 1);

@@ -47,19 +47,18 @@ test("the Bot can be spoken to meanwhile, more than one runs, not more than thre
 });
 
 test("what the program asks waits for the person, who is told what; yes and no go back to it", async () => {
-	const d = desk({ yes: true }), repo = repository(path.join(d.person, "shop")); d.open(repo); await d.say(give({ folder: repo }, { net: "registry.npmjs.org" }, { run: "docker ps", loose: true }));
+	const d = desk({ yes: true }), repo = repository(path.join(d.person, "shop")); d.open(repo); await d.say(give({ folder: repo }, { net: "registry.npmjs.org" }, { run: "docker ps", ruled: true }));
 	const first = await until(() => d.works.of("nest")[0]?.asks[0]); assert.deepEqual([first.kind, first.what], ["reach", "registry.npmjs.org"]); const line = d.works.get(1)!.line!; assert.deepEqual([d.works.awaits(line), d.works.asks(line)], [true, true]); assert.equal(d.works.answer("other", 1, first.id, true), false, "another Bot's"); assert.equal(d.works.answer("nest", 1, first.id, true), true); assert.equal(d.works.answer("nest", 1, first.id, false), false, "a yes counts once");
 	const second = await until(() => d.works.of("nest")[0]?.asks.find((a) => a.kind === "run")); d.works.answer("nest", 1, second.id, false); assert.equal(d.works.asks(line), false, "it goes on"); await ended(d); assert.equal(d.stand.text("net"), "true\n"); assert.equal(d.stand.text("ran"), ""); await d.close();
 });
 
-test("a yes to leave the sandbox holds until the work ends, for what waits already too; for this once it does not, and no site is opened by it", async () => {
-	const loose = (run: string) => ({ run, loose: true }), d = desk({ yes: true }), repo = repository(path.join(d.person, "shop")); d.open(repo); await d.say(give({ folder: repo }, loose("one"), loose("two"), loose("three"), { net: "one.example" }, loose("four"))); const next = async (what: string) => (await until(() => d.works.of("nest")[0]?.asks.find((a) => a.what === what))).id;
-	assert.equal(d.works.answer("nest", 1, await next("one"), true, true), true); assert.equal(d.works.answer("nest", 1, await next("two"), true), true); assert.equal(d.works.answer("nest", 1, await next("one.example"), true), true); await ended(d); assert.equal(d.stand.text("ran").trim().split("\n").map((x) => x.replaceAll('"', "")).join(), "one,two,three,four");
-	await d.say(give({ folder: repo }, loose("five"))); d.works.answer("nest", 2, await until(() => d.works.of("nest")[0]?.asks[0]?.id), false); await ended(d, 2); assert.doesNotMatch(d.stand.text("ran"), /five/, "another work asks anew"); await d.close();
+test("no command of a program leaves its sandbox: it runs inside, and nobody is asked", async () => {
+	const d = desk({ yes: true }), repo = repository(path.join(d.person, "shop")); d.open(repo); await d.say(give({ folder: repo }, { run: "one", loose: true }, { run: "two", ruled: true }, { run: "three", loose: true })); const ask = await until(() => d.works.of("nest")[0]?.asks[0]);
+	assert.equal(ask.what, "two"); d.works.answer("nest", 1, ask.id, true); await ended(d); assert.equal(d.stand.text("outside"), ""); assert.equal(d.stand.text("ran").trim().split("\n").map((x) => x.replaceAll('"', "")).join(), "one,two,three"); await d.close();
 });
 
 test("the whole web opened by the person: a program does not ask for a site either, only for the rest; and what waits for one goes on", async () => {
-	let open = false; const d = desk({ yes: true, web: () => open }), repo = repository(path.join(d.person, "shop")); d.open(repo); await d.say(give({ folder: repo }, { net: "one.example" }, { net: "two.example" }, { run: "docker ps", loose: true }));
+	let open = false; const d = desk({ yes: true, web: () => open }), repo = repository(path.join(d.person, "shop")); d.open(repo); await d.say(give({ folder: repo }, { net: "one.example" }, { net: "two.example" }, { run: "docker ps", ruled: true }));
 	await until(() => d.works.of("nest")[0]?.asks[0]?.kind === "reach"); open = true; d.works.webOpened(); const next = await until(() => d.works.of("nest")[0]?.asks[0]); assert.equal(next.kind, "run"); assert.equal(d.stand.text("net"), "true\ntrue\n"); d.works.answer("nest", 1, next.id, false); await ended(d); await d.close();
 });
 

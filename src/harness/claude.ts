@@ -111,11 +111,14 @@ export function tidy(folder: string): void {
 /** Its rules read some characters of a path as a pattern. */
 const rule = (tool: string, p: string): string[] => { const plain = p.replace(/[*?[\]\\!]/g, "\\$&"); return [`${tool}(/${plain})`, `${tool}(/${plain}/**)`]; };
 
+/** Its sandbox for commands, or no commands. It may not run one outside, whatever it is told and whoever says yes. */
+export const HELD = { enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false };
+
 /** What it may do without asking, by whose ground it is on. Its own sandbox for commands is off unless it is told otherwise.
  *  Where settings come from matters: rules in them can allow what we would have it ask for, and hooks in them run at once. */
 function allowed({ ground, shut, fixed }: Job): string[] {
 	const settings = {
-		sandbox: { enabled: true, failIfUnavailable: true, ...(ground === "theirs" ? { autoAllowBashIfSandboxed: false } : {}), filesystem: { denyWrite: fixed } },
+		sandbox: { ...HELD, ...(ground === "theirs" ? { autoAllowBashIfSandboxed: false } : {}), filesystem: { denyWrite: fixed } },
 		permissions: { deny: [...shut.flatMap((p) => rule("Read", p)), ...fixed.flatMap((p) => rule("Edit", p))] },
 	};
 	const mode = { copy: ["acceptEdits"], own: ["acceptEdits", "--setting-sources", "user"], theirs: ["manual", "--setting-sources", ""] } satisfies Record<Ground, string[]>;
@@ -138,7 +141,7 @@ function doing(tool: string, input: Readonly<Record<string, unknown>>, folder: s
 function askOf(id: string, tool: string, input: Readonly<Record<string, unknown>>, folder: string): Ask {
 	const file = from(folder, text(input["file_path"] ?? input["notebook_path"]));
 	switch (tool) {
-		case "Bash": return { id, kind: "run", what: text(input["command"]), ...(input["dangerouslyDisableSandbox"] === true ? { loose: true } : {}) };
+		case "Bash": return { id, kind: "run", what: text(input["command"]) };
 		case "Write": return { id, kind: "change", what: file, after: text(input["content"]) };
 		case "Edit": return { id, kind: "change", what: file, before: text(input["old_string"]), after: text(input["new_string"]) };
 		case "NotebookEdit": return { id, kind: "change", what: file, after: text(input["new_source"]) };

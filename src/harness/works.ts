@@ -74,7 +74,7 @@ export interface WorksOptions {
 type Input = { to?: string; title?: string; task?: string; folder?: string; continues?: number };
 interface Plan { readonly harness: Harness; readonly ground: Ground; readonly folder: string; readonly top?: string; readonly head?: string; readonly before?: Work }
 /** `over`: who waits for its end need not any more. */
-interface Live { run?: Run; over?: () => void; doing: Doing; asks: Ask[]; /** They said yes to all that leaves the sandbox until it ends. */ loose?: boolean }
+interface Live { run?: Run; over?: () => void; doing: Doing; asks: Ask[] }
 
 const yes = (content: string): ToolResult => ({ content, isError: false });
 const no = (content: string): ToolResult => ({ content, isError: true, errorKind: "precondition" });
@@ -145,14 +145,12 @@ export class Works {
 	halt(line: number): void { for (const w of this.#all.values()) if (w.line === line) this.stop(w.bot, w.id); }
 	watch(watcher: (work: Work) => void): () => void { this.#watchers.add(watcher); return () => { this.#watchers.delete(watcher); }; }
 
-	/** `once`: a yes to leave the sandbox is for this alone, and not until the work ends. False: it does not wait for this any more. */
-	answer(bot: string, id: number, ask: string, yes: boolean, once = false): boolean {
+	/** False: it does not wait for this any more. */
+	answer(bot: string, id: number, ask: string, yes: boolean): boolean {
 		const live = this.#all.get(id)?.bot === bot ? this.#live.get(id) : undefined, asked = live?.asks.find((a) => a.id === ask);
 		if (!live?.run || !asked) return false;
-		if (yes && !once && asked.loose) live.loose = true;
-		const now = live.asks.filter((a) => a === asked || live.loose && a.loose);
-		live.asks = live.asks.filter((a) => !now.includes(a));
-		for (const a of now) live.run.answer(a.id, yes);
+		live.asks = live.asks.filter((a) => a !== asked);
+		live.run.answer(ask, yes);
 		this.#changed(id);
 		return true;
 	}
@@ -297,7 +295,7 @@ export class Works {
 					case "session": if (heard.id !== this.#all.get(id)!.session) this.#more(id, { session: heard.id }); return;
 					case "process": this.#more(id, { group: heard.id }); return;
 					case "doing": live.doing = heard.doing; break;
-					case "asks": if (this.#isOpen(heard.ask) || live.loose && heard.ask.loose) { live.run!.answer(heard.ask.id, true); return; } live.asks = [...live.asks, heard.ask]; break;
+					case "asks": if (this.#isOpen(heard.ask)) { live.run!.answer(heard.ask.id, true); return; } live.asks = [...live.asks, heard.ask]; break;
 					case "settled": live.asks = live.asks.filter((a) => a.id !== heard.id); break;
 					case "end": live.asks = []; ended(heard.end); return;
 				}

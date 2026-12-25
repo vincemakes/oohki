@@ -1,7 +1,7 @@
 // Work that was handed to another program: before the yes, while it runs, and when it has ended.
 import { useEffect, useState, type ReactNode } from "react";
 import type { Answers, PageBot, PageRunning, PageStep, PageWork } from "../app/api.ts";
-import { AnySite, Do, Leaves, Said, SEEN } from "./chat.tsx";
+import { AnySite, Do, Said, SEEN } from "./chat.tsx";
 import { ask } from "./live.ts";
 import { lasted } from "./mood.ts";
 import { plain } from "./plain.ts";
@@ -43,16 +43,16 @@ export function UnderWay({ bot, work }: { readonly bot: PageBot; readonly work: 
 				<header><b>{plain(title)}<small className={asks.length ? "" : "busy"}>{by} · {work.halted ? w.stopping : asks.length ? w.waits : w.doing[doing.kind](plain(doing.what))}</small></b>{!work.halted && <Do what={() => ask("halt", { bot: bot.id, work: id })}>{t.stop}</Do>}</header>
 			</div>
 			{asks.map((a) => {
-				const what = plain(a.what), answer = (yes: boolean, once = false) => () => ask("allow", { bot: bot.id, work: id, ask: a.id, yes, once });
+				const what = plain(a.what), answer = (yes: boolean) => () => ask("allow", { bot: bot.id, work: id, ask: a.id, yes });
 				return (
 					<div key={a.id} className="card">
-						<header><b>{a.kind === "run" ? w.run(by) : a.kind === "change" ? w.change(by, what) : a.kind === "reach" ? w.reach(by, what) : w.other(by, what)}<small>{[w.forWork(plain(title)), a.loose ? `${w.loose} ${t.asks.untilDoneWhy}` : a.net ? w.net : a.kind === "reach" ? w.reachWhy : ""].filter(Boolean).join(" ")}</small></b><em className="ask">{t.needsYou}</em></header>
+						<header><b>{a.kind === "run" ? w.run(by) : a.kind === "change" ? w.change(by, what) : a.kind === "reach" ? w.reach(by, what) : w.other(by, what)}<small>{[w.forWork(plain(title)), a.net ? w.net : a.kind === "reach" ? w.reachWhy : ""].filter(Boolean).join(" ")}</small></b><em className="ask">{t.needsYou}</em></header>
 						<div className="body">
 							{a.kind === "run" && <Long text={a.what} />}
 							{a.before !== undefined && <pre><del>{plain(a.before)}</del></pre>}{a.after !== undefined && <Long text={a.after} />}
 							{a.input !== undefined && <Long text={a.input} />}
 						</div>
-						<footer>{a.loose ? <Leaves yes={(once) => answer(true, once)()} /> : <Do acc what={answer(true)}>{t.yes}</Do>}{a.kind === "reach" && <AnySite />}<Do what={answer(false)}>{t.no}</Do></footer>
+						<footer><Do acc what={answer(true)}>{t.yes}</Do>{a.kind === "reach" && <AnySite />}<Do what={answer(false)}>{t.no}</Do></footer>
 					</div>
 				);
 			})}
