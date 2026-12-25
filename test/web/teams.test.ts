@@ -1,6 +1,8 @@
 // Several teams in a real browser: one makes a second, gives it Bots, talks to each in its place, and sees who waits in one that is folded.
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { newHome, until } from "../bot/scripted.ts";
 import { lastIsResult, lastSaid } from "../app/page.ts";
 import { set } from "./browser.ts";
@@ -37,4 +39,15 @@ test("beside a Bot and a team is a small button with what can be done: a Bot is 
 	await more("Ledger", "Delete"); await form.getByRole("button", { name: "Delete" }).click(); await until(async () => await row("Home", "Ledger").count() === 0); assert.equal(await form.count(), 0); await a.ask("say", { bot: "errands", text: "LOOK" }); await team("Home").getByText("Needs you").first().waitFor(); await row("Home", "Errands").click(); await box("Errands").waitFor();
 	await more("Home", "Delete"); await form.getByText("Nest and Errands go with it").waitFor(); await form.getByRole("button", { name: "Delete" }).click(); await form.getByText("Somebody there is at work").waitFor(); assert.equal(a.oohki.teams.length, 2); await form.getByRole("button", { name: "Cancel" }).click(); await page.locator(".thread").getByRole("button", { name: "No", exact: true }).click(); await a.oohki.bots.quiet();
 	await more("Home", "Delete"); await form.getByRole("button", { name: "Delete" }).click(); await box("Oohki").waitFor(); assert.equal(await list.getByRole("region").count(), 0, "with one team all looks as before"); assert.equal(await list.getByRole("button", { name: /^All teams/ }).count(), 0); assert.deepEqual(a.oohki.faces().map((f) => f.name), ["Oohki", "Builder"]); await end();
+});
+
+test("what one team hands over is a row that leads to the other, and there a card with all of it; when it was the chief's own idea one is asked first", async () => {
+	const plan = (text: string, ...calls: object[]): string => `${text} do: ${JSON.stringify(calls)}`, goal = { tool: "begin_goal", input: { title: "Games", what: "Small games.", done_when: ["There is a page"], team: [{ name: "Cook", does: "cooks" }] } }, hands = { tool: "give_task", input: { to: "Oohki", title: "A shelf", task: "Twelve were looked at.\n\n- None was paid for.", goal: 1, files: ["looked.md"] } };
+	const x = await set((m) => { const said = lastSaid(m), n = m.slice(m.findLastIndex((y) => y.role === "user")).filter((y) => y.role === "tool").length; return (JSON.parse(/do: (\[.*\])$/m.exec(said)?.[1] ?? "[]") as { tool: string; input: object }[])[n] ?? "It is with them now."; }), { page, a, end } = x, thread = page.locator(".thread"), box = (name: string) => page.getByRole("textbox", { name: `Message ${name}` }), say = async (text: string) => { await box("Nest").fill(text); await box("Nest").press("Enter"); };
+	await a.ask("team", { name: "Home", chief: "Nest", colour: "green" }); await page.getByRole("complementary", { name: "Bots" }).getByRole("button", { name: /^Nest/ }).click(); await say(plan("Go.", goal)); await thread.getByRole("button", { name: "Yes", exact: true }).click(); await until(() => a.oohki.bots.teamOn(1)); await a.oohki.bots.quiet(); fs.writeFileSync(path.join(a.oohki.bots.teamOf("nest")!.folder(1), "looked.md"), "x");
+	await say(plan("Think.", hands).replaceAll("Oohki", "\\u004fohki")); const card = thread.locator(".card.over"); await card.getByText("Nest wants to hand this over to Oohki").waitFor(); for (const part of ["A shelf", "None was paid for.", "looked.md", "The goal \u201cGames\u201d goes along"]) await card.getByText(part).waitFor(); await page.getByRole("complementary", { name: "Bots" }).getByText("Wants to hand over to Oohki: A shelf").first().waitFor();
+	await card.getByRole("button", { name: "No", exact: true }).click(); await until(async () => await card.count() === 0); await a.oohki.bots.quiet(); assert.equal(a.oohki.bots.teamOn(1)!.chief, "nest"); assert.equal(await page.locator(".goals").getByText("Games").count(), 1);
+	await say(plan("Give it to Oohki.", hands)); const row = thread.getByRole("button", { name: /Handed over to Oohki/ }); await row.waitFor(); await until(async () => await page.locator(".goals").count() === 0); assert.equal(await card.count(), 0); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+	await row.click(); await box("Oohki").waitFor(); await card.getByText("Nest handed this over").waitFor(); assert.equal(await card.getByRole("button", { name: /Yes|No/ }).count(), 0); await card.getByText("looked.md").waitFor(); assert.equal(await thread.getByText("not from the person").count(), 0); await page.locator(".goals").getByText("Games").waitFor();
+	await page.setViewportSize({ width: 400, height: 700 }); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await end();
 });

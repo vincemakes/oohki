@@ -49,7 +49,7 @@ const en = {
 		login: "Open when you log in", loginMore: "It waits in the Dock and opens no window by itself.", loginAsks: "Your Mac has this switched off. Allow Oohki in System Settings, General, Login Items.", loginRefused: "Your Mac did not take it. You can add Oohki yourself in System Settings, General, Login Items." },
 	you: "You", on: "On it:", sayHi: "Say what you need",
 	/** What it waits for, in a few words. */
-	wants: { open_folder: (p) => `Wants to look into ${p}`, write_file: (p) => `Wants to write ${p}`, edit_file: (p) => `Wants to change ${p}`, run: () => "Wants to run a command", read_page: (p) => `Wants to read ${p}`, hand_over: (p) => `Wants to hand over \u201c${p}\u201d`, begin_goal: (p) => `Wants to begin \u201c${p}\u201d`, upload: (p) => `Wants to upload to ${p}`, use_service: (p) => `Wants to use ${p}`, keep_skill: (p) => `Wants to keep how to do ${p}`, hire_bot: (p) => `Suggests a new bot: ${p}`, schedule: (p) => `Wants to put \u201c${p}\u201d on its schedule`, reach: (p) => `Wants to reach ${p}`, use_tool: (p) => `Wants to use \u201c${p}\u201d`, remember: () => "Wants to keep something", forget: () => "Wants to forget something" } as Readonly<Record<string, (place: string) => string>>,
+	wants: { open_folder: (p) => `Wants to look into ${p}`, write_file: (p) => `Wants to write ${p}`, edit_file: (p) => `Wants to change ${p}`, run: () => "Wants to run a command", read_page: (p) => `Wants to read ${p}`, hand_over: (p) => `Wants to hand over \u201c${p}\u201d`, give_task: (p) => `Wants to hand over to ${p}`, begin_goal: (p) => `Wants to begin \u201c${p}\u201d`, upload: (p) => `Wants to upload to ${p}`, use_service: (p) => `Wants to use ${p}`, keep_skill: (p) => `Wants to keep how to do ${p}`, hire_bot: (p) => `Suggests a new bot: ${p}`, schedule: (p) => `Wants to put \u201c${p}\u201d on its schedule`, reach: (p) => `Wants to reach ${p}`, use_tool: (p) => `Wants to use \u201c${p}\u201d`, remember: () => "Wants to keep something", forget: () => "Wants to forget something" } as Readonly<Record<string, (place: string) => string>>,
 	wantsElse: () => "Wants your yes",
 	newBot: "New bot", newBotMore: "It has its own conversation, its own memory and its own folder. Of the others it sees only what they give it to do.",
 	name: "Name", nickname: "Nickname", nicknameHint: "If you want to call it something else", job: "Its job", jobHint: "In a word: Writer, Tester, Bookkeeper", does: "What is it there for?", doesHint: "Say it in your own words", isFor: "What it is there for, and how it should be", colour: "Colour", cancel: "Cancel", create: "Create",
@@ -137,7 +137,7 @@ const en = {
 	/** Where the person and all their Bots talk. */
 	teams: {
 		all: "All teams", of: (chief: string) => `${chief}\u2019s team`, count: (n: number) => `${n} teams`, waits: (n: number) => n === 1 ? "1 needs you" : `${n} need you`, busy: (n: number) => `${n} at work`,
-		make: "New team", makeMore: "A chief with its own Bots, team chat, goals and memory. No team sees anything of another.", change: "Name of this team",
+		make: "New team", makeMore: "A chief with its own Bots, team chat, goals and memory. No team sees anything of another, but its chief can hand work over to theirs.", change: "Name of this team",
 		name: "What the team is for", nameHint: "Games, Home, Studies", chief: "Its chief is called", chiefs: ["Nest", "Atlas", "Juno", "Pip", "Miko", "Sol"], colour: "Its chief\u2019s colour", newBot: (team: string) => `New bot for ${team}`,
 	},
 	team: {
@@ -161,6 +161,11 @@ const en = {
 		states: { open: "Under way", done: "Reached", missed: "Ended, not reached", stopped: "You stopped it" } as Readonly<Record<PageGoal["state"], string>>,
 		more: (used: number, most: number) => `What it is about \u00b7 ${used} of ${most} tasks used`, moreUntil: (used: number, at: string) => `What it is about \u00b7 ${used === 1 ? "one task" : `${used} tasks`} so far \u00b7 until ${at}`, notMet: "Not met:",
 		from: (name: string, goal: string | undefined) => `From ${name}${goal ? ` \u00b7 for \u201c${goal}\u201d` : ""}`, all: "The whole task", says: (name: string) => `What ${name} says`, goes: (title: string) => `You let \u201c${title}\u201d go on.`, instead: (by: string, name: string) => `${by} gave this to ${name} instead.`, alone: (title: string) => `\u201c${title}\u201d goes on by itself.`, over: (title: string) => `The time for \u201c${title}\u201d is over.`,
+	},
+	/** Work that goes over to another team. */
+	over: {
+		asks: (name: string, to: string) => `${name} wants to hand this over to ${to}`, means: (name: string, to: string) => `${to} goes on with it and talks with you about it. ${name} and its Bots stop.`,
+		goal: (title: string) => `The goal \u201c${title}\u201d goes along, with its folder and all you agreed to for it.`, goalCame: (title: string) => `The goal \u201c${title}\u201d came along, with its folder and all you agreed to for it.`, gone: (to: string) => `Handed over to ${to}`, came: (by: string) => `${by} handed this over`,
 	},
 	/** What a Bot does at a set time. */
 	times: {

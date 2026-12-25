@@ -1,7 +1,7 @@
 import { Fragment, memo, useState, type ReactNode } from "react";
 import Markdown, { RuleType } from "markdown-to-jsx/react";
 import type { PageBot, PageGoal, PageNamed, PageStep, PageTurn, Problem } from "../app/api.ts";
-import { Aim, Back, Given, GoalEnd, Goals } from "./goal.tsx";
+import { Aim, Back, Given, GoalEnd, Goals, HandedOver, HandsOver } from "./goal.tsx";
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
 import { ask, older, reach } from "./live.ts";
@@ -42,17 +42,19 @@ const OneTurn = memo(function OneTurn({ turn, asks, found, bot, name, canReveal,
 	const last = busy || reply ? undefined : steps.findLast((s) => s.before), isSaid = (s: PageStep): boolean => staysBefore(s) || s === last || isAnswer(turn, s), isHere = (s: PageStep): boolean => isTold(s) || isSaid(s);
 	/** What came of it, cut where the person has said something meanwhile. */
 	const meanwhile = turn.meanwhile ?? [], cuts = [...new Set(meanwhile.map((m) => m.steps))], from = cuts.at(-1) ?? 0, here = steps.slice(from).filter(isHere);
-	const one = (s: PageStep): ReactNode => <Told key={s.id} step={s} line={line} bot={bot} name={name} canReveal={canReveal} />;
+	const one = (s: PageStep): ReactNode => <Told key={s.id} step={s} line={line} bot={bot} name={name} canReveal={canReveal} go={go} />;
 	const shown = (some: readonly PageStep[]): ReactNode => together(some, isSaid).map((x) => <Fragment key={x[0]!.id}>{isSaid(x[0]!) && <Said names={turn.names}>{x[0]!.before!}</Said>}<Some steps={x.filter(isTold)} one={one} /></Fragment>);
 	return (
 		<>
 			{turn.timed ? <div id={`line-${line}`} className="sys"><Due timed={turn.timed} /></div>
 				: turn.work ? <div id={`line-${line}`}><Ended bot={bot} work={turn.work} canReveal={canReveal} /></div>
 				: turn.given ? <div id={`line-${line}`} className="told"><Given given={turn.given} found={found} /></div>
+				: turn.handed ? <div id={`line-${line}`}><HandedOver handed={turn.handed} found={found} /></div>
 				: turn.back ? <div id={`line-${line}`} className="told"><Back tasks={turn.back} go={go} found={found} /></div>
 				: turn.goes !== undefined ? <div id={`line-${line}`} className="sys">{t.goal[turn.byItself ?? "goes"](plain(turn.goes))}</div> : <div id={`line-${line}`} className={found ? "me found" : "me"}>{turn.said}</div>}
 			{turn.chat && turn.news === undefined && <div className="sys mine">{t.team.here}</div>}
 			{state === "queued" && (turn.news === undefined || turn.given || turn.timed) && <div className="sys mine">{!turn.soon ? t.queued : asks ? t.afterCard : t.soon}<Do what={() => ask("drop", { line })}>{t.takeBack}</Do></div>}
+			{state === "queued" && turn.handed && <div className="sys">{t.queued}</div>}
 			{cuts.map((cut, i) => {
 				const before = steps.slice(cuts[i - 1] ?? 0, cut).filter(isHere);
 				return <Fragment key={`cut ${cut}`}>
@@ -69,7 +71,7 @@ const OneTurn = memo(function OneTurn({ turn, asks, found, bot, name, canReveal,
 					{problem && <Trouble problem={problem} bot={bot} line={line} own={turn.news === undefined || !!turn.given || !!turn.timed} choose={choose} settings={settings} />}
 				</div></div>
 			)}
-			{state === "stopped" && <div className="sys">{turn.given?.instead === undefined ? t.stopped : t.goal.instead(plain(turn.given.by.name), plain(turn.given.instead))}</div>}
+			{state === "stopped" && <div className="sys">{turn.given?.moved !== undefined ? t.over.gone(plain(turn.given.moved)) : turn.given?.instead === undefined ? t.stopped : t.goal.instead(plain(turn.given.by.name), plain(turn.given.instead))}</div>}
 			{state === "limit" && <div className="sys">{t.limit}</div>}
 		</>
 	);
@@ -120,10 +122,11 @@ export function Trouble({ problem, bot, line, own, choose, settings }: { readonl
 /** Beside a yes for one site: for all of them, so that nobody is asked again and again. */
 export const AnySite = (): ReactNode => <Do what={() => ask("web", { on: true })}>{t.asks.anySite}</Do>;
 /** A step that belongs into the conversation. */
-export const Told = memo(function Told({ step, line, bot, name, canReveal }: { readonly step: PageStep; readonly canReveal: boolean; readonly line: number; readonly bot: string; readonly name: string }): ReactNode {
+export const Told = memo(function Told({ step, line, bot, name, canReveal, go }: { readonly go: Go; readonly step: PageStep; readonly canReveal: boolean; readonly line: number; readonly bot: string; readonly name: string }): ReactNode {
 	const { tool, input, card, memory } = step, inMemory = tool === "remember" || tool === "forget";
 	if (card && step.sets) return <Timed step={step} card={card} bot={bot} name={name} />;
 	if (card && step.plan) return <Aim plan={step.plan} card={card} bot={bot} name={name} />;
+	if (step.hands) return <HandsOver hands={step.hands} card={card} bot={bot} name={name} go={go} />;
 	if (step.ended) return <GoalEnd end={step.ended} canReveal={canReveal} />;
 	if (card && tool === "hand_over") return <HandOver step={step} line={line} bot={bot} name={name} />;
 	if (card) {

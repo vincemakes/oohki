@@ -3,8 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { until } from "../bot/scripted.ts";
-import { talker } from "../harness/stand.ts";
+import { newHome, until } from "../bot/scripted.ts";
+import { talker, todo } from "../harness/stand.ts";
 import { app, chatOf, connected, ended, lastSaid, type Page } from "./page.ts";
 
 type Said = { role: string; content: unknown }[];
@@ -32,7 +32,7 @@ test("two chiefs are never called the same, and what does not fit makes nothing"
 
 test("a team can be given another name or none; chiefs stay, and after a restart all is as it was, the oldest first", async () => {
 	const a = await app(), p = await a.page(); for (const [name, chief] of [["Home", "Nest"], ["Studies", "Atlas"]] as const) await a.ask("team", { name, chief, colour: "coral" }); await a.ask("hire", { ...BUILDER, team: "atlas" });
-	await a.ask("nameTeam", { team: "oohki", name: "  Games\n and more " }); await until(() => p.events.some((e) => e.type === "team" && e.team.id === "oohki" && e.team.name === "Games and more")); await a.ask("nameTeam", { team: "nest", name: "" });
+	await a.ask("nameTeam", { team: "oohki", name: "  Games\n and more " }); await until(() => p.events.some((e) => e.type === "team" && e.team.id === "oohki" && e.team.name === "Games and more")); assert.match(a.oohki.bots.teamOf("nest")!.told("nest"), /Their chiefs: Oohki \(Games and more\); Atlas \(Studies\)\./); await a.ask("nameTeam", { team: "nest", name: "" });
 	assert.equal((await a.ask("dismiss", { bot: "oohki" })).ok, false); assert.equal((await a.ask("change", { id: "atlas", name: "Juno", does: "nothing", colour: "blue" })).ok, true); await a.close();
 	const b = await app({ home: a.home }), teams = b.oohki.teams; assert.deepEqual(teams, [{ id: "oohki", name: "Games and more" }, { id: "nest", name: "" }, { id: "atlas", name: "Studies" }]); assert.deepEqual(b.oohki.faces().map((f) => [f.id, f.name, f.team]), [["oohki", "Oohki", "oohki"], ["nest", "Nest", "nest"], ["atlas", "Juno", "atlas"], ["builder", "Builder", "atlas"]]);
 	assert.equal(b.oohki.bots.list().find((x) => x.id === "atlas")!.role, b.oohki.bots.list().find((x) => x.id === "nest")!.role, "a chief stays one under another name"); assert.equal((await b.ask("dismiss", { bot: "builder" })).ok, true); await b.close();
@@ -67,4 +67,21 @@ test("a team that is deleted takes its Bots along; every page sees it go, and it
 	assert.deepEqual([a.oohki.teams.map((x) => x.id), a.oohki.faces().map((f) => f.team)], [["oohki"], ["oohki", "oohki"]]); assert.equal((await a.ask("post", { team: "nest", text: "x" })).status, 404); assert.equal((await a.ask("say", { bot: "nest", text: "x" })).status, 404);
 	assert.deepEqual([(await a.ask("team", HOME)).id, a.oohki.teams.map((x) => x.id)], ["nest-2", ["oohki", "nest-2"]], "its name is free again, its conversation is not taken up"); assert.equal(a.oohki.bots.turns("nest-2").length, 0); assert.equal((await a.ask("dismiss", { bot: "nest-2" })).ok, true); await a.close();
 	const b = await app({ home: a.home }), { teams, bots } = (await b.page()).state(); assert.deepEqual([teams.map((x) => x.id), bots.map((x) => x.team)], [["oohki"], ["oohki", "oohki"]]); await b.close();
+});
+
+test("work that goes from one team to another is seen on both sides, on Claude Code too: what it is, whose it was, its files and the goal that goes along", async () => {
+	const s = talker(), a = await connected(does, { claude: s.claude, reveal: () => {} }), p = await a.page(); await a.ask("team", HOME); await a.ask("nameTeam", { team: "oohki", name: "Studio" });
+	await a.ask("connect", { bot: "nest", source: "claude", model: "default" }); const begin = await a.ask("say", { bot: "nest", text: `Go.\n${todo({ ours: "begin_goal", input: { ...GOAL, team: [{ name: "Cook", does: "cooks" }] } })}` }); await a.ask("answer", { bot: "nest", card: (await cardOf(p, begin.id)).card!, yes: true }); await ended(p, begin.id); await a.oohki.bots.quiet();
+	const cook = a.oohki.faces().find((f) => f.name === "Cook")!.id, given = await a.ask("say", { bot: "nest", text: `Go on.\n${todo({ ours: "give_task", input: { to: "Cook", title: "Soup", task: `Look.\n${plan({ tool: "read_file", input: { path: newHome() } })}`, goal: 1 } })}` }); await ended(p, given.id); await until(() => a.oohki.bots.turns(cook)[0]?.state === "waiting");
+	fs.writeFileSync(path.join(a.oohki.bots.teamOf("nest")!.folder(1), "looked.md"), "x"); fs.writeFileSync(path.join(a.oohki.bots.filesOf("nest"), "own.md"), "y"); const input = { to: "Oohki", title: "A shelf", task: "Twelve were looked at.", goal: 1, files: ["looked.md", "own.md"] }, step = todo({ ours: "give_task", input }).split("\n").at(-1)!;
+	// Its own idea: a card says what would go, to whom.
+	const own = await a.ask("say", { bot: "nest", text: `Think.\n${step.replaceAll("Oohki", "\\u004fohki")}` }), asked = await cardOf(p, own.id); assert.deepEqual([asked.hands, asked.place], [{ to: { bot: "oohki", name: "Oohki", colour: "ink" }, title: "A shelf", task: "Twelve were looked at.", goal: "Games", files: asked.hands!.files }, "Oohki: A shelf"]); assert.deepEqual([asked.hands!.files[0], path.basename(asked.hands!.files[1]!)], ["looked.md", "own.md"], "what goes along with the goal is called as it is there");
+	await a.ask("answer", { bot: "nest", card: asked.card!, yes: false }); assert.deepEqual((await ended(p, own.id)).steps.map((x) => [x.state, x.hands]), [["refused", undefined]]); assert.equal(a.oohki.bots.teamOn(1)!.chief, "nest");
+	// Their word: the name of the team is enough.
+	const said = await a.ask("say", { bot: "nest", text: `Let Studio do it.\n${step}` }), gone = (await ended(p, said.id)).steps[0]!; await a.oohki.bots.quiet(); const there = [...p.turns.values()].find((x) => x.handed)!; assert.ok(there, JSON.stringify(gone)); assert.deepEqual([gone.state, gone.card, gone.hands], ["done", undefined, { to: { bot: "oohki", name: "Oohki", colour: "ink" }, line: there.id, title: "A shelf", task: "Twelve were looked at.", goal: undefined, files: ["looked.md", "own.md"] }].map((x) => x && JSON.parse(JSON.stringify(x))));
+	assert.deepEqual([there.said, there.handed!.by, there.handed!.title, there.handed!.task, there.handed!.goal, there.handed!.files.map((f) => f.said)], ["A shelf", { bot: "nest", name: "Nest", colour: "green" }, "A shelf", "Twelve were looked at.", "Games", ["looked.md", "own.md"]]); assert.doesNotMatch(JSON.stringify({ ...there, reply: "" }), /From Oohki, not from the person/);
+	const soup = await until(() => [...p.turns.values()].find((x) => x.given?.moved)); assert.deepEqual([soup.state, soup.given!.moved, soup.given!.title], ["stopped", "Oohki", "Soup"], "it does not say that they have stopped it");
+	const goals = () => p.events.findLast((e) => e.type === "goals" || e.type === "state")!.goals; await until(() => goals()[0]!.chief === "oohki"); assert.deepEqual([goals()[0]!.state, goals()[0]!.team], ["open", []]);
+	// It is there still when the one who gave it is not.
+	assert.equal((await a.ask("dismiss", { bot: "nest" })).ok, true); const later = (await a.page()).state().bots[0]!.turns.find((x) => x.handed)!; assert.equal(later.handed!.title, "A shelf"); await a.close();
 });
