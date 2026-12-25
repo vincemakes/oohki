@@ -17,11 +17,12 @@ paid for, and nobody knows whom to ask. And if two leaders look and are called a
 
 1. **A team is one chief and the Bots that work for it.** It is known by its chief, so there is no team without one and
    none with two. The chief that was always there leads the first. Every other can do all that this one can.
-2. **No chief stands above the chiefs.** Only the person carries something from one team to another. A chief is told that
-   there are others and that it does not see them, so that it neither looks for their Bots nor promises to ask them.
+2. **No chief stands above the chiefs.** Only the person carries something from one team to another. *(Until 0026: one
+   chief can hand work over to another.)* A chief is told that there are others and that it does not see them, so that it
+   neither looks for their Bots nor promises to ask them.
 3. **What a team has is its own**: the conversations and what is kept from them, the folders, the team chat, the goals
    with all that a yes to one opens, the tasks, and what `recall` finds. For the others none of it is there: a name of
-   another team is no name, and the number of its goal is no goal.
+   another team is no name, and the number of its goal is no goal. *(0026: the names of the chiefs and teams are known.)*
 4. **What is the person's is there for all**: what the Bots run on, unless one has its own, the connected services, the
    skills, the switch for websites, and the limits on money, memory and disk.
 5. **A name is taken only within its team**, for only there is anybody called by it. A chief that looks for a "Builder" is

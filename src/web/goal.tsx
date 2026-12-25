@@ -1,6 +1,6 @@
 // What several Bots do together: a goal before the yes, while they work on it and at its end, and the tasks they give each other.
 import { useState, useSyncExternalStore, type ReactNode } from "react";
-import type { PageEnd, PageGiven, PageGoal, PagePlan, PageTask, PageTurn } from "../app/api.ts";
+import type { PageEnd, PageGiven, PageGoal, PageParcel, PagePlan, PageStep, PageTask, PageTurn } from "../app/api.ts";
 import { Do, isSpent, Said } from "./chat.tsx";
 import { Job } from "./hire.tsx";
 import { Icon, type IconName } from "./icons.tsx";
@@ -31,9 +31,14 @@ const LONG = 900, MANY = 12;
 const isPoint = /^\s*([-*\u2022]|\d+[.)])\s/, HEADED = /^(\u3010[^\u3011]{1,30}\u3011)(.*)$/;
 /** What it is about, in the paragraphs, lines and points in which it was written. Nothing in it is hidden or made into something else: they agree to it. `fold`: a long one opens when they want to read it. */
 function About({ text, fold = false }: { readonly text: string; readonly fold?: boolean }): ReactNode {
-	const [whole, setWhole] = useState(false), lines = text.trim().split("\n"), long = fold && (lines.length > MANY || new TextEncoder().encode(text).length > LONG);
+	const lines = text.trim().split("\n");
+	return <Cut text={text} fold={fold}>{lines.map((x, i) => { const [, head, rest] = HEADED.exec(x) ?? []; return x.trim() ? <p key={i} className={isPoint.test(x) ? "point" : i > 0 && !lines[i - 1]!.trim() ? "next" : ""}>{head ? <><b>{plain(head)}</b>{plain(rest!)}</> : plain(x)}</p> : null; })}</Cut>;
+}
+/** `text`: what is in it. */
+function Cut({ text, fold = true, children }: { readonly text: string; readonly fold?: boolean; readonly children: ReactNode }): ReactNode {
+	const [whole, setWhole] = useState(false), long = fold && (text.trim().split("\n").length > MANY || new TextEncoder().encode(text).length > LONG);
 	return <>
-		<div className={`about ${long && !whole ? "cut" : ""}`}>{lines.map((x, i) => { const [, head, rest] = HEADED.exec(x) ?? []; return x.trim() ? <p key={i} className={isPoint.test(x) ? "point" : i > 0 && !lines[i - 1]!.trim() ? "next" : ""}>{head ? <><b>{plain(head)}</b>{plain(rest!)}</> : plain(x)}</p> : null; })}</div>
+		<div className={`about ${long && !whole ? "cut" : ""}`}>{children}</div>
 		{long && <button className="more" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? t.goal.less : t.goal.whole}</button>}
 	</>;
 }
@@ -117,6 +122,29 @@ export function Given({ given: { by, title, task, goal }, found }: { readonly gi
 		</div>
 	);
 }
+
+/** What goes over to another team, as its chief is told. */
+const Parcel = ({ of: { title, task, goal }, came = false, children }: { readonly of: PageParcel; readonly came?: boolean; readonly children: ReactNode }): ReactNode => (
+	<><p><b>{plain(title)}</b></p><Cut text={task}><Said>{task}</Said></Cut>{children}{goal !== undefined && <p className="along"><Icon name="aim" /><span>{t.over[came ? "goalCame" : "goal"](plain(goal))}</span></p>}</>
+);
+/** Work for another team, where it is given away: the card when the person has not said so themselves, and a way to it once it is there. */
+export function HandsOver({ hands, card, bot, name, go }: { readonly hands: NonNullable<PageStep["hands"]>; readonly card: string | undefined; readonly bot: string; readonly name: string; readonly go: Go }): ReactNode {
+	const { to, line, title, files } = hands, w = t.over, other = plain(to.name);
+	return card ? (
+		<div className="card over">
+			<header><b>{w.asks(name, other)}<small>{w.means(name, other)}</small></b><em className="ask">{t.needsYou}</em></header>
+			<div className="body"><Parcel of={hands}>{files.length > 0 && <div className="files">{files.map((f) => <span key={f}>{plain(f)}</span>)}</div>}</Parcel></div>
+			<footer><Do acc what={() => ask("answer", { bot, card, yes: true })}>{t.yes}</Do><Do what={() => ask("answer", { bot, card, yes: false })}>{t.no}</Do></footer>
+		</div>
+	) : <button className={`card gone ${to.colour}`} title={t.team.open(other)} onClick={() => go(to.bot, line)}><oohki-avatar size={32} /><span><b>{w.gone(other)}</b><small>{plain(title)}</small></span><Icon name="more" /></button>;
+}
+/** And where it has come to. */
+export const HandedOver = ({ handed, found }: { readonly handed: NonNullable<PageTurn["handed"]>; readonly found: boolean }): ReactNode => (
+	<div className={`oo ${handed.by.colour}`}><oohki-avatar size={26} state="idle" /><div className="stack"><div className={`card over ${found ? "found" : ""}`}>
+		<header><b>{t.over.came(plain(handed.by.name))}</b></header>
+		<div className="body"><Parcel of={handed} came>{handed.files.length > 0 && <div className="files">{handed.files.map((f) => <Named key={`${f.goal} ${f.path}`} of={f}>{plain(f.said)}</Named>)}</div>}</Parcel></div>
+	</div></div></div>
+);
 
 /** In the conversation of who gave them: what came of it. */
 export function Back({ tasks, go, found }: { readonly tasks: readonly PageTask[]; readonly go: Go; readonly found: boolean }): ReactNode {
