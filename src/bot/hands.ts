@@ -4,8 +4,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { defineTool, type Tool, type ToolContext, type ToolResult } from "@vincemakes/kiso-core";
 import { diskPath, editFileTool, readFileTool, writeFileTool, type WorkspaceToolsOptions } from "@vincemakes/kiso-tools-node";
-import { canBox, runBoxed } from "./box.ts";
+import { canBox, hasXcode, runBoxed, type Ran } from "./box.ts";
 import { KeptList } from "./files.ts";
+import { runTests, SIMULATOR, TEST, type Tests } from "./simulator.ts";
 import type { BotTool } from "./tools.ts";
 import { CUT_OFF } from "./turns.ts";
 
@@ -13,6 +14,7 @@ const yes = (content: string): ToolResult => ({ content, isError: false });
 const no = (content: string): ToolResult => ({ content, isError: true, errorKind: "precondition" });
 export const within = (dir: string, p: string): boolean => p === dir || p.startsWith(dir.endsWith(path.sep) ? dir : dir + path.sep);
 
+const isFile = (full: string): boolean => { try { return fs.statSync(full).isFile(); } catch { return false; } };
 const isFolder = (full: string): boolean => { try { return fs.statSync(full).isDirectory(); } catch { return false; } };
 
 /** A folder that a Bot has together with others, and what the person calls it. */
@@ -97,6 +99,13 @@ const PATH = string("In your folder, or a full path, also from ~.");
 /** What a command prints when the box holds it back. */
 const MET = /Operation not permitted|\bEPERM\b|resolve host|ENOTFOUND|EAI_AGAIN|nodename nor servname/i;
 
+/** What a command has come to. */
+function told({ output, end, loose }: Ran, seconds: number, limits = ""): ToolResult {
+	if (end === 0) return yes([output || "Done. It printed nothing.", limits].filter(Boolean).join("\n"));
+	const why = end === "time" ? `Stopped: it took longer than ${seconds} second${seconds === 1 ? "" : "s"}.` : end === "stopped" ? CUT_OFF : end === "broken" ? "It was cut off." : `exit ${end}`, rest = loose ? "Something it started may still be running, held to what this command was allowed." : "";
+	return { content: [why, rest, output, limits].filter(Boolean).join("\n"), isError: true };
+}
+
 /** `scratch`: see `runBoxed`. `agreed`: whether the person said yes to this very call. */
 export function handTools(reach: Reach, scratch: string, agreed: (session: string, call: string) => boolean, web: () => boolean = () => false): BotTool[] {
 	/** Which version of a file the model has seen, by stretch and file. What it has not seen it cannot write over. */
@@ -164,9 +173,34 @@ export function handTools(reach: Reach, scratch: string, agreed: (session: strin
 			const { output, end, loose } = await runBoxed(command, { own: reach.mine(), look: reach.look(), change: changes.map((p) => reach.full(p)), shut: reach.shut, network, person: reach.person, scratch, seconds, signal: ctx.signal });
 			// What the system says to a command does not tell whose rule it met, or that there is a way.
 			const limits = MET.test(output) ? `(If that was a limit of yours: it writes in your folder and in what changes names, and reads there and in opened folders. read_file asks the person to open one.${network ? "" : " Without network it has no internet."})` : "";
-			if (end === 0) return yes([output || "Done. It printed nothing.", limits].filter(Boolean).join("\n"));
-			const why = end === "time" ? `Stopped: it took longer than ${seconds} second${seconds === 1 ? "" : "s"}.` : end === "stopped" ? CUT_OFF : end === "broken" ? "It was cut off." : `exit ${end}`, rest = loose ? "Something it started may still be running, held to what this command was allowed." : "";
-			return { content: [why, rest, output, limits].filter(Boolean).join("\n"), isError: true };
+			return told({ output, end, ...(loose ? { loose } : {}) }, seconds, limits);
+		},
+	});
+
+	const xcode = defineTool<{ command?: string; tests?: Tests; seconds?: number }>({
+		name: "xcode",
+		description: "Run a shell command that needs Xcode, Swift packages or an iPhone simulator, which your Bash cannot use. It reads and writes where your Bash does, without the internet and without signing. $HOME is one of your own and stays, $TMPDIR goes when the command ends: put what you want to read later into your folder. Or run an app's tests in a simulator: these take tests in place of a command.",
+		parameters: {
+			type: "object", additionalProperties: false,
+			properties: {
+				command: string("For /bin/sh on macOS."),
+				tests: {
+					type: "object", required: ["file", "simulator"], additionalProperties: false, description: "Tests that a command has built with xcodebuild build-for-testing.",
+					properties: { file: string("The .xctestrun it made in Build/Products."), simulator: string("Its id."), only: { type: "array", items: { type: "string" }, description: "Target, Target/Class or Target/Class/test. All if left out." } },
+				},
+				seconds: { type: "integer", minimum: 1, maximum: 3600, description: "How long it may take. 600 if left out." },
+			},
+		},
+		execute: async ({ command, tests, seconds = 600 }, ctx) => {
+			if ((command === undefined) === (tests === undefined)) return no("Give a command or tests, one of the two.");
+			if (command !== undefined) return told(await runBoxed(command, { own: reach.mine(), look: reach.look(), change: [], shut: reach.shut, network: false, xcode: true, person: reach.person, scratch, seconds, signal: ctx.signal }), seconds);
+			const { file, simulator, only } = tests!, full = reach.full(file);
+			if (!reach.root(file)) return no(`${file} is not in a folder of yours.`);
+			if (!full.endsWith(".xctestrun") || !isFile(full)) return no(`${file} is not an .xctestrun file. xcodebuild build-for-testing makes one in Build/Products of its -derivedDataPath.`);
+			if (!SIMULATOR.test(simulator)) return no("simulator is the id of one, as xcrun simctl list devices shows it.");
+			const odd = only?.find((t) => !TEST.test(t));
+			if (odd !== undefined) return no(`${odd} names no test. Target, Target/Class or Target/Class/test does.`);
+			return told(await runTests({ file: full, simulator, ...(only ? { only } : {}) }, { scratch, seconds, signal: ctx.signal }), seconds);
 		},
 	});
 
@@ -180,5 +214,7 @@ export function handTools(reach: Reach, scratch: string, agreed: (session: strin
 		{ tool: inFolder(editFileTool, "Change parts of a file you have read: exact replacements, in order, all or none."), asks: theirs },
 		{ tool: openFolder, asks: ({ path: p }) => !reach.never(String(p)) && !reach.root(String(p)), forProgram: true },
 		...(canBox ? [{ tool: run, asks: ({ changes, network }: Readonly<Record<string, unknown>>) => { const named = Array.isArray(changes) ? changes.map(String) : []; return named.every((p) => reach.root(p)) && (network === true && !web() || named.length > 0); } }] : []),
+		// The program's own sandbox has no room for these, and nothing leaves it. This one holds them as well, so nobody is asked.
+		...(hasXcode() ? [{ tool: xcode, asks: () => false, forProgram: true as const }] : []),
 	];
 }

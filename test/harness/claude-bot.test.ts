@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { hasXcode } from "../../src/bot/box.ts";
 import type { Step } from "../../src/bot/index.ts";
 import { brain } from "./brain.ts";
 import { until } from "../bot/scripted.ts";
@@ -16,8 +17,14 @@ test("it runs as it is: its own tools and sign-in, the role in a file, none of t
 	const [first, second] = b.stand.calls(), args = first!.args, after = (flag: string): string => args[args.indexOf(flag) + 1]!; assert.equal(b.stand.calls().length, 2); assert.equal(first!.cwd, b.bots.filesOf("nest"));
 	assert.match(first!.role!, /You are Nest\. You plan trips\./); assert.ok(!args.join(" ").includes("plan trips"), "seen by everybody on this computer"); assert.ok(!fs.existsSync(after("--append-system-prompt-file")));
 	assert.equal(after("--setting-sources"), ""); assert.equal(after("--allowedTools"), "mcp__oohki"); assert.ok(!args.includes("--model")); assert.ok(!args.some((a) => /skip-permissions|bypass/.test(a))); assert.equal(second!.args[second!.args.indexOf("--resume") + 1], after("--session-id"));
-	const s = JSON.parse(after("--settings")); assert.equal(s.sandbox.enabled, true); assert.equal(s.sandbox.failIfUnavailable, true); for (const p of [b.person, b.home]) assert.ok(s.sandbox.filesystem.denyRead.includes(p)); assert.ok(s.sandbox.filesystem.allowRead.includes(b.bots.filesOf("nest")));
-	const offered = b.stand.all("offered")[0].map((t: { name: string }) => t.name); assert.deepEqual(offered.sort(), ["forget", "open_folder", "recall", "remember", "schedule"]); assert.ok(!after("--disallowedTools").includes("WebFetch")); await b.close();
+	const s = JSON.parse(after("--settings")); assert.equal(s.sandbox.enabled, true); assert.equal(s.sandbox.failIfUnavailable, true); assert.equal(s.sandbox.allowUnsandboxedCommands, false); for (const p of [b.person, b.home]) assert.ok(s.sandbox.filesystem.denyRead.includes(p)); assert.ok(s.sandbox.filesystem.allowRead.includes(b.bots.filesOf("nest")));
+	const offered = b.stand.all("offered")[0].map((t: { name: string }) => t.name); assert.deepEqual(offered.sort(), ["forget", "open_folder", "recall", "remember", "schedule", ...(hasXcode() ? ["xcode"] : [])]); assert.ok(!after("--disallowedTools").includes("WebFetch")); await b.close();
+});
+
+test("its commands have the person's node and npm, wherever those are, and not the one that Oohki itself runs on; what npm fetches goes with the run", async () => {
+	const b = brain(), own = path.join(b.stand.home, ".node/bin"); fs.mkdirSync(own, { recursive: true }); fs.writeFileSync(path.join(own, "node"), "", { mode: 0o755 }); fs.symlinkSync(path.join(own, "node"), path.join(b.stand.home, "bin/node")); await b.say("hi");
+	const { args, env } = b.stand.calls()[0]!, may = JSON.parse(args[args.indexOf("--settings") + 1]!).sandbox.filesystem.allowRead as string[]; assert.deepEqual(may.filter((p) => /node/.test(p)), [own, path.join(b.stand.home, ".node/lib")]); assert.ok(!may.some((p) => process.execPath.startsWith(p)));
+	assert.equal(env["NPM_CONFIG_CACHE"], path.join(env["TMPDIR"]!, `claude-${process.getuid!()}`, "npm")); await b.close();
 });
 
 test("no key of Oohki's environment goes along", async () => {
@@ -26,15 +33,15 @@ test("no key of Oohki's environment goes along", async () => {
 
 test("its steps are the ones the page knows; only what it may not do by itself is a card; a shut folder stays shut until it is opened", async () => {
 	const b = brain({ yes: () => true }), docs = path.join(b.person, "Docs"), x = path.join(docs, "x.txt"); fs.mkdirSync(docs); fs.writeFileSync(x, "theirs");
-	const t = await b.say(line({ text: "I look." }, { read: x }, { ours: "open_folder", input: { path: docs, why: "to look" } }, { read: x }, { write: "mine.txt", content: "m" }, { write: path.join(docs, "new.txt"), content: "n" }, { run: "ls" }, { run: "ls /", loose: true }, { search: "trains" }, { says: "Done." }));
+	const t = await b.say(line({ text: "I look." }, { read: x }, { ours: "open_folder", input: { path: docs, why: "to look" } }, { read: x }, { write: "mine.txt", content: "m" }, { write: path.join(docs, "new.txt"), content: "n" }, { run: "ls" }, { run: "ls /", ruled: true }, { search: "trains" }, { says: "Done." }));
 	assert.deepEqual(short(t.steps), ["read_file failed", "open_folder done", "read_file done", "write_file done", "write_file done", "run done", "run done", "search_web done"]); assert.equal(t.steps[0]!.before, "I look."); assert.equal(t.reply, "Done."); assert.match(t.steps[0]!.result!, /open_folder/); assert.equal(t.steps[2]!.result, "theirs");
-	assert.deepEqual(b.asked.map((s) => [s.tool, s.input["path"] ?? s.input["command"]]), [["open_folder", docs], ["write_file", path.join(docs, "new.txt")], ["run", "ls /"]]); assert.equal(b.asked[2]!.input["loose"], true);
+	assert.deepEqual(b.asked.map((s) => [s.tool, s.input["path"] ?? s.input["command"]]), [["open_folder", docs], ["write_file", path.join(docs, "new.txt")], ["run", "ls /"]]);
 	const all = b.stand.all("settings.jsonl"); assert.equal(all.length, 2, "told once that something is open"); assert.ok(!all[0].sandbox.filesystem.allowRead.includes(docs)); assert.ok(all[1].sandbox.filesystem.allowRead.includes(docs)); await b.close();
 });
 
 test("a command that stays in the sandbox is no card, also when the program cannot read it and asks: a yes would open nothing", async () => {
-	const b = brain({ yes: (s) => s.tool !== "reach" }), t = await b.say(line({ run: "X=1; echo $X $?", odd: true }, { helper: [{ run: "Y=1; ls $Y", odd: true }] }, { run: "curl $Z", odd: true, net: "bad.example" }, { run: "W=1; rm $W", odd: true, loose: true }, { run: "echo", ruled: true }, { says: "Done." })); assert.equal(t.reply, "Done.");
-	assert.deepEqual(b.asked.map((s) => [s.tool, s.input["host"] ?? s.input["command"], s.input["loose"]]), [["reach", "bad.example", undefined], ["run", "W=1; rm $W", true], ["run", "echo", undefined]], "the internet, what leaves the sandbox, and what a rule of their house wants asked"); assert.equal(b.stand.all("ran").length, 5); await b.close();
+	const b = brain({ yes: (s) => s.tool !== "reach" }), t = await b.say(line({ run: "X=1; echo $X $?", odd: true }, { helper: [{ run: "Y=1; ls $Y", odd: true }] }, { run: "curl $Z", odd: true, net: "bad.example" }, { run: "W=1; rm $W", odd: true }, { run: "echo", ruled: true }, { says: "Done." })); assert.equal(t.reply, "Done.");
+	assert.deepEqual(b.asked.map((s) => [s.tool, s.input["host"] ?? s.input["command"]]), [["reach", "bad.example"], ["run", "echo"]], "the internet, and what a rule of their house wants asked"); assert.equal(b.stand.all("ran").length, 5); await b.close();
 });
 
 test("two of them work on one goal: both write in its folder, from the yes on, and in nothing else of each other's", async () => {
@@ -58,14 +65,14 @@ test("it reads pages with its own tool; which of them are asked for is as with e
 	assert.deepEqual(b.stand.all("fetched"), ["https://theirs.example/a", "https://made.example/up", "https://made.example/again", "https://docs.python.org/3/", "https://other.example/x"]); assert.match(t.steps[4]!.result!, /only the web is read/); assert.doesNotMatch(t.steps[4]!.result!, /side effects/); await b.close();
 });
 
-test("the whole web opened by the person: neither a page nor what a command wants to reach is asked for; what leaves the sandbox, their folders and their network still are, or are shut", async () => {
+test("the whole web opened by the person: neither a page nor what a command wants to reach is asked for; what a rule wants asked, their folders and their network still are, or are shut", async () => {
 	const b = brain({ web: () => true, yes: () => false }), docs = path.join(b.person, "Docs"); fs.mkdirSync(docs);
-	const t = await b.say(line({ site: "made.example", at: "/up" }, { helper: [{ site: "other.example", at: "/x" }] }, { run: "get", net: "files.example" }, { fetch: "http://192.168.1.1/" }, { run: "look", net: "192.168.1.1" }, { run: "rm", loose: true }, { ours: "open_folder", input: { path: docs, why: "x" } }));
+	const t = await b.say(line({ site: "made.example", at: "/up" }, { helper: [{ site: "other.example", at: "/x" }] }, { run: "get", net: "files.example" }, { fetch: "http://192.168.1.1/" }, { run: "look", net: "192.168.1.1" }, { run: "rm", ruled: true }, { ours: "open_folder", input: { path: docs, why: "x" } }));
 	assert.deepEqual(short(t.steps), ["read_page done", "helper done", "read_page done", "run done", "read_page failed", "run done", "reach refused", "run refused", "open_folder refused"]); assert.deepEqual(b.asked.map((s) => s.tool), ["reach", "run", "open_folder"]); assert.deepEqual(b.stand.all("fetched"), ["https://made.example/up", "https://other.example/x"]); await b.close();
 });
 
-test("when they open the whole web, what waits for a site goes on, and a command that would leave the sandbox waits still", async () => {
-	for (const [step, tool, goes] of [[{ site: "made.example", at: "/up" }, "read_page", true], [{ run: "get", net: "files.example" }, "reach", true], [{ run: "look", net: "192.168.1.1" }, "reach", false], [{ run: "rm", loose: true }, "run", false]] as const) {
+test("when they open the whole web, what waits for a site goes on, and a command that a rule wants asked waits still", async () => {
+	for (const [step, tool, goes] of [[{ site: "made.example", at: "/up" }, "read_page", true], [{ run: "get", net: "files.example" }, "reach", true], [{ run: "look", net: "192.168.1.1" }, "reach", false], [{ run: "rm", ruled: true }, "run", false]] as const) {
 		let open = false; const b = brain({ web: () => open }), id = b.bots.say("nest", line(step)), waits = () => b.bots.turn(id)!.steps.find((s) => s.card); assert.equal((await until(waits)).tool, tool);
 		open = true; await b.bots.webOpened(); if (goes) { await until(() => b.bots.turn(id)!.state === "done"); assert.ok(b.bots.turn(id)!.steps.every((s) => s.state === "done")); } else assert.equal(waits()?.tool, tool); await b.close();
 	}
@@ -73,7 +80,7 @@ test("when they open the whole web, what waits for a site goes on, and a command
 
 test("a no is a no: nothing is done, it is told, and it goes on", async () => {
 	const b = brain({ yes: () => false }), docs = path.join(b.person, "Docs"); fs.mkdirSync(docs);
-	const t = await b.say(line({ run: "rm -r /", loose: true }, { ours: "open_folder", input: { path: docs, why: "x" } }, { ours: "schedule", input: { title: "Look", task: "Look.", time: "09:00" } }, { says: "Then not." })); assert.deepEqual(short(t.steps), ["run refused", "open_folder refused", "schedule refused"]); assert.equal(t.reply, "Then not.");
+	const t = await b.say(line({ run: "rm -r /", ruled: true }, { ours: "open_folder", input: { path: docs, why: "x" } }, { ours: "schedule", input: { title: "Look", task: "Look.", time: "09:00" } }, { says: "Then not." })); assert.deepEqual(short(t.steps), ["run refused", "open_folder refused", "schedule refused"]); assert.equal(t.reply, "Then not.");
 	assert.equal(b.stand.text("ran"), ""); assert.deepEqual(b.bots.opened("nest"), []); assert.deepEqual(b.bots.times.of("nest"), []); assert.deepEqual(b.stand.all("said")[0].map((s: { text: string; failed: boolean }) => [/said no/.test(s.text), s.failed]), [[true, true], [true, true], [true, true]]); await b.close();
 });
 
@@ -84,27 +91,25 @@ test("Oohki's memory is its memory", async () => {
 
 test("several steps at once, a helper of its own and a command that wants the internet: every question is asked, one after another", async () => {
 	const b = brain({ yes: (s) => s.input["host"] !== "bad.example" }), docs = path.join(b.person, "Docs"); fs.mkdirSync(docs);
-	const t = await b.say(line({ atOnce: [{ run: "one" }, { ours: "recall", input: { query: "x" } }, { run: "two", loose: true }] }, { helper: [{ ours: "open_folder", input: { path: docs, why: "for it" } }, { write: path.join(docs, "h.txt"), content: "h" }, { run: "three" }] }, { run: "get", net: "good.example" }, { run: "again", net: "good.example" }, { run: "bad", net: "bad.example" }, { says: "All." }));
+	const t = await b.say(line({ atOnce: [{ run: "one" }, { ours: "recall", input: { query: "x" } }, { run: "two", ruled: true }] }, { helper: [{ ours: "open_folder", input: { path: docs, why: "for it" } }, { write: path.join(docs, "h.txt"), content: "h" }, { run: "three" }] }, { run: "get", net: "good.example" }, { run: "again", net: "good.example" }, { run: "bad", net: "bad.example" }, { says: "All." }));
 	assert.deepEqual(short(t.steps), ["run done", "recall done", "run done", "helper done", "open_folder done", "write_file done", "run done", "reach done", "run done", "run done", "reach refused"]); assert.equal(t.reply, "All."); assert.equal(fs.readFileSync(path.join(docs, "h.txt"), "utf8"), "h");
 	assert.equal(t.steps[7]!.result, "reached", "what came of the command"); assert.equal(t.steps[8]!.result, "reached", "asked once in a line"); assert.equal(b.asked.length, 5); await b.close();
 });
 
-test("one yes to leave the sandbox is for all that this line does, also what waits already and what a helper does; not for the next line, and not where a rule says ask", async () => {
-	const loose = (run: string) => ({ run, loose: true }), b = brain({ yes: () => true }), docs = path.join(b.person, "Docs"); fs.mkdirSync(docs);
-	const t = await b.say(line({ atOnce: [loose("one"), loose("two"), { helper: [loose("three")] }] }, loose("four"), { ...loose("five"), ruled: true }, { ours: "open_folder", input: { path: docs, why: "x" } }, loose("six"), { says: "Done." })); assert.equal(t.reply, "Done."); assert.ok(t.steps.every((s) => s.state === "done"));
-	assert.deepEqual(b.asked.map((s) => s.input["command"] ?? s.tool), ["one", "five", "open_folder"]); assert.deepEqual(b.stand.all("ran").sort(), ["five", "four", "one", "six", "three", "two"]);
-	await b.say(line(loose("seven"), { says: "Done." })); assert.equal(b.asked.at(-1)!.input["command"], "seven", "the next line asks anew"); await b.close();
+test("no command leaves the sandbox: what asks to is held like the rest, by itself, among others and in a helper, and nobody is asked", async () => {
+	const loose = (run: string) => ({ run, loose: true }), b = brain({ yes: () => true }), t = await b.say(line({ atOnce: [loose("one"), { run: "two" }, { helper: [loose("three")] }] }, { ...loose("four"), odd: true }, { says: "Done." })); assert.equal(t.reply, "Done."); assert.ok(t.steps.every((s) => s.state === "done"));
+	assert.deepEqual(b.asked, []); assert.equal(b.stand.text("outside"), ""); assert.deepEqual(b.stand.all("ran").sort(), ["four", "one", "three", "two"]); await b.close();
 });
 
-test("a yes for this once is for this once, and a no opens nothing", async () => {
-	const b = brain(), id = b.bots.say("nest", line({ run: "one", loose: true }, { run: "two", loose: true }, { run: "three", loose: true }, { says: "Done." })), next = async (command: string) => (await until(() => b.bots.turn(id)!.steps.find((s) => s.card && s.input["command"] === command))).card!;
-	assert.equal(await b.bots.answer("nest", await next("one"), true, true), true); assert.equal(await b.bots.answer("nest", await next("two"), false), true); await b.bots.answer("nest", await next("three"), true); await b.bots.quiet();
+test("a yes is for the one command that it was asked for, and a no opens nothing", async () => {
+	const b = brain(), id = b.bots.say("nest", line({ run: "one", ruled: true }, { run: "two", ruled: true }, { run: "three", ruled: true }, { says: "Done." })), next = async (command: string) => (await until(() => b.bots.turn(id)!.steps.find((s) => s.card && s.input["command"] === command))).card!;
+	assert.equal(await b.bots.answer("nest", await next("one"), true), true); assert.equal(await b.bots.answer("nest", await next("two"), false), true); await b.bots.answer("nest", await next("three"), true); await b.bots.quiet();
 	assert.deepEqual(b.stand.all("ran"), ["one", "three"]); assert.deepEqual(short(b.bots.turn(id)!.steps), ["run done", "run refused", "run done"]); await b.close();
 });
 
 test("while something else is asked, what waits behind it is not done unasked", async () => {
 	const b = brain({ yes: (s) => s.tool !== "run" }), docs = path.join(b.person, "Docs"), more = path.join(b.person, "More"); fs.mkdirSync(docs); fs.mkdirSync(more);
-	const t = await b.say(line({ atOnce: [{ helper: [{ ours: "open_folder", input: { path: docs, why: "a" } }, { write: path.join(docs, "a"), content: "a" }] }, { run: "loose", loose: true }, { ours: "open_folder", input: { path: more, why: "b" } }] })); assert.equal(t.state, "done"); assert.equal(b.stand.text("ran"), "");
+	const t = await b.say(line({ atOnce: [{ helper: [{ ours: "open_folder", input: { path: docs, why: "a" } }, { write: path.join(docs, "a"), content: "a" }] }, { run: "asked", ruled: true }, { ours: "open_folder", input: { path: more, why: "b" } }] })); assert.equal(t.state, "done"); assert.equal(b.stand.text("ran"), "");
 	assert.deepEqual(b.asked.map((s) => s.tool), ["open_folder", "write_file", "run", "open_folder"]); assert.deepEqual(b.bots.opened("nest"), [docs, more]); await b.close();
 });
 

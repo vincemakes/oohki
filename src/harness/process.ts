@@ -14,7 +14,9 @@ export const passedOn = (env: NodeJS.ProcessEnv): Record<string, string> => Obje
 export function temporary(): { readonly folder: string; readonly env: Readonly<Record<string, string>>; readonly gone: () => void } {
 	const folder = fs.mkdtempSync(path.join(fs.realpathSync("/tmp"), "oohki-"));
 	// Nobody waits for it: there may be a lot in it, and somebody who still ends may add to it.
-	return { folder, env: { TMPDIR: folder, CLAUDE_CODE_TMPDIR: folder }, gone: () => { fs.promises.rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 1_000 }).catch(() => {}); } };
+	// npm keeps what it fetches in the person's home, which is shut, and then says that they must change the owner of it. Claude Code
+	// lets commands write in this part of the folder.
+	return { folder, env: { TMPDIR: folder, CLAUDE_CODE_TMPDIR: folder, NPM_CONFIG_CACHE: path.join(folder, `claude-${process.getuid?.()}`, "npm") }, gone: () => { fs.promises.rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 1_000 }).catch(() => {}); } };
 }
 
 function on(where: string, name: string): string | undefined {
@@ -38,6 +40,12 @@ export async function find(name: string, env: NodeJS.ProcessEnv): Promise<{ read
 	if (program) return { program, path: here };
 	const theirs = await shellPath(env), found = on(theirs, name);
 	return found ? { program: found, path: theirs } : undefined;
+}
+
+/** The folders of the node and npm that a program finds by this path. They are often in the person's home. */
+export function nodeOn(where: string): readonly string[] {
+	const program = on(where, "node");
+	return program ? ["bin", "lib"].map((d) => path.join(path.dirname(path.dirname(fs.realpathSync(program))), d)) : [];
 }
 
 /** What it prints, whatever it ends with. Undefined when it takes too long or cannot be started. */

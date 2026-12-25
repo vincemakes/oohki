@@ -320,11 +320,11 @@ export class Oohki {
 		return (typeof said === "object" ? said : bot === undefined ? undefined : models?.[bot]) ?? null;
 	}
 	/** Answer a card. Returns which Bots run on something else with it. Undefined: the answer came too late. */
-	async answer(bot: string, card: string, yes: boolean, once = false): Promise<string[] | undefined> {
+	async answer(bot: string, card: string, yes: boolean): Promise<string[] | undefined> {
 		const cast = (of: By<Chosen>): void => { if (team.length) this.#keep({ ...this.#settings, cast: { ...this.#settings.cast, [bot]: of } }); }, had = this.#settings.cast?.[bot] ?? {}, team = (yes ? this.#waiting(bot, card)?.plan.team ?? [] : []).map((b) => ({ ...b, would: this.#would(card, b) }));
 		// Written down first: one that the goal makes gets it when it is made, also after a crash.
 		cast(Object.fromEntries(team.flatMap((b) => b.would && b.bot === undefined ? [[b.name.toLowerCase(), b.would]] : [])));
-		if (!await this.bots.answer(bot, card, yes, once)) { cast(had); return undefined; }
+		if (!await this.bots.answer(bot, card, yes)) { cast(had); return undefined; }
 		const { [bot]: picked, ...picks } = this.#settings.picks ?? {};
 		if (picked?.card === card) this.#keep({ ...this.#settings, picks });
 		return team.flatMap((b) => {
@@ -549,7 +549,7 @@ export class Oohki {
 	/** Where a step that has ended was. To find that out the disk is asked, and a line that goes on for hours is shown at every word. */
 	readonly #were = new Map<string, Partial<PageStep>>();
 	#placed(bot: string, line: number, step: Turn["steps"][number]): Partial<PageStep> {
-		if (!(PLACED.has(step.tool) || step.tool === "run") || step.state === "running" || step.state === "waiting") return this.#places(bot, step);
+		if (!(PLACED.has(step.tool) || step.tool === "run" || step.tool === "xcode") || step.state === "running" || step.state === "waiting") return this.#places(bot, step);
 		const key = `${line} ${step.id}`, known = this.#were.get(key);
 		if (known) return known;
 		const at = this.#places(bot, step);

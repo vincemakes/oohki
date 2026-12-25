@@ -24,6 +24,6 @@ test("sites that were agreed to with the goal are open for its commands and page
 });
 
 test("a card that nobody answers: the program is told so, and not that they said no", async () => {
-	let ahead = 0; const b = brain({ team, now: () => Date.now() + ahead }); b.bots.say("nest", goal({ hours: 9 }, give({ run: "x", loose: true }, { says: "Without it." }))); const card = await until(() => b.bots.turns("nest")[0]?.steps.find((s) => s.card)?.card, 20_000); await b.bots.answer("nest", card, true);
+	let ahead = 0; const b = brain({ team, now: () => Date.now() + ahead }); b.bots.say("nest", goal({ hours: 9 }, give({ run: "x", ruled: true }, { says: "Without it." }))); const card = await until(() => b.bots.turns("nest")[0]?.steps.find((s) => s.card)?.card, 20_000); await b.bots.answer("nest", card, true);
 	await until(() => first(b)?.state === "waiting", 20_000); b.bots.look(); ahead = HOUR / 4; b.bots.look(); await until(() => first(b)?.state === "done", 20_000); const t = first(b)!; assert.deepEqual([t.steps[0]!.state, t.steps[0]!.unanswered], ["refused", true]); assert.equal(t.reply, "Without it."); assert.match(JSON.stringify(b.stand.all("said")), /The person did not answer/); assert.equal(b.stand.text("ran"), ""); await b.close();
 });

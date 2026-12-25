@@ -24,12 +24,12 @@ test("a helper of its own that ends does not end the work", async () => {
 });
 
 test("what it may not do by itself is asked, and nothing happens before a yes or after a no", async () => {
-	const s = stand({ by: "codex" }), folder = place(), w = begin(s, todo({ write: "b.txt", content: "new" }, { edit: "c.txt", diff: "@@ -1,2 +1,2 @@\n same\n-old\n+new\n" }, { run: "docker ps", loose: true }), { ground: "theirs", folder }); const ask = await until(() => w.asks()[0]);
+	const s = stand({ by: "codex" }), folder = place(), w = begin(s, todo({ write: "b.txt", content: "new" }, { edit: "c.txt", diff: "@@ -1,2 +1,2 @@\n same\n-old\n+new\n" }, { run: "docker ps", loose: true }, { run: "npm test", net: true }), { ground: "theirs", folder }); const ask = await until(() => w.asks()[0]);
 	assert.deepEqual({ ...ask, id: "" }, { id: "", kind: "change", what: "b.txt", after: "new" }); await new Promise((r) => setTimeout(r, 100)); assert.deepEqual(fs.readdirSync(folder), [], "written without a yes"); w.run.answer("another", true); w.run.answer(ask.id, false);
 	const edit = await until(() => w.asks()[1]); assert.deepEqual(fs.readdirSync(folder), [], "written after a no"); assert.deepEqual({ ...edit, id: "" }, { id: "", kind: "change", what: "c.txt", before: "same\nold", after: "same\nnew" }); w.run.answer(edit.id, true);
-	const run = await until(() => w.asks()[2]); assert.deepEqual(fs.readdirSync(folder), ["c.txt"]); assert.deepEqual({ ...run, id: "" }, { id: "", kind: "run", what: "docker ps", loose: true }); assert.equal(s.text("ran"), ""); w.run.answer(run.id, true); w.run.answer(run.id, false); assert.equal((await w.end).how, "done"); assert.equal(s.text("ran"), "docker ps\n");
+	const run = await until(() => w.asks()[2]); assert.deepEqual(fs.readdirSync(folder), ["c.txt"]); assert.deepEqual({ ...run, id: "" }, { id: "", kind: "run", what: "npm test", net: true }, "what would leave its sandbox is refused, and nobody is asked"); assert.equal(s.text("ran"), ""); w.run.answer(run.id, true); w.run.answer(run.id, false); assert.equal((await w.end).how, "done"); assert.equal(s.text("ran"), "npm test\n");
 	const other = begin(s, todo({ run: "npm ci", net: true }, { tool: "mail" }, { tool: "mail", form: { to: {} } }, { asks: "item/tool/requestUserInput" }, { asks: "item/tool/call" }), { yes: (a) => a.kind === "other" }); assert.equal((await other.end).how, "done");
-	assert.deepEqual(other.asks().map(({ id: _, ...a }) => a), [{ kind: "run", what: "npm ci", net: true }, { kind: "other", what: "mail", input: "Allow it to send?" }]); assert.equal(s.text("ran"), "docker ps\n", "a no holds");
+	assert.deepEqual(other.asks().map(({ id: _, ...a }) => a), [{ kind: "run", what: "npm ci", net: true }, { kind: "other", what: "mail", input: "Allow it to send?" }]); assert.equal(s.text("ran"), "npm test\n", "a no holds");
 	const got = s.text("tool").trim().split("\n").map((l) => JSON.parse(l)); assert.equal(got[0].action, "accept"); assert.equal(got[1].action, "decline", "a yes is no answer to a form"); assert.match(got[2].answers.q1.answers[0], /Nobody can be asked/); assert.equal(got[3].refused.code, -32601);
 });
 
@@ -43,7 +43,7 @@ test("whose ground it is on decides what is shut, and nothing of the person's ow
 });
 
 test("what the folder says about how to work there is not lost with its settings", async () => {
-	const s = stand({ by: "codex" }), folder = place(); fs.writeFileSync(path.join(folder, "AGENTS.md"), "Use tabs."); await begin(s, todo({ says: "ok" }), { folder }).end; assert.match(s.text("task"), /AGENTS\.md/); await begin(s, todo({ says: "ok" })).end; assert.doesNotMatch(s.text("task"), /AGENTS\.md/);
+	const s = stand({ by: "codex" }), folder = place(); fs.writeFileSync(path.join(folder, "AGENTS.md"), "Use tabs."); await begin(s, todo({ says: "ok" }), { folder }).end; assert.match(s.text("task"), /AGENTS\.md[^]*no command runs outside your sandbox/); await begin(s, todo({ says: "ok" })).end; assert.doesNotMatch(s.text("task"), /AGENTS\.md/);
 });
 
 test("nothing of Oohki's and no sign-in reaches it", async () => {
@@ -72,7 +72,7 @@ test("a session is gone on with, and only what is new is counted; one that never
 
 test("stop ends it in order, also while it waits for an answer; cut ends it at once and what it started", async () => {
 	const s = stand({ by: "codex" }), w = begin(s, todo({ wait: "/never" })); await until(() => s.text("task")); w.run.stop(); assert.equal((await w.end).how, "stopped"); const soon = begin(s, todo({ write: "x" })); soon.run.stop(); assert.equal((await soon.end).how, "stopped", "before it has begun"); assert.deepEqual(fs.readdirSync(soon.folder), []);
-	const asking = begin(s, todo({ run: "x", loose: true })); await until(() => asking.asks().length); asking.run.stop(); assert.equal((await asking.end).how, "stopped"); assert.ok(asking.heard.some((h) => h.type === "settled"), "the card goes");
+	const asking = begin(s, todo({ run: "x", net: true })); await until(() => asking.asks().length); asking.run.stop(); assert.equal((await asking.end).how, "stopped"); assert.ok(asking.heard.some((h) => h.type === "settled"), "the card goes");
 	const deaf = begin(s, todo({ hang: true })); await until(() => s.text("beat").length > 2); const pid = deaf.heard.flatMap((h) => h.type === "process" ? [h.id] : [])[0]!; await deaf.run.cut(); await until(() => !isThere(pid)); const beats = s.text("beat").length; await new Promise((r) => setTimeout(r, 100)); assert.equal(s.text("beat").length, beats); assert.ok(!deaf.heard.some((h) => h.type === "end"), "whoever cut it knows");
 });
 

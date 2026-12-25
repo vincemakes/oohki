@@ -3,6 +3,7 @@
 // {write, content} | {run, loose?, odd?, ruled?, net?, takes?} | {ours, input} | {search} | {fetch} | {tool} | {helper: [step, …]} |
 // {atOnce: [step, …]} | {wait: file} | {limit: words, resets?}, once, | {dies: code}; {says, slowly?} is its last word. {site, at} is to fetch too: an
 // address in two parts is one that the person did not write. `odd`: a command that it cannot read, so it asks; `ruled`: a rule says ask.
+// `loose`: a command that it wants to run outside its sandbox. Told not to in its settings, it runs it inside like any other.
 // Said to it meanwhile, a line is read when the calls under way are done, or, if it ended before that or was stopped, as the next thing: so
 // did 2.1.204 and 2.1.358, with a stand-in for the model. `deaf`: after this step it is not read, as if it had come a moment later. It does what that says, or says yes to it, and goes on.
 import fs from "node:fs";
@@ -42,6 +43,7 @@ process.stdin.setEncoding("utf8").on("end", () => process.exit(0)).on("data", (s
 const asks = (request: object): Promise<any> => { const request_id = `r-${process.pid}-${++count}`, answer = new Promise((r) => { answers.set(request_id, r); }); send({ type: "control_request", request_id, request }); return Promise.race([answer, stopped]); };
 const rpc = async (method: string, params: object): Promise<any> => (await asks({ subtype: "mcp_message", server_name: "oohki", message: { jsonrpc: "2.0", id: ++count, method, params } })).mcp_response.result;
 
+const leaves = (s: Step): boolean => s["loose"] === true && JSON.parse(has("--settings")!).sandbox?.allowUnsandboxedCommands !== false;
 const within = (p: string): boolean => p.startsWith(process.cwd() + path.sep), said: { text: string; failed: boolean }[] = [];
 const shape = (s: Step): [string, object] => s["read"] ? ["Read", { file_path: s["read"] }] : s["write"] ? ["Write", { file_path: path.resolve(s["write"]), content: s["content"] ?? "x" }] : s["run"] ? ["Bash", { command: s["run"], description: "x", ...(s["loose"] ? { dangerouslyDisableSandbox: true } : {}) }]
 	: s["ours"] ? [`mcp__oohki__${s["ours"]}`, s["input"] ?? {}] : s["search"] ? ["WebSearch", { query: s["search"] }] : address(s) ? ["WebFetch", { url: address(s), prompt: "What is it?" }] : s["helper"] ? ["Agent", { description: "help", prompt: "do it" }] : [s["tool"], s["input"] ?? {}];
@@ -49,12 +51,12 @@ const use = (s: Step, parent: string | null): string => { const [name, input] = 
 const may = async (tool_name: string, input: object, tool_use_id: string, why = "other"): Promise<string | undefined> => { const a = await asks({ subtype: "can_use_tool", tool_name, input, tool_use_id, decision_reason_type: why }); note("answers", [tool_name, a.behavior]); return a.behavior === "allow" ? undefined : a.message; };
 async function does(s: Step, tool: string, parent: string | null): Promise<void> {
 	const [name, input] = shape(s); let text = "ok", failed = false;
-	const no = name === "Read" ? !within(s["read"]) : name === "Write" ? !within((input as Step)["file_path"]) : name === "Bash" ? s["loose"] === true || s["odd"] === true || s["ruled"] === true : name === "WebFetch" ? !address(s)!.startsWith("https://docs.python.org/") : name === "WebSearch" || s["asks"] === true;
+	const no = name === "Read" ? !within(s["read"]) : name === "Write" ? !within((input as Step)["file_path"]) : name === "Bash" ? leaves(s) || s["odd"] === true || s["ruled"] === true : name === "WebFetch" ? !address(s)!.startsWith("https://docs.python.org/") : name === "WebSearch" || s["asks"] === true;
 	const refused = no ? await may(name, input, tool, s["ruled"] ? "rule" : s["odd"] ? "subcommandResults" : undefined) : undefined;
 	if (refused !== undefined) { text = refused; failed = true; }
 	else if (s["read"]) text = fs.readFileSync(s["read"], "utf8");
 	else if (s["write"]) fs.appendFileSync((input as Step)["file_path"], (input as Step)["content"]);
-	else if (s["run"]) { note("ran", s["run"]); if (s["net"]) text = await may("SandboxNetworkAccess", { host: s["net"] }, `other-${++count}`) === undefined ? "reached" : "blocked"; if (s["takes"]) await until(s["takes"]); }
+	else if (s["run"]) { note(leaves(s) ? "outside" : "ran", s["run"]); if (s["net"]) text = await may("SandboxNetworkAccess", { host: s["net"] }, `other-${++count}`) === undefined ? "reached" : "blocked"; if (s["takes"]) await until(s["takes"]); }
 	else if (address(s)) note("fetched", address(s));
 	else if (s["ours"]) { const r = await rpc("tools/call", { name: s["ours"], arguments: input, _meta: { "claudecode/toolUseId": tool } }); text = r.content[0].text; failed = r.isError; }
 	else if (s["helper"]) for (const x of s["helper"] as Step[]) {

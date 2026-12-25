@@ -21,13 +21,12 @@ export interface Job {
 	readonly env: Readonly<Record<string, string>>;
 }
 
-/** Something it may not do without the person. `run`: a command, `loose` when it is to run outside its sandbox,
- *  `net` when it is to have the internet in it. `change`: a file, with what goes and what comes. `reach`: a place in the internet. `other`: a tool of its own, by name. */
+/** Something it may not do without the person. `run`: a command, `net` when it is to have the
+ *  internet in its sandbox. `change`: a file, with what goes and what comes. `reach`: a place in the internet. `other`: a tool of its own, by name. */
 export interface Ask {
 	readonly id: string;
 	readonly kind: "run" | "change" | "reach" | "other";
 	readonly what: string;
-	readonly loose?: boolean;
 	readonly net?: boolean;
 	readonly before?: string;
 	readonly after?: string;

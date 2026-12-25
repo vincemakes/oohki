@@ -7,9 +7,9 @@ import os from "node:os";
 import path from "node:path";
 import type { Adapter, Message, ToolResult } from "@vincemakes/kiso-core";
 import { brought, NOT_THERE, siteOf, textIn, type BotTool, type Place, type Problem, type Program, type Word } from "../bot/index.ts";
-import { claudeCode, endOf, MISSING, tidy, troubleIn } from "./claude.ts";
+import { claudeCode, endOf, HELD, MISSING, tidy, troubleIn } from "./claude.ts";
 import type { Trouble } from "./harness.ts";
-import { find, guarded, passedOn, temporary, text, type Guarded } from "./process.ts";
+import { find, guarded, nodeOn, passedOn, temporary, text, type Guarded } from "./process.ts";
 
 type Input = Readonly<Record<string, unknown>>;
 type Stream = Parameters<Adapter["stream"]>[0];
@@ -53,7 +53,7 @@ const HISTORY = 24_000;
 function stepOf(tool: string, input: Input): { readonly step: string; readonly input: Input } {
 	const file = text(input["file_path"] ?? input["notebook_path"]);
 	switch (tool) {
-		case "Bash": return { step: "run", input: { command: text(input["command"]), ...(input["dangerouslyDisableSandbox"] === true ? { loose: true } : {}) } };
+		case "Bash": return { step: "run", input: { command: text(input["command"]) } };
 		case "Read": return { step: "read_file", input: { path: file } };
 		case "Write": return { step: "write_file", input: { path: file, content: text(input["content"]) } };
 		case "Edit": return { step: "edit_file", input: { path: file, edits: [{ oldText: text(input["old_string"]), newText: text(input["new_string"]) }] } };
@@ -65,12 +65,10 @@ function stepOf(tool: string, input: Input): { readonly step: string; readonly i
 		default: return tool.startsWith("mcp__oohki__") ? { step: tool.slice(12), input } : { step: "use_tool", input: { tool, input } };
 	}
 }
-/** A command that is to run outside the sandbox. */
-const leaves = ({ step, input }: { readonly step: string; readonly input: Input }): boolean => step === "run" && input["loose"] === true;
 const same = (step: string, input: Input): string => JSON.stringify([step, input]);
 
 /** It waits for an answer. `rpc`: it calls one of Oohki's tools; otherwise it asks whether it may. */
-interface Wish { readonly request: string; readonly rpc?: string | number; readonly input: Input; /** A rule of the person's house wants it asked each time. */ readonly ruled?: boolean }
+interface Wish { readonly request: string; readonly rpc?: string | number; readonly input: Input }
 interface Call { readonly id: string; readonly step: string; readonly input: Input; /** Asked for in the middle of something else: by a helper, or by a command on its way. */ readonly aside: boolean; wish?: Wish | undefined; done?: ToolResult | undefined;
 	/** In the log it is under way, */ begun?: boolean; /** or its step ended there before it did. */ left?: boolean; /** With whose end this one ends. */ readonly of?: Call | undefined }
 /** An empty text: here a new one begins. */
@@ -133,8 +131,7 @@ class Talk implements Adapter, Program {
 	/** Said yes to before Oohki went down, and not done. */
 	readonly #owed = new Set<string>();
 	readonly #hosts = new Set<string>();
-	/** What leaves the sandbox does so without a card until this line is answered: they said yes to all of it. */
-	#loose = false;
+	#node: readonly string[] = [];
 	#settings = "";
 	#last: Record<string, any> | undefined;
 	/** One for each time that it came to an end: with a word that it had not read, it goes on by itself. */
@@ -202,15 +199,12 @@ class Talk implements Adapter, Program {
 			// What it need not ask for is under way at once. Written down as such, or after a crash nobody would know that it may have happened.
 			asks: async (input, session, call) => { const c = this.#calls.get(call), fate = await Promise.race([this.#fate(call), new Promise<"begun">((r) => { setTimeout(r, SOON, "begun").unref(); })]); if (c && fate !== "asks") c.begun = true;
 				// It asks for nearly every site. Which of them are for the person to say is the same for all Bots.
-				return fate === "asks" && !this.covers(call) && (name !== "read_page" || (await page?.asks?.(input, session, call) ?? true)); },
+				return fate === "asks" && (name !== "read_page" || (await page?.asks?.(input, session, call) ?? true)); },
 			tool: { name, description: "Claude Code's own.", parameters: { type: "object", properties: {} }, ...(LOOKS.has(name) ? { idempotent: true } : {}), execute: (input: Input, ctx) => this.#step(name, input, ctx.sessionId!, ctx.callId!, ctx.signal) },
 		}))];
 	}
 
 	trouble(): Problem | undefined { return this.#trouble; }
-
-	agreed(call: string): void { const c = this.#calls.get(call); if (c && leaves(c)) this.#loose = true; }
-	covers(call: string): boolean { const c = this.#calls.get(call); return this.#loose && !!c?.wish && !c.wish.ruled && leaves(c); }
 
 	/** It takes this in with what comes of the calls it has under way, or, should it have ended by then, as the next thing. It says
 	 *  when. Before it has begun there is nothing to do: it begins with all that was said. */
@@ -236,7 +230,7 @@ class Talk implements Adapter, Program {
 	}
 
 	#forget(): void {
-		this.#to = undefined; this.#ready = this.#over = this.#stopping = false; this.#items = []; this.#spent.length = 0; this.#last = undefined; this.#code = undefined; this.#loose = false;
+		this.#to = undefined; this.#ready = this.#over = this.#stopping = false; this.#items = []; this.#spent.length = 0; this.#last = undefined; this.#code = undefined;
 		for (const m of [this.#calls, this.#early, this.#helpers, this.#owed, this.#hosts, this.#answers, this.#words]) m.clear();
 		this.#seen();
 	}
@@ -296,8 +290,8 @@ class Talk implements Adapter, Program {
 		});
 	}
 	#held(): string {
-		const { own, shared, shut, opened } = this.#with.place, together = shared(), node = path.dirname(path.dirname(fs.realpathSync(process.execPath)));
-		return JSON.stringify({ autoMemoryEnabled: false, permissions: { additionalDirectories: together }, sandbox: { enabled: true, failIfUnavailable: true, filesystem: { denyRead: [...["/Users", "/home", "/Volumes"].filter((d) => fs.existsSync(d)), ...shut], allowRead: [own, ...together, ...opened(), node], allowWrite: together } } });
+		const { own, shared, shut, opened } = this.#with.place, together = shared();
+		return JSON.stringify({ autoMemoryEnabled: false, permissions: { additionalDirectories: together }, sandbox: { ...HELD, filesystem: { denyRead: [...["/Users", "/home", "/Volumes"].filter((d) => fs.existsSync(d)), ...shut], allowRead: [own, ...together, ...opened(), ...this.#node], allowWrite: together } } });
 	}
 
 	/** Starts it with what it has not heard yet. */
@@ -332,7 +326,7 @@ class Talk implements Adapter, Program {
 		// In a file, for everybody on this computer sees how a program was started.
 		const told = fs.mkdtempSync(path.join(os.tmpdir(), "oohki-")), role = path.join(told, "role.md"), own = temporary();
 		fs.writeFileSync(role, `${prompt}\n\n${TOLD}`, { mode: 0o600 });
-		this.#settings = this.#held(); this.#lost = false;
+		this.#node = nodeOn(found.path); this.#settings = this.#held(); this.#lost = false;
 		const to = this.#to = guarded(found.program, [
 			"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--replay-user-messages", "--permission-prompt-tool", "stdio",
 			"--permission-mode", "acceptEdits", "--setting-sources", "", "--settings", this.#settings, "--disallowedTools", NOT_HERE.join(","),
@@ -409,10 +403,10 @@ class Talk implements Adapter, Program {
 
 	#request(id: string, r: Record<string, any>): void {
 		if (r["subtype"] === "can_use_tool") {
-			const tool = String(r["tool_name"]), input = (r["input"] ?? {}) as Input, ruled = r["decision_reason_type"] === "rule", wish: Wish = { request: id, input, ruled }, told = stepOf(tool, input);
-			// Its sandbox holds a command, whoever says yes to it. It asks when it cannot read one; only a rule of the person's house is a reason.
+			const tool = String(r["tool_name"]), input = (r["input"] ?? {}) as Input, ruled = r["decision_reason_type"] === "rule", wish: Wish = { request: id, input }, told = stepOf(tool, input);
+			// Its sandbox holds a command, whoever says yes to it, and none leaves it. It asks when it cannot read one; only a rule of the person's house is a reason.
 			// What a company's own settings keep out of the sandbox looks the same here and is not asked for either (ADR 0007).
-			const said = tool === "Bash" && !ruled && (!input["dangerouslyDisableSandbox"] || this.#loose && leaves(told)) ? true : this.#verdict(tool, input);
+			const said = tool === "Bash" && !ruled ? true : this.#verdict(tool, input);
 			if (typeof said === "string") this.#deny(id, said);
 			else if (said || this.#owed.delete(same(told.step, told.input))) this.#allow(wish);
 			else this.#wishes(String(r["tool_use_id"] ?? id), tool, wish);

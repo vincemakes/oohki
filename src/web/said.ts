@@ -15,19 +15,21 @@ export const wants = (turn: PageTurn): string => {
 /** A value a tool was given, as it can be shown. */
 export const str = (v: unknown): string => typeof v === "string" ? plain(v) : v === undefined ? "" : JSON.stringify(v);
 
+/** What of an app was tested: the tests that were named, or the file with all of them. */
+const tested = (tests: unknown): unknown => { const { only, file } = (tests ?? {}) as { only?: unknown; file?: unknown }; return Array.isArray(only) && only.length ? only.join(", ") : typeof file === "string" ? file.split("/").at(-1) : undefined; };
 const small = (words: string): string => words[0]!.toLowerCase() + words.slice(1);
 const NAMED = new Set(["hand_over", "begin_goal", "end_goal", "recall", "remember", "forget"]);
 /** One step in one line. `waits`: the person is asked about another one first. `short`: a file by its name, a page by its site. `asked`: only what it was to do. */
 export function says({ tool, input, state, unanswered, place, site, memory, concerns }: PageStep, { waits = false, short = false, asked = false } = {}): string {
 	const words = t.did[tool], [done, todo, doing] = words ?? t.did["use_tool"]!;
-	const all = place === undefined ? str(memory?.added ?? memory?.removed ?? input["quote"] ?? concerns ?? input["query"] ?? input["command"]).split("\n")[0]! : plain(place), brief = !short ? all : tool === "run" ? called(str(input["command"])) : site !== undefined ? plain(site) : /^((read|write|edit)_file|try_page)$/.test(tool) ? all.split("/").findLast(Boolean) ?? all : all;
+	const all = place === undefined ? str(memory?.added ?? memory?.removed ?? input["quote"] ?? concerns ?? input["query"] ?? input["command"] ?? tested(input["tests"])).split("\n")[0]! : plain(place), brief = !short ? all : (tool === "run" || tool === "xcode") && input["command"] !== undefined ? called(str(input["command"])) : site !== undefined ? plain(site) : /^((read|write|edit)_file|try_page)$/.test(tool) ? all.split("/").findLast(Boolean) ?? all : all;
 	const kept = short ? cut(brief, BRIEF - wide(doing) - 1) : brief, what = !words ? tool : NAMED.has(tool) ? `\u201c${kept}\u201d` : kept;
 	if (asked) return `${todo} ${what}`;
 	return state === "done" ? `${done} ${what}` : state === "running" && !waits ? `${doing} ${what}` : t.step[state === "running" ? "next" : unanswered ? "unanswered" : state](`${small(todo)} ${what}`, `${small(doing)} ${what}`);
 }
 
 /** Only on the way to an answer: it changed nothing of the person's, and nobody has to know of it to understand the answer. */
-const LOOKS = new Set(["read_file", "open_folder", "run", "read_page", "recall", "search_web", "reach", "helper", "use_tool", "try_page", "see_service", "read_skill"]), isOnTheWay = (s: PageStep): boolean => LOOKS.has(s.tool) && !s.changes || s.tool === "use_service" && !s.agreed;
+const LOOKS = new Set(["read_file", "open_folder", "run", "xcode", "read_page", "recall", "search_web", "reach", "helper", "use_tool", "try_page", "see_service", "read_skill"]), isOnTheWay = (s: PageStep): boolean => LOOKS.has(s.tool) && !s.changes || s.tool === "use_service" && !s.agreed;
 /** The steps that belong into the conversation: what asks the person, what has come of the work, and what nobody knows the end of. */
 export const isTold = (s: PageStep): boolean => !!(s.card || s.memory || s.ended) || s.state === "unknown" || s.state === "done" && !isOnTheWay(s);
 

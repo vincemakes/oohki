@@ -102,8 +102,6 @@ const en = {
 		run: (name: string) => `${name} wants to run a command`,
 		runChanges: (places: string) => `It can change and delete what is in ${places}.`,
 		runNetwork: "It can use the internet, and send there whatever it can read.",
-		runLoose: "Outside its sandbox: it could do whatever you can do on this computer.",
-		untilDone: "Yes, until it is done", onlyThis: "Only this once", untilDoneWhy: "“Until it is done” is for every command like this, also in your browser, payments too.",
 		reach: (name: string, host: string) => `${name} wants to reach ${host}`,
 		reachWhy: "Whatever it can read could be sent there. A yes is for this line only.",
 		upload: (name: string, repo: string) => `${name} wants to upload to ${repo}`,
@@ -188,7 +186,7 @@ const en = {
 		running: "Handed over", waits: "Waits for you", stopping: "Stopping\u2026", wants: (by: string) => `${by} needs your yes`,
 		doing: { run: (x) => `Running ${x}`, change: (x) => `Changing ${x}`, read: (x) => `Reading ${x}`, reach: (x) => `Looking at ${x}`, think: () => "Thinking", help: (x) => `Has a helper at work: ${x}`, other: (x) => `Using ${x}` } as Readonly<Record<PageRunning["doing"]["kind"], (what: string) => string>>,
 		forWork: (title: string) => `For \u201c${title}\u201d.`,
-		run: (by: string) => `${by} wants to run a command`, loose: "Outside its sandbox: it could do whatever you can do on this computer.", net: "With the internet: whatever it can read could be sent there.",
+		run: (by: string) => `${by} wants to run a command`, net: "With the internet: whatever it can read could be sent there.",
 		change: (by: string, place: string) => `${by} wants to change ${place}`,
 		reach: (by: string, host: string) => `${by} wants to reach ${host}`, reachWhy: "Whatever it can read could be sent there.",
 		other: (by: string, tool: string) => `${by} wants to use \u201c${tool}\u201d`,
@@ -204,11 +202,11 @@ const en = {
 	insteadOf: "Instead of", itsNote: "Its note", itsWords: "In its words:",
 	kept: "Kept", keptInstead: "Kept, instead of", forgot: "No longer kept", undo: "Undo", undone: "Undone",
 	/** What a step did; what it was to do, when it has not; and what it is doing. */
-	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Opening"], run: ["Ran", "Run", "Running"], read_page: ["Read", "Read", "Reading"], try_page: ["Tried", "Try", "Trying"], hand_over: ["Handed over", "Hand over", "Handing over"], give_task: ["Gave", "Give", "Giving"], begin_goal: ["Began", "Begin", "Beginning"], end_goal: ["Ended", "End", "Ending"], read_skill: ["Read how to do", "Read how to do", "Reading how to do"], keep_skill: ["Kept how to do", "Keep how to do", "Keeping how to do"], see_service: ["Looked at", "Look at", "Looking at"], use_service: ["Used", "Use", "Using"], hire_bot: ["Added", "Add", "Adding"], set_model: ["Set", "Set", "Setting"], schedule: ["Schedule:", "Schedule", "Scheduling"], search_web: ["Searched the web for", "Search the web for", "Searching the web for"], helper: ["Had a helper:", "Get a helper:", "Working with a helper:"], reach: ["Reached", "Reach", "Reaching"], upload: ["Uploaded to", "Upload to", "Uploading to"], use_tool: ["Used", "Use", "Using"], recall: ["Looked back for", "Look back for", "Looking back for"], remember: ["Kept", "Keep", "Keeping"], forget: ["Forgot", "Forget", "Forgetting"] } as Readonly<Record<string, readonly [string, string, string]>>,
+	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Opening"], run: ["Ran", "Run", "Running"], xcode: ["Ran", "Run", "Running"], read_page: ["Read", "Read", "Reading"], try_page: ["Tried", "Try", "Trying"], hand_over: ["Handed over", "Hand over", "Handing over"], give_task: ["Gave", "Give", "Giving"], begin_goal: ["Began", "Begin", "Beginning"], end_goal: ["Ended", "End", "Ending"], read_skill: ["Read how to do", "Read how to do", "Reading how to do"], keep_skill: ["Kept how to do", "Keep how to do", "Keeping how to do"], see_service: ["Looked at", "Look at", "Looking at"], use_service: ["Used", "Use", "Using"], hire_bot: ["Added", "Add", "Adding"], set_model: ["Set", "Set", "Setting"], schedule: ["Schedule:", "Schedule", "Scheduling"], search_web: ["Searched the web for", "Search the web for", "Searching the web for"], helper: ["Had a helper:", "Get a helper:", "Working with a helper:"], reach: ["Reached", "Reach", "Reaching"], upload: ["Uploaded to", "Upload to", "Uploading to"], use_tool: ["Used", "Use", "Using"], recall: ["Looked back for", "Look back for", "Looking back for"], remember: ["Kept", "Keep", "Keeping"], forget: ["Forgot", "Forget", "Forgetting"] } as Readonly<Record<string, readonly [string, string, string]>>,
 	/** Several steps in one line. */
 	many: {
 		read_file: (n) => `read ${n === 1 ? "a file" : `${n} files`}`, write_file: (n) => `wrote ${n === 1 ? "a file" : `${n} files`}`, edit_file: (n) => `changed ${n === 1 ? "a file" : `${n} files`}`,
-		run: (n) => `ran ${n === 1 ? "a command" : `${n} commands`}`, read_page: (n) => `read ${n === 1 ? "a web page" : `${n} web pages`}`, recall: () => "looked back", search_web: () => "searched the web",
+		run: (n) => `ran ${n === 1 ? "a command" : `${n} commands`}`, xcode: () => "worked with Xcode", read_page: (n) => `read ${n === 1 ? "a web page" : `${n} web pages`}`, recall: () => "looked back", search_web: () => "searched the web",
 		read_skill: () => "read how it is done", see_service: () => "looked what a service can do", use_service: (n) => `used ${n === 1 ? "a tool" : `${n} tools`} of a service`,
 	} as Readonly<Record<string, (n: number) => string>>,
 	lines: (n: number) => `${n} lines. Scroll to see them all.`,
