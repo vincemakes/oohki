@@ -1,7 +1,7 @@
 import { Fragment, memo, useState, type ReactNode } from "react";
 import Markdown, { RuleType } from "markdown-to-jsx/react";
 import type { PageBot, PageGoal, PageNamed, PageStep, PageTurn, Problem } from "../app/api.ts";
-import { Aim, Back, Given, Goal, GoalEnd } from "./goal.tsx";
+import { Aim, Back, Given, GoalEnd, Goals } from "./goal.tsx";
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
 import { ask, older, reach } from "./live.ts";
@@ -23,16 +23,16 @@ export const isSpent = (code: string | undefined): boolean => code?.startsWith("
 /** `line`: one that is looked for. `goals`: open, and this Bot leads them. */
 export function Thread({ bot, goals, line, canReveal, choose, settings, go }: { readonly bot: PageBot; readonly goals: readonly PageGoal[]; readonly go: Go; readonly line: number | undefined; readonly canReveal: boolean; readonly choose: () => void; readonly settings: () => void }): ReactNode {
 	const { id, turns, works } = bot, asks = turns.some((x) => x.state === "waiting");
-	return (
-		<Grows first={turns[0]?.id} said={turns.findLast((x) => x.news === undefined)?.id} now={asks || works.some((w) => w.asks.length) ? "needsYou" : works.length || turns.some((x) => x.state === "working") ? "working" : undefined} parts={[turns, works, goals]} more={bot.more} older={(before) => older(id, before)} find={line === undefined ? undefined : `line-${line}`} reach={() => reach(id, line!)}>
+	return <>
+		<Goals goals={goals} halted={turns.some((x) => x.state === "failed" && x.problem?.again === undefined)} canReveal={canReveal} settings={settings} go={go} />
+		<Grows first={turns[0]?.id} said={turns.findLast((x) => x.news === undefined)?.id} now={asks || works.some((w) => w.asks.length) ? "needsYou" : works.length || turns.some((x) => x.state === "working") ? "working" : undefined} parts={[turns, works]} more={bot.more} older={(before) => older(id, before)} find={line === undefined ? undefined : `line-${line}`} reach={() => reach(id, line!)}>
 			{turns.map((turn, i) => {
 				const last = turns[i - 1];
 				return <Fragment key={turn.id}>{(!last || turn.at - last.at > HOUR) && <div className="when">{when(turn.at)}</div>}<OneTurn turn={turn} asks={!!turn.soon && asks} found={turn.id === line} bot={id} name={bot.name} canReveal={canReveal} choose={choose} settings={settings} go={go} /></Fragment>;
 			})}
-			{goals.map((g) => <Goal key={`goal ${g.id}`} goal={g} halted={turns.some((x) => x.state === "failed" && x.problem?.again === undefined)} canReveal={canReveal} settings={settings} go={go} />)}
 			{works.map((w) => <UnderWay key={`work ${w.id}`} bot={bot} work={w} />)}
 		</Grows>
-	);
+	</>;
 }
 
 /** `asks`: it is read once a card is answered. */

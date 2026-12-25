@@ -5,7 +5,7 @@ import { named } from "../bot/named.ts";
 import type { AvatarState } from "./avatar.ts";
 import { Do, Said, Told, Trouble } from "./chat.tsx";
 import { Composer } from "./composer.tsx";
-import { Back, Goal, GoalEnd } from "./goal.tsx";
+import { Back, GoalEnd, Goals } from "./goal.tsx";
 import { Grows } from "./grows.tsx";
 import { ask, olderPosts, type Known, type OfTeam } from "./live.ts";
 import { when } from "./mood.ts";
@@ -83,10 +83,10 @@ const One = memo(function One({ post, chief, read, canReveal, go }: { readonly p
 export function TeamChat({ known, choose, settings, go }: { readonly known: OfTeam; readonly choose: (bot: PageBot) => void; readonly settings: () => void; readonly go: Go }): ReactNode {
 	const { bots, chat: { posts, more }, canReveal } = known, chief = bots[0]!, goals = known.goals.filter((g) => g.state === "open"), now = bots.flatMap((bot) => bot.turns.flatMap((turn) => turn.chat && SHOWN.has(turn.state) ? [{ bot, turn }] : [])).sort((a, b) => a.turn.id - b.turn.id);
 	const how = readBy(bots), older = useCallback((before: () => void) => olderPosts(chief.id, before), [chief.id]);
-	return (
-		<Grows first={posts[0]?.id} said={posts.findLast((p) => p.kind === "said")?.id} now={asksIn(known) ? "needsYou" : busyIn(known) ? "working" : undefined} parts={[posts, bots, known.goals]} more={more} older={older}>
+	return <>
+		<Goals goals={goals} halted={chief.turns.some((x) => x.state === "failed" && x.problem?.again === undefined)} canReveal={canReveal} settings={settings} go={go} few={0} />
+		<Grows first={posts[0]?.id} said={posts.findLast((p) => p.kind === "said")?.id} now={asksIn(known) ? "needsYou" : busyIn(known) ? "working" : undefined} parts={[posts, bots]} more={more} older={older}>
 			{posts.map((p, i) => <Fragment key={p.id}>{(!i || p.at - posts[i - 1]!.at > HOUR) && <div className="when">{when(p.at)}</div>}<One post={p} chief={chief.id} read={p.kind === "said" ? p.to.map((x) => how.get(x.line) ?? "").join(" ") : ""} canReveal={canReveal} go={go} /></Fragment>)}
-			{goals.map((g) => <Goal key={`goal ${g.id}`} goal={g} halted={chief.turns.some((x) => x.state === "failed" && x.problem?.again === undefined)} canReveal={canReveal} settings={settings} go={go} few={0} />)}
 			{now.map(({ bot, turn }) => {
 				const { state, steps, problem } = turn;
 				return (
@@ -99,7 +99,7 @@ export function TeamChat({ known, choose, settings, go }: { readonly known: OfTe
 			})}
 			{bots.map((b) => b.works.filter((w) => w.chat).map((w) => <div key={`work ${w.id}`} className={`of ${b.colour}`}><UnderWay bot={b} work={w} /></div>))}
 		</Grows>
-	);
+	</>;
 }
 
 /** Before anything is said there. */
