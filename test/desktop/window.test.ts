@@ -102,7 +102,7 @@ test("the computer is kept awake while they go on for a goal with a time, and no
 	const all = await open(), { app, page } = all, s = await service(null, (m) => [{ tool: "begin_goal", input: goal }, { tool: "give_task", input: { to: "Builder", title: "One", task: "LOOK" } }][lastSaid(m) === "Go." ? results(m) : 9] ?? (lastSaid(m).includes("LOOK") && !results(m) ? { tool: "read_file", input: { path: newHome() } } : "ok")), ask = asker(all); test.after(() => s.close());
 	const awake = (): Promise<boolean> => app.evaluate(({ powerSaveBlocker }) => Array.from({ length: 9 }, (_, id) => id).some((id) => powerSaveBlocker.isStarted(id)));
 	await ask("connect", { source: "other", address: s.at, model: "small" }); await say(page, "Go."); const yes = page.getByRole("button", { name: "Yes", exact: true }); await yes.waitFor(); assert.equal(await awake(), false);
-	await yes.click(); await until(awake, 20_000); await page.getByRole("region", { name: "Games" }).getByRole("button", { name: "Stop", exact: true }).click(); await until(async () => !await awake(), 20_000); await app.close();
+	await yes.click(); await until(awake, 20_000); const games = page.getByRole("region", { name: "Games" }); await games.locator(".fold").click(); await games.getByRole("button", { name: "Stop", exact: true }).click(); await until(async () => !await awake(), 20_000); await app.close();
 });
 
 test("a second Oohki on the same folder says why it does not start", async () => {
