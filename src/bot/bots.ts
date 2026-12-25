@@ -10,7 +10,7 @@ import { hearing, type Heard } from "./chat.ts";
 import { writeWhole } from "./files.ts";
 import type { KeptList } from "./files.ts";
 import { handTools, Reach } from "./hands.ts";
-import { Lines, type Line, type Page, type Post, type Problem, type Stretch } from "./lines.ts";
+import { Lines, type Handed, type Line, type Page, type Post, type Problem, type Stretch } from "./lines.ts";
 import { Memory, showFact, type Fact } from "./memory.ts";
 import { named } from "./named.ts";
 import { clock, day, LAST_TURNS, writePrompt } from "./prompt.ts";
@@ -195,8 +195,8 @@ export class Bots {
 	/** From now on this one is a chief. */
 	#gather(chief: string): void {
 		this.#teams.set(chief, new Team({ ...this.#options.team!, chief }, {
-			home: this.#home, lines: this.#lines, now: this.#now, zone: this.#zone, bots: () => this.#of(chief), isOurs: (bot) => this.chiefOf(bot) === chief, several: () => this.#teams.size > 1, turn: (line) => this.#turn(line), changed: (line) => this.#changed(line), agreed: (session, call) => this.agreed(session, call), web: () => this.#web,
-			came: (line) => { this.#changed(line.id); this.#wake(line.bot); }, end: (line) => this.#end(line), isFile: (bot, given) => { const at = this.reaches(bot, given); return !!at && fs.existsSync(at.full) && fs.statSync(at.full).isFile(); },
+			home: this.#home, lines: this.#lines, now: this.#now, zone: this.#zone, bots: () => this.#of(chief), isOurs: (bot) => this.chiefOf(bot) === chief, chiefs: () => this.chiefs.filter((id) => id !== chief).map((id) => this.#bot(id)), turn: (line) => this.#turn(line), changed: (line) => this.#changed(line), agreed: (session, call) => this.agreed(session, call), web: () => this.#web,
+			came: (line) => { this.#changed(line.id); this.#wake(line.bot); }, end: (line) => this.#end(line), file: (bot, given) => { const at = this.reaches(bot, given); return at && fs.statSync(at.full, { throwIfNoEntry: false })?.isFile() ? at.full : undefined; }, own: (bot) => this.filesOf(bot),
 			folder: (bot, given) => { const r = this.#reachOf(bot), never = r.isMine(given) ? "It is one that you work in. Copy what the others need into the folder of the goal, once it is begun." : r.never(given); return never === undefined ? { full: r.full(given) } : { never }; },
 		}));
 	}
@@ -209,6 +209,8 @@ export class Bots {
 	teamOf(bot: string): Team | undefined { return this.#teams.get(this.chiefOf(bot)); }
 	/** The one that has a goal. */
 	teamOn(goal: number): Team | undefined { const line = this.#lines.goal(goal)?.line; return line === undefined ? undefined : this.teamOf(this.#lines.get(line)!.bot); }
+	/** Another chief, or another name for one or its team: what the others were told of whom there is does not hold any more. */
+	chiefsChanged(id: string): void { for (const chief of this.chiefs) if (chief !== id) this.#lines.closeStretch(chief); }
 	#of(chief: string): Bot[] { return this.list().filter((b) => this.chiefOf(b.id) === chief); }
 	#settle(): void { for (const team of this.#teams.values()) team.settle(); }
 
@@ -223,6 +225,7 @@ export class Bots {
 		fs.mkdirSync(dir, { recursive: true });
 		const { id, name, role, team } = bot;
 		writeWhole(path.join(dir, "bot.json"), `${JSON.stringify({ name, role, team }, null, "\t")}\n`);
+		if (team === id) this.chiefsChanged(id);
 		return this.#take({ id, name, role, team });
 	}
 
@@ -232,6 +235,7 @@ export class Bots {
 		writeWhole(path.join(this.#home, "bots", id, "bot.json"), `${JSON.stringify({ name, role, team }, null, "\t")}\n`);
 		this.#bots.set(id, bot);
 		this.#lines.closeStretch(id);
+		if (this.#teams.has(id)) this.chiefsChanged(id);
 		return bot;
 	}
 
@@ -249,7 +253,7 @@ export class Bots {
 			fs.renameSync(path.join(this.#home, "bots", bot), path.join(this.#home, "dismissed", bot));
 			for (const map of [this.#bots, this.#memory, this.#reach, this.#hands, this.#sites]) map.delete(bot);
 		}
-		this.#teams.delete(id);
+		if (this.#teams.delete(id)) this.chiefsChanged(id);
 		return its;
 	}
 
@@ -332,6 +336,12 @@ export class Bots {
 	posts(page?: Page): Post[] { return this.#lines.posts(page); }
 	/** The lines that one post was, and whose they are. None when all were taken back. */
 	saidAt(post: number): { readonly line: number; readonly bot: string; readonly text: string; readonly goal: number | null }[] { return this.#lines.linesAt(post).map((l) => ({ line: l.id, bot: l.bot, text: l.text, goal: l.from.goal })); }
+	/** What another chief handed over with a line, */
+	handed(lineId: number): Handed | undefined { return this.#lines.get(lineId)?.handed ?? undefined; }
+	/** and where it went from a step. */
+	handedIn(step: string): { readonly bot: string; readonly line: number } | undefined { const l = this.#lines.handedIn(step); return l && { bot: l.bot, line: l.id }; }
+	/** Who got the goal of a task, when that is how it ended for who had it. */
+	handedFrom(task: number): string | undefined { const t = this.#lines.task(task); return t && this.#lines.handedFrom(t)?.bot; }
 	/** What a line was in the team chat, if it was said there, and its answer. */
 	postsOf(lineId: number): Post[] { return this.#lines.postsOf(lineId); }
 	/** Whether what a line comes to is seen in the team chat: it was said there, comes of something said there, or is a task. */

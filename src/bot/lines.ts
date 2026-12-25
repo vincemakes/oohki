@@ -38,6 +38,19 @@ export interface Line {
 	readonly heard: number | null;
 	/** The line that the Bot was at when it read this one. The log of that one says so. */
 	readonly readIn: number | null;
+	/** Set when another chief handed work over with it. */
+	readonly handed: Handed | null;
+}
+/** What goes from one team to another. Kept with the line that tells of it, for who gave it away may be gone later. */
+export interface Handed {
+	/** The step it was done in, so that the same step hands nothing over twice. */
+	readonly step: string;
+	/** The chief whose it was. */
+	readonly by: string;
+	readonly title: string;
+	readonly task: string;
+	/** Whole paths, where they are now. */
+	readonly files: readonly string[];
 }
 
 /** Which posts: numbers between these two, neither of them included. `team`: of all teams when it is not named. */
@@ -177,7 +190,7 @@ const lineOf = (r: Row): Line => ({
 	id: r["id"] as number, bot: r["bot"] as string, text: r["text"] as string, state: r["state"] as LineState, at: r["at"] as number,
 	session: r["session"] as string | null, after: r["after"] as number | null, upto: r["upto"] as number | null,
 	endedAt: r["ended_at"] as number | null, problem: r["problem"] === null ? null : JSON.parse(r["problem"] as string) as Problem, news: r["news"] as string | null,
-	from: { task: r["task"] as number | null, goal: r["goal"] as number | null, root: r["root"] as number | null }, post: r["post"] as number | null, heard: r["heard"] as number | null, readIn: r["read_in"] as number | null,
+	from: { task: r["task"] as number | null, goal: r["goal"] as number | null, root: r["root"] as number | null }, post: r["post"] as number | null, heard: r["heard"] as number | null, readIn: r["read_in"] as number | null, handed: r["handed"] === null ? null : JSON.parse(r["handed"] as string) as Handed,
 });
 const taskOf = (r: Row): Task => ({
 	id: r["id"] as number, step: r["step"] as string, goal: r["goal"] as number | null, root: r["root"] as number, by: r["by"] as string, line: r["line"] as number, bot: r["bot"] as string, title: r["title"] as string, task: r["task"] as string,
@@ -239,12 +252,12 @@ export class Lines {
 					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, bot TEXT NOT NULL, title TEXT NOT NULL, task TEXT NOT NULL, time TEXT NOT NULL, days TEXT NOT NULL, date TEXT,
 					state TEXT NOT NULL DEFAULT 'on', upto INTEGER NOT NULL, chat INTEGER NOT NULL DEFAULT 0) STRICT;
 				COMMIT;`);
-			// From before anything but the person could say a line, before Bots worked together, before the team chat, before a goal could have a time, before a Bot read one while it was at another, before a task could take the place of another, before a goal had repositories, and folders to read in, and before there were several teams.
-			for (const [table, columns] of [["line", [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"], ["read_in", "INTEGER"]]], ["schedule", [["chat", "INTEGER NOT NULL DEFAULT 0"]]], ["goal", [["until", "INTEGER"], ["sites", "TEXT NOT NULL DEFAULT '[]'"], ["repos", "TEXT NOT NULL DEFAULT '[]'"], ["folders", "TEXT NOT NULL DEFAULT '[]'"]]], ["task", [["instead", "INTEGER"]]], ["post", [["team", "TEXT"]]]] as const) {
+			// From before anything but the person could say a line, before Bots worked together, before the team chat, before a goal could have a time, before a Bot read one while it was at another, before a task could take the place of another, before a goal had repositories, and folders to read in, before there were several teams, and before one could hand over to another.
+			for (const [table, columns] of [["line", [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"], ["read_in", "INTEGER"], ["handed", "TEXT"]]], ["schedule", [["chat", "INTEGER NOT NULL DEFAULT 0"]]], ["goal", [["until", "INTEGER"], ["sites", "TEXT NOT NULL DEFAULT '[]'"], ["repos", "TEXT NOT NULL DEFAULT '[]'"], ["folders", "TEXT NOT NULL DEFAULT '[]'"]]], ["task", [["instead", "INTEGER"]]], ["post", [["team", "TEXT"]]]] as const) {
 				const has = new Set((this.#db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).map((c) => c["name"]));
 				for (const [name, type] of columns) if (!has.has(name)) this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
 			}
-			this.#db.exec("CREATE UNIQUE INDEX IF NOT EXISTS news_of_bot ON line (bot, news); CREATE INDEX IF NOT EXISTS line_of_task ON line (task) WHERE task IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_goal ON line (goal) WHERE goal IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_post ON line (post) WHERE post IS NOT NULL; CREATE INDEX IF NOT EXISTS line_read_in ON line (read_in) WHERE read_in IS NOT NULL");
+			this.#db.exec("CREATE UNIQUE INDEX IF NOT EXISTS news_of_bot ON line (bot, news); CREATE INDEX IF NOT EXISTS line_of_task ON line (task) WHERE task IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_goal ON line (goal) WHERE goal IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_post ON line (post) WHERE post IS NOT NULL; CREATE INDEX IF NOT EXISTS line_read_in ON line (read_in) WHERE read_in IS NOT NULL; CREATE INDEX IF NOT EXISTS line_handed ON line (id) WHERE handed IS NOT NULL");
 			if (teams) this.#db.prepare("UPDATE post SET team = ? WHERE team IS NULL").run(teams.first);
 		} catch (e) {
 			this.#db.close();
@@ -419,10 +432,31 @@ export class Lines {
 	stopGoal(id: number, chief: string, at: number): void {
 		this.#whole(() => {
 			this.endGoal(id, "stopped", null, at);
-			this.#db.prepare("UPDATE task SET state = CASE state WHEN 'open' THEN 'stopped' ELSE state END, ended_at = COALESCE(ended_at, ?), told = 1 WHERE goal = ?").run(at, id);
+			this.#leaveTasks(id, at);
 			this.closeStretch(chief);
 		});
 	}
+	#leaveTasks(goal: number, at: number): void { this.#db.prepare("UPDATE task SET state = CASE state WHEN 'open' THEN 'stopped' ELSE state END, ended_at = COALESCE(ended_at, ?), told = 1 WHERE goal = ?").run(at, goal); }
+	/** One chief hands work over in its `line`, to another. With a `goal` that is led by the other from then on: those who were at it
+	 *  leave it, nobody of them is told what came of it, and its Bots are whom the other gives a task. `text`: what the other is told. */
+	handOver({ to, line, goal, handed, at }: { readonly to: string; readonly line: Line; readonly goal: number | null; readonly handed: Handed; readonly at: number }, text: () => string): Line {
+		return this.#whole(() => {
+			if (goal !== null) {
+				this.#leaveTasks(goal, at);
+				// The answer to the person is still to come, and that belongs to nothing any more.
+				this.#db.prepare("UPDATE line SET goal = NULL WHERE id = ?").run(line.id);
+				this.closeStretch(line.bot);
+			}
+			const { id } = this.addNews(to, `handed ${goal ?? 0} ${handed.step}`, text(), at, { task: null, goal, root: null })!;
+			this.#db.prepare("UPDATE line SET handed = ? WHERE id = ?").run(JSON.stringify(handed), id);
+			if (goal !== null) this.#db.prepare("UPDATE goal SET line = ?, team = '[]' WHERE id = ?").run(id, goal);
+			return this.get(id)!;
+		});
+	}
+	/** The line that a step has handed something over with. */
+	handedIn(step: string): Line | undefined { return (this.#db.prepare("SELECT * FROM line WHERE handed IS NOT NULL").all() as Row[]).map(lineOf).find((l) => l.handed!.step === step); }
+	/** With which line a task went to another team, when that is how it ended here. */
+	handedFrom({ goal, state, endedAt }: Task): Line | undefined { const r = goal === null || state !== "stopped" ? undefined : this.#db.prepare("SELECT * FROM line WHERE handed IS NOT NULL AND goal = ? AND at = ?").get(goal, endedAt) as Row | undefined; return r && lineOf(r); }
 	extend(goal: number, more: number): void { this.#db.prepare("UPDATE goal SET most = most + ? WHERE id = ?").run(more, goal); }
 	prolong(goal: number, until: number): void { this.#db.prepare("UPDATE goal SET until = ? WHERE id = ?").run(until, goal); }
 

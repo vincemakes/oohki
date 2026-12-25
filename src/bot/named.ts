@@ -14,3 +14,11 @@ export function named<T extends { readonly name: string }>(text: string, bots: r
 	}
 	return [...found];
 }
+
+const BEFORE = new RegExp(`(${PARTED}|[./\\\\-])$`, "u");
+/** Whether a name stands in a text, also without the @. Not as a part of another word, of an address or of a path. */
+export function mentions(text: string, name: string): boolean {
+	const low = text.toLowerCase(), wanted = name.trim().toLowerCase(), alone = JOINED.test(wanted);
+	for (let at = wanted ? low.indexOf(wanted) : -1; at >= 0; at = low.indexOf(wanted, at + 1)) if (!(alone && (BEFORE.test(low.slice(Math.max(0, at - 2), at)) || GOES_ON.test(low.slice(at + wanted.length, at + wanted.length + 4))))) return true;
+	return false;
+}

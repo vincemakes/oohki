@@ -18,13 +18,13 @@ const system = (c: Crew, name: string): string => c.log.findLast((a) => a.system
 const post = async (c: Crew, text: string, chief?: string): Promise<number[]> => { const ids = c.bots.post(text, undefined, chief); await c.bots.quiet(); return ids; };
 const chat = (c: Crew, team: string): string[] => c.bots.posts({ team }).map((p) => `${p.by ?? "person"} ${p.kind}`);
 
-test("each chief leads its own Bots, finds them by name and is told of no others; so are those who work for it", async () => {
+test("each chief leads its own Bots, finds them by name and is told of no others but who leads them; so are those who work for it", async () => {
 	const c = two(); await c.say("chief", "Hello."); await c.say("juno", "Hello."); await c.say("cook", "Hello.");
-	assert.match(system(c, "Oohki"), /There are: Builder \(builds\); Writer \(writes\)\./); assert.doesNotMatch(system(c, "Oohki"), /Juno|Cook/);
-	assert.match(system(c, "Juno"), /You are the chief of one of the person's teams of Bots\. .*only the person can take something from one to another\. There are: Cook .*; Builder /); assert.doesNotMatch(system(c, "Juno"), /Writer|Oohki, the chief/);
+	assert.match(system(c, "Oohki"), /There are: Builder \(builds\); Writer \(writes\)\./); assert.match(system(c, "Oohki"), /Their chiefs: Juno\./); assert.doesNotMatch(system(c, "Oohki"), /Cook/);
+	assert.match(system(c, "Juno"), /You are the chief of one of the person's teams of Bots\. What the other teams do you cannot see, .*Their chiefs: Oohki\. There are: Cook .*; Builder /); assert.doesNotMatch(system(c, "Juno"), /Writer|Oohki, the chief/);
 	assert.match(system(c, "Cook"), /You work beside others: .*Juno, the chief/); assert.doesNotMatch(system(c, "Cook"), /Writer|Oohki, the chief/);
-	const t = await c.say("juno", plan([give("Builder", "A shelf."), give("Writer", "A slogan."), give("Oohki", "Help."), give("writer", "By its id.")])), said = results(t);
-	assert.match(said[0]!, /^Given to Builder/); for (const x of said.slice(1)) assert.match(x, /There is no Bot "(Writer|Oohki|writer)"\. There are: Cook .*Builder [^;]*\.$/);
+	const t = await c.say("juno", plan([give("Builder", "A shelf."), give("Writer", "A slogan."), give("writer", "By its id.")])), said = results(t);
+	assert.match(said[0]!, /^Given to Builder/); for (const x of said.slice(1)) assert.match(x, /There is no Bot "(Writer|writer)"\. There are: Cook .*Builder [^;]*\.$/);
 	assert.deepEqual([c.bots.turns("builder").length, c.bots.turns("builder-2").length], [0, 1]); assert.deepEqual([c.bots.turns("chief").length, c.bots.turns("juno").length], [1, 3], "what came of it is told to who gave it"); await c.bots.close();
 });
 
