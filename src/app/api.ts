@@ -120,12 +120,12 @@ export const MOST_DOLLARS = 100_000;
 export const GUESS = { read: 5, written: 25 };
 /** `guessed`: the models in use whose price is not known. They are counted as `GUESS` says. */
 export interface PageMoney { readonly today: number; readonly month: number; readonly limits: Limits; readonly guessed: readonly string[] }
-/** The most that the Bots may take of this computer, in gigabytes. Null: no limit. */
-export interface RoomLimits { readonly memory: number | null; readonly disk: number | null }
+/** The most that the Bots may take of this computer: memory and disk in gigabytes, and so many cores of the processor. Null: no limit. */
+export interface RoomLimits { readonly memory: number | null; readonly disk: number | null; readonly cores: number | null }
 /** The most that can be set. */
-export const MOST_GB = 10_000;
+export const MOST_GB = 10_000, MOST_CORES = 1_000;
 /** What they take of it now. */
-export interface PageRoom { readonly memory: number; readonly disk: number; readonly limits: RoomLimits }
+export interface PageRoom { readonly memory: number; readonly disk: number; readonly cores: number; readonly limits: RoomLimits }
 /** A service the person has connected. `state`: `idle`, nobody has asked for it since Oohki began; `sign`, it waits for them to sign in, at `signIn` once they have begun. `reads`: used without asking. */
 export interface PageService { readonly id: string; readonly name: string; readonly address?: string; readonly command?: string; readonly on: boolean; readonly state: "off" | "idle" | "opening" | "ready" | "sign" | "failed"; readonly problem?: string; readonly signIn?: string; readonly tools?: readonly { readonly name: string; readonly says: string; readonly reads: boolean }[] }
 /** `address` and its `key`, or `command` and its `secrets`: a line for each, as NAME=value. */

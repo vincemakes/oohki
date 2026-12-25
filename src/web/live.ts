@@ -80,7 +80,7 @@ async function findToken(): Promise<string> {
 	return kept && await isKnown(kept) ? kept : "";
 }
 
-let known: Known = { link: "opening", teams: [], bots: [], goals: [], model: null, money: { today: 0, month: 0, limits: { day: null, month: null }, guessed: [] }, room: { memory: 0, disk: 0, limits: { memory: null, disk: null } }, web: false, services: [], skills: { there: [], broken: [] }, sources: [], keysLast: true, canReveal: false };
+let known: Known = { link: "opening", teams: [], bots: [], goals: [], model: null, money: { today: 0, month: 0, limits: { day: null, month: null }, guessed: [] }, room: { memory: 0, disk: 0, cores: 0, limits: { memory: null, disk: null, cores: null } }, web: false, services: [], skills: { there: [], broken: [] }, sources: [], keysLast: true, canReveal: false };
 const watchers = new Set<() => void>();
 const tell = (): void => { for (const w of watchers) w(); };
 const now = (change: Partial<Known>): void => { known = { ...known, ...change }; tell(); };
