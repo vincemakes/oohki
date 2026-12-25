@@ -23,6 +23,8 @@ export interface Box {
 	readonly network: boolean;
 	/** The one port of this computer that it may serve on, for this computer only. */
 	readonly port?: number;
+	/** Xcode's programs and iPhone simulators. */
+	readonly xcode?: boolean;
 }
 
 /** The whole output is not kept: how it began and how it ended is what one wants to know. */
@@ -33,12 +35,22 @@ const each = (kind: "subpath" | "literal", dirs: readonly string[]): string => d
 const names = (list: readonly string[]): string => list.map((n) => `(global-name "com.apple.${n}")`).join(" ");
 /** textutil puts its work here whatever it is told. What other programs keep beside it stays shut. */
 const TEXTUTIL = String.raw`(regex #"^/private/var/folders/[^/]+/[^/]+/T/TemporaryItems/NSIRD_textutil_[^/]+(/|$)")`;
+/** Where Xcode's programs put their work whatever they are told. Beside it are the pipes of a helper that they share with all of
+ *  this person's builds: those stay shut, and then they take one of their own, which ends with the command. */
+const WORKS = String.raw`(allow file-read-data file-read-xattr file-write* (regex #"^/private/var/folders/[^/]+/[^/]+/T/(TemporaryItems/NSIRD_|TemporaryDirectory\.|swbuild\.tmp\.|ResultBundle_|actool-|ibtoold-|Untitled-[^/]+\.uicatalog|[0-9A-F]+-[0-9A-F]+-[0-9A-F]+-[0-9A-F]+-[0-9A-F]+)"))`;
+/** What Xcode and the simulators need besides. */
+const XCODE = String.raw`(allow pseudo-tty)
+(allow file-read-data file-write-data file-ioctl (literal "/dev/ptmx") (regex #"^/dev/ttys[0-9]+$"))
+${WORKS}
+(allow system-socket)
+(allow network-outbound (regex #"^/private/var/tmp/com\.apple\.launchd\.[^/]+/com\.apple\.testmanagerd\."))
+(allow mach-lookup (global-name-prefix "com.apple.CoreSimulator.") (global-name "com.apple.PowerManagement.control"))`;
 /** The node Oohki runs on may lie in the person's home. */
 const NODE = path.dirname(path.dirname(fs.realpathSync(process.execPath)));
 
 /** The later rule wins. A folder that may be written in may not itself be moved away: something else could be put in its
  *  place, and Oohki, which is in no box, would go there. */
-function rules({ own, look, change, shut, network, port }: Box): string {
+function rules({ own, look, change, shut, network, port, xcode }: Box): string {
 	return `(version 1)
 (deny default)
 (allow process-exec process-fork)
@@ -57,7 +69,8 @@ ${network ? `(allow system-socket)
 (allow mach-lookup ${names(["SystemConfiguration.configd", "SystemConfiguration.DNSConfiguration", "trustd", "trustd.agent"])})` : ""}
 ${port ? `(allow system-socket)
 (allow network-bind network-inbound (local ip "localhost:${port}"))
-(allow network-outbound (remote ip "localhost:${port}"))` : ""}`;
+(allow network-outbound (remote ip "localhost:${port}"))` : ""}
+${xcode ? XCODE : ""}`;
 }
 
 /** Runs inside the box, around the command. Whatever the command started, wherever it has gone, is still in the box, and a
@@ -96,10 +109,10 @@ export type Ran = { readonly output: string; /** What it ended with, or why it d
 export async function runBoxed(command: string, box: Box & { readonly person: string; readonly scratch: string; readonly seconds: number; readonly signal?: ToolContext["signal"] | undefined; /** Told what it prints while it goes on. */ readonly heard?: (text: string) => void }): Promise<Ran> {
 	if (!await signalsStayIn()) return { output: "Commands cannot be held on this system, so none is run.", end: "broken" };
 	const { scratch, person, seconds, signal, port, heard } = box;
-	const base = environment(scratch, person), temporary = fs.mkdtempSync(path.join(scratch, "run-"));
+	const base = environment(scratch, person), temporary = fs.mkdtempSync(path.join(scratch, "run-")), forXcode = box.xcode ? xcode(scratch, base) : undefined;
 	try {
 		if (signal?.aborted) return { output: "", end: "stopped" };
-		const child = start({ ...box, own: [...box.own, temporary], look: [...box.look, scratch] }, AROUND, [command], box.own[0]!, { ...base, TMPDIR: temporary, NPM_CONFIG_CACHE: path.join(temporary, "npm"), ...(port ? { PORT: String(port) } : {}) });
+		const child = start({ ...box, own: [...box.own, temporary, ...(forXcode ? [forXcode.home] : [])], look: [...box.look, scratch] }, AROUND, [command], box.own[0]!, { ...base, ...forXcode?.env, TMPDIR: temporary, NPM_CONFIG_CACHE: path.join(temporary, "npm"), ...(port ? { PORT: String(port) } : {}) });
 		const line = child.stdio[3] as Duplex, out = child.stdout as Readable;
 		let first = "", last = "", left = 0, said = "", why: "time" | "stopped" | undefined, late: NodeJS.Timeout | undefined;
 		out.setEncoding("utf8").on("data", (s: string) => {
@@ -146,8 +159,33 @@ case " $* " in
 esac
 exec /usr/bin/mktemp -p "$TMPDIR" "$@"
 `;
+/** Xcode's programs hold what they start in a sandbox of their own, and within another one the system refuses that. The system's
+ *  xcrun looks up where they are in a file that all programs share. */
+const HELD = `#!/bin/sh
+name=\${0##*/}
+[ "$name" = xcrun ] && case "$1" in -*) exec /usr/bin/xcrun "$@" ;; ?*) name=$1; shift ;; esac
+case "$name $1" in
+	"xcodebuild "*) set -- -IDEPackageSupportDisableManifestSandbox=1 -IDEPackageSupportDisablePluginExecutionSandbox=1 "$@" ;;
+	"swiftc "*) set -- -disable-sandbox "$@" ;;
+	"swift build" | "swift test" | "swift run" | "swift package") verb=$1; shift; set -- "$verb" --disable-sandbox "$@" ;;
+esac
+case $name in swift | swiftc) at=Toolchains/XcodeDefault.xctoolchain/usr/bin ;; *) at=usr/bin ;; esac
+[ -x "$DEVELOPER_DIR/$at/$name" ] && exec "$DEVELOPER_DIR/$at/$name" "$@"
+exec /usr/bin/xcrun "$name" "$@"
+`, SETTINGS = "ENABLE_USER_SCRIPT_SANDBOXING = NO\nOTHER_SWIFT_FLAGS = $(inherited) -disable-sandbox\n";
+/** `home`: they keep a lot in the Library of whoever they work for. So a Bot has one, and it lasts. */
+function xcode(scratch: string, base: Readonly<Record<string, string>>): { readonly home: string; readonly env: Readonly<Record<string, string>> } {
+	const home = path.join(scratch, "home"), bin = path.join(scratch, "xcode"), settings = path.join(bin, "held.xcconfig"), modules = path.join(home, "Library/Caches/modules");
+	for (const d of [home, bin]) fs.mkdirSync(d, { recursive: true });
+	for (const name of ["xcodebuild", "xcrun", "swift", "swiftc"]) writeWhole(path.join(bin, name), HELD, 0o755);
+	writeWhole(settings, SETTINGS);
+	return { home, env: { PATH: `${bin}:${base["PATH"]}`, DEVELOPER_DIR: developerFolder(), HOME: home, CFFIXED_USER_HOME: home, XCODE_XCCONFIG_FILE: settings, CLANG_MODULE_CACHE_PATH: modules, SWIFTPM_MODULECACHE_OVERRIDE: modules } };
+}
 /** Apple's git and python as they are. The ones in /usr/bin look them up in a file that all programs share. */
 let developer: string | undefined;
+const developerFolder = (): string => developer ??= canBox ? spawnSync("/usr/bin/xcode-select", ["-p"], { encoding: "utf8" }).stdout.trim() : "";
+/** Apple's small package of tools for the terminal has neither simulators nor xcodebuild. */
+export const hasXcode = (): boolean => fs.existsSync(path.join(developerFolder(), "usr/bin/simctl"));
 
 function environment(scratch: string, person: string): Record<string, string> {
 	const own = path.join(scratch, "bin"), authorities = path.join(scratch, "certificates.pem");
@@ -155,7 +193,7 @@ function environment(scratch: string, person: string): Record<string, string> {
 	writeWhole(path.join(own, "mktemp"), MKTEMP, 0o755);
 	// The system asks its keychain service whom to trust. That stays shut; this list is what Node trusts.
 	writeWhole(authorities, rootCertificates.join("\n"));
-	developer ??= spawnSync("/usr/bin/xcode-select", ["-p"], { encoding: "utf8" }).stdout.trim();
+	const developer = developerFolder();
 	// A program found first where it cannot be read is not looked for further on.
 	const readable = (process.env["PATH"] ?? "").split(":").filter((d) => d.startsWith("/") && ![person, "/Users"].some((shut) => `${d}/`.startsWith(`${shut}/`)));
 	const system = readable.filter((d) => !/^\/(usr\/)?s?bin$/.test(d));

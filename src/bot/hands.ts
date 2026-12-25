@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { defineTool, type Tool, type ToolContext, type ToolResult } from "@vincemakes/kiso-core";
 import { diskPath, editFileTool, readFileTool, writeFileTool, type WorkspaceToolsOptions } from "@vincemakes/kiso-tools-node";
-import { canBox, runBoxed } from "./box.ts";
+import { canBox, hasXcode, runBoxed, type Ran } from "./box.ts";
 import { KeptList } from "./files.ts";
 import type { BotTool } from "./tools.ts";
 import { CUT_OFF } from "./turns.ts";
@@ -97,6 +97,13 @@ const PATH = string("In your folder, or a full path, also from ~.");
 /** What a command prints when the box holds it back. */
 const MET = /Operation not permitted|\bEPERM\b|resolve host|ENOTFOUND|EAI_AGAIN|nodename nor servname/i;
 
+/** What a command has come to. */
+function told({ output, end, loose }: Ran, seconds: number, limits = ""): ToolResult {
+	if (end === 0) return yes([output || "Done. It printed nothing.", limits].filter(Boolean).join("\n"));
+	const why = end === "time" ? `Stopped: it took longer than ${seconds} second${seconds === 1 ? "" : "s"}.` : end === "stopped" ? CUT_OFF : end === "broken" ? "It was cut off." : `exit ${end}`, rest = loose ? "Something it started may still be running, held to what this command was allowed." : "";
+	return { content: [why, rest, output, limits].filter(Boolean).join("\n"), isError: true };
+}
+
 /** `scratch`: see `runBoxed`. `agreed`: whether the person said yes to this very call. */
 export function handTools(reach: Reach, scratch: string, agreed: (session: string, call: string) => boolean, web: () => boolean = () => false): BotTool[] {
 	/** Which version of a file the model has seen, by stretch and file. What it has not seen it cannot write over. */
@@ -164,10 +171,18 @@ export function handTools(reach: Reach, scratch: string, agreed: (session: strin
 			const { output, end, loose } = await runBoxed(command, { own: reach.mine(), look: reach.look(), change: changes.map((p) => reach.full(p)), shut: reach.shut, network, person: reach.person, scratch, seconds, signal: ctx.signal });
 			// What the system says to a command does not tell whose rule it met, or that there is a way.
 			const limits = MET.test(output) ? `(If that was a limit of yours: it writes in your folder and in what changes names, and reads there and in opened folders. read_file asks the person to open one.${network ? "" : " Without network it has no internet."})` : "";
-			if (end === 0) return yes([output || "Done. It printed nothing.", limits].filter(Boolean).join("\n"));
-			const why = end === "time" ? `Stopped: it took longer than ${seconds} second${seconds === 1 ? "" : "s"}.` : end === "stopped" ? CUT_OFF : end === "broken" ? "It was cut off." : `exit ${end}`, rest = loose ? "Something it started may still be running, held to what this command was allowed." : "";
-			return { content: [why, rest, output, limits].filter(Boolean).join("\n"), isError: true };
+			return told({ output, end, ...(loose ? { loose } : {}) }, seconds, limits);
 		},
+	});
+
+	const xcode = defineTool<{ command: string; seconds?: number }>({
+		name: "xcode",
+		description: "Run a shell command that needs Xcode, Swift packages or an iPhone simulator, which your Bash cannot use. It reads and writes where your Bash does, without the internet and without signing. $HOME is one of your own and stays, $TMPDIR goes when the command ends: put what you want to read later into your folder.",
+		parameters: {
+			type: "object", required: ["command"], additionalProperties: false,
+			properties: { command: string("For /bin/sh on macOS."), seconds: { type: "integer", minimum: 1, maximum: 3600, description: "How long it may take. 600 if left out." } },
+		},
+		execute: async ({ command, seconds = 600 }, ctx) => told(await runBoxed(command, { own: reach.mine(), look: reach.look(), change: [], shut: reach.shut, network: false, xcode: true, person: reach.person, scratch, seconds, signal: ctx.signal }), seconds),
 	});
 
 	return [
@@ -180,5 +195,7 @@ export function handTools(reach: Reach, scratch: string, agreed: (session: strin
 		{ tool: inFolder(editFileTool, "Change parts of a file you have read: exact replacements, in order, all or none."), asks: theirs },
 		{ tool: openFolder, asks: ({ path: p }) => !reach.never(String(p)) && !reach.root(String(p)), forProgram: true },
 		...(canBox ? [{ tool: run, asks: ({ changes, network }: Readonly<Record<string, unknown>>) => { const named = Array.isArray(changes) ? changes.map(String) : []; return named.every((p) => reach.root(p)) && (network === true && !web() || named.length > 0); } }] : []),
+		// The program's own sandbox has no room for these, and nothing leaves it. This one holds them as well, so nobody is asked.
+		...(hasXcode() ? [{ tool: xcode, asks: () => false, forProgram: true as const }] : []),
 	];
 }

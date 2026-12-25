@@ -549,7 +549,7 @@ export class Oohki {
 	/** Where a step that has ended was. To find that out the disk is asked, and a line that goes on for hours is shown at every word. */
 	readonly #were = new Map<string, Partial<PageStep>>();
 	#placed(bot: string, line: number, step: Turn["steps"][number]): Partial<PageStep> {
-		if (!(PLACED.has(step.tool) || step.tool === "run") || step.state === "running" || step.state === "waiting") return this.#places(bot, step);
+		if (!(PLACED.has(step.tool) || step.tool === "run" || step.tool === "xcode") || step.state === "running" || step.state === "waiting") return this.#places(bot, step);
 		const key = `${line} ${step.id}`, known = this.#were.get(key);
 		if (known) return known;
 		const at = this.#places(bot, step);
