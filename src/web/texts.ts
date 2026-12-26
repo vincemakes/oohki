@@ -14,7 +14,7 @@ const en = {
 	older: "Show earlier", latest: "Show the latest",
 	placeholder: (name: string) => `Message ${name}`, send: "Send",
 	queued: "Waits for the lines before it", soon: "Read as soon as this step is done", afterCard: "Read when you have answered the card", takeBack: "Take back",
-	stop: "Stop", stopped: "You stopped this.",
+	stop: "Stop", stopKey: "Stop (Esc)", stopped: "You stopped this.",
 	limit: "It ended before it was finished. Say “go on” to continue.",
 	trying: "No answer from the model. Trying again…",
 	again: (at: string) => `It goes on by itself: ${at}.`, goesOn: (at: string) => `Goes on: ${at}`,

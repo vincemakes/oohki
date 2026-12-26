@@ -65,6 +65,16 @@ test("lines behind a card can be taken back, and Stop stops what is under way", 
 	assert.equal(await page.getByRole("button", { name: "Yes" }).count(), 0); assert.deepEqual(a.oohki.bots.turns("oohki").map((t) => t.state), ["stopped"]); await end();
 });
 
+test("Escape stops it as Stop does, and is seen to; it is not taken from what else it closes", async () => {
+	const slow = talksSlowly([{ says: "One." }, { says: "Two." }]), at = await slow.listen(), { page, a, say, end } = await set(() => "ok", { connect: false }); await a.ask("connect", { source: "other", address: at, key: KEY, model: "small" });
+	const state = () => a.oohki.bots.turns("oohki").map((t) => t.state).join(), halt = page.getByRole("button", { name: "Stop" }), box = page.getByRole("textbox", { name: "Message Oohki" }); await say("Build it."); await halt.waitFor(); await until(() => state() === "working");
+	await page.getByRole("button", { name: "Settings" }).click(); await page.getByRole("dialog", { name: "Settings" }).waitFor(); await page.keyboard.press("Escape"); await page.getByRole("dialog", { name: "Settings" }).waitFor({ state: "detached" });
+	await page.getByRole("button", { name: /^What Oohki runs on/ }).click(); const pop = page.getByRole("dialog", { name: "What Oohki runs on" }); await pop.getByRole("combobox").first().click(); await pop.getByRole("option").first().waitFor(); await page.keyboard.press("Escape"); await pop.getByRole("option").first().waitFor({ state: "detached" }); assert.ok(await pop.isVisible()); await page.keyboard.press("Escape"); await pop.waitFor({ state: "hidden" });
+	await box.dispatchEvent("keydown", { key: "Escape", isComposing: true }); await page.setViewportSize({ width: 420, height: 700 }); await page.getByRole("button", { name: "Details" }).click(); await page.keyboard.press("Escape"); await page.getByRole("complementary", { name: "Details" }).waitFor({ state: "detached" }); await page.setViewportSize({ width: 1000, height: 700 });
+	assert.equal(state(), "working"); await page.route("**/api/stop", async (r) => { await new Promise((done) => setTimeout(done, 300)); await r.continue(); }); await box.focus(); await page.keyboard.press("Escape"); await until(async () => await halt.isDisabled()); await page.getByText("You stopped this.").waitFor(); assert.equal(state(), "stopped"); assert.equal(await halt.count(), 0);
+	await say("Again."); await until(async () => await halt.isEnabled()); await box.fill("typed meanwhile"); await box.press("Escape"); await until(() => state() === "stopped,stopped"); assert.equal(await box.inputValue(), "typed meanwhile"); slow.close(); await end();
+});
+
 test("a page without the token says what to do and can do nothing", async () => {
 	const { page, a, end } = await set(() => "ok"), other = await (await browser.newContext()).newPage(); await other.goto(a.served.url); await other.getByText("Open Oohki with the address it printed").waitFor(); assert.equal(await other.getByRole("textbox").count(), 0);
 	await other.goto(`${a.served.url}#${a.oohki.token}`); await other.getByRole("textbox").waitFor(); await other.context().close(); await page.bringToFront(); await end();
