@@ -30,6 +30,8 @@ decide what a Bot does next, survive the computer being switched off, and never 
 ## Consequences
 
 - Queueing, cards that survive a restart, retry after a bad key and stop are one mechanism.
+- A stop holds within a second. kiso waits for a step to its end, so one that does not hear the stop is left then, and
+  what comes of it later is not used.
 - A line can wait behind a long one. Parallel work means another Bot, not a second lane.
 - Quitting closes the log before it lets runs go. A run ended the other way round would be recorded as stopped by the
   person.

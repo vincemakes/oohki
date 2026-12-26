@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Adapter, ImageContentBlock, Message, ToolResult } from "@vincemakes/kiso-core";
-import { brought, NOT_THERE, picturesIn, siteOf, textIn, type BotTool, type Place, type Problem, type Program, type Word } from "../bot/index.ts";
+import { brought, NOT_THERE, orCut, picturesIn, siteOf, textIn, type BotTool, type Place, type Problem, type Program, type Word } from "../bot/index.ts";
 import { claudeCode, endOf, HELD, MISSING, tidy, troubleIn } from "./claude.ts";
 import type { Trouble } from "./harness.ts";
 import { find, guarded, nodeOn, passedOn, temporary, text, type Guarded } from "./process.ts";
@@ -120,6 +120,8 @@ class Talk implements Adapter, Program {
 	#to: Guarded | undefined;
 	/** The one of before has ended. Two of them must not be at one session at once. */
 	#gone: Promise<void> = Promise.resolve();
+	/** Waits for that, but not longer than the person. */
+	#left(signal: Signal): Promise<void> { return orCut(this.#gone, signal, 0, () => { throw new Error("stopped"); }); }
 	/** There is such a session. */
 	#there = false;
 	#ready = false;
@@ -159,7 +161,7 @@ class Talk implements Adapter, Program {
 
 	async *stream({ messages, systemPrompt, signal }: Stream): ReturnType<Adapter["stream"]> {
 		const seq = 0;
-		if (this.#stopping) await this.#gone;
+		if (this.#stopping) await this.#left(signal);
 		if (this.#to || this.#over) await this.#answer(messages); else await this.#begin(messages, systemPrompt ?? "", signal);
 		for (let open = false; ;) {
 			const item = await this.#until(() => this.#items.shift(), signal);
@@ -299,7 +301,7 @@ class Talk implements Adapter, Program {
 	/** Starts it with what it has not heard yet. */
 	async #begin(messages: readonly Message[], prompt: string, signal: Signal): Promise<void> {
 		this.#trouble = undefined;
-		await this.#gone;
+		await this.#left(signal);
 		// What was said since it last answered; or, when it was in the middle, the line that it was on when Oohki went down.
 		const after = messages.findLastIndex((m) => m.role !== "user") + 1, cut = after === messages.length || isWord(messages.at(-1)!), from = cut ? messages.findLastIndex((m) => m.role === "user" && !isWord(m)) : after, line = messages.slice(from);
 		const known = this.#there || messages.slice(0, cut ? messages.length : from).some((m) => m.role === "assistant");

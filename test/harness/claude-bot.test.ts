@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { hasXcode } from "../../src/bot/box.ts";
 import type { Step } from "../../src/bot/index.ts";
+import { isThere } from "../../src/harness/process.ts";
 import { brain } from "./brain.ts";
 import { until } from "../bot/scripted.ts";
 import { talker } from "./stand.ts";
@@ -122,4 +123,10 @@ test("it is asked which models it has without a conversation; what it says is ta
 	assert.deepEqual(s.all("asked"), [{ subtype: "initialize" }]); assert.equal(s.calls().length, 0);
 	fs.writeFileSync(s.at("models.json"), JSON.stringify([{ value: "default", resolvedModel: "claude-new-9", displayName: "Default (recommended)" }, { value: "plain" }])); assert.deepEqual(await s.claude.models(), [{ id: "default", name: "claude-new-9", efforts: [] }, { id: "plain", name: "plain", efforts: [] }], "one that has no other name is called what it is");
 	fs.writeFileSync(s.at("models.json"), "null"); assert.equal(await s.claude.models(), undefined); fs.writeFileSync(path.join(s.home, "bin/claude"), "#!/bin/sh\nexit 1\n"); assert.equal(await s.claude.models(), undefined);
+});
+
+test("stopped while the program of the line before has not gone yet: that ends at once too, and there are never two", async () => {
+	const b = brain(), id = b.bots.say("nest", line({ run: "long", takes: "/never", stays: true })); await until(() => b.stand.text("ran") && b.bots.turn(id)!.steps.length); const pid = b.stand.calls()[0]!.pid; await b.bots.stop("nest", id); await b.bots.quiet();
+	const next = b.bots.say("nest", "Go on."); await new Promise((r) => setTimeout(r, 200)); const from = Date.now(); assert.equal(await b.bots.stop("nest", next), true); await b.bots.quiet(); assert.ok(Date.now() - from < 1_000, `${Date.now() - from} ms`); assert.equal(b.bots.turn(next)!.state, "stopped"); assert.ok(isThere(pid), "it is still there");
+	assert.equal((await b.say("And now?")).state, "done"); assert.ok(!isThere(pid)); assert.equal(b.stand.calls().length, 2); await b.close();
 });

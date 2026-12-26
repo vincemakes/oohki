@@ -1,8 +1,9 @@
 // Stands in for Claude Code as a Bot's model: speaks as version 2.1.303 was seen to speak with its output streamed and a server
 // of tools on the same pipe. It does what a line tells it to, `do: [step, …]`, or says what it heard. A step is {text} | {read} |
-// {write, content} | {run, loose?, odd?, ruled?, net?, takes?} | {ours, input} | {search} | {fetch} | {tool} | {helper: [step, …]} |
+// {write, content} | {run, loose?, odd?, ruled?, net?, takes?, stays?} | {ours, input} | {search} | {fetch} | {tool} | {helper: [step, …]} |
 // {atOnce: [step, …]} | {wait: file} | {limit: words, resets?}, once, | {dies: code}; {says, slowly?} is its last word. {site, at} is to fetch too: an
 // address in two parts is one that the person did not write. `odd`: a command that it cannot read, so it asks; `ruled`: a rule says ask.
+// `stays`: from then on it does not end when it is told to.
 // `loose`: a command that it wants to run outside its sandbox. Told not to in its settings, it runs it inside like any other.
 // Said to it meanwhile, a line is read when the calls under way are done, or, if it ended before that or was stopped, as the next thing: so
 // did 2.1.204 and 2.1.358, with a stand-in for the model. `deaf`: after this step it is not read, as if it had come a moment later. It does what that says, or says yes to it, and goes on.
@@ -56,7 +57,7 @@ async function does(s: Step, tool: string, parent: string | null): Promise<void>
 	if (refused !== undefined) { text = refused; failed = true; }
 	else if (s["read"]) text = fs.readFileSync(s["read"], "utf8");
 	else if (s["write"]) fs.appendFileSync((input as Step)["file_path"], (input as Step)["content"]);
-	else if (s["run"]) { note(leaves(s) ? "outside" : "ran", s["run"]); if (s["net"]) text = await may("SandboxNetworkAccess", { host: s["net"] }, `other-${++count}`) === undefined ? "reached" : "blocked"; if (s["takes"]) await until(s["takes"]); }
+	else if (s["run"]) { note(leaves(s) ? "outside" : "ran", s["run"]); if (s["net"]) text = await may("SandboxNetworkAccess", { host: s["net"] }, `other-${++count}`) === undefined ? "reached" : "blocked"; if (s["stays"]) { stop = () => {}; process.on("SIGTERM", () => {}); process.stdin.removeAllListeners("end"); setInterval(() => {}, 1_000); } if (s["takes"]) await until(s["takes"]); }
 	else if (address(s)) note("fetched", address(s));
 	else if (s["ours"]) { const r = await rpc("tools/call", { name: s["ours"], arguments: input, _meta: { "claudecode/toolUseId": tool } }); text = r.content[0].text; failed = r.isError; }
 	else if (s["helper"]) for (const x of s["helper"] as Step[]) {

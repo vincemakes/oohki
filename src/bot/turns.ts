@@ -1,6 +1,6 @@
 // One line of the chat with everything that happened for it, read from kiso's log. Nothing here is stored: the page, the
 // next stretch's prompt and recall all see the conversation through this one reading.
-import type { Event } from "@vincemakes/kiso-core";
+import type { Event, ToolContext } from "@vincemakes/kiso-core";
 import type { Line, Problem } from "./lines.ts";
 
 export interface Step {
@@ -74,6 +74,15 @@ export const NOT_THERE = "The person did not answer. Go on without it or another
 
 /** What a tool answers with when it is cut off by a stop. */
 export const CUT_OFF = "Stopped.";
+/** What comes of it; or `cut`, when the person has said stop and it has not ended by itself in the `ms` after that. It may go on, but nobody waits for it. */
+export function orCut<T>(what: Promise<T>, signal: ToolContext["signal"] | undefined, ms: number, cut: () => T): Promise<T> {
+	return new Promise((yes, no) => {
+		let late: NodeJS.Timeout | undefined;
+		const stop = (): void => { late = setTimeout(() => { try { yes(cut()); } catch (e) { no(e); } }, ms); };
+		if (signal?.aborted) stop(); else signal?.addEventListener("abort", stop, { once: true });
+		void what.then(yes, no).finally(() => { clearTimeout(late); signal?.removeEventListener("abort", stop); });
+	});
+}
 
 export const inStretch = (session: string, id: string): string => `${session}/${id}`;
 
