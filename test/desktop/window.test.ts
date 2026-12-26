@@ -47,7 +47,7 @@ test("the window shows Oohki; closed, it goes on, and comes back with what was s
 	await say(page, "Good morning"); await page.getByText("Your line is kept").waitFor(); await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(900, 700); });
 	if (process.platform === "darwin") {
 		await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.close(); }); await until(() => app.windows().length === 0); assert.ok(isAlive(pid));
-		const again = app.waitForEvent("window"); await app.evaluate(({ app: a }) => { a.emit("activate"); }); await (await again).getByText("Good morning").waitFor(); assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getSize()[0]), 900, "as large as it was");
+		const again = app.waitForEvent("window"); await app.evaluate(({ app: a, BrowserWindow }) => { a.emit("activate"); const [w] = BrowserWindow.getAllWindows(), really = w!.isFocused; w!.isFocused = () => true; w!.emit("focus"); w!.isFocused = really; }); /* in front before its page is there */ await (await again).getByText("Good morning").waitFor(); assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getSize()[0]), 900, "as large as it was");
 		const third = app.waitForEvent("window"); await app.evaluate(({ app: a, BrowserWindow }) => { const [w] = BrowserWindow.getAllWindows(); w!.once("close", () => setImmediate(() => a.emit("activate"))); w!.close(); }); await (await third).getByText("Good morning").waitFor(); /* wanted again while the one before was still closing */
 	}
 	await app.close(); await until(() => !isAlive(pid)); const next = await open(home); await next.page.getByText("Good morning").waitFor(); await next.app.close();

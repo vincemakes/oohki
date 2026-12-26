@@ -49,8 +49,11 @@ function show(to?: Pick<Call, "bot" | "line">): void {
 let bots: readonly PageBot[] | undefined, count = 0;
 /** What they were called for and have not looked at. */
 const open = new Map<string, { readonly call: Call; readonly note: Notification }>();
-/** Whose conversation they have before them. The chief's address is the plain one. */
-const inView = (): string | undefined => window?.isFocused() ? /^#\/([\w-]+)/.exec(new URL(window.webContents.getURL()).hash)?.[1] ?? bots?.[0]?.id : undefined;
+/** Whose conversation they have before them. The chief's address is the plain one; a window whose page is still to come has none. */
+function inView(): string | undefined {
+	const at = window?.isFocused() && window.webContents.getURL();
+	return at ? /^#\/([\w-]+)/.exec(new URL(at).hash)?.[1] ?? bots?.[0]?.id : undefined;
+}
 
 function away(is: (call: Call) => boolean): void { for (const [id, { call, note }] of open) if (is(call)) { open.delete(id); note.close(); } }
 function seen(): void { const bot = inView(); if (bot) away((c) => c.bot === bot); }
