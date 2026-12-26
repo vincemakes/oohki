@@ -21,7 +21,9 @@ interface Props {
 	/** `pictures`: in base64. */
 	readonly send: (text: string, pictures: readonly string[]) => Promise<unknown>;
 	/** What stops what is under way, if something is. */
-	readonly stop?: (() => Promise<unknown>) | undefined;
+	readonly stop?: (() => void) | undefined;
+	/** It has been told to stop. */
+	readonly stopping?: boolean | undefined;
 	/** It looks over the edge of the box. */
 	readonly peeker?: ReactNode;
 	/** Said below while there is nothing else to say. */
@@ -38,7 +40,7 @@ function edge(colours: readonly Colour[]): CSSProperties | undefined {
 	return its.length ? { "--of": [...its, its[0]!].slice(0, Math.max(2, its.length)).join(", ") } as CSSProperties : undefined;
 }
 
-export function Composer({ id, known, label, colours, send, stop, peeker, hint, above, beside }: Props): ReactNode {
+export function Composer({ id, known, label, colours, send, stop, stopping, peeker, hint, above, beside }: Props): ReactNode {
 	const [text, setText] = useState(drafts.get(id) ?? ""), [notSent, setNotSent] = useState(""), sending = useRef(false), box = useRef<HTMLTextAreaElement>(null);
 	useEffect(() => { drafts.set(id, text); }, [id, text]);
 	const [pictures, setPictures] = useState(waiting.get(id) ?? []), [over, setOver] = useState(false), files = useRef<HTMLInputElement>(null), kept = useRef(pictures), coming = useRef(Promise.resolve());
@@ -101,7 +103,7 @@ export function Composer({ id, known, label, colours, send, stop, peeker, hint, 
 					<button className="tool" type="button" aria-label={t.picture.add} title={t.picture.add} onClick={() => files.current!.click()}><Icon name="plus" /></button>
 					{beside}
 					{/* Beside Send and never in its place: the second click of a double click would stop what the first has sent. */}
-					{stop && <button className="send stop" type="button" aria-label={t.stop} title={t.stop} disabled={known.link !== "open"} onClick={() => void stop().catch(() => {})}><i /></button>}
+					{stop && <button className="send stop" type="button" aria-label={t.stop} title={t.stopKey} disabled={stopping || known.link !== "open"} onClick={stop}><i /></button>}
 					<button className="send" aria-label={t.send} title={t.send} disabled={!text.trim() && !pictures.length || known.link !== "open"}><Icon name="send" /></button>
 				</div>
 			</form>

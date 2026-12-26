@@ -6,7 +6,7 @@ export type { Fact } from "./memory.ts";
 export { at, DAYS, isNothing, LATE, type Schedules } from "./schedule.ts";
 export { MOST_FOR_GOAL, RUNS, type Plan, type Team, type TeamOptions, type Words } from "./team.ts";
 export type { BotTool } from "./tools.ts";
-export { brought, NOT_THERE, textIn, type Meanwhile, type Step, type Turn } from "./turns.ts";
+export { brought, NOT_THERE, orCut, textIn, type Meanwhile, type Step, type Turn } from "./turns.ts";
 export { search } from "./recall.ts";
 export { writeWhole } from "./files.ts";
 export { day } from "./prompt.ts";

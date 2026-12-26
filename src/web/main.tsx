@@ -46,9 +46,15 @@ function App(): ReactNode {
 	const several = known.teams.length > 1, all = several && at.bot === ALL, chat = known.teams.map((x) => inTeam(known, x.id)).find((x) => x.place === at.bot), bot = chat?.bots[0] ?? known.bots.find((b) => b.id === at.bot) ?? known.bots[0];
 	const mine = bot && inTeam(known, bot.team), together = !!chat && chat.bots.length > 1, place = all ? ALL : together ? chat.place : bot?.id, seen = useSeen(place, all || !bot ? 0 : together ? lastIn(chat.chat) : lastOf(bot));
 	const own = !!bot?.model, choose = useCallback((): void => setDialog(own ? "own" : "model"), [own]), limits = useCallback((): void => setSet("limits"), []), away = (): void => { if (side.over) side.show(false); if (panel.over) panel.show(false); };
+	/** What Escape stops: what is under way in the conversation that is open. In the team chat many are at work, and none is meant. */
+	const stops = useRef<(() => void) | undefined>(undefined), [stopping, setStopping] = useState<number>();
 	// At the document: the button that was pressed may be gone, and with it the place where the keys go.
 	useEffect(() => {
-		const key = (e: KeyboardEvent): void => { if (e.key === "Escape" && !dialog && !set) away(); };
+		const key = (e: KeyboardEvent): void => {
+			// While an input method is composing, Escape is for that; and it closes what is open over the page.
+			if (e.key !== "Escape" || e.repeat || e.defaultPrevented || e.isComposing || e.keyCode === 229 || dialog || set || document.querySelector("dialog[open], :popover-open")) return;
+			if (side.over && side.shown || panel.over && panel.shown) away(); else if (!(e.target instanceof HTMLInputElement)) stops.current?.();
+		};
 		document.addEventListener("keydown", key);
 		return () => document.removeEventListener("keydown", key);
 	});
@@ -61,6 +67,8 @@ function App(): ReactNode {
 	if (known.link === "opening") return null;
 	if (known.link === "closed" || !bot || !mine) return <main className="shut ink"><oohki-avatar size={104} state="sleep" /><h1>{t.noToken}</h1><p>{t.noTokenMore}</p></main>;
 	const mood = moodOf(known, bot), first = !bot.turns.length, under = bot.turns.find((x) => x.state === "working" || x.state === "waiting"), go = (id: string, line?: number): void => { setAt(line === undefined ? { bot: id } : { bot: id, line }); if (side.over) side.show(false); };
+	const stop = under && ((): void => { setStopping(under.id); void ask("stop", { bot: bot.id, line: under.id }).then(({ ok }) => { if (!ok) setStopping(undefined); }, () => setStopping(undefined)); });
+	stops.current = all || together || stopping === under?.id ? undefined : stop;
 	/** One that is gone has no conversation any more. */
 	goes.current = (id, line) => { if (known.bots.some((b) => b.id === id)) go(id, line); };
 	const asks = together && asksIn(mine), busy = together ? busyIn(mine) : 0, team = asks ? "needsYou" : known.link !== "open" ? "away" : busy ? "working" : "ready";
@@ -84,7 +92,7 @@ function App(): ReactNode {
 					<button className="pill" title={t.about(bot.name)} aria-expanded={panel.shown} onClick={() => panel.show(!panel.shown)}><Figure mood={mood} size={24} /><b>{bot.name}</b>{several && <small>{nameOf(mine)}</small>}<span className={`stat ${mood}`} role="status"><i /><span>{panel.shown ? t[mood] : justNow(mood, bot)}</span></span></button>
 				</div>
 				{first ? <Hello bot={bot} chief={leads} /> : <Talk key={bot.id} bot={bot} goals={goals} line={at.line} canReveal={known.canReveal} choose={choose} settings={limits} go={goThere} />}
-				<Composer key={`to ${bot.id}`} id={bot.id} known={known} label={t.placeholder(bot.name)} colours={(leads ? mine.bots : [bot]).map((b) => b.colour)} send={(text, pictures) => ask("say", { bot: bot.id, text, pictures })} stop={under && (() => ask("stop", { bot: bot.id, line: under.id }))} peeker={!first && <Figure mood={mood} size={58} />}
+				<Composer key={`to ${bot.id}`} id={bot.id} known={known} label={t.placeholder(bot.name)} colours={(leads ? mine.bots : [bot]).map((b) => b.colour)} send={(text, pictures) => ask("say", { bot: bot.id, text, pictures })} stop={stop} stopping={stopping === under?.id} peeker={!first && <Figure mood={mood} size={58} />}
 					beside={<RunsOn key={bot.id} known={known} now={bot.model ?? known.model} whose={bot.name} {...(bot === known.bots[0] && !own ? { means: t.model.all, whom: {} } : { means: t.model.only(bot.name), own, whom: { bot: bot.id } })} />} />
 			</main>}
 			{!all && !together && panel.shown && <Panel key={`of ${bot.id}`} known={mine} bot={bot} mood={mood} over={panel.over} tab={beside?.bot === bot.id ? beside.tab : "work"} setTab={(tab) => setBeside({ bot: bot.id, tab })} go={go} choose={() => setDialog("own")} />}

@@ -19,7 +19,7 @@ import type { Passage } from "./recall.ts";
 import { isNothing, Schedules } from "./schedule.ts";
 import { Team, type TeamOptions } from "./team.ts";
 import { standardTools, type BotTool } from "./tools.ts";
-import { bring, brought, inStretch, NO_WORDS, NOT_THERE, outcomeOf, readTurn, textIn, type Turn } from "./turns.ts";
+import { bring, brought, CUT_OFF, inStretch, NO_WORDS, NOT_THERE, orCut, outcomeOf, readTurn, textIn, type Turn } from "./turns.ts";
 import { siteOf, webTools, type FetchOptions } from "./web.ts";
 
 export interface Bot {
@@ -115,6 +115,8 @@ const NOT_KNOWN = "Oohki went down during this step. It is not known whether it 
 const SWITCHED: Problem = { code: "switched", message: "Another model was chosen while this one did not answer." };
 /** Requests to a model on a key for one line. Reached, the line ends as "limit" and the person decides. */
 const MOST_REQUESTS = 40;
+/** After a stop, a step has this long to end by itself. */
+const TO_END = 1_000;
 /** With a goal that has a time: how long a card waits for an answer, */
 const PATIENCE = 600_000;
 /** and how long what could not go on waits until it is tried again, longer each time. A limit that does not say when it ends is not over in a minute. */
@@ -414,7 +416,9 @@ export class Bots {
 	/** Stop the line the Bot is on, and only that one: the lines behind it are done next. */
 	async stop(botId: string, lineId: number): Promise<boolean> {
 		const line = this.#lines.next(this.#bot(botId).id);
-		if (line?.id !== lineId || !this.#busy.has(botId)) return false;
+		if (line?.id !== lineId) return false;
+		// It was begun before Oohki was started anew, and waits for room: there is no run to stop.
+		if (!this.#busy.has(botId)) { if (line.state !== "working") return false; this.#leave(lineId); this.teamOf(botId)?.settle(); this.#wake(botId); return true; }
 		this.#stops.add(lineId);
 		if (line.session) await this.#service.abort(line.session, { force: true });
 		return true;
@@ -837,7 +841,9 @@ export class Bots {
 			approvals: [{ decide: async ({ name, input }, { callId }) => { let asks: boolean | undefined = true; try { asks = await byName.get(name)?.asks?.(input as Input, session, callId!); } catch { /* asked */ } return { action: asks === false ? "allow" : "ask" }; } }],
 		};
 		return createAgent({
-			...connection, store: this.#store, systemPrompt: stretch.prompt, tools: tools.map((t) => t.tool), toolTable: "off", extensions: [asking],
+			...connection, store: this.#store, systemPrompt: stretch.prompt, toolTable: "off", extensions: [asking],
+			// kiso waits for a step to its end, also after a stop. One that does not hear it is left.
+			tools: tools.map(({ tool }) => ({ ...tool, execute: (input, ctx) => orCut(tool.execute(input, ctx), ctx.signal, TO_END, () => ({ content: CUT_OFF, isError: true })) })),
 			// Nothing runs because nobody spoke: what no rule allows waits for the person.
 			permissionPolicy: { rules: [], default: "defer" },
 			// A program keeps its own context small, and may work for long before there is something to tell. It ends when it is done: cut off after so many steps, it could not say what it had found, and all was done again.
