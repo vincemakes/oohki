@@ -128,6 +128,8 @@ function menu(): Menu {
 }
 
 function start(): void {
+	// Run from its sources, it has Electron's own icon in the Dock.
+	if (!app.isPackaged) app.dock?.setIcon(path.join(import.meta.dirname, "../../assets/icon.png"));
 	Menu.setApplicationMenu(menu());
 	session.defaultSession.setPermissionRequestHandler((_c, _what, answer) => answer(false));
 	session.defaultSession.setPermissionCheckHandler(() => false);
