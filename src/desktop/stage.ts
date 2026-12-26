@@ -193,6 +193,9 @@ const pages = new Map<string, Page>(), queues = new Map<string, Promise<unknown>
 let pictures = 0;
 /** Closes those that nobody has used for a while, or all of them. */
 export function clear(idle = 0): void { for (const [bot, p] of pages) if (!idle || !p.busy && Date.now() - p.used >= idle || p.gone) { p.close(); pages.delete(bot); } }
+/** Oohki ends. Who still waits for a turn opens nothing any more: a window that comes now would keep the program from ending. */
+let ends = false;
+export function shut(): void { ends = true; clear(); }
 setInterval(() => clear(IDLE), 60_000).unref();
 
 /** Those whose turn has not come. */
@@ -208,6 +211,7 @@ export function stage(trial: Trial): Promise<Tried> {
 	return mine;
 }
 async function tried({ bot, file, at, phone, anew, acts, looks }: Trial): Promise<Tried> {
+	if (ends) throw new Error("Oohki ends.");
 	if (!at && !fs.existsSync(file)) throw new Error("There is no such file.");
 	clear(IDLE);
 	let page = pages.get(bot);
