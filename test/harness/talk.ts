@@ -34,7 +34,7 @@ const stopped = new Promise<never>((_, no) => { stop = () => no(new Error("stopp
 process.stdin.setEncoding("utf8").on("end", () => process.exit(0)).on("data", (s: string) => {
 	const lines = (rest + s).split("\n"); rest = lines.pop()!;
 	for (const m of lines.map((l) => JSON.parse(l))) {
-		if (m.type === "user") { words.push({ uuid: m.uuid ?? "the first", text: m.message.content }); note("came", m.message.content); came(); }
+		if (m.type === "user") { const c = m.message.content; words.push({ uuid: m.uuid ?? "the first", text: typeof c === "string" ? c : c.map((b: Step) => b["text"] ?? "").join("") }); if (typeof c !== "string") note("seen", c); note("came", m.message.content); came(); }
 		if (m.type === "control_response") answers.get(m.response.request_id)?.(m.response.response);
 		if (m.request?.subtype === "cancel_async_message") { const at = words.findIndex((w) => w.uuid === m.request.message_uuid); if (at >= 0) words.splice(at, 1); note("taken back", at >= 0); }
 		else if (m.type === "control_request") { send({ type: "control_response", response: { subtype: "success", request_id: m.request_id } }); if (m.request.subtype === "interrupt") stop(); else note("settings.jsonl", m.request.settings); }

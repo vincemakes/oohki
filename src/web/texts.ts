@@ -221,6 +221,10 @@ const en = {
 		unknown: (what) => `Tried to ${what}. Nobody knows whether this happened: Oohki went down in the middle of it. Please check.`,
 	} as Readonly<Record<"waiting" | "next" | "refused" | "unanswered" | "failed" | "stopped" | "unknown", (what: string, doing: string) => string>>,
 	gone: "Oohki is not running. This page comes back by itself when it is.",
+	picture: {
+		add: "Add a picture", drop: "Let go to add it", leave: "Leave it out", see: "See it larger", one: "A picture", close: "Close",
+		cannot: "Only pictures can be added, and this one cannot be opened.", most: (n: number) => `${n} pictures at most in one line.`,
+	},
 	notSent: "Not sent. Your line is still here.", tooLong: "Not sent: this is too long for one line. It is still here.",
 	noToken: "Open Oohki with the address it printed when it started.", noTokenMore: "It ends with a long code. Only a page that was opened with it may talk to Oohki.",
 	desktop: { done: (by: string, title: string, files: number) => `${by} is done with \u201c${title}\u201d.${files ? ` ${files} ${files === 1 ? "file" : "files"} changed.` : ""}`, failed: (by: string, title: string) => `${by} could not finish \u201c${title}\u201d.`,

@@ -88,7 +88,15 @@ oohki-avatar { --body:var(--pc); --eyes:var(--pe); flex:none; }
 .older { align-self:center; }
 .when { text-align:center; color:var(--mute); font-size:12px; margin-top:4px; }
 .me { align-self:flex-end; max-width:76%; background:var(--ink); color:var(--bg); padding:10px 14px; border-radius:18px 18px 4px 18px; font-size:14.5px; white-space:pre-wrap; overflow-wrap:anywhere; }
-.me.found { animation:found 1.8s ease-out; } @keyframes found { 0%, 55% { outline:3px solid color-mix(in srgb, var(--pc) 35%, transparent); outline-offset:3px; } 100% { outline:3px solid transparent; outline-offset:3px; } }
+/* All of one height: before they are here their place is, and nothing below them moves. */
+.shots { align-self:flex-end; max-width:76%; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; } .shots + .me { margin-top:-10px; }
+.shot { position:relative; height:148px; min-width:64px; max-width:min(300px, 100%); padding:0; border:0; border-radius:14px; background:var(--soft); overflow:hidden; transition:box-shadow .15s; } .shot:empty { width:148px; } .shot:hover:enabled { box-shadow:var(--lift); }
+.shot img { display:block; height:100%; min-width:100%; max-width:100%; object-fit:cover; } .shots:has(.shot + .shot) .shot { height:104px; } .shots:has(.shot + .shot) .shot:empty { width:104px; }
+/* A white page on white has an edge too. */
+.shot::after, .waits span::before { content:""; position:absolute; inset:0; border-radius:inherit; box-shadow:inset 0 0 0 1px light-dark(rgb(0 0 0 / .1), rgb(255 255 255 / .14)); pointer-events:none; }
+.large { margin:auto; padding:0; border:0; background:none; max-width:calc(100vw - 48px); max-height:calc(100vh - 48px); overflow:visible; outline:0; } .large::backdrop { background:light-dark(rgb(0 0 0 / .55), rgb(0 0 0 / .72)); }
+.large img { display:block; max-width:calc(100vw - 48px); max-height:calc(100vh - 48px); border-radius:14px; background:var(--card); box-shadow:var(--float); } .large button { position:absolute; top:10px; right:10px; width:32px; height:32px; } .large button .icon { width:17px; height:17px; }
+.me.found, .shots.found .shot { animation:found 1.8s ease-out; } @keyframes found { 0%, 55% { outline:3px solid color-mix(in srgb, var(--pc) 35%, transparent); outline-offset:3px; } 100% { outline:3px solid transparent; outline-offset:3px; } }
 /* The figure stands at the first line of what it says, also when a step is told above that; without anything said yet, at the top. */
 .oo { position:relative; padding-left:41px; min-width:0; max-width:92%; anchor-scope:--says; --down:8px; } .oo > oohki-avatar { position:absolute; left:0; top:var(--down); top:calc(anchor(--says top, 0px) + var(--down)); }
 .stack > :nth-child(1 of .by, .t, .card) { anchor-name:--says; } .oo:has(> .stack > .by), .oo:not(:has(> .stack > :is(.t, .card))) { --down:-3px; }
@@ -148,6 +156,11 @@ pre del { color:var(--mute); } pre ins { text-decoration:none; font-weight:600; 
 /* While one writes, its edge has the colour of who is written to: a Bot's own, or the colours of the team that a chief speaks for. */
 .box:focus-within { --rim:var(--of, var(--edge), var(--edge)); box-shadow:0 1px 2px light-dark(rgb(0 0 0 / .05), rgb(0 0 0 / .4)), 0 10px 28px -12px light-dark(rgb(0 0 0 / .22), #000); }
 .box .runs { max-width:260px; } .box .does { display:flex; align-items:flex-end; justify-content:flex-end; gap:6px; margin-left:auto; min-width:0; max-width:100%; } .box textarea { field-sizing:content; flex:1 1 auto; min-width:0; max-width:100%; max-height:220px; border:0; outline:0; resize:none; background:transparent; font-size:14.5px; line-height:22px; padding:6px 0; min-height:34px; }
+.box .waits { flex:1 0 100%; display:flex; flex-wrap:wrap; gap:8px; margin-left:-8px; padding:2px 0 6px; } .waits span { position:relative; height:64px; border-radius:12px; } .waits img { display:block; height:64px; min-width:48px; max-width:128px; object-fit:cover; border-radius:12px; background:var(--soft); }
+/* Only over the picture that one points at. Where nothing can point, it is always there. */
+.waits button { position:absolute; top:-7px; right:-7px; width:22px; height:22px; } .waits button .icon { width:12px; height:12px; stroke-width:2.2; } @media (hover:hover) { .waits button { opacity:0; transition:opacity .12s, box-shadow .15s; } .waits span:hover button, .waits button:focus-visible { opacity:1; } }
+:is(.waits, .large) button { padding:0; display:grid; place-items:center; border:0; border-radius:50%; background:var(--up); color:var(--ink); box-shadow:0 0 0 .5px light-dark(rgb(0 0 0 / .1), rgb(255 255 255 / .16)), 0 1px 4px light-dark(rgb(0 0 0 / .16), rgb(0 0 0 / .6)); } :is(.waits, .large) button:hover { box-shadow:0 0 0 .5px light-dark(rgb(0 0 0 / .1), rgb(255 255 255 / .16)), 0 2px 9px light-dark(rgb(0 0 0 / .28), #000); }
+.box .does > .tool { width:34px; height:34px; border-radius:50%; } .box.over { --rim:var(--of, var(--pc), var(--pc)); box-shadow:0 0 0 4px color-mix(in srgb, var(--pc) 14%, transparent); }
 .box textarea::placeholder, .field textarea::placeholder { color:var(--mute); }
 .send { width:34px; height:34px; border-radius:50%; border:0; background:var(--pc); color:var(--on); display:grid; place-items:center; flex:none; } .send:disabled { opacity:.35; }
 .send.stop { background:var(--card); border:1px solid var(--edge); transition:box-shadow .15s; } .send.stop:hover { box-shadow:var(--lift); } .send.stop i { width:10px; height:10px; border-radius:2.5px; background:var(--ink); }

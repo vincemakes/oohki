@@ -5,8 +5,8 @@ import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { Adapter, Message, ToolResult } from "@vincemakes/kiso-core";
-import { brought, NOT_THERE, siteOf, textIn, type BotTool, type Place, type Problem, type Program, type Word } from "../bot/index.ts";
+import type { Adapter, ImageContentBlock, Message, ToolResult } from "@vincemakes/kiso-core";
+import { brought, NOT_THERE, picturesIn, siteOf, textIn, type BotTool, type Place, type Problem, type Program, type Word } from "../bot/index.ts";
 import { claudeCode, endOf, HELD, MISSING, tidy, troubleIn } from "./claude.ts";
 import type { Trouble } from "./harness.ts";
 import { find, guarded, nodeOn, passedOn, temporary, text, type Guarded } from "./process.ts";
@@ -76,6 +76,8 @@ type Item = { readonly text: string } | { readonly call: Call } | { readonly end
 
 /** A line of theirs is no command to the program, and names no file for it to read unasked: it would, also a shut one. */
 const plain = (line: string): string => line.replace(/(^|\s)@(?=\S)/g, "$1\u2060@").replace(/^(?=\s*\/)/, "\u2060");
+/** What it is given to read, and to look at. */
+const inside = (line: string, pictures: readonly ImageContentBlock[]): string | object[] => pictures.length ? [...pictures.map((p) => ({ type: "image", source: { type: "base64", media_type: p.mediaType, data: p.data } })), { type: "text", text: plain(line) }] : plain(line);
 
 /** `program`: another one than the one that is found. */
 export function claudeBot({ env = process.env, program }: { readonly env?: NodeJS.ProcessEnv; readonly program?: string } = {}): ClaudeBot {
@@ -208,9 +210,9 @@ class Talk implements Adapter, Program {
 
 	/** It takes this in with what comes of the calls it has under way, or, should it have ended by then, as the next thing. It says
 	 *  when. Before it has begun there is nothing to do: it begins with all that was said. */
-	hear(line: string): Word {
+	hear(line: string, pictures: readonly ImageContentBlock[]): Word {
 		const uuid = randomUUID(), to = this.#over ? undefined : this.#to;
-		if (to) { this.#words.add(uuid); to.send({ type: "user", uuid, message: { role: "user", content: plain(line) }, priority: "next" }); }
+		if (to) { this.#words.add(uuid); to.send({ type: "user", uuid, message: { role: "user", content: inside(line, pictures) }, priority: "next" }); }
 		return { isRead: () => !!to && !this.#words.has(uuid), takeBack: () => this.#takeBack(uuid) };
 	}
 	#takeBack(uuid: string): void { if (this.#words.delete(uuid)) this.#to?.send({ type: "control_request", request_id: randomUUID(), request: { subtype: "cancel_async_message", message_uuid: uuid } }); }
@@ -304,7 +306,7 @@ class Talk implements Adapter, Program {
 		for (; this.#session < this.#sessions.length; this.#session++) for (const again of [known, !known]) {
 			// It may know the line though the log has no word of its: then it was cut off before it could say one.
 			const now = cut || (again && !known && line.length === 1) ? cutOff(line) : said(line);
-			await this.#start(again, prompt, plain(again ? now : earlier(messages.slice(0, from)) + now), signal);
+			await this.#start(again, prompt, inside(again ? now : earlier(messages.slice(0, from)) + now, line.flatMap((m) => m.role === "user" ? picturesIn(m.content) : [])), signal);
 			await this.#until(() => this.#ready || this.#over || undefined, signal);
 			// Which of the two it is, the program knows.
 			if (this.#ready || !this.#lost) { this.#there ||= this.#ready; return; }
@@ -319,7 +321,7 @@ class Talk implements Adapter, Program {
 	/** The session was not there, or was there already. */
 	#lost = false;
 
-	async #start(again: boolean, prompt: string, line: string, signal: Signal): Promise<void> {
+	async #start(again: boolean, prompt: string, line: ReturnType<typeof inside>, signal: Signal): Promise<void> {
 		const { env, where, place, model, effort } = this.#with, found = await where();
 		if (signal?.aborted) throw new Error("stopped");
 		if (!found) { this.#trouble = MISSING; this.#over = true; this.#items.push({ end: undefined }); return; }

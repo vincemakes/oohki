@@ -1,5 +1,5 @@
 // The places a model can come from. None is preferred, and none is chosen for the person.
-import type { Adapter } from "@vincemakes/kiso-core";
+import type { Adapter, ContentBlock, Message } from "@vincemakes/kiso-core";
 import { createAnthropicProvider } from "@vincemakes/kiso-provider-anthropic";
 import { createOpenAICompatProvider } from "@vincemakes/kiso-provider-openai";
 import { createOpenAIResponsesProvider } from "@vincemakes/kiso-provider-openai-responses";
@@ -95,8 +95,28 @@ export function connection({ source, at }: Place, model: string, key: string | u
 	// The adapters insist on a key; a service on this computer that wants none is sent this word.
 	const config = { baseUrl: at, apiKey: key ?? "none", ...(told ? { headers: { [told]: conversation } } : {}), ...(scope && provider !== "anthropic" ? { scope } : {}) };
 	const adapter = provider === "anthropic" ? createAnthropicProvider({ ...config, promptCaching: true }) : provider === "openai-responses" ? createOpenAIResponsesProvider(config) : createOpenAICompatProvider(config);
-	return { model, provider, baseUrl: at, windowTokens: window ?? source.window, adapter: key ? withoutKey(adapter, key) : adapter };
+	return { model, provider, baseUrl: at, windowTokens: window ?? source.window, adapter: orInWords(key ? withoutKey(adapter, key) : adapter) };
 }
+
+/** What a service answers when a request itself is the reason: another one like it would not do better. */
+const REFUSED = new Set([400, 404, 413, 415, 422]);
+/** Which models can look at pictures, no list says for all of them. So they are given them, and when that is refused they are told
+ *  in words that there was one: or a single picture would end the conversation, for all of it is sent each time. */
+function orInWords(adapter: Adapter): Adapter {
+	let blind = false;
+	return { async *stream(options) {
+		const words = { ...options, messages: options.messages.map(inWords) }, some = words.messages.some((m, i) => m !== options.messages[i]);
+		if (!some) { yield* adapter.stream(options); return; }
+		if (!blind) {
+			let begun = false;
+			try { for await (const e of adapter.stream(options)) { begun = true; yield e; } return; } catch (e) { if (begun || !REFUSED.has((e as { status?: number } | null)?.status ?? 0)) throw e; }
+		}
+		// Only when it takes this one was it the picture.
+		for await (const e of adapter.stream(words)) { blind = true; yield e; }
+	} };
+}
+const NOT_SEEN: ContentBlock = { type: "text", text: "(From Oohki: they sent a picture here, and you were not given it, for this model does not take it. Say so when it matters.)\n\n" };
+const inWords = (m: Message): Message => m.role === "user" && typeof m.content !== "string" && m.content.some((b) => b.type === "image") ? { ...m, content: m.content.map((b) => b.type === "image" ? NOT_SEEN : b) } : m;
 
 /** Some services repeat the key in what they say about an error, and errors are written to the log and shown. */
 function withoutKey(adapter: Adapter, key: string): Adapter {

@@ -40,6 +40,8 @@ export interface Line {
 	readonly readIn: number | null;
 	/** Set when another chief handed work over with it. */
 	readonly handed: Handed | null;
+	/** The names of the pictures the person sent with it. */
+	readonly pictures: readonly string[];
 }
 /** What goes from one team to another. Kept with the line that tells of it, for who gave it away may be gone later. */
 export interface Handed {
@@ -190,7 +192,7 @@ const lineOf = (r: Row): Line => ({
 	id: r["id"] as number, bot: r["bot"] as string, text: r["text"] as string, state: r["state"] as LineState, at: r["at"] as number,
 	session: r["session"] as string | null, after: r["after"] as number | null, upto: r["upto"] as number | null,
 	endedAt: r["ended_at"] as number | null, problem: r["problem"] === null ? null : JSON.parse(r["problem"] as string) as Problem, news: r["news"] as string | null,
-	from: { task: r["task"] as number | null, goal: r["goal"] as number | null, root: r["root"] as number | null }, post: r["post"] as number | null, heard: r["heard"] as number | null, readIn: r["read_in"] as number | null, handed: r["handed"] === null ? null : JSON.parse(r["handed"] as string) as Handed,
+	from: { task: r["task"] as number | null, goal: r["goal"] as number | null, root: r["root"] as number | null }, post: r["post"] as number | null, heard: r["heard"] as number | null, readIn: r["read_in"] as number | null, handed: r["handed"] === null ? null : JSON.parse(r["handed"] as string) as Handed, pictures: r["pictures"] === null ? [] : JSON.parse(r["pictures"] as string) as string[],
 });
 const taskOf = (r: Row): Task => ({
 	id: r["id"] as number, step: r["step"] as string, goal: r["goal"] as number | null, root: r["root"] as number, by: r["by"] as string, line: r["line"] as number, bot: r["bot"] as string, title: r["title"] as string, task: r["task"] as string,
@@ -252,8 +254,8 @@ export class Lines {
 					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, bot TEXT NOT NULL, title TEXT NOT NULL, task TEXT NOT NULL, time TEXT NOT NULL, days TEXT NOT NULL, date TEXT,
 					state TEXT NOT NULL DEFAULT 'on', upto INTEGER NOT NULL, chat INTEGER NOT NULL DEFAULT 0) STRICT;
 				COMMIT;`);
-			// From before anything but the person could say a line, before Bots worked together, before the team chat, before a goal could have a time, before a Bot read one while it was at another, before a task could take the place of another, before a goal had repositories, and folders to read in, before there were several teams, and before one could hand over to another.
-			for (const [table, columns] of [["line", [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"], ["read_in", "INTEGER"], ["handed", "TEXT"]]], ["schedule", [["chat", "INTEGER NOT NULL DEFAULT 0"]]], ["goal", [["until", "INTEGER"], ["sites", "TEXT NOT NULL DEFAULT '[]'"], ["repos", "TEXT NOT NULL DEFAULT '[]'"], ["folders", "TEXT NOT NULL DEFAULT '[]'"]]], ["task", [["instead", "INTEGER"]]], ["post", [["team", "TEXT"]]]] as const) {
+			// From before anything but the person could say a line, before Bots worked together, before the team chat, before a goal could have a time, before a Bot read one while it was at another, before a task could take the place of another, before a goal had repositories, and folders to read in, before there were several teams, before one could hand over to another, and before a line could have pictures.
+			for (const [table, columns] of [["line", [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"], ["read_in", "INTEGER"], ["handed", "TEXT"], ["pictures", "TEXT"]]], ["schedule", [["chat", "INTEGER NOT NULL DEFAULT 0"]]], ["goal", [["until", "INTEGER"], ["sites", "TEXT NOT NULL DEFAULT '[]'"], ["repos", "TEXT NOT NULL DEFAULT '[]'"], ["folders", "TEXT NOT NULL DEFAULT '[]'"]]], ["task", [["instead", "INTEGER"]]], ["post", [["team", "TEXT"]]]] as const) {
 				const has = new Set((this.#db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).map((c) => c["name"]));
 				for (const [name, type] of columns) if (!has.has(name)) this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
 			}
@@ -266,8 +268,8 @@ export class Lines {
 		}
 	}
 
-	add(bot: string, text: string, at: number): Line {
-		return lineOf(this.#db.prepare("INSERT INTO line (bot, text, at) VALUES (?, ?, ?) RETURNING *").get(bot, text, at) as Row);
+	add(bot: string, text: string, at: number, pictures: readonly string[] = []): Line {
+		return lineOf(this.#db.prepare("INSERT INTO line (bot, text, at, pictures) VALUES (?, ?, ?, ?) RETURNING *").get(bot, text, at, pictures.length ? JSON.stringify(pictures) : null) as Row);
 	}
 
 	/** Undefined when it was told under this name before. */
@@ -466,9 +468,9 @@ export class Lines {
 	#post(kind: Post["kind"], what: number, of: string, by: string | null, at: number): void { this.#db.prepare("INSERT INTO post (kind, what, by, at, team) VALUES (?, ?, ?, ?, ?) ON CONFLICT (kind, what) DO NOTHING").run(kind, what, by, at, this.#teams?.of(of) ?? null); }
 	/** What the person says there: one post, and a line for each Bot it is for. With a `goal` it is a task of that one as well,
 	 *  for those who are in on it, and one more than was agreed to, for they have just asked for it. */
-	say(to: readonly string[], text: string, at: number, goal?: { readonly id: number; readonly chief: string; readonly title: string }): Line[] {
+	say(to: readonly string[], text: string, at: number, goal?: { readonly id: number; readonly chief: string; readonly title: string }, pictures: readonly string[] = []): Line[] {
 		return this.#whole(() => {
-			const lines = to.map((bot) => this.add(bot, text, at).id), post = this.#db.prepare("INSERT INTO post (kind, what, at, team) VALUES ('said', ?, ?, ?) RETURNING id").get(lines[0]!, at, this.#teams?.of(to[0]!) ?? null) as { id: number }, team = goal && this.goal(goal.id)!.team;
+			const lines = to.map((bot) => this.add(bot, text, at, pictures).id), post = this.#db.prepare("INSERT INTO post (kind, what, at, team) VALUES ('said', ?, ?, ?) RETURNING id").get(lines[0]!, at, this.#teams?.of(to[0]!) ?? null) as { id: number }, team = goal && this.goal(goal.id)!.team;
 			for (const [i, line] of lines.entries()) {
 				this.#db.prepare("UPDATE line SET post = ? WHERE id = ?").run(post.id, line);
 				if (!goal || !team!.includes(to[i]!)) continue;

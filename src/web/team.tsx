@@ -9,6 +9,7 @@ import { Back, GoalEnd, Goals } from "./goal.tsx";
 import { Grows } from "./grows.tsx";
 import { ask, olderPosts, type Known, type OfTeam } from "./live.ts";
 import { when } from "./mood.ts";
+import { Mine } from "./pictures.tsx";
 import { plain } from "./plain.ts";
 import { bare, doing, isAnswer, staysBefore } from "./said.ts";
 import { t } from "./texts.ts";
@@ -67,7 +68,7 @@ const One = memo(function One({ post, chief, read, canReveal, go }: { readonly p
 	switch (post.kind) {
 		case "said": return (
 			<>
-				<div id={id} className="me">{post.text}</div>
+				<Mine id={id} pictures={post.pictures}>{post.text}</Mine>
 				{post.goal !== undefined && <div className="sys mine">{g.for(plain(post.goal))}</div>}
 				{post.to.map((x, i) => { const how = read.split(" ")[i] as Read | ""; return how && <div key={x.line} className="sys mine">{g[how](plain(x.name))}{how !== "read" && <Do what={() => ask("drop", { line: x.line })}>{t.takeBack}</Do>}</div>; })}
 			</>
@@ -116,7 +117,7 @@ export function ToTeam({ known }: { readonly known: OfTeam }): ReactNode {
 	const goalOf = (text: string): number | undefined => { const some = fits(text); return picked === undefined ? some.length === 1 ? some[0]!.id : undefined : some.find((x) => x.id === picked)?.id; };
 	return (
 		<Composer id={place} known={known} label={known.teams.length > 1 ? t.placeholder(nameOf(known)) : g.placeholder} colours={known.bots.map((b) => b.colour)}
-			send={async (text) => { const goal = goalOf(text); await ask("post", { team: team.id, text, ...(goal === undefined ? {} : { goal }) }); pick(undefined); }}
+			send={async (text, pictures) => { const goal = goalOf(text); await ask("post", { team: team.id, text, pictures, ...(goal === undefined ? {} : { goal }) }); pick(undefined); }}
 			hint={(text) => { const who = asked(text); return who.length ? g.goes(who.map((b) => plain(b.name))) : g.toChief(plain(bots[0]!.name)); }}
 			above={(text, put) => {
 				const who = asked(text), goal = goalOf(text);

@@ -21,7 +21,7 @@ export function scripted(script: Script, log: Asked[] = []): Adapter {
 		async *stream(request) {
 			const { messages } = request, from = messages.findLastIndex((m) => m.role === "user");
 			const asked: Asked = {
-				line: textOf([(messages[from] as { content: unknown }).content].flat().slice(0, 1)), step: messages.slice(from).filter((m) => m.role === "assistant").length, system: request.systemPrompt ?? "",
+				line: textOf([(messages[from] as { content: unknown }).content].flat().filter((b) => (b as { type?: string }).type !== "image").slice(0, 1)), step: messages.slice(from).filter((m) => m.role === "assistant").length, system: request.systemPrompt ?? "",
 				results: messages.slice(from).filter((m) => m.role === "tool").map((m) => textOf((m as { content: unknown }).content)), request: structuredClone({ ...request, signal: undefined }) as StreamOptions,
 			};
 			log.push(asked);
@@ -67,6 +67,9 @@ export async function until<T>(look: () => T | Promise<T>, ms = 5_000): Promise<
 	}
 	throw new Error(`waited ${ms} ms for: ${look}`);
 }
+
+/** The smallest pictures there are: a red point and a blue one. */
+export const [RED, BLUE] = ["iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC", "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC"].map((s) => Buffer.from(s, "base64")) as [Buffer, Buffer];
 
 /** Something that waits for the person's yes, and does nothing without it: the Bot wants to look into a folder of theirs. */
 export function aFolder() {

@@ -4,7 +4,8 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { LONGEST, MOST_CORES, MOST_DOLLARS, MOST_GB, type Answers, type Colour, type LiveEvent, type PageTurn, type Requests } from "./api.ts";
+import { kindOf } from "../bot/index.ts";
+import { LONGEST, MOST_BYTES, MOST_CORES, MOST_DOLLARS, MOST_GB, MOST_PICTURES, type Answers, type Colour, type LiveEvent, type PageTurn, type Requests } from "./api.ts";
 import { ServiceError } from "./link.ts";
 import { ModelError } from "./models.ts";
 import { NotABotError, type For, type Oohki } from "./oohki.ts";
@@ -12,6 +13,8 @@ import { NotABotError, type For, type Oohki } from "./oohki.ts";
 const PAGE = 40;
 const FOUND = 30;
 const BODY = 1 << 20;
+/** With a line come its pictures, and in base64 four letters are three bytes. */
+const WITH_PICTURES = BODY + MOST_PICTURES * Math.ceil(MOST_BYTES / 3) * 4;
 /** The page is told of a line at most this often, however fast the model writes. */
 const EVERY_MS = 40;
 /** And when it takes long to say how they are, so many times as long is left between: the Bots need this process too. */
@@ -37,6 +40,16 @@ class Refused extends Error {
 const text = (v: unknown): string => { if (typeof v !== "string") throw new Refused(400, "bad_request", "text expected"); return v; };
 const maybe = (v: unknown): string | undefined => v === undefined || v === null || v === "" ? undefined : text(v);
 const number = (v: unknown): number => { if (typeof v !== "number" || !Number.isSafeInteger(v)) throw new Refused(400, "bad_request", "a number expected"); return v; };
+/** What was said, in words and pictures. */
+function sent({ text: t, pictures: p = [] }: { readonly text: unknown; readonly pictures?: unknown }): [words: string, pictures: Buffer[]] {
+	const words = text(t);
+	if (Buffer.byteLength(words) >= BODY) throw new Refused(413, "too_long", "This is too long for one line.");
+	if (!Array.isArray(p) || p.length > MOST_PICTURES) throw new Refused(400, "bad_request", `${MOST_PICTURES} pictures at most`);
+	const pictures = p.map((x) => Buffer.from(text(x), "base64"));
+	if (pictures.some((b) => b.length > MOST_BYTES || !kindOf(b))) throw new Refused(422, "no_picture", "One of these is no picture that a model can look at, or too large.");
+	if (!words.trim() && !pictures.length) throw new Refused(400, "bad_request", "nothing in this line");
+	return [words, pictures];
+}
 const sure = (v: unknown): boolean => { if (typeof v !== "boolean") throw new Refused(400, "bad_request", "yes or no expected"); return v; };
 /** Null: no limit. Nothing at all is not a limit but a switch, and there is none. */
 const amount = (most: number) => (v: unknown): number | null => { if (v !== null && !(typeof v === "number" && v > 0 && v <= most)) throw new Refused(400, "bad_request", "an amount expected"); return v; };
@@ -65,8 +78,9 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 	};
 
 	const handlers: Handlers = {
-		say: ({ bot, text: t }) => { const line = text(t); if (!line.trim()) throw new Refused(400, "bad_request", "nothing in this line"); return { id: bots.say(to(bot), line) }; },
-		post: ({ team: of, text: t, goal }) => { const line = text(t); if (!line.trim()) throw new Refused(400, "bad_request", "nothing in this line"); return { ids: bots.post(line, goal === undefined ? undefined : number(goal), team(of)) }; },
+		say: ({ bot, ...given }) => { const [words, pictures] = sent(given); return { id: bots.say(to(bot), words, pictures) }; },
+		post: ({ team: of, goal, ...given }) => { const [words, pictures] = sent(given); return { ids: bots.post(words, goal === undefined ? undefined : number(goal), team(of), pictures) }; },
+		picture: ({ name }) => { const url = bots.picture(text(name)); if (url === undefined) throw new Refused(404, "not_found", "no such picture"); return { url }; },
 		posts: ({ team: of, before }) => oohki.chat(PAGE, number(before), team(of)),
 		answer: async ({ bot, card, yes }) => {
 			const changed = await oohki.answer(to(bot), text(card), sure(yes));
@@ -257,9 +271,10 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		if (!/^application\/json\b/.test(req.headers["content-type"] ?? "")) throw new Refused(415, "bad_request", "JSON expected");
 		const chunks: Buffer[] = [];
 		let size = 0;
+		const most = name === "say" || name === "post" ? WITH_PICTURES : BODY;
 		// Read to its end even when it is too long, or the browser sees a broken connection instead of the reason.
-		for await (const c of req as AsyncIterable<Buffer>) { if ((size += c.length) <= BODY) chunks.push(c); else if (size > 64 * BODY) break; }
-		if (size > BODY) throw new Refused(413, "too_long", "This is too long for one line.");
+		for await (const c of req as AsyncIterable<Buffer>) { if ((size += c.length) <= most) chunks.push(c); else if (size > 64 * BODY) break; }
+		if (size > most) throw new Refused(413, "too_long", "This is too long for one line.");
 		let body: unknown;
 		try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { throw new Refused(400, "bad_request", "JSON expected"); }
 		if (typeof body !== "object" || body === null) throw new Refused(400, "bad_request", "JSON expected");
