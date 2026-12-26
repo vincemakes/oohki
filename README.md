@@ -6,7 +6,7 @@ Oohki runs on your own computer. While the computer is on, it keeps working on w
 commitments, wakes for a reason, and says plainly what it did and what it did not. When the computer is off, it
 sleeps; when it starts again, it catches up and continues.
 
-> Status: early. A chief and as many Bots beside it as you want, each with its own conversation, memory and folder; a
+> Status: v0.1.0, early. A chief and as many Bots beside it as you want, each with its own conversation, memory and folder; a
 > window to talk to them; and hands: files, commands, web pages, and your own Claude Code or Codex for longer work.
 > They can work on a goal of yours together, and do things at a set time. They search the web only when they run on
 > Claude Code. It has not been used with a real model for long.
