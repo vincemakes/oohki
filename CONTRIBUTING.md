@@ -21,6 +21,13 @@
 
 Types: `feat`, `fix`, `refactor` (state why behaviour is unchanged), `test`, `docs`, `chore`.
 
+## Versions
+
+- One number, in `package.json`. A round with something new raises the middle one, a round of fixes the last one.
+- The new number is the last commit on a round's branch, `chore: release 0.1.0`. When its pull request is merged, the merge
+  commit on `main` gets the tag `v0.1.0`, and a release on GitHub that says what is new, what was mended, and what is
+  known not to work. There is no changelog beside that. Other pull requests leave the number alone.
+
 ## Code
 
 - TypeScript, Node 22.18+. Node runs the sources as they are: no build step for the server side.

@@ -1,5 +1,6 @@
 // What holds for all of Oohki and not for one Bot: a page of its own, with a list of its parts at the left.
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { version } from "../../package.json";
 import { GUESS, MOST_CORES, MOST_DOLLARS, MOST_GB } from "../app/api.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { ask, type Known } from "./live.ts";
@@ -63,6 +64,7 @@ function General({ web }: Known): ReactNode {
 			{atLogin && <Login of={atLogin} />}
 		</Group>
 		<Group name={s.may}><Web on={web} /></Group>
+		<p className="version">{s.version(version)}</p>
 	</>;
 }
 

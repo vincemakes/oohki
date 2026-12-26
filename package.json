@@ -1,6 +1,6 @@
 {
 	"name": "oohki",
-	"version": "0.0.0",
+	"version": "0.1.0",
 	"private": true,
 	"description": "An open-source, local-first personal agent built on kiso.",
 	"license": "Apache-2.0",

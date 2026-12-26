@@ -6,7 +6,7 @@ Oohki runs on your own computer. While the computer is on, it keeps working on w
 commitments, wakes for a reason, and says plainly what it did and what it did not. When the computer is off, it
 sleeps; when it starts again, it catches up and continues.
 
-> Status: early. A chief and as many Bots beside it as you want, each with its own conversation, memory and folder; a
+> Status: v0.1.0, early. A chief and as many Bots beside it as you want, each with its own conversation, memory and folder; a
 > window to talk to them; and hands: files, commands, web pages, and your own Claude Code or Codex for longer work.
 > They can work on a goal of yours together, and do things at a set time. They search the web only when they run on
 > Claude Code. It has not been used with a real model for long.
@@ -45,13 +45,14 @@ What a Bot remembers are your own sentences, each in a file of its own. Beside t
 words or drop it; from your next line on, the Bot goes by that.
 
 You need not wait until a Bot is done to say something. It reads it after the step it is at and goes on with that in mind;
-under your line you see when it will be read, and you can take it back until then. A Bot that runs on Claude Code reads it
-when it has ended what it is at.
+under your line you see when it will be read, and you can take it back until then. Stop, or Escape, ends what it is at.
+
+You can send pictures along: paste them, drop them on the window or pick them with the plus. All Bots of that team can look
+at them later, except that a Bot on a model with a key sees only those that were sent to it.
 
 The Bot works freely in a folder of its own, and reads any public website; in the settings you can have it ask for each
 site instead. It looks into a folder of yours once you have opened it, and asks each time before it changes something
-there. Its commands run in macOS's sandbox; on other systems it has none yet. When one has to run outside of it, you say
-yes for that one or for all until the work is done. Then it can do what you can do on this computer, also in your browser.
+there. Its commands run in macOS's sandbox and never outside of it, whoever says yes; on other systems it has none yet.
 
 If you have [Claude Code](https://code.claude.com) or [Codex](https://developers.openai.com/codex) and are signed in to it,
 a Bot can hand it a longer piece of work, after your yes: open a folder to the Bot and say what is to be done, and by
@@ -88,10 +89,11 @@ answer. You see there what they give each other, what came of it, and what waits
 meanwhile when you next name it, so following along costs nothing. What you say to a Bot alone stays between you two.
 Say something to a Bot at work, and it answers as soon as the step it is at is done, takes it in, and goes on.
 
-For another part of your life make another team: it has a chief of its own, with its own Bots, team chat and goals. Teams
-see nothing of each other, and only you take something from one to another. What you have connected, your skills and your
-limits are there for all of them. Behind the three dots beside a Bot or a team you change or delete it. A team goes
-with its Bots, and the files are kept in Oohki's folder.
+For another part of your life make another team: it has a chief of its own, with its own Bots, team chat and goals.
+Teams see nothing of each other. A chief can hand work over to the chief of another team, with its goal and its files;
+you are asked first, unless you have named that other yourself. What you have connected, your skills and your limits are
+there for all of them. Behind the three dots beside a Bot or a team you change or delete it. A team goes with its Bots,
+and the files are kept in Oohki's folder.
 
 Tell a Bot what it should do every morning, on some days of the week, or once on a date. It shows you what it will do and
 when, and after your yes it does that by itself, while your computer is awake and Oohki is open. What it sleeps through it
