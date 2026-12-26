@@ -37,7 +37,7 @@ const en = {
 	problemElse: "The model service answered with an error. Your line is kept.",
 	hideSide: "Hide the list", showSide: "Show the list", news: "something is new", details: "Details", about: (name: string) => `About ${name}`,
 	chief: "Chief", bots: "Bots", unread: "New", search: "Search", foundNone: "Nothing found.", toBot: (name: string) => `You, to ${name}`,
-	settings: { title: "Settings", back: "Back to Oohki", parts: { general: "General", models: "Models", services: "Services", skills: "Skills", limits: "Limits" },
+	settings: { title: "Settings", back: "Back to Oohki", version: (number: string) => `Oohki ${number}`, parts: { general: "General", models: "Models", services: "Services", skills: "Skills", limits: "Limits" },
 		app: "App", look: "Appearance", lookMore: "As your computer is, or always light or dark", looks: { system: "System", light: "Light", dark: "Dark" }, may: "What your Bots may do", spends: "Money", computer: "This computer",
 		mostInDay: "Most in a day", mostInMonth: "Most in a month", today: (sum: string) => `${sum} so far today`, month: (sum: string) => `${sum} so far this month`, noLimit: "No limit", underACent: "Less than $0.01",
 		money: "At a limit no model is asked for more, and your line is kept. Leave a field empty for no limit. This is counted with the prices the services list, so your bill can differ. Claude Code and Codex use your own plan and are not counted.",

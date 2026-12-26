@@ -8,6 +8,8 @@ import { newHome, until } from "../bot/scripted.ts";
 import { lastIsResult, lastSaid } from "../app/page.ts";
 import { KEY, set, talksSlowly } from "./browser.ts";
 
+const { version: VERSION } = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../../package.json"), "utf8")) as { version: string };
+
 test("the end stays in view while it grows; earlier lines load above without a jump; nothing is wider than a phone", async () => {
 	const { page, a, say, end } = await set((m) => `${lastSaid(m)}: ${"word ".repeat(120)}${"x".repeat(300)}`); for (let i = 1; i <= 45; i++) a.oohki.bots.say("oohki", `line ${i}`); await a.oohki.bots.quiet(); await page.reload(); await page.getByText("line 45", { exact: true }).waitFor();
 	const gap = () => page.locator(".thread").evaluate((v) => v.scrollHeight - v.scrollTop - v.clientHeight); await say("the last"); await until(() => a.oohki.bots.turns("oohki").at(-1)!.state === "done"); await until(async () => Math.abs(await gap()) < 3);
@@ -109,7 +111,7 @@ test("one yes to any site ends the cards for sites, and only those; it is seen w
 	const calls = [{ tool: "read_page", input: { url: "http://ferry.example/a", why: "x" } }, { tool: "read_page", input: { url: "http://train.example/b", why: "x" } }, { tool: "schedule", input: { title: "Look", task: "Look.", time: "09:00" } }]; let n = 0;
 	const { page, a, say, end } = await set(() => calls[n++] ?? "There.", { shut: true, app: { hosts: { "ferry.example": "127.0.0.1:9", "train.example": "127.0.0.1:9" } } }), card = page.locator(".card"), any = page.getByRole("button", { name: "Yes, to any site" }); await page.setViewportSize({ width: 1300, height: 800 }); await say("Go on.");
 	await card.getByText(/for all your Bots, until you change it in Settings/).waitFor(); await any.click(); await card.getByText("Oohki wants to do this on a schedule").waitFor(); assert.equal(await any.count(), 0); await page.getByRole("tab", { name: "What it may do" }).click(); await page.getByText("Any public website", { exact: true }).waitFor(); await card.getByRole("button", { name: "Yes", exact: true }).click(); await page.locator(".thread").getByText("There.").waitFor();
-	await page.getByRole("button", { name: "Settings" }).click(); const it = page.getByRole("switch", { name: "Any website without asking" }); assert.equal(await it.getAttribute("aria-checked"), "true"); await it.click(); await until(() => !a.oohki.web); await page.getByRole("button", { name: "Back to Oohki" }).click(); await page.getByText("Any public site.").waitFor({ state: "detached" }); await end();
+	await page.getByRole("button", { name: "Settings" }).click(); const it = page.getByRole("switch", { name: "Any website without asking" }); await page.getByText(`Oohki ${VERSION}`, { exact: true }).waitFor(); assert.equal(await it.getAttribute("aria-checked"), "true"); await it.click(); await until(() => !a.oohki.web); await page.getByRole("button", { name: "Back to Oohki" }).click(); await page.getByText("Any public site.").waitFor({ state: "detached" }); await end();
 });
 
 test("whoever scrolls up a little while it writes stays there, and is not thrown to the end by what others bring; what they say themselves is in view", async () => {
