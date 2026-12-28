@@ -59,6 +59,13 @@ struct GoalTests {
 		let k = Known(bots: [bot("oohki", [turn(1, state: "done", reply: "On it.")])], goals: [g]); #expect(k.mood(k.bots[0], open: true) == .ready); #expect(k.news(k.bots[0]) == "Q0?")
 		let more = Known(bots: k.bots, goals: [try goal(tasks: [#""state":"working""#], questions: 3)]); #expect(more.news(more.bots[0]) == "3 questions")
 	}
+	/// The last ones that have ended come along. Here nothing is done with them.
+	@Test func aGoalThatWasStoppedIsGone() throws {
+		let open = try goal(); var stopped = try goal(questions: 1); stopped.state = "stopped"
+		var k = Known(bots: [bot("oohki", [])], goals: [open])
+		k.hear(.goals([stopped, open])); #expect(k.goals == [open])
+		k.hear(.state(Known(bots: [bot("oohki", [])], goals: [stopped]))); #expect(k.goals.isEmpty)
+	}
 	@Test func whatStandsStillDoes() throws {
 		#expect(try goal(rests: true).needsYou(halted: false)); #expect(try goal(rests: true).standing(halted: false) == Texts.rests); #expect(try goal(questions: 2, rests: true).standing(halted: false) == "2 questions")
 		let asks = try goal(tasks: [#""state":"waiting""#, #""state":"working""#]); #expect(asks.needsYou(halted: false)); #expect(asks.standing(halted: false) == "2 at work \u{00b7} one needs you")

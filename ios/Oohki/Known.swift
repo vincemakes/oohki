@@ -198,13 +198,14 @@ extension Known {
 				let before = had.posts.filter { $0.id < first }
 				if !before.isEmpty { now.teams[i].chat = Chat(posts: before + now.teams[i].chat.posts, more: had.more) }
 			}
+			now.goals.removeAll { $0.state != "open" }
 			self = now
 		case .turn(let id, let turn): change(id) { Known.put(turn, in: &$0.turns) }
 		case .gone(let id): for i in bots.indices { bots[i].turns.removeAll { $0.id == id } }
 		case .post(let id, let post): if let i = teams.firstIndex(where: { $0.id == id }) { Known.put(post, in: &teams[i].chat.posts) }
 		case .unpost(let team, let id): if let i = teams.firstIndex(where: { $0.id == team }) { teams[i].chat.posts.removeAll { $0.id == id } }
 		case .works(let id, let works): change(id) { $0.works = works }
-		case .goals(let now): goals = now
+		case .goals(let now): goals = now.filter { $0.state == "open" }
 		case .bot(let who):
 			if bot(who.id) == nil { bots.append(Bot(id: who.id, name: "", job: "", does: "", colour: .ink, team: "", turns: [], more: false, works: [])) }
 			change(who.id) { $0.name = who.name; $0.job = who.job; $0.does = who.does; $0.colour = who.colour; $0.team = who.team; $0.model = who.model }
