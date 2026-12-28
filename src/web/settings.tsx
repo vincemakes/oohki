@@ -6,13 +6,14 @@ import { Icon, type IconName } from "./icons.tsx";
 import { ask, type Known } from "./live.ts";
 import { atLogin, type AtLogin } from "./login.ts";
 import { Choose } from "./model.tsx";
+import { Phones } from "./phones.tsx";
 import { Services } from "./services.tsx";
 import { Skills } from "./skills.tsx";
 import { t } from "./texts.ts";
 import { THEMES, useTheme } from "./theme.ts";
 
 const s = t.settings;
-const PARTS = { general: "gear", models: "model", services: "plug", skills: "keep", limits: "gauge" } as const satisfies Readonly<Record<string, IconName>>;
+const PARTS = { general: "gear", models: "model", services: "plug", skills: "keep", phone: "phone", limits: "gauge" } as const satisfies Readonly<Record<string, IconName>>;
 /** What the page can be opened at. */
 export type Part = keyof typeof PARTS;
 
@@ -97,7 +98,7 @@ export function Settings({ known, at, go, close }: { readonly known: Known; read
 			<div className="page">
 				<div className="band" />
 				<div className="inner" key={at}><h1>{s.parts[at]}</h1>
-					{at === "general" ? <General {...known} /> : at === "models" ? <Models known={known} /> : at === "services" ? <Services known={known} /> : at === "skills" ? <Skills known={known} /> : <Limits {...known} />}</div>
+					{at === "general" ? <General {...known} /> : at === "models" ? <Models known={known} /> : at === "services" ? <Services known={known} /> : at === "skills" ? <Skills known={known} /> : at === "phone" ? <Phones of={known.phones} /> : <Limits {...known} />}</div>
 			</div>
 		</dialog>
 	);
