@@ -76,6 +76,10 @@ and which Bots work on it. After your yes they give each other tasks, tell each 
 themselves, for up to 24 tasks; then it waits for you. You see who is on what, and can stop it at any time. What needs
 your yes otherwise still does. Several Bots use more of your model or your plan than one.
 
+What only you can decide, and nobody has to wait for, stands with the goal as a question: what the chief suggests, and what
+they do until you answer. Pick one of its choices, reply in your own words, or say it in passing in the conversation; there
+you see what was taken as your answer, and can take that back. When only questions are left, it says that it needs you.
+
 Give it a time, three days for example, and they do not count tasks and do not wait for you. What needs your yes and gets no
 answer within ten minutes they do without. When your plan has reached its limit they go on once there is more of it. Oohki
 keeps your computer awake meanwhile; leave it open and on power. When the time is over the chief tells you what there is.

@@ -42,6 +42,8 @@ export interface Line {
 	readonly handed: Handed | null;
 	/** The names of the pictures the person sent with it. */
 	readonly pictures: readonly string[];
+	/** The question that they answer with it, as it was put to them. */
+	readonly question: string | null;
 }
 /** What goes from one team to another. Kept with the line that tells of it, for who gave it away may be gone later. */
 export interface Handed {
@@ -165,6 +167,25 @@ export interface Goal {
 	readonly checks: readonly Check[] | null;
 }
 
+/** What a chief wants to know of the person for a goal, and goes on without. */
+export interface Question {
+	readonly id: number;
+	/** The step it was asked in, so that the same step asks nothing twice. */
+	readonly step: string;
+	readonly goal: number;
+	readonly ask: string;
+	/** What the chief suggests, and what is done until there is an answer. */
+	readonly note: string;
+	readonly choices: readonly string[];
+	/** `answered`: by the person, right there. `settled`: they said it in the conversation, and the chief has taken it from there. One
+	 *  that is still open when its goal ends was never answered. */
+	readonly state: "open" | "answered" | "settled" | "withdrawn";
+	readonly at: number;
+	readonly answer: string | null;
+	/** The person's line that has answered it. */
+	readonly line: number | null;
+}
+
 /** One stretch of a Bot's conversation: a kiso session, and exactly what it was told at its start. */
 export interface Stretch {
 	readonly id: string;
@@ -192,7 +213,7 @@ const lineOf = (r: Row): Line => ({
 	id: r["id"] as number, bot: r["bot"] as string, text: r["text"] as string, state: r["state"] as LineState, at: r["at"] as number,
 	session: r["session"] as string | null, after: r["after"] as number | null, upto: r["upto"] as number | null,
 	endedAt: r["ended_at"] as number | null, problem: r["problem"] === null ? null : JSON.parse(r["problem"] as string) as Problem, news: r["news"] as string | null,
-	from: { task: r["task"] as number | null, goal: r["goal"] as number | null, root: r["root"] as number | null }, post: r["post"] as number | null, heard: r["heard"] as number | null, readIn: r["read_in"] as number | null, handed: r["handed"] === null ? null : JSON.parse(r["handed"] as string) as Handed, pictures: r["pictures"] === null ? [] : JSON.parse(r["pictures"] as string) as string[],
+	from: { task: r["task"] as number | null, goal: r["goal"] as number | null, root: r["root"] as number | null }, post: r["post"] as number | null, heard: r["heard"] as number | null, readIn: r["read_in"] as number | null, handed: r["handed"] === null ? null : JSON.parse(r["handed"] as string) as Handed, pictures: r["pictures"] === null ? [] : JSON.parse(r["pictures"] as string) as string[], question: r["question"] as string | null,
 });
 const taskOf = (r: Row): Task => ({
 	id: r["id"] as number, step: r["step"] as string, goal: r["goal"] as number | null, root: r["root"] as number, by: r["by"] as string, line: r["line"] as number, bot: r["bot"] as string, title: r["title"] as string, task: r["task"] as string,
@@ -206,6 +227,7 @@ const scheduleOf = (r: Row): Schedule => ({
 	id: r["id"] as number, step: r["step"] as string, bot: r["bot"] as string, title: r["title"] as string, task: r["task"] as string, time: r["time"] as string, days: JSON.parse(r["days"] as string) as string[], date: r["date"] as string | null,
 	state: r["state"] as Schedule["state"], upto: r["upto"] as number, chat: r["chat"] === 1,
 });
+const questionOf = (r: Row): Question => ({ id: r["id"] as number, step: r["step"] as string, goal: r["goal"] as number, ask: r["ask"] as string, note: r["note"] as string, choices: JSON.parse(r["choices"] as string) as string[], state: r["state"] as Question["state"], at: r["at"] as number, answer: r["answer"] as string | null, line: r["line"] as number | null });
 const stretchOf = (r: Row): Stretch => ({ id: r["id"] as string, bot: r["bot"] as string, prompt: r["prompt"] as string, at: r["at"] as number, knew: r["knew"] as string | null, closed: r["closed"] === 1 });
 const postOf = (r: Row): Post => ({ id: r["id"] as number, kind: r["kind"] as Post["kind"], what: r["what"] as number, by: r["by"] as string | null, at: r["at"] as number, team: r["team"] as string | null ?? "" });
 const changeOf = (r: Row): MemoryChange => ({ execution: r["execution"] as string, bot: r["bot"] as string, added: r["added"] as number | null, removed: r["removed"] as number | null, undone: r["undone"] === 1 });
@@ -253,13 +275,16 @@ export class Lines {
 				CREATE TABLE IF NOT EXISTS schedule (
 					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, bot TEXT NOT NULL, title TEXT NOT NULL, task TEXT NOT NULL, time TEXT NOT NULL, days TEXT NOT NULL, date TEXT,
 					state TEXT NOT NULL DEFAULT 'on', upto INTEGER NOT NULL, chat INTEGER NOT NULL DEFAULT 0) STRICT;
+				CREATE TABLE IF NOT EXISTS question (
+					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, goal INTEGER NOT NULL REFERENCES goal (id), ask TEXT NOT NULL, note TEXT NOT NULL, choices TEXT NOT NULL,
+					state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL, answer TEXT, line INTEGER) STRICT;
 				COMMIT;`);
-			// From before anything but the person could say a line, before Bots worked together, before the team chat, before a goal could have a time, before a Bot read one while it was at another, before a task could take the place of another, before a goal had repositories, and folders to read in, before there were several teams, before one could hand over to another, and before a line could have pictures.
-			for (const [table, columns] of [["line", [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"], ["read_in", "INTEGER"], ["handed", "TEXT"], ["pictures", "TEXT"]]], ["schedule", [["chat", "INTEGER NOT NULL DEFAULT 0"]]], ["goal", [["until", "INTEGER"], ["sites", "TEXT NOT NULL DEFAULT '[]'"], ["repos", "TEXT NOT NULL DEFAULT '[]'"], ["folders", "TEXT NOT NULL DEFAULT '[]'"]]], ["task", [["instead", "INTEGER"]]], ["post", [["team", "TEXT"]]]] as const) {
+			// From before anything but the person could say a line, before Bots worked together, before the team chat, before a goal could have a time, before a Bot read one while it was at another, before a task could take the place of another, before a goal had repositories, and folders to read in, before there were several teams, before one could hand over to another, before a line could have pictures, and before one could answer a question.
+			for (const [table, columns] of [["line", [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"], ["read_in", "INTEGER"], ["handed", "TEXT"], ["pictures", "TEXT"], ["question", "TEXT"]]], ["schedule", [["chat", "INTEGER NOT NULL DEFAULT 0"]]], ["goal", [["until", "INTEGER"], ["sites", "TEXT NOT NULL DEFAULT '[]'"], ["repos", "TEXT NOT NULL DEFAULT '[]'"], ["folders", "TEXT NOT NULL DEFAULT '[]'"]]], ["task", [["instead", "INTEGER"]]], ["post", [["team", "TEXT"]]]] as const) {
 				const has = new Set((this.#db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).map((c) => c["name"]));
 				for (const [name, type] of columns) if (!has.has(name)) this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
 			}
-			this.#db.exec("CREATE UNIQUE INDEX IF NOT EXISTS news_of_bot ON line (bot, news); CREATE INDEX IF NOT EXISTS line_of_task ON line (task) WHERE task IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_goal ON line (goal) WHERE goal IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_post ON line (post) WHERE post IS NOT NULL; CREATE INDEX IF NOT EXISTS line_read_in ON line (read_in) WHERE read_in IS NOT NULL; CREATE INDEX IF NOT EXISTS line_handed ON line (id) WHERE handed IS NOT NULL");
+			this.#db.exec("CREATE UNIQUE INDEX IF NOT EXISTS news_of_bot ON line (bot, news); CREATE INDEX IF NOT EXISTS line_of_task ON line (task) WHERE task IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_goal ON line (goal) WHERE goal IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_post ON line (post) WHERE post IS NOT NULL; CREATE INDEX IF NOT EXISTS line_read_in ON line (read_in) WHERE read_in IS NOT NULL; CREATE INDEX IF NOT EXISTS line_handed ON line (id) WHERE handed IS NOT NULL; CREATE INDEX IF NOT EXISTS question_of_goal ON question (goal); CREATE INDEX IF NOT EXISTS question_of_line ON question (line) WHERE line IS NOT NULL");
 			if (teams) this.#db.prepare("UPDATE post SET team = ? WHERE team IS NULL").run(teams.first);
 		} catch (e) {
 			this.#db.close();
@@ -317,8 +342,12 @@ export class Lines {
 		this.#whole(() => { this.#db.prepare("UPDATE line SET state = 'stopped', upto = ?, ended_at = ?, problem = NULL WHERE id = ?").run(upto, at, id); this.#withIt(id, "stopped", at); this.#answered(id, at); });
 	}
 
+	/** What it had answered is open again. */
 	drop(id: number): void {
-		this.#db.prepare("UPDATE line SET state = 'dropped' WHERE id = ? OR read_in = ?").run(id, id);
+		this.#whole(() => {
+			this.#db.prepare("UPDATE question SET state = 'open', answer = NULL, line = NULL WHERE line IN (SELECT id FROM line WHERE id = ? OR read_in = ?)").run(id, id);
+			this.#db.prepare("UPDATE line SET state = 'dropped' WHERE id = ? OR read_in = ?").run(id, id);
+		});
 	}
 
 	/** What the person has said and the Bot has not begun on, oldest first. */
@@ -461,6 +490,35 @@ export class Lines {
 	handedFrom({ goal, state, endedAt }: Task): Line | undefined { const r = goal === null || state !== "stopped" ? undefined : this.#db.prepare("SELECT * FROM line WHERE handed IS NOT NULL AND goal = ? AND at = ?").get(goal, endedAt) as Row | undefined; return r && lineOf(r); }
 	extend(goal: number, more: number): void { this.#db.prepare("UPDATE goal SET most = most + ? WHERE id = ?").run(more, goal); }
 	prolong(goal: number, until: number): void { this.#db.prepare("UPDATE goal SET until = ? WHERE id = ?").run(until, goal); }
+
+	// ---- what the person is asked, and nobody waits for ----------------------------
+
+	/** The same step asks it once. */
+	ask({ step, goal, ask, note, choices, at }: Pick<Question, "step" | "goal" | "ask" | "note" | "choices" | "at">): Question {
+		this.#db.prepare("INSERT INTO question (step, goal, ask, note, choices, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (step) DO NOTHING").run(step, goal, ask, note, JSON.stringify(choices), at);
+		return this.questionAt(step)!;
+	}
+	question(id: number): Question | undefined { const r = this.#db.prepare("SELECT * FROM question WHERE id = ?").get(id) as Row | undefined; return r && questionOf(r); }
+	questionAt(step: string): Question | undefined { const r = this.#db.prepare("SELECT * FROM question WHERE step = ?").get(step) as Row | undefined; return r && questionOf(r); }
+	/** Those that are not answered, oldest first. */
+	questions(goal: number): Question[] { return (this.#db.prepare("SELECT * FROM question WHERE goal = ? AND state = 'open' ORDER BY id").all(goal) as Row[]).map(questionOf); }
+	/** What the chief has taken from this line of the person's. */
+	settledIn(line: number): Question[] { return (this.#db.prepare("SELECT * FROM question WHERE line = ? AND state = 'settled' ORDER BY id").all(line) as Row[]).map(questionOf); }
+	rewrite({ id, ask, note, choices }: Question): void { this.#db.prepare("UPDATE question SET ask = ?, note = ?, choices = ? WHERE id = ? AND state = 'open'").run(ask, note, JSON.stringify(choices), id); }
+	settle(id: number, answer: string, line: number): void { this.#db.prepare("UPDATE question SET state = 'settled', answer = ?, line = ? WHERE id = ? AND state = 'open'").run(answer, line, id); }
+	withdraw(id: number): void { this.#db.prepare("UPDATE question SET state = 'withdrawn' WHERE id = ? AND state = 'open'").run(id); }
+	/** It was not what they meant. */
+	reopen(id: number): boolean { return this.#db.prepare("UPDATE question SET state = 'open', answer = NULL, line = NULL WHERE id = ? AND state = 'settled'").run(id).changes > 0; }
+	/** The person answers: a line of theirs for that goal, and with it the question is closed. Closed already, or its goal over, the words are kept all the same. */
+	reply(id: number, bot: string, text: string, at: number): Line {
+		return this.#whole(() => {
+			const q = this.question(id)!, line = this.add(bot, text, at).id;
+			const open = this.goal(q.goal)!.state === "open";
+			this.#db.prepare("UPDATE line SET question = ?, goal = ? WHERE id = ?").run(q.ask, open ? q.goal : null, line);
+			if (open) this.#db.prepare("UPDATE question SET state = 'answered', answer = ?, line = ? WHERE id = ? AND state = 'open'").run(text, line, id);
+			return this.get(line)!;
+		});
+	}
 
 	// ---- the team chat -----------------------------------------------------------
 
