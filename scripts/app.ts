@@ -1,4 +1,5 @@
-// dist/Oohki.app: Electron's own program with Oohki inside it. Signed for the computer it is made on and no other (0033).
+// dist/Oohki.app: Electron's own program with Oohki inside it. By itself it is signed for the computer it is made on and no
+// other; release.ts signs it for everybody (0033).
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -6,9 +7,9 @@ import { fileURLToPath } from "node:url";
 import { flipFuses, FuseV1Options, FuseVersion } from "@electron/fuses";
 import { buildPage } from "./build.ts";
 
-const root = path.resolve(import.meta.dirname, ".."), to = path.join(root, "dist/Oohki.app");
-const run = (tool: string, ...args: string[]): string => execFileSync(tool, args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-const { version } = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")) as { version: string };
+export const root = path.resolve(import.meta.dirname, ".."), to = path.join(root, "dist/Oohki.app");
+export const run = (tool: string, ...args: string[]): string => execFileSync(tool, args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+export const { version } = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")) as { version: string };
 const inside = path.join(to, "Contents"), app = path.join(inside, "Resources/app");
 
 /** Programs, libraries and what holds them, the innermost first: whoever is signed seals what is in it. */
@@ -71,6 +72,17 @@ export async function makeApp(by = "-"): Promise<void> {
 	await flipFuses(to, { version: FuseVersion.V1, [FuseV1Options.RunAsNode]: false, [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false, [FuseV1Options.EnableNodeCliInspectArguments]: false });
 	sign(by);
 	console.log(`${path.relative(root, to)}: ${run("/usr/bin/du", "-sh", to).split("\t")[0]!.trim()}`);
+}
+
+/** The file that people download: opened, it shows the program beside the folder that it is dragged into. */
+export function makeImage(name: string): string {
+	const image = path.join(root, "dist", name), shown = path.join(root, "dist/image");
+	fs.rmSync(shown, { recursive: true, force: true }); fs.mkdirSync(shown);
+	run("/bin/cp", "-Rc", to, shown);
+	fs.symlinkSync("/Applications", path.join(shown, "Applications"));
+	run("/usr/bin/hdiutil", "create", "-volname", "Oohki", "-srcfolder", shown, "-format", "ULMO", "-ov", image);
+	fs.rmSync(shown, { recursive: true });
+	return image;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await makeApp();
