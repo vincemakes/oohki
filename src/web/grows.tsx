@@ -68,9 +68,14 @@ export function Grows({ first, said = 0, parts, more, older, find, reach, now, c
 	};
 	// The wheel is heard before anything has moved: a browser begins slowly, and a word that comes just then would undo it.
 	const wheeled = ({ deltaY }: React.WheelEvent): void => { const v = view.current!; if (deltaY < 0 && v.scrollTop > 0) atEnd.current = false; else if (deltaY > 0 && below() < 2) atEnd.current = true; };
-	// Whoever opens something at the end wants to read it from its beginning. How long it is shows with the next picture; a word that
-	// comes before that must not take them to the end of it.
-	const opened = ({ target }: React.MouseEvent): void => { if (!(target as Element).closest("summary, [aria-expanded]")) return; const was = atEnd.current; atEnd.current = false; requestAnimationFrame(() => { if (!view.current) return; atEnd.current = was && below() < NEAR; look(); }); };
+	// Whoever opens something at the end wants to read it from its beginning. How long it is shows with the next picture, or once it was
+	// asked for; a word that comes before that must not take them to the end of it.
+	const opened = ({ target }: React.MouseEvent): void => {
+		const button = (target as Element).closest("summary, [aria-expanded]"), was = atEnd.current;
+		if (!button) return;
+		const there = (): void => { if (!view.current) return; if (button.isConnected && button.closest("[aria-busy]")) { requestAnimationFrame(there); return; } atEnd.current = was && below() < NEAR; look(); };
+		atEnd.current = false; requestAnimationFrame(there);
+	};
 	const back = (): void => { atEnd.current = true; toEnd(); look(); }, label = now ? `${t[now]}. ${t.latest}` : t.latest;
 	return (
 		<>

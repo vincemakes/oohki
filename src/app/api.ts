@@ -25,6 +25,8 @@ export interface PageStep extends Step {
 	readonly sets?: PageWhen & { readonly title: string; readonly task: string; readonly was?: PageWhen };
 	/** The goal that was ended here, and how it stood. */
 	readonly ended?: PageEnd;
+	/** There is more of it than was sent: what came of it, and all it was given. It is asked for when somebody looks. */
+	readonly more?: true;
 	/** Work for another team. `line`: where that chief has it now; not there while the card waits. `files`: as the person would write them. */
 	readonly hands?: PageParcel & { readonly to: PageHand; readonly line?: number; readonly files: readonly string[] };
 }
@@ -37,8 +39,8 @@ export interface PageNamed extends PageFile { readonly said: string }
 /** Something that was made. `at`: when it last changed. */
 export interface PageMade extends PageFile { readonly title: string; readonly at: number }
 
-/** `names`: the files that its answer names. `work`: that has ended, when this is where it was told. `given`: another Bot gave this to it. `handed`: another chief handed this over. `back`: what came of the tasks it gave, and which of them stand still. `goes`: the title of a goal that the person let go on here. `byItself`: a goal with a time went on without them, or its time was over. `timed`: it was time for this. `chat`: what comes of it is seen in the team chat too. */
-export type PageTurn = Omit<Turn, "steps" | "meanwhile" | "readIn"> & { readonly meanwhile?: readonly (Meanwhile & { readonly chat?: true; readonly pictures?: readonly string[] })[]; readonly chat?: true; readonly byItself?: "alone" | "over"; readonly steps: readonly PageStep[]; readonly names?: readonly PageNamed[]; readonly work?: PageWork; readonly given?: PageGiven; readonly handed?: PageParcel & { readonly by: PageHand; readonly files: readonly PageNamed[] }; readonly back?: readonly PageTask[]; readonly goes?: string; readonly timed?: PageTimed };
+/** `names`: the files that its answer names. `work`: that has ended, when this is where it was told. `given`: another Bot gave this to it. `handed`: another chief handed this over. `back`: what came of the tasks it gave, and which of them stand still. `goes`: the title of a goal that the person let go on here. `byItself`: a goal with a time went on without them, or its time was over. `timed`: it was time for this. `chat`: what comes of it is seen in the team chat too. `all`: so many steps it has. Said once it is over: from then on only those are sent that the conversation shows. */
+export type PageTurn = Omit<Turn, "steps" | "meanwhile" | "readIn"> & { readonly meanwhile?: readonly (Meanwhile & { readonly chat?: true; readonly pictures?: readonly string[] })[]; readonly chat?: true; readonly byItself?: "alone" | "over"; readonly steps: readonly PageStep[]; readonly all?: number; readonly names?: readonly PageNamed[]; readonly work?: PageWork; readonly given?: PageGiven; readonly handed?: PageParcel & { readonly by: PageHand; readonly files: readonly PageNamed[] }; readonly back?: readonly PageTask[]; readonly goes?: string; readonly timed?: PageTimed };
 
 /** `time`: "09:00". `days`: "mon" and so on, none is every day. `date`: once, on this day. `next`: when that is, or would be if it is paused; not there when it has passed. */
 export interface PageWhen { readonly time: string; readonly days: readonly string[]; readonly date: string | null; readonly next?: number }
@@ -114,6 +116,8 @@ export interface PageFace { readonly id: string; readonly name: string; readonly
 export interface PageWho extends PageFace { readonly team: string; readonly model: PageModel | null }
 /** `more`: there are turns before these. */
 export interface PageBot extends PageWho { readonly holds: PageHolds; readonly turns: readonly PageTurn[]; readonly more: boolean; /** Under way now. */ readonly works: readonly PageRunning[] }
+/** A step that had a yes, or needed none because its goal had it. `at`: when its line was said. */
+export interface PageYes { readonly line: number; readonly at: number; readonly step: PageStep }
 /** Where something was said. */
 export interface PageFound { readonly bot: string; readonly line: number; readonly at: number; readonly byBot: boolean; readonly text: string }
 /** The most that may be spent, in US dollars. Null: no limit. */
@@ -234,6 +238,10 @@ export interface Requests {
 	/** or open their folder. */
 	"showSkills": Readonly<Record<never, never>>;
 	"older": To & { readonly before: number };
+	/** All that was done for a line, each step in short; or `step` alone, and all of it. */
+	"steps": To & { readonly line: number; readonly step?: number };
+	/** What the person said yes to lately. */
+	"agreed": To;
 	"find": { readonly text: string };
 	/** Without a name it is called by its job, and the other way round. */
 	"hire": Omit<PageFace, "id" | "job"> & { readonly job?: string; readonly team?: string };
@@ -297,6 +305,9 @@ export interface Answers {
 	"removeSkill": { readonly ok: boolean };
 	"showSkills": { readonly ok: boolean };
 	"older": { readonly turns: readonly PageTurn[]; readonly more: boolean };
+	"steps": { readonly steps: readonly PageStep[] };
+	/** The oldest first. `more`: there are lines before those that were looked through. */
+	"agreed": { readonly yes: readonly PageYes[]; readonly more: boolean };
 	"find": { readonly found: readonly PageFound[] };
 	"hire": { readonly id: string };
 	"team": { readonly id: string };

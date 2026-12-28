@@ -1,5 +1,6 @@
 // What is heard from Oohki, and what is known of its Bots then. For the page, and for the window around it.
 import type { LiveEvent, PageBot, PageChat, PageHand, PageStep, PageTeam, PageTurn, PageTurnNow } from "../app/api.ts";
+import { isOver } from "../app/told.ts";
 
 /** Everything that comes, until the line breaks. */
 export async function* eventsOf(res: Response): AsyncGenerator<LiveEvent> {
@@ -24,9 +25,9 @@ export function heard(bots: readonly PageBot[], e: LiveEvent): readonly PageBot[
 	switch (e.type) {
 		case "state": return e.bots.map((b) => {
 			const had = bots.find((x) => x.id === b.id), from = b.turns[0]?.id;
-			// After a break, what had been looked up from before is kept, as long as nothing is missing in between.
+			// After a break, what had been looked up from before is kept, as long as nothing is missing in between. One that was under way then may be over now.
 			const before = had && from !== undefined && had.turns.some((x) => x.id === from) ? had.turns.filter((x) => x.id < from) : [];
-			return before.length ? { ...b, turns: [...before, ...b.turns], more: had!.more } : b;
+			return before.length && before.every(isOver) ? { ...b, turns: [...before, ...b.turns], more: had!.more } : b;
 		});
 		case "turn": return change(e.bot, ({ turns }) => {
 			const at = turns.findIndex((x) => x.id === e.turn.id), turn = whole(e.turn, turns[at]);

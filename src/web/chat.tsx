@@ -163,5 +163,5 @@ export const Told = memo(function Told({ step, line, bot, name, canReveal, go }:
 			</div>
 		);
 	}
-	return <OneStep step={step} />;
+	return <OneStep step={step} bot={bot} line={line} />;
 });

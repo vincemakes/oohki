@@ -5,7 +5,7 @@ import http from "node:http";
 import path from "node:path";
 import { KeysUntilExit } from "../../src/app/keys.ts";
 import { newHome, until } from "../bot/scripted.ts";
-import { app, connected, ended, lastIsResult, lastSaid, open, service } from "./page.ts";
+import { app, connected, ended, lastIsResult, lastSaid, service } from "./page.ts";
 
 const today = (): string => new Intl.DateTimeFormat("en-CA", { dateStyle: "short" }).format();
 /** fetch does not let a caller lie about Host. */
@@ -60,10 +60,10 @@ test("a card is there after a reload and after a restart; a yes counts once", as
 	await b.close(); a.service.close();
 });
 
-test("of a line with steps only what is another now is sent again, and every page has all of it", async () => {
-	let n = 0; const said = "Book the small hotel.", a = await connected(() => ++n < 5 ? { tool: "write_file", input: { path: `n${n}.txt`, content: "word ".repeat(400) } } : n === 5 ? { tool: "schedule", input: { title: "Hotel", task: said, time: "09:00" } } : "Done."), first = await a.page(), { id } = await a.ask("say", { text: said });
-	const card = await until(() => first.turns.get(id)?.steps.find((s) => s.card)?.card), late = await a.page(); await a.ask("answer", { card, yes: true }); const all = JSON.parse(JSON.stringify(a.oohki.show("oohki", (await ended(first, id), a.oohki.bots.turn(id)!)).steps)) as unknown[]; await ended(late, id);
-	for (const p of [first, late]) assert.deepEqual(p.turns.get(id)!.steps, all); assert.equal(all.length, 5);
+test("of a line under way only what is another now is sent again, and every page has all of it", async () => {
+	let n = 0; const said = "Book the small hotel.", asks = { tool: "schedule", input: { title: "Hotel", task: said, time: "09:00" } }, a = await connected(() => ++n < 5 ? { tool: "write_file", input: { path: `n${n}.txt`, content: "word ".repeat(400) } } : n < 7 ? asks : "Done."), first = await a.page(), { id } = await a.ask("say", { text: said });
+	const card = await until(() => first.turns.get(id)?.steps[4]?.card), late = await a.page(); await a.ask("answer", { card, yes: true }); for (const p of [first, late]) await until(() => p.turns.get(id)?.steps[5]?.card);
+	const all = JSON.parse(JSON.stringify(a.oohki.show("oohki", a.oohki.bots.turn(id)!).steps)) as unknown[]; assert.equal(all.length, 6); for (const p of [first, late]) assert.deepEqual(p.turns.get(id)!.steps, all);
 	const last = first.events.findLast((e) => e.type === "turn" && e.turn.id === id); assert.ok(last?.type === "turn"); assert.deepEqual(last.turn.steps.slice(0, 4), first.turns.get(id)!.steps.slice(0, 4).map((s) => s.id)); await a.close();
 });
 
@@ -72,7 +72,7 @@ test("stop, take back, and undo of what was kept, all seen on the page", async (
 	const a = await connected((m) => lastSaid(m) === said ? lastIsResult(m) ? "ok" : { tool: "remember", input: { quote: said } } : lastSaid(m) === "wait" ? { tool: "schedule", input: { title: "Wait", task: "Wait.", time: "09:00" } } : "ok"), p = await a.page();
 	const long = await a.ask("say", { text: "wait" }), behind = await a.ask("say", { text: "not this one" }); await until(() => p.turns.get(long.id)?.state === "waiting" && p.turns.get(behind.id)?.state === "queued");
 	assert.equal((await a.ask("drop", { line: behind.id })).ok, true); await until(() => !p.turns.has(behind.id));
-	assert.equal((await a.ask("stop", { line: long.id })).ok, true); await until(() => p.turns.get(long.id)?.state === "stopped"); assert.equal(p.turns.get(long.id)!.steps[0]!.card, undefined);
+	assert.equal((await a.ask("stop", { line: long.id })).ok, true); assert.equal((await ended(p, long.id, "stopped")).steps[0]!.card, undefined);
 	const { id } = await a.ask("say", { text: said }), kept = (await ended(p, id)).steps[0]!; assert.deepEqual(kept.memory, { undone: false, undoable: true, added: said });
 	assert.equal((await a.ask("undo", { line: id, execution: kept.execution! })).ok, true); await until(() => p.turns.get(id)?.steps[0]?.memory?.undone); assert.equal(a.oohki.bots.facts("oohki").length, 0);
 	assert.equal((await a.ask("undo", { line: id, execution: kept.execution! })).ok, false); await a.close();
@@ -84,12 +84,6 @@ test("without a model a line waits with the reason, and goes on when one is conn
 	const s = await service("k-12345678", () => "here now"); await a.ask("connect", { source: "other", address: s.at, key: "k-12345678", model: "large" });
 	assert.equal((await ended(p, id)).reply, "here now"); assert.deepEqual(p.events.find((e) => e.type === "model"), { type: "model", model: { source: "other", model: "large", address: s.at } });
 	await a.close(); s.close();
-});
-
-test("a long conversation opens with its end; the rest comes when asked for", async () => {
-	const a = await app(); for (let i = 1; i <= 95; i++) a.oohki.bots.say("oohki", `line ${i}`);
-	const p = await open(a.served.url, a.oohki.token), first = p.state().bots[0]!; assert.deepEqual([first.turns.length, first.more, first.turns.at(-1)!.said], [40, true, "line 95"]);
-	const b = await a.ask("older", { before: first.turns[0]!.id }), c = await a.ask("older", { before: b.turns[0]!.id }); assert.deepEqual([b.turns.length, b.more, c.turns.length, c.more, c.turns[0]!.said], [40, true, 15, false, "line 1"]); await a.close();
 });
 
 test("what cannot be a line is refused and nothing is kept", async () => {

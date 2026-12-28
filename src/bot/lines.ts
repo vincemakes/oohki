@@ -330,6 +330,8 @@ export class Lines {
 	readIn(id: number): Line[] { return (this.#db.prepare("SELECT * FROM line WHERE read_in = ? AND state <> 'dropped' ORDER BY id").all(id) as Row[]).map(lineOf); }
 	#withIt(id: number, state: "done" | "stopped", at: number): void { this.#db.prepare("UPDATE line SET state = ?, ended_at = ? WHERE read_in = ? AND state = 'read'").run(state, at, id); }
 
+	/** How many lines there are from the oldest that is not over to the newest. */
+	unfinished(bot: string): number { return (this.#db.prepare("SELECT COUNT(*) AS n FROM line WHERE bot = ? AND read_in IS NULL AND state <> 'dropped' AND id >= ?").get(bot, this.next(bot)?.id ?? Number.MAX_SAFE_INTEGER) as { n: number }).n; }
 	/** Oldest first. `before`: only lines older than this one; `limit`: the newest so many of them; `own`: without those that were read while the Bot was at another. */
 	of(bot: string, { before = Number.MAX_SAFE_INTEGER, limit = -1, own = false }: { readonly before?: number | undefined; readonly limit?: number | undefined; readonly own?: boolean } = {}): Line[] {
 		return (this.#db.prepare(`SELECT * FROM line WHERE bot = ? AND id < ? AND state <> 'dropped'${own ? " AND read_in IS NULL" : ""} ORDER BY id DESC LIMIT ?`).all(bot, before, limit) as Row[]).reverse().map(lineOf);

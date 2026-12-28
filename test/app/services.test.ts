@@ -27,7 +27,7 @@ async function run(a: App, p: Page, calls: readonly Use[], ...answers: boolean[]
 	const { id } = await a.ask("say", { text: `do: ${JSON.stringify(calls)}` }), seen = new Set<string>();
 	for (;;) {
 		const t = await until(() => { const now = p.turns.get(id); return now && (now.state === "done" || now.state === "failed" || now.steps.some((s) => s.card && !seen.has(s.card))) ? now : undefined; }, 15_000), step = t.steps.find((s) => s.card && !seen.has(s.card));
-		if (!step) { assert.equal(answers.length, 0, "asked less often than expected"); return t; }
+		if (!step) { assert.equal(answers.length, 0, "asked less often than expected"); return p.all(t); }
 		seen.add(step.card!); const yes = answers.shift(); assert.notEqual(yes, undefined, `asked without need: ${JSON.stringify(step.input)}`); await a.ask("answer", { card: step.card!, yes: yes! });
 	}
 }
@@ -114,6 +114,6 @@ test("a name is there once, and a Bot has no way to add a service", async () => 
 test("a Bot on Claude Code has the same two tools, the same cards and the same steps", async () => {
 	const s = await mcp(), c = talker(), a = await app({ claude: c.claude }), p = await a.page(); await a.ask("connect", { source: "claude", model: "default" }); await a.ask("addService", { name: "Issues", address: s.at });
 	const { id } = await a.ask("say", { text: todo({ ours: "see_service", input: { service: "Issues", find: "issue" } }, { ours: "use_service", input: { service: "Issues", tool: "find_issues", input: { query: "it" } } }, { ours: "use_service", input: { service: "Issues", tool: "delete_issue", input: { id: "7" } } }, { ours: "use_service", input: { service: "Issues", tool: "create_issue", input: { title: "No" } } }) }), card = async (tool: string): Promise<PageStep> => until(() => p.turns.get(id)?.steps.find((x) => x.card && x.place === `Issues: ${tool}`), 15_000);
-	await a.ask("answer", { card: (await card("delete_issue")).card!, yes: true }); await a.ask("answer", { card: (await card("create_issue")).card!, yes: false }); const t = await until(() => { const now = p.turns.get(id); return now?.state === "done" ? now : undefined; }, 15_000);
+	await a.ask("answer", { card: (await card("delete_issue")).card!, yes: true }); await a.ask("answer", { card: (await card("create_issue")).card!, yes: false }); const t = await p.all(await until(() => { const now = p.turns.get(id); return now?.state === "done" ? now : undefined; }, 15_000));
 	assert.deepEqual(t.steps.map((x) => [x.tool, x.state]), [["see_service", "done"], ["use_service", "done"], ["use_service", "done"], ["use_service", "refused"]]); assert.deepEqual(s.used.map(([n]) => n), ["find_issues", "delete_issue"]); p.close(); await a.close(); s.close();
 });

@@ -21,7 +21,7 @@ async function run(a: App, p: Page, calls: readonly Use[], answers: readonly boo
 	const { id } = await a.ask("say", { bot, text: `do: ${JSON.stringify(calls)}` }), cards: PageTurn["steps"][number][] = [];
 	for (;;) {
 		const isNew = (s: PageTurn["steps"][number]): boolean => !!s.card && !cards.some((c) => c.card === s.card), t = await until(() => { const now = p.turns.get(id); return now && (now.state === "done" || now.state === "failed" || now.steps.some(isNew)) ? now : undefined; }, 15_000), step = t.steps.find(isNew);
-		if (!step) { assert.equal(cards.length, answers.length, "asked less often than expected"); return { ...t, cards }; }
+		if (!step) { assert.equal(cards.length, answers.length, "asked less often than expected"); return { ...await p.all(t), cards }; }
 		assert.ok(cards.length < answers.length, `asked without need: ${JSON.stringify(step.input)}`); await a.ask("answer", { card: step.card!, yes: answers[cards.push(step) - 1]! });
 	}
 }
@@ -64,5 +64,5 @@ test("a hundred of them take no more of a request than a tool may say, and each 
 test("a Bot on Claude Code reads and keeps them by the same tools and the same card", async () => {
 	const c = talker(), a = await app({ claude: c.claude }), p = await a.page(); await a.ask("connect", { source: "claude", model: "default" }); brought(a, "letters", "---\ndescription: Letters\n---\nShort."); await a.ask("skills", {});
 	const { id } = await a.ask("say", { text: todo({ ours: "read_skill", input: { name: "letters" } }, { ours: "keep_skill", input: WEEKLY }) }), card = (await until(() => p.turns.get(id)?.steps.find((x) => x.card), 15_000))!; assert.equal(card.place, "weekly-report"); await a.ask("answer", { card: card.card!, yes: true });
-	const t = await until(() => { const now = p.turns.get(id); return now?.state === "done" ? now : undefined; }, 15_000); assert.deepEqual(t.steps.map((x) => [x.tool, x.state]), [["read_skill", "done"], ["keep_skill", "done"]]); assert.equal(a.oohki.skills.read("weekly-report"), HOW); p.close(); await a.close();
+	const t = await p.all(await until(() => { const now = p.turns.get(id); return now?.state === "done" ? now : undefined; }, 15_000)); assert.deepEqual(t.steps.map((x) => [x.tool, x.state]), [["read_skill", "done"], ["keep_skill", "done"]]); assert.equal(a.oohki.skills.read("weekly-report"), HOW); p.close(); await a.close();
 });
