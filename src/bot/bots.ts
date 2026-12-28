@@ -19,7 +19,7 @@ import type { Passage } from "./recall.ts";
 import { isNothing, Schedules } from "./schedule.ts";
 import { Team, type TeamOptions } from "./team.ts";
 import { standardTools, type BotTool } from "./tools.ts";
-import { bring, brought, CUT_OFF, inStretch, NO_WORDS, NOT_THERE, orCut, outcomeOf, readTurn, textIn, type Turn } from "./turns.ts";
+import { apart, bring, brought, CUT_OFF, inStretch, NO_WORDS, NOT_THERE, orCut, outcomeOf, readTurn, textIn, type Shown, type Turn } from "./turns.ts";
 import { siteOf, webTools, type FetchOptions } from "./web.ts";
 
 export interface Bot {
@@ -332,6 +332,31 @@ export class Bots {
 		for (const l of lines) { this.#changed(l.id); this.#bring(l.bot); this.#wake(l.bot); }
 		return lines.map((l) => l.id);
 	}
+	/** The person answers a question that was put to them, there and not in the conversation. Whoever leads its goal hears it as a line of theirs. */
+	reply(question: number, text: string): number | undefined {
+		const q = this.#lines.question(question), bot = q && this.#lines.get(this.#lines.goal(q.goal)!.line)!.bot;
+		if (this.#closing) throw new Error("Oohki is closing.");
+		if (bot === undefined || !this.#bots.has(bot)) return undefined;
+		const { id } = this.#lines.reply(question, bot, wordsOf(text, []), this.#now());
+		this.#changed(id);
+		this.#bring(bot);
+		this.#wake(bot);
+		return id;
+	}
+	/** As it is put to them now. */
+	question(id: number): string | undefined { return this.#lines.question(id)?.ask; }
+	/** What the chief has taken as their answer was none. */
+	reopen(question: number): boolean {
+		const q = this.#lines.question(question);
+		if (!q || this.#lines.goal(q.goal)!.state !== "open" || !this.#lines.reopen(question)) return false;
+		this.#changed(this.#lines.get(q.line!)!.readIn ?? q.line!);
+		return true;
+	}
+	/** Of a line of the person's: the question it answers, and those that the chief has seen answered in it. `open`: it can still be taken back. */
+	answers(lineId: number): { readonly question?: string; readonly settled?: readonly { readonly id: number; readonly ask: string; readonly answer: string; readonly open: boolean }[] } {
+		const question = this.#lines.get(lineId)?.question, settled = this.#lines.settledIn(lineId).map((q) => ({ id: q.id, ask: q.ask, answer: q.answer!, open: this.#lines.goal(q.goal)!.state === "open" }));
+		return { ...(question ? { question } : {}), ...(settled.length ? { settled } : {}) };
+	}
 	/** What is in a team's chat, oldest first. */
 	posts(page?: Page): Post[] { return this.#lines.posts(page); }
 	/** The lines that one post was, and whose they are. None when all were taken back. */
@@ -339,7 +364,7 @@ export class Bots {
 	/** The pictures of a line, by their names, */
 	picturesOf(lineId: number): readonly string[] { return this.#lines.get(lineId)?.pictures ?? []; }
 	/** and one of them as an address that has all of it. */
-	picture(name: string): string | undefined { return this.#pictures.shown(name); }
+	picture(name: string): { readonly file: string; readonly type: string } | undefined { return this.#pictures.shown(name); }
 	/** What another chief handed over with a line, */
 	handed(lineId: number): Handed | undefined { return this.#lines.get(lineId)?.handed ?? undefined; }
 	/** and where it went from a step. */
@@ -475,7 +500,7 @@ export class Bots {
 		if (!more.length || !this.#turn(line).steps.some((s) => s.state === "running" || s.state === "waiting")) return;
 		let heard = Math.max(line.heard ?? this.#lines.heardBy(bot, line.id), ...this.#lines.readIn(line.id).map((l) => l.heard ?? 0), ...all.map((l) => this.#brought.has(l.id) ? l.post ?? 0 : 0));
 		for (const l of more) {
-			const where = l.post !== null ? `in the team chat${this.#toOthers(l)}, ` : this.#lines.isAnswer(line) ? "" : "to you alone, ", news = [this.#pictures.told(l.pictures), l.post === null ? "" : this.#unheard(bot, heard, l.post - 1)].filter(Boolean).join("\n");
+			const where = l.post !== null ? `in the team chat${this.#toOthers(l)}, ` : this.#lines.isAnswer(line) ? "" : "to you alone, ", news = [this.#about(l), this.#pictures.told(l.pictures), l.post === null ? "" : this.#unheard(bot, heard, l.post - 1)].filter(Boolean).join("\n");
 			// There is no run, or it has just ended: then it waits like any other.
 			const words = bring(l, clock(l.at, this.#zone), where, news), pictures = this.#pictures.given(l.pictures);
 			try { this.#brought.set(l.id, { name: this.#service.steer(line.session, [...pictures, ...words]).line, word: this.#programs.get(line.session)?.hear(textIn(words), pictures) }); } catch { return; }
@@ -715,7 +740,7 @@ export class Bots {
 			try {
 				const run = unfinished ? await this.#service.resume(session)
 					: outcome ? await this.#service.run(session, this.#timed(session, GO_ON), { source: "system" })
-					: await this.#service.run(session, this.#timed(session, line.text, [this.#fromChat(line), line.pictures.length ? `(From Oohki: ${this.#pictures.told(line.pictures)})` : ""], this.#pictures.given(line.pictures)), line.news === null ? {} : { source: "system" });
+					: await this.#service.run(session, this.#timed(session, line.text, [this.#fromChat(line), ...[this.#about(line), this.#pictures.told(line.pictures)].map((x) => x && `(From Oohki: ${x})`)], this.#pictures.given(line.pictures)), line.news === null ? {} : { source: "system" });
 				this.#changed(line.id);
 				// It may have come while nobody was at it, and a card has waited since.
 				this.#bring(line.bot);
@@ -732,8 +757,21 @@ export class Bots {
 		if (!outcome) throw new Error("the run ended without saying how");
 		if (outcome.kind === "aborted" && this.#lines.get(line.id)?.problem?.code === SWITCHED.code && !this.#stops.has(line.id)) return SWITCHED;
 		if (outcome.kind === "error") return this.#programs.get(session)?.trouble() ?? this.#troubles.get(session)?.() ?? { code: nameOf(outcome.error), message: outcome.error.message };
-		this.#lines.done(line.id, mine().at(-1)!.seq, this.#now(), this.#known(line.bot), !!this.times.run(line.news ?? undefined) && isNothing(this.#turn(line).reply));
+		const turn = this.#turn(line);
+		this.#lines.done(line.id, mine().at(-1)!.seq, this.#now(), this.#known(line.bot), !!this.times.run(line.news ?? undefined) && isNothing(turn.reply), this.#shows(line, turn));
 		return null;
+	}
+
+	/** What it shows them is kept as it is now: the next one it makes often has the same name. It is looked for where the Bot works, in
+	 *  the folder of this goal first, and it can show nothing that it could not read without asking. Or another of its team has shown it:
+	 *  who tells the person what came of a task writes the name as it stands in the report. */
+	#shows({ bot, from: { goal } }: Line, { reply, steps }: Turn): Shown[] {
+		const reach = this.#reachOf(bot), [own, ...shared] = reach.mine(), places = [...(goal === null ? [] : [this.teamOf(bot)!.folder(goal)]), own!, ...shared.reverse()], all = new Set<string>();
+		apart([...steps.map((s) => s.before ?? ""), reply].join("\n\n"), (said) => { if (!/^(https?|data):/i.test(said)) all.add(said); return false; });
+		return [...all].slice(0, MOST_SHOWN).flatMap((said) => {
+			const at = decoded(said).replace(/^file:\/\//i, ""), full = (/^[~/]/.test(at) ? [at] : places.map((dir) => path.join(dir, at))).map((p) => reach.full(p)).find((p) => reach.root(p) && fs.existsSync(p)), chief = this.chiefOf(bot), name = full ? this.#pictures.copy(chief || bot, full) : chief ? this.#lines.shown(this.#of(chief).map((b) => b.id), said) : undefined;
+			return name ? [{ said, name }] : [];
+		});
 	}
 
 	/** The line goes to the stretch under way, or begins a new one. Only ever between two lines. */
@@ -772,7 +810,7 @@ export class Bots {
 		const { id, at, kind, what, by } = post, who = by === null ? "the person" : this.nameOf(by), byPerson = by === null;
 		if (kind === "said") {
 			const lines = this.#lines.linesAt(id);
-			return !lines.length || lines.some((l) => l.bot === bot) ? undefined : { id, at, byPerson, who: `the person to ${lines.map((l) => this.nameOf(l.bot)).join(", ")}`, text: this.#withPictures(lines[0]!.text, lines[0]!.pictures), line: lines[0]!.id };
+			return !lines.length || lines.some((l) => l.bot === bot) ? undefined : { id, at, byPerson, who: `the person to ${lines.map((l) => this.nameOf(l.bot)).join(", ")}`, text: this.#inFull(lines[0]!.text, lines[0]!.pictures), line: lines[0]!.id };
 		}
 		if (kind === "answer") { const text = this.answerOf(what, logs), timed = this.times.run(this.#lines.get(what)!.news ?? undefined)?.schedule.title; return text && by !== bot ? { id, at, byPerson, who: timed === undefined ? who : `${who} on the schedule "${timed}"`, text, line: what } : undefined; }
 		if (kind === "begun" || kind === "ended") { const goal = this.team!.goal(what)!; return { id, at, byPerson, who, text: `(the goal "${goal.title}" ${kind === "begun" ? "was begun" : { open: "is open", done: "was reached", missed: "ended without being reached", stopped: "was stopped" }[goal.state]})` }; }
@@ -788,8 +826,10 @@ export class Bots {
 		const under = [...more.filter(Boolean), ...(late ? [`(From Oohki: it is ${clock(now, this.#zone)}.)`] : [])];
 		return under.length ? [...pictures, ...[text, ...under.map((x) => `\n\n${x}`)].map((x) => ({ type: "text" as const, text: x }))] : text;
 	}
-	/** For who is told of them and not given them. */
-	#withPictures(text: string, names: readonly string[] = []): string { return names.length ? `${text}\n[sent with it: ${this.#pictures.where(names)}]` : text; }
+	/** What they said, for who is told of it later: what it answered, and where the pictures are. */
+	#inFull(text: string, names: readonly string[] = [], question?: string | null): string { return `${question ? `[to the question "${question}"] ` : ""}${text}${names.length ? `\n[sent with it: ${this.#pictures.where(names)}]` : ""}`; }
+	/** What goes with a line of the person's: the question it answers, or those that it may answer. */
+	#about(line: Line): string { return line.news !== null ? "" : line.question === null ? this.#teams.get(line.bot)?.asked(line.bot) ?? "" : `This is their answer to your question "${line.question}". It is closed.`; }
 
 	/** All that is kept, as one text to compare. */
 	#known(bot: string): string { return this.#memoryOf(bot).facts().map(showFact).join("\n"); }
@@ -799,7 +839,7 @@ export class Bots {
 		for (const f of memory.removed()) if (f.line !== undefined && !facts.some((h) => h.line === f.line && h.quote === f.quote)) takenBack.set(f.line, [...takenBack.get(f.line) ?? [], f.quote]);
 		return writePrompt({
 			name: bot.name, role: bot.role, facts, takenBack, files: this.filesOf(bot.id), opened: this.opened(bot.id).map((d) => this.place(bot.id, d).shown),
-			last: this.turns(bot.id, { before: line.id, limit: LAST_TURNS }).map((t) => this.times.short(t)).map((t) => ({ ...t, said: this.#withPictures(t.said, t.pictures) })), lines: this.#lines.of(bot.id, { before: line.id }).map(theirs),
+			last: this.turns(bot.id, { before: line.id, limit: LAST_TURNS }).map((t) => this.times.short(t)).map((t) => ({ ...t, said: this.#inFull(t.said, t.pictures, t.question) })), lines: this.#lines.of(bot.id, { before: line.id }).map(theirs).map((l) => ({ ...l, text: this.#inFull(l.text, [], l.question) })),
 			team: this.teamOf(bot.id)?.told(bot.id), times: this.times.told(bot.id), limits: this.#options.limits?.(), now: this.#now(), timeZone: this.#zone,
 		});
 	}
@@ -868,7 +908,7 @@ export class Bots {
 		const now = this.#lines.next(bot)?.id, logs: Logs = new Map();
 		return [...this.#lines.posts({ team: this.chiefOf(bot) }).flatMap((p): Passage[] => { const h = this.#heard(p, bot, logs); return h ? [{ from: `team chat, ${h.who}, ${day(h.at, this.#zone)}`, text: h.text, ...(h.line === undefined ? {} : { line: h.line }) }] : []; }), ...this.turns(bot, now === undefined ? {} : { before: now }).map((t) => this.times.short(t)).flatMap((t) => {
 			const when = day(t.at, this.#zone);
-			return [{ from: `${t.news === undefined ? "they" : "Oohki"}, ${when}`, text: this.#withPictures(t.said, t.pictures), line: t.id }, ...(t.meanwhile ?? []).map((m) => ({ from: `they, ${when}`, text: this.#withPictures(m.said, this.picturesOf(m.line)), line: t.id })), ...t.steps.flatMap((s) => s.before ? [{ from: `you, ${when}`, text: s.before, line: t.id }] : []), ...(t.reply ? [{ from: `you, ${when}`, text: t.reply, line: t.id }] : [])];
+			return [{ from: `${t.news === undefined ? "they" : "Oohki"}, ${when}`, text: this.#inFull(t.said, t.pictures, t.question), line: t.id }, ...(t.meanwhile ?? []).map((m) => ({ from: `they, ${when}`, text: this.#inFull(m.said, this.picturesOf(m.line), this.#lines.get(m.line)?.question), line: t.id })), ...t.steps.flatMap((s) => s.before ? [{ from: `you, ${when}`, text: s.before, line: t.id }] : []), ...(t.reply ? [{ from: `you, ${when}`, text: t.reply, line: t.id }] : [])];
 		})];
 	}
 
@@ -892,6 +932,10 @@ export class Bots {
 }
 
 type Input = Readonly<Record<string, unknown>>;
+
+/** So many are shown with one line at most. */
+const MOST_SHOWN = 20;
+const decoded = (name: string): string => { try { return decodeURIComponent(name); } catch { return name; } };
 
 /** What is kept of what was typed. A line may be nothing but pictures. */
 function wordsOf(text: string, pictures: readonly Uint8Array[]): string {

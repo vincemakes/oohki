@@ -1,16 +1,17 @@
 // How a Bot is just now: how it stands then, and the one line that says it.
 import { useEffect, useRef, useState } from "react";
 import type { AvatarState } from "./avatar.ts";
-import type { PageBot } from "../app/api.ts";
+import type { PageBot, PageGoal } from "../app/api.ts";
 import type { Known } from "./live.ts";
 import { plain } from "./plain.ts";
 import { bare, called, doing, wants } from "./said.ts";
 import { t } from "./texts.ts";
 
 export type Mood = "ready" | "working" | "needsYou" | "noModel" | "away";
-export const moodOf = ({ link, model }: Known, { turns, works, model: own }: PageBot): Mood => {
+/** A goal that rests is the turn of the person, and who leads it says so. */
+export const moodOf = ({ link, model, goals }: Pick<Known, "link" | "model" | "goals">, { id, turns, works, model: own }: PageBot): Mood => {
 	const states = new Set(turns.slice(-40).map((x) => x.state));
-	return link !== "open" ? "away" : states.has("waiting") || works.some((w) => w.asks.length) ? "needsYou" : states.has("working") || works.length ? "working" : !(own ?? model) ? "noModel" : "ready";
+	return link !== "open" ? "away" : states.has("waiting") || works.some((w) => w.asks.length) || goals.some((g) => g.chief === id && g.rests) ? "needsYou" : states.has("working") || works.length ? "working" : !(own ?? model) ? "noModel" : "ready";
 };
 export const FACE: Readonly<Record<Mood, AvatarState>> = { ready: "idle", working: "working", needsYou: "ask", noModel: "idle", away: "sleep" };
 
@@ -58,12 +59,16 @@ export function justNow(mood: Mood, { turns, works }: PageBot): string {
 	return t[mood];
 }
 
-/** What there is to say of it in one line. */
-export function news({ turns, does, works }: PageBot): string {
+/** So many things the person is asked by this Bot, and nobody waits for the answer. */
+export const asked = (goals: readonly PageGoal[], bot: PageBot): number => goals.reduce((n, g) => n + (g.chief === bot.id ? g.questions.length : 0), 0);
+
+/** What there is to say of it in one line. `questions`: so many are open. */
+export function news({ turns, does, works }: PageBot, questions = 0): string {
 	const asking = turns.find((x) => x.state === "waiting"), busy = turns.find((x) => x.state === "working"), last = turns.findLast((x) => x.state !== "queued");
 	const stuck = works.find((w) => w.asks.length), under = works.at(-1);
 	if (asking) return wants(asking);
 	if (stuck) return t.work.wants(stuck.by);
+	if (questions) return t.goal.questions(questions);
 	if (busy) return `${t.on} ${bare(busy.said)}`;
 	if (under) return `${t.on} ${plain(under.title)}`;
 	return last ? last.reply ? bare(last.reply) : last.work || last.news !== undefined ? bare(last.said) : `${t.you}: ${bare(last.said)}` : does || t.sayHi;

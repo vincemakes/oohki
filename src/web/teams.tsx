@@ -4,7 +4,7 @@ import { COLOURS, type Colour } from "../app/api.ts";
 import { Swatches } from "./hire.tsx";
 import { Icon } from "./icons.tsx";
 import { ask, inTeam, RefusedError, type Known, type OfTeam } from "./live.ts";
-import { moodOf, news } from "./mood.ts";
+import { asked, moodOf, news } from "./mood.ts";
 import { Figure } from "./side.tsx";
 import { nameOf } from "./team.tsx";
 import { t } from "./texts.ts";
@@ -34,7 +34,7 @@ export function Teams({ known, go, hire }: { readonly known: Known; readonly go:
 					<section key={x.id} aria-label={nameOf(mine)}>
 						<header><h2>{nameOf(mine)}</h2><small>{standing(known, bots)}</small>{bots.length > 1 && <button className="btn" onClick={() => go(place)}>{t.team.title}</button>}</header>
 						<div className="ledge">
-							{bots.map((b) => { const mood = moodOf(known, b); return <button key={b.id} className={b.colour} title={news(b)} onClick={() => go(b.id)}>{mood === "needsYou" && <em className="ask">{t.needsYou}</em>}<Figure mood={mood} size={b === chief ? 104 : 76} /><b><span>{b.name}</span></b></button>; })}
+							{bots.map((b) => { const mood = moodOf(known, b); return <button key={b.id} className={b.colour} title={news(b, asked(known.goals, b))} onClick={() => go(b.id)}>{mood === "needsYou" && <em className="ask">{t.needsYou}</em>}<Figure mood={mood} size={b === chief ? 104 : 76} /><b><span>{b.name}</span></b></button>; })}
 							<button className="free" onClick={() => hire(x.id)}><i><Icon name="plus" /></i><b>{t.newBot}</b></button>
 						</div>
 					</section>

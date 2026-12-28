@@ -48,6 +48,8 @@ export class NotABotError extends Error {}
 
 /** So many goals that have ended are shown beside the open ones. */
 const ENDED = 8;
+/** What is said in a team's chat. The rest there is work that was given or done. */
+const SAID = ["said", "answer", "begun", "ended"] as const satisfies readonly Post["kind"][];
 /** Of so many steps it is known where they were. */
 const WERE = 20_000;
 /** So many of the things that were made are listed, and of the papers beside them. */
@@ -446,24 +448,41 @@ export class Oohki {
 	}
 	#goal(g: Goal): PageGoal {
 		const { id, title, what, doneWhen, state, line, at, most, until, endedAt } = g, tasks = this.#team.tasksFor(id), chief = this.#leader(g);
-		return { id, title, what, doneWhen, state, line, at, most, until, ...(endedAt === null ? {} : { endedAt }), rests: this.bots.teamOf(chief)!.rests(g), chief, used: tasks.length, team: g.team, folders: g.folders.map((f) => this.bots.place(chief, f).shown), sites: g.sites, repos: g.repos, tasks: tasks.map((t) => this.#task(t)) };
+		return { id, title, what, doneWhen, state, line, at, most, until, ...(endedAt === null ? {} : { endedAt }), rests: this.bots.teamOf(chief)!.rests(g), chief, used: tasks.length, team: g.team, folders: g.folders.map((f) => this.bots.place(chief, f).shown), sites: g.sites, repos: g.repos, tasks: tasks.map((t) => this.#task(t)), questions: state === "open" ? this.#team.questions(id).map(({ id, ask, note, choices }) => ({ id, ask, note, choices })) : [] };
 	}
 	goals(): PageGoal[] { return this.bots.chiefs.flatMap((chief) => { const all = this.bots.teamOf(chief)!.goals(), over = all.filter((g) => g.state !== "open").slice(-ENDED); return all.filter((g) => g.state === "open" || over.includes(g)).map((g) => this.#goal(g)); }); }
-	/** Newest `limit` of what is in a team's chat, or those before one of it. */
+	/** Newest `limit` of what is said in a team's chat, or those before one of it, with the work that was done between them. */
 	chat(limit: number, before?: number, team = this.bot): PageChat {
-		const posts = this.bots.posts({ team, limit: limit + 1, before });
-		return { posts: posts.slice(-limit).flatMap((p) => this.post(p) ?? []), more: posts.length > limit };
+		const all = this.bots.posts({ team, limit: limit + 1, before, kinds: SAID }), more = all.length > limit, said = all.slice(-limit), works = this.bots.posts({ team, before, after: more ? said[0]!.id : 0, kinds: ["report"] });
+		const from = [0, ...said.map((p) => p.id)], between = from.map((id, i) => works.filter((w) => w.id > id && w.id < (from[i + 1] ?? Infinity)));
+		return { posts: between.flatMap((some, i) => [...(i ? [this.post(said[i - 1]!) ?? []].flat() : []), ...(some.length ? [this.#done(some)] : [])]), more };
 	}
-	/** Undefined when what was said was taken back. */
-	post({ id, at, kind, what, by }: Post): PagePost | undefined {
-		const said = kind === "said" ? this.bots.saidAt(id) : [], who = by === null ? undefined : this.#hand(by);
+	/** What was done between the same two things said as this. */
+	#beside({ id, team }: Post): Post[] {
+		const after = this.bots.posts({ team, before: id, limit: 1, kinds: SAID })[0]?.id, before = this.bots.posts({ team, after: id, kinds: SAID })[0]?.id;
+		return this.bots.posts({ team, after, before, kinds: ["report"] });
+	}
+	/** It has the number of its first and keeps it, however much is added. */
+	#done(some: readonly Post[]): PagePost {
+		const { id, at } = some[0]!, tasks = some.map((p) => this.#team.task(p.what)!), done = tasks.filter((x) => x.state === "done").length;
+		return { id, at, kind: "work", last: some.at(-1)!.at, done, left: tasks.length - done, by: [...new Set(tasks.map((x) => x.bot))].map((b) => this.#hand(b)) };
+	}
+	/** What one of these is made of, the latest first. */
+	pieces(post: number): PageTask[] {
+		const [p] = this.bots.posts({ after: post - 1, before: post + 1, kinds: ["report"] });
+		return p ? this.#beside(p).reverse().map((x) => this.#task(this.#team.task(x.what)!)) : [];
+	}
+	/** Undefined when what was said was taken back, and for what was only given: who is at what is seen with each Bot. */
+	post(post: Post): PagePost | undefined {
+		const { id, at, kind, what, by } = post, said = kind === "said" ? this.bots.saidAt(id) : [], who = by === null ? undefined : this.#hand(by);
 		if (kind === "said") { const goal = said.flatMap((l) => l.goal ?? [])[0]; return said.length ? { id, at, kind, text: said[0]!.text, ...withPictures(said[0]!.pictures), to: said.map((l) => ({ ...this.#hand(l.bot), line: l.line })), ...(goal === undefined ? {} : { goal: this.#team.goal(goal)!.title }) } : undefined; }
-		if (kind === "answer") { const turn = this.bots.turn(what), text = this.bots.answerOf(what); if (!turn || text === undefined) return undefined; const timed = this.#timed(turn)?.timed; return { id, at, kind, by: who!, line: turn.readIn ?? what, text, ...this.#named(by!, text, this.#goalOf(turn.readIn === undefined ? turn.news : this.bots.turn(turn.readIn)!.news)), state: turn.readIn === undefined ? turn.state : "done", ...(timed ? { timed } : {}) }; }
-		if (kind === "given" || kind === "report") return { id, at, kind, by: who!, task: this.#task(this.#team.task(what)!, kind === "report") };
+		if (kind === "answer") { const turn = this.bots.turn(what), text = this.bots.answerOf(what); if (!turn || text === undefined) return undefined; const timed = this.#timed(turn)?.timed; return { id, at, kind, by: who!, line: turn.readIn ?? what, text, ...this.#named(by!, text, this.#goalOf(turn.readIn === undefined ? turn.news : this.bots.turn(turn.readIn)!.news)), ...(turn.shows ? { shows: turn.shows } : {}), state: turn.readIn === undefined ? turn.state : "done", ...(timed ? { timed } : {}) }; }
+		if (kind === "given") return undefined;
+		if (kind === "report") return this.#done(this.#beside(post));
 		const g = this.#team.goal(what)!;
 		return kind === "begun" ? { id, at, kind, by: who!, title: g.title } : { id, at, kind, end: this.#end(g) };
 	}
-	#end(goal: Goal): PageEnd { const { id, title, state, doneWhen, checks } = goal; return { id, title, state, doneWhen, checks: checks ?? [], ...this.#named(this.#leader(goal), (checks ?? []).map((c) => `\`${c.file ?? ""}\``).join("\n"), id) }; }
+	#end(goal: Goal): PageEnd { const { id, title, state, doneWhen, checks } = goal, never = this.#team.questions(id).map(({ ask, note }) => ({ ask, note })); return { id, title, state, doneWhen, checks: checks ?? [], ...(never.length ? { unanswered: never } : {}), ...this.#named(this.#leader(goal), (checks ?? []).map((c) => `\`${c.file ?? ""}\``).join("\n"), id) }; }
 	showGoal(id: number): boolean {
 		const folder = this.#team.folder(id);
 		if (!this.reveal || !this.#team.goal(id) || !fs.existsSync(folder)) return false;
@@ -581,6 +600,7 @@ export class Oohki {
 		if (tool === "see_service") return { place: String(input["service"] ?? "") };
 		if (tool === "use_service") return { place: `${String(input["service"] ?? "")}: ${String(input["tool"] ?? "")}` };
 		if (tool === "read_skill" || tool === "keep_skill") { const name = String(input["name"] ?? ""); return { place: name, ...(tool === "keep_skill" && state === "waiting" && this.skills.has(name) ? { replaces: true } : {}) }; }
+		if (tool === "ask_person") return { place: String(input["question"] ?? this.bots.question(Number(input["number"])) ?? "") };
 		if (tool === "hire_bot") return { place: String(input["name"] ?? "") };
 		if (tool === "end_goal") return { place: this.#team.goal(Number(input["goal"]))?.title ?? "" };
 		// What Claude Code does beside files and commands.
@@ -603,7 +623,7 @@ export class Oohki {
 		const told = turn.news === undefined ? undefined : this.works.get(Number(/^work (\d+)$/.exec(turn.news)?.[1]));
 		// What the Bot is told is written for a Bot. The person sees the work itself.
 		const { meanwhile, readIn: _, ...rest } = turn;
-		return { ...rest, ...(meanwhile ? { meanwhile: meanwhile.map((m) => ({ ...m, ...(this.bots.inChat(m.line) ? { chat: true } : {}), ...withPictures(this.bots.picturesOf(m.line)) })) } : {}), ...(this.bots.inChat(turn.id) ? { chat: true } : {}), ...this.#named(bot, [turn.reply, ...turn.steps.map((s) => s.before ?? "")].join("\n"), this.#goalOf(turn.news)), ...(told ? { said: told.title, work: this.#work(told) } : turn.news === undefined ? {} : this.#timed(turn) ?? this.#together(bot, turn.news, turn)), steps: turn.steps.map((step): PageStep => {
+		return { ...rest, ...(meanwhile ? { meanwhile: meanwhile.map((m) => ({ ...m, ...(this.bots.inChat(m.line) ? { chat: true } : {}), ...withPictures(this.bots.picturesOf(m.line)), ...this.bots.answers(m.line) })) } : {}), ...(turn.news === undefined ? this.bots.answers(turn.id) : {}), ...(this.bots.inChat(turn.id) ? { chat: true } : {}), ...this.#named(bot, [turn.reply, ...turn.steps.map((s) => s.before ?? "")].join("\n"), this.#goalOf(turn.news)), ...(told ? { said: told.title, work: this.#work(told) } : turn.news === undefined ? {} : this.#timed(turn) ?? this.#together(bot, turn.news, turn)), steps: turn.steps.map((step): PageStep => {
 			const change = step.execution && (step.tool === "remember" || step.tool === "forget") ? this.bots.memoryChange(step.execution) : undefined;
 			const about = step.state === "waiting" ? this.bots.fact(bot, Number(step.input["fact"] ?? step.input["replaces"]))?.quote : undefined;
 			return {

@@ -4,7 +4,7 @@ import type { PageBot, PageFound } from "../app/api.ts";
 import { Job } from "./hire.tsx";
 import { Icon } from "./icons.tsx";
 import { ALL, ask, inTeam, type Known, type OfTeam } from "./live.ts";
-import { brief, moodOf, news, useFace, type Mood } from "./mood.ts";
+import { asked, brief, moodOf, news, useFace, type Mood } from "./mood.ts";
 import { plain } from "./plain.ts";
 import { lastIn, lastOf } from "./seen.ts";
 import { More } from "./more.tsx";
@@ -58,12 +58,12 @@ interface Its extends Pick<Props, "at" | "seen" | "go" | "edit" | "drop"> { read
 
 /** While there is one team, its chief stands above the others. */
 function Only({ mine, at, seen, go, edit, drop, hire }: Its): ReactNode {
-	const [chief, ...others] = mine.bots, mood = moodOf(mine, chief!);
+	const [chief, ...others] = mine.bots, mood = moodOf(mine, chief!), questions = asked(mine.goals, chief!);
 	return (
 		<>
 			<button className={`chief ${chief!.colour} ${chief!.id === at ? "on" : ""}`} aria-current={chief!.id === at} onClick={() => go(chief!.id)}>
 				<span className="av"><Figure mood={mood} size={60} /></span>
-				<b>{chief!.name}</b>{mood === "needsYou" ? <em className="ask">{t.needsYou}</em> : <small>{t.chief}</small>}
+				<b>{chief!.name}</b>{mood === "needsYou" ? <em className="ask">{t.needsYou}</em> : <small>{questions ? t.goal.questions(questions) : t.chief}</small>}
 				{mood !== "needsYou" && !seen(chief!.id, lastOf(chief!)) && <i className="dot" aria-label={t.unread} />}
 			</button>
 			{others.length > 0 && <Together mine={mine} at={at} seen={seen} go={go} />}
@@ -99,7 +99,7 @@ function Row({ known, bot, chief = false, on, seen, go, edit, drop }: { readonly
 		<div className="row">
 			<button className={`bot ${chief ? "leads" : ""} ${bot.colour} ${on ? "on" : ""}`} aria-current={on} onClick={() => go(bot.id)}>
 				<span className="av"><Figure mood={mood} size={chief ? 44 : 36} /></span>
-				<span className="what"><b>{bot.name}{chief ? <em>{t.chief}</em> : <Job of={bot} />}</b><small>{news(bot)}</small></span><span className="end">{last && <time>{brief(last.at)}</time>}{asks ? <em className="ask">{t.needsYou}</em> : !seen && <i className="dot" aria-label={t.unread} />}</span>
+				<span className="what"><b>{bot.name}{chief ? <em>{t.chief}</em> : <Job of={bot} />}</b><small>{news(bot, asked(known.goals, bot))}</small></span><span className="end">{last && <time>{brief(last.at)}</time>}{asks ? <em className="ask">{t.needsYou}</em> : !seen && <i className="dot" aria-label={t.unread} />}</span>
 			</button>
 			<More of={bot.name} ways={[{ icon: "change", says: t.edit, does: () => edit(bot.id) }, ...drop ? [{ icon: "bin", says: t.delete, does: () => drop(bot.id) } as const] : []]} />
 		</div>
@@ -112,7 +112,7 @@ function Together({ mine, at, seen: seenAt, go }: Omit<Its, "hire" | "edit" | "d
 	return (
 		<button className={`bot ink ${on ? "on" : ""}`} aria-current={on} onClick={() => go(place)}>
 			<span className="av"><Pair bots={bots} size={24} /></span>
-			<span className="what"><b>{t.team.title}</b><small>{lastSaid(chat)}</small></span><span className="end">{last && <time>{brief(last.at)}</time>}{asks ? <em className="ask">{t.needsYou}</em> : !seen && <i className="dot" aria-label={t.unread} />}</span>
+			<span className="what"><b>{t.team.title}</b><small>{lastSaid(mine)}</small></span><span className="end">{last && <time>{brief(last.at)}</time>}{asks ? <em className="ask">{t.needsYou}</em> : !seen && <i className="dot" aria-label={t.unread} />}</span>
 		</button>
 	);
 }

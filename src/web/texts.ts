@@ -15,6 +15,8 @@ const en = {
 	placeholder: (name: string) => `Message ${name}`, send: "Send",
 	queued: "Waits for the lines before it", soon: "Read as soon as this step is done", afterCard: "Read when you have answered the card", takeBack: "Take back",
 	stop: "Stop", stopKey: "Stop (Esc)", stopped: "You stopped this.",
+	/** Of a question that nothing waits for. */
+	reply: "Reply", replyTo: (question: string) => `Reply to: ${question}`, ownWords: "In your own words", settled: "Settled:",
 	limit: "It ended before it was finished. Say “go on” to continue.",
 	trying: "No answer from the model. Trying again…",
 	again: (at: string) => `It goes on by itself: ${at}.`, goesOn: (at: string) => `Goes on: ${at}`,
@@ -145,7 +147,7 @@ const en = {
 		more: (chief: string) => `Name a Bot with @ and it answers here. Without a name it goes to ${chief}. The others read it when they are next asked.`,
 		toChief: (chief: string) => `Goes to ${chief}. Name others with @.`, goes: (names: readonly string[]) => `Goes to ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]}.`,
 		for: (goal: string) => `For \u201c${goal}\u201d`, waits: (name: string) => `${name} reads this after what it is at now`, soon: (name: string) => `${name} reads this as soon as its step is done`, afterCard: (name: string) => `${name} reads this when you have answered its card`, read: (name: string) => `${name} has read this and goes on`, open: (name: string) => `Open the conversation with ${name}`,
-		gave: (by: string, to: string, title: string) => `${by} gave ${to} a task: ${title}`, began: (by: string, title: string) => `${by} began \u201c${title}\u201d`, ended: (title: string, how: string) => `\u201c${title}\u201d: ${how}`,
+		pieces: (n: number) => n === 1 ? "One piece of work" : `${n} pieces of work`, done: "done", since: "done since then", notDone: "not finished", left: (n: number) => `${n} not finished`, began: (by: string, title: string) => `${by} began \u201c${title}\u201d`, ended: (title: string, how: string) => `\u201c${title}\u201d: ${how}`,
 	},
 	/** What several Bots do together. */
 	goal: {
@@ -156,6 +158,7 @@ const en = {
 		sites: "Open without asking", sitesWhy: "They read these sites, and their commands load from them. Whatever they can read could be sent there.",
 		repos: "Uploads to GitHub without asking", reposWhy: "What they make goes to these and to no other, signed in as you, until the goal ends. The history there stays.", isPrivate: "Private", isPublic: "Public: everybody can see what is there",
 		whole: "Read all of it", less: "Show less", reached: "Reached when", who: "Who works on it", fresh: "New",
+		questions: (n: number) => n === 1 ? "1 question" : `${n} questions`, unanswered: "Never answered",
 		busy: (n: number) => n === 1 ? "One at work" : `${n} at work`, wants: (n: number) => n === 1 ? "one needs you" : `${n} need you`, thinks: "Thinks about what comes next", stuck: "Could not go on. See below.",
 		rests: "Waits for you. Answer here, or let it go on.", usedUp: (most: number) => `Has used its ${most} tasks. Let it go on for more.`, isOver: "Its time is over. Let it go on for a day more.", further: "Let it go on", atLimit: "At your limit",
 		states: { open: "Under way", done: "Reached", missed: "Ended, not reached", stopped: "You stopped it" } as Readonly<Record<PageGoal["state"], string>>,
@@ -207,7 +210,7 @@ const en = {
 	insteadOf: "Instead of", itsNote: "Its note", itsWords: "In its words:",
 	kept: "Kept", keptInstead: "Kept, instead of", forgot: "No longer kept", undo: "Undo", undone: "Undone",
 	/** What a step did; what it was to do, when it has not; and what it is doing. */
-	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Opening"], run: ["Ran", "Run", "Running"], xcode: ["Ran", "Run", "Running"], read_page: ["Read", "Read", "Reading"], try_page: ["Tried", "Try", "Trying"], hand_over: ["Handed over", "Hand over", "Handing over"], give_task: ["Gave", "Give", "Giving"], begin_goal: ["Began", "Begin", "Beginning"], end_goal: ["Ended", "End", "Ending"], read_skill: ["Read how to do", "Read how to do", "Reading how to do"], keep_skill: ["Kept how to do", "Keep how to do", "Keeping how to do"], see_service: ["Looked at", "Look at", "Looking at"], use_service: ["Used", "Use", "Using"], hire_bot: ["Added", "Add", "Adding"], set_model: ["Set", "Set", "Setting"], schedule: ["Schedule:", "Schedule", "Scheduling"], search_web: ["Searched the web for", "Search the web for", "Searching the web for"], helper: ["Had a helper:", "Get a helper:", "Working with a helper:"], reach: ["Reached", "Reach", "Reaching"], upload: ["Uploaded to", "Upload to", "Uploading to"], use_tool: ["Used", "Use", "Using"], recall: ["Looked back for", "Look back for", "Looking back for"], remember: ["Kept", "Keep", "Keeping"], forget: ["Forgot", "Forget", "Forgetting"] } as Readonly<Record<string, readonly [string, string, string]>>,
+	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Opening"], run: ["Ran", "Run", "Running"], xcode: ["Ran", "Run", "Running"], read_page: ["Read", "Read", "Reading"], try_page: ["Tried", "Try", "Trying"], hand_over: ["Handed over", "Hand over", "Handing over"], give_task: ["Gave", "Give", "Giving"], begin_goal: ["Began", "Begin", "Beginning"], end_goal: ["Ended", "End", "Ending"], read_skill: ["Read how to do", "Read how to do", "Reading how to do"], keep_skill: ["Kept how to do", "Keep how to do", "Keeping how to do"], see_service: ["Looked at", "Look at", "Looking at"], use_service: ["Used", "Use", "Using"], hire_bot: ["Added", "Add", "Adding"], ask_person: ["Asked you", "Ask you", "Asking you"], change_question: ["Updated the question", "Update the question", "Updating the question"], settle_question: ["Settled", "Settle", "Settling"], drop_question: ["Withdrew the question", "Withdraw the question", "Withdrawing the question"], set_model: ["Set", "Set", "Setting"], schedule: ["Schedule:", "Schedule", "Scheduling"], search_web: ["Searched the web for", "Search the web for", "Searching the web for"], helper: ["Had a helper:", "Get a helper:", "Working with a helper:"], reach: ["Reached", "Reach", "Reaching"], upload: ["Uploaded to", "Upload to", "Uploading to"], use_tool: ["Used", "Use", "Using"], recall: ["Looked back for", "Look back for", "Looking back for"], remember: ["Kept", "Keep", "Keeping"], forget: ["Forgot", "Forget", "Forgetting"] } as Readonly<Record<string, readonly [string, string, string]>>,
 	/** Several steps in one line. */
 	many: {
 		read_file: (n) => `read ${n === 1 ? "a file" : `${n} files`}`, write_file: (n) => `wrote ${n === 1 ? "a file" : `${n} files`}`, edit_file: (n) => `changed ${n === 1 ? "a file" : `${n} files`}`,
@@ -222,7 +225,7 @@ const en = {
 	} as Readonly<Record<"waiting" | "next" | "refused" | "unanswered" | "failed" | "stopped" | "unknown", (what: string, doing: string) => string>>,
 	gone: "Oohki is not running. This page comes back by itself when it is.",
 	picture: {
-		add: "Add a picture", drop: "Let go to add it", leave: "Leave it out", see: "See it larger", one: "A picture", close: "Close",
+		add: "Add a picture", drop: "Let go to add it", leave: "Leave it out", see: "See it larger", one: "A picture", play: "Play it", film: "A video", close: "Close",
 		cannot: "Only pictures can be added, and this one cannot be opened.", most: (n: number) => `${n} pictures at most in one line.`,
 	},
 	notSent: "Not sent. Your line is still here.", tooLong: "Not sent: this is too long for one line. It is still here.",

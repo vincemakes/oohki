@@ -4,6 +4,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { pipeline } from "node:stream/promises";
 import { kindOf } from "../bot/index.ts";
 import { LONGEST, MOST_BYTES, MOST_CORES, MOST_DOLLARS, MOST_GB, MOST_PICTURES, type Answers, type Colour, type LiveEvent, type PageTurn, type Requests } from "./api.ts";
 import { ServiceError } from "./link.ts";
@@ -27,7 +28,7 @@ const FILES: Readonly<Record<string, readonly [file: string, type: string]>> = {
 };
 const HEADERS = {
 	// No inline script, no other origin, no picture from elsewhere: whatever a model writes, the page cannot be made to call out.
-	"content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+	"content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 	"x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "no-store", "cross-origin-resource-policy": "same-origin",
 };
 
@@ -80,7 +81,6 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 	const handlers: Handlers = {
 		say: ({ bot, ...given }) => { const [words, pictures] = sent(given); return { id: bots.say(to(bot), words, pictures) }; },
 		post: ({ team: of, goal, ...given }) => { const [words, pictures] = sent(given); return { ids: bots.post(words, goal === undefined ? undefined : number(goal), team(of), pictures) }; },
-		picture: ({ name }) => { const url = bots.picture(text(name)); if (url === undefined) throw new Refused(404, "not_found", "no such picture"); return { url }; },
 		posts: ({ team: of, before }) => oohki.chat(PAGE, number(before), team(of)),
 		answer: async ({ bot, card, yes }) => {
 			const changed = await oohki.answer(to(bot), text(card), sure(yes));
@@ -90,6 +90,9 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		stop: async ({ bot, line }) => ({ ok: await bots.stop(to(bot), number(line)) }),
 		drop: ({ line }) => ({ ok: bots.drop(number(line)) }),
 		retry: ({ bot }) => { bots.retry(to(bot)); return { ok: true }; },
+		reply: ({ question, text: said }) => { const [words] = sent({ text: said }), id = bots.reply(number(question), words); if (id === undefined) throw new Refused(404, "not_found", "no such question"); return { id }; },
+		reopen: ({ question }) => ({ ok: bots.reopen(number(question)) }),
+		pieces: ({ post }) => ({ tasks: oohki.pieces(number(post)) }),
 		undo: ({ line, execution }) => { const ok = bots.undoMemory(text(execution)); for (const l of live) l.changed(number(line)); return { ok }; },
 		correct: ({ bot, fact, quote, note }) => { const words = text(quote), more = maybe(note); if (!words.trim() || words.length > LONGEST || (more?.length ?? 0) > LONGEST) throw new Refused(400, "bad_request", "nothing in it, or too much"); return remembers(to(bot), (who) => bots.correct(who, number(fact), { quote: words, note: more })); },
 		forget: ({ bot, fact }) => remembers(to(bot), (who) => bots.forget(who, number(fact))),
@@ -226,7 +229,9 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 				// It was said to several, and one of them need not do it any more; or to nobody now.
 				for (const p of turn ? [] : bots.postsOf(id)) { const post = oohki.post(p); this.send(post ? { type: "post", team: p.team, post } : { type: "unpost", team: p.team, id: p.id }); }
 			}
-			for (const p of bots.posts({ after: this.#posted })) { this.#posted = p.id; const post = oohki.post(p); if (post) this.send({ type: "post", team: p.team, post }); }
+			/** By their numbers: several reports are one post. */
+			const posts = new Map(bots.posts({ after: this.#posted }).flatMap((p) => { this.#posted = p.id; const post = oohki.post(p); return post ? [[post.id, { type: "post", team: p.team, post }] as const] : []; }));
+			for (const p of posts.values()) this.send(p);
 			for (const bot of new Set([...memory, ...holds])) this.holds(bot);
 			for (const id of memory.size ? this.#memory.keys() : []) {
 				const bot = bots.botOf(id)!, found = memory.has(bot) ? bots.turn(id) : undefined, turn = found && oohki.show(bot, found);
@@ -265,6 +270,13 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			const l = new Live(res);
 			live.add(l);
 			res.on("close", () => { live.delete(l); l.end(); });
+			return;
+		}
+		if (name.startsWith("picture/") && req.method === "GET") {
+			const it = bots.picture(name.slice(8)); if (!it) throw new Refused(404, "not_found", "no such picture");
+			res.writeHead(200, { ...HEADERS, "content-type": it.type, "content-length": fs.statSync(it.file).size });
+			// Who leaves in the middle of it does not want the rest.
+			await pipeline(fs.createReadStream(it.file), res).catch(() => {});
 			return;
 		}
 		if (req.method !== "POST" || !Object.hasOwn(handlers, name)) throw new Refused(404, "not_found", "nothing here");

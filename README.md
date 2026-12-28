@@ -48,7 +48,8 @@ You need not wait until a Bot is done to say something. It reads it after the st
 under your line you see when it will be read, and you can take it back until then. Stop, or Escape, ends what it is at.
 
 You can send pictures along: paste them, drop them on the window or pick them with the plus. All Bots of that team can look
-at them later, except that a Bot on a model with a key sees only those that were sent to it.
+at them later, except that a Bot on a model with a key sees only those that were sent to it. Bots show you
+pictures and videos the same way: under their words, large with a click, and as they were when they were shown.
 
 The Bot works freely in a folder of its own, and reads any public website; in the settings you can have it ask for each
 site instead. It looks into a folder of yours once you have opened it, and asks each time before it changes something
@@ -76,6 +77,10 @@ and which Bots work on it. After your yes they give each other tasks, tell each 
 themselves, for up to 24 tasks; then it waits for you. You see who is on what, and can stop it at any time. What needs
 your yes otherwise still does. Several Bots use more of your model or your plan than one.
 
+What only you can decide, and nobody has to wait for, stands with the goal as a question: what the chief suggests, and what
+they do until you answer. Pick one of its choices, reply in your own words, or say it in passing in the conversation; there
+you see what was taken as your answer, and can take that back. When only questions are left, it says that it needs you.
+
 Give it a time, three days for example, and they do not count tasks and do not wait for you. What needs your yes and gets no
 answer within ten minutes they do without. When your plan has reached its limit they go on once there is more of it. Oohki
 keeps your computer awake meanwhile; leave it open and on power. When the time is over the chief tells you what there is.
@@ -85,8 +90,9 @@ yes they upload there by themselves until the goal ends, signed in as you throug
 way for them to overwrite history, delete a repository or upload a workflow.
 
 With several Bots there is a team chat. What you say there goes to the Bots you name with @, or to the chief, and only they
-answer. You see there what they give each other, what came of it, and what waits for your yes. A Bot reads what was said
-meanwhile when you next name it, so following along costs nothing. What you say to a Bot alone stays between you two.
+answer. What they did between two things said there is one line, which opens to each piece of it, and beneath it stands
+what the chief said last of how far they are. What waits for your yes is there too. A Bot reads what was said meanwhile
+when you next name it, so following along costs nothing. What you say to a Bot alone stays between you two.
 Say something to a Bot at work, and it answers as soon as the step it is at is done, takes it in, and goes on.
 
 For another part of your life make another team: it has a chief of its own, with its own Bots, team chat and goals.

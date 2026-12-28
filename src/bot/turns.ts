@@ -31,6 +31,10 @@ export interface Turn {
 	readonly said: string;
 	/** The names of those the person sent with it. */
 	readonly pictures?: readonly string[];
+	/** The question they answered with it. */
+	readonly question?: string;
+	/** The pictures and videos the Bot shows in what it said. Known when it is done. */
+	readonly shows?: readonly Shown[];
 	/** Set when Oohki said it and not the person: the name of what happened. */
 	readonly news?: string;
 	/** `queued`: waits for the lines before it. `waiting`: waits for the person. `stopped`: by the person. `limit`: ended before it was finished. */
@@ -51,6 +55,16 @@ export interface Meanwhile {
 	readonly line: number; readonly said: string; readonly steps: number;
 	/** The step before which the Bot first said something after it: that is for them, and seen at once. Without it, it is the reply that answers. */
 	readonly answer?: number;
+}
+
+/** `said`: the file as it is written there. `name`: under which it is kept as it was then. */
+export interface Shown { readonly said: string; readonly name: string }
+/** How a Bot shows something: ![what it is](the file). In code that is an example and nothing to be shown. */
+const SHOW = /```[^]*?(?:```|$)|`[^`\n]+`|!\[([^\]\n]*)\]\((?:<([^>\n]+)>|([^()\s]+))(?:\s+"[^"\n]*")?\)/g;
+/** A text without what `is` a picture there, and those by themselves. */
+export function apart(text: string, is: (said: string) => boolean): { readonly words: string; readonly shown: readonly { readonly said: string; readonly what: string }[] } {
+	const shown: { said: string; what: string }[] = [];
+	return { words: text.replace(SHOW, (all: string, what?: string, a?: string, b?: string) => { const said = a ?? b; if (said === undefined || !is(said)) return all; shown.push({ said, what: what! }); return ""; }).trim(), shown };
 }
 
 /** What a line says that is nothing but pictures. */
@@ -149,5 +163,5 @@ export function readTurn(line: Line, events: readonly Event[]): Turn {
 	const state: Turn["state"] = line.state === "queued" || line.state === "failed" ? line.state
 		: line.state === "working" ? (list.some((s) => s.state === "waiting") ? "waiting" : "working")
 		: line.state === "stopped" || outcome?.kind === "aborted" ? "stopped" : outcome?.kind === "completed" ? "done" : "limit";
-	return { id: line.id, at: line.at, said: line.text, ...(line.pictures.length ? { pictures: line.pictures } : {}), ...(line.news === null ? {} : { news: line.news }), state, steps: list, reply: [...answered, text.trim()].filter(Boolean).join("\n\n"), ...(meanwhile.length ? { meanwhile } : {}), ...(line.problem ? { problem: line.problem } : {}) };
+	return { id: line.id, at: line.at, said: line.text, ...(line.pictures.length ? { pictures: line.pictures } : {}), ...(line.shows.length ? { shows: line.shows } : {}), ...(line.question === null ? {} : { question: line.question }), ...(line.news === null ? {} : { news: line.news }), state, steps: list, reply: [...answered, text.trim()].filter(Boolean).join("\n\n"), ...(meanwhile.length ? { meanwhile } : {}), ...(line.problem ? { problem: line.problem } : {}) };
 }
