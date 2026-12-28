@@ -30,7 +30,7 @@ test("what a model writes cannot run, load or look like a button of ours", async
 	const evil = ["plain", "<button>Yes</button>", "word <button>Yes</button> word", `<img src=x onerror="document.title='owned'">`, "<iframe src='https://evil.example'></iframe>", `<a href="javascript:document.title='owned'">a</a>`, "![p](https://evil.example/p.png)", "[the whole plan](#plan-for-the-trip-to-kobe-in-may-and-so-on-x)",
 		"[go](javascript:document.title='owned')", "<div style='position:fixed;inset:0'>over everything</div>", "<form action='https://evil.example'><input name='key'></form>", `<script>document.title="owned"</script>`, "**the end**"].join("\n\n");
 	const { page, say, end } = await set(() => evil), asked: string[] = []; page.on("request", (r) => { if (!r.url().startsWith("http://127.0.0.1")) asked.push(r.url()); });
-	await say("hi"); await page.locator(".t").getByText("the end").waitFor(); assert.equal(await page.title(), "Oohki"); assert.equal(await page.locator(".t").locator("script, img, iframe, button, form, input, [style]").count(), 0);
+	await say("hi"); await page.locator(".t").getByText("the end").waitFor(); assert.equal(await page.title(), "Oohki"); assert.equal(await page.locator(".t").locator("script, img, iframe, button:not(.copy > *), form, input, [style]").count(), 0); assert.equal(await page.locator(".t .copy").count(), 1, "the one that is ours");
 	for (const href of await page.locator(".t a").evaluateAll((as) => as.map((x) => x.getAttribute("href")!))) assert.match(href, /^https:/); assert.deepEqual(asked, []); await end();
 });
 

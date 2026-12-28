@@ -60,6 +60,18 @@ test("the window stays with its own page: links go outside, and the page is give
 	assert.equal(await page.evaluate(() => Notification.requestPermission()), "denied"); assert.equal(await page.evaluate(() => new Promise((r) => navigator.geolocation.getCurrentPosition(() => r("given"), () => r("refused")))), "refused"); await app.close();
 });
 
+test("a right click on what was said offers to copy all of it, and the page may write to the clipboard and not read it", async () => {
+	const { app, page } = await open(); await say(page, "Good morning"); const mine = page.locator(".me").first(); await mine.waitFor(); const at = (await mine.boundingBox())!;
+	assert.deepEqual(await page.evaluate(() => Promise.all(["clipboard-write", "clipboard-read"].map(async (name) => (await navigator.permissions.query({ name: name as PermissionName })).state))), ["granted", "denied"]);
+	// The clipboard of whoever runs this stays as it is.
+	await page.evaluate(() => { navigator.clipboard.writeText = async (s) => { document.title = s; }; });
+	const right = (x: number, y: number, selectionText = ""): Promise<string[]> => app.evaluate(async ({ BrowserWindow, Menu }, at) => {
+		const build = Menu.buildFromTemplate; let items: Electron.MenuItemConstructorOptions[] = []; Menu.buildFromTemplate = (some) => { items = some as typeof items; return { popup() { /* seen by nobody */ } } as Electron.Menu; };
+		BrowserWindow.getAllWindows()[0]!.webContents.emit("context-menu", {}, { isEditable: false, ...at }); await new Promise((r) => setTimeout(r, 500)); Menu.buildFromTemplate = build; (items.find((x) => x.label)?.click as (() => void) | undefined)?.(); return items.map((x) => x.label ?? x.role!);
+	}, { x, y, selectionText });
+	assert.deepEqual(await right(at.x + 8, at.y + 8), ["Copy message"]); await until(async () => await page.title() === "Good morning"); assert.deepEqual(await right(at.x + 8, at.y + 8, "Good"), ["copy", "Copy message"]); assert.deepEqual(await right(2, 300), []); await app.close();
+});
+
 /** Everything an app's notifications are asked, kept where a test can see it. */
 type Seen = { click: () => void; closed: number; focused: boolean };
 test("nobody looks: the person is called, the icon counts what waits, and a click leads to that conversation", async (test) => {

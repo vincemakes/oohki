@@ -49,6 +49,7 @@ const en = {
 		room: "For all Bots together: what they run, an iPhone simulator of theirs too, and what they keep in Oohki\u2019s folder. Over the memory the largest command is ended, over the CPU all commands take turns and get slower, over the disk every command that still writes is ended.",
 		web: "Any website without asking", webMore: "Your Bots read every public page and download from it. Whatever they can read could be sent there. Commands with the internet can also reach other devices in your network. Your folders, uploads and services are still asked for.",
 		login: "Open when you log in", loginMore: "It waits in the Dock and opens no window by itself.", loginAsks: "Your Mac has this switched off. Allow Oohki in System Settings, General, Login Items.", loginRefused: "Your Mac did not take it. You can add Oohki yourself in System Settings, General, Login Items." },
+	copy: "Copy", copied: "Copied",
 	phone: {
 		show: "Show the code",
 		why: "Answer, give a task, look and stop from your iPhone. Your Bots and their files stay on this computer.",
@@ -246,7 +247,7 @@ const en = {
 	notSent: "Not sent. Your line is still here.", tooLong: "Not sent: this is too long for one line. It is still here.",
 	noToken: "Open Oohki with the address it printed when it started.", noTokenMore: "It ends with a long code. Only a page that was opened with it may talk to Oohki.",
 	desktop: { done: (by: string, title: string, files: number) => `${by} is done with \u201c${title}\u201d.${files ? ` ${files} ${files === 1 ? "file" : "files"} changed.` : ""}`, failed: (by: string, title: string) => `${by} could not finish \u201c${title}\u201d.`,
-		view: "View", ended: "Oohki has ended", endedMore: "Something went wrong. Open it again: whatever it was doing goes on from where it was." },
+		view: "View", copyAll: "Copy message", ended: "Oohki has ended", endedMore: "Something went wrong. Open it again: whatever it was doing goes on from where it was." },
 	model: {
 		title: "Choose a model", why: "Oohki has no model of its own. You bring one, and pay its service directly.",
 		where: "Provider", which: "Model", effort: "Effort", choose: "Choose\u2026", address: "Address", key: "Key", keyOptional: "Key, if it wants one", keyHint: "Empty: as before",
