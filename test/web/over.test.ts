@@ -28,6 +28,15 @@ test("what was opened at the end is read from its beginning, also when it takes 
 	a.oohki.bots.tell("oohki", "work 9", "Another has ended."); await until(async () => await view.getByText("All done.").count() === 3); await page.waitForTimeout(150); const at = (await step.boundingBox())!, all = (await view.boundingBox())!; assert.ok(at.y >= all.y && at.y < all.y + all.height, `${at.y} in ${all.y} to ${all.y + all.height}`); await end();
 });
 
+test("earlier lines come by themselves on the way up, and at once where a few do not fill the window", async () => {
+	const { page, a, end } = await set(() => "ok"), lines = page.locator(".thread [id^=line-]"), top = () => page.locator(".thread").evaluate((v) => v.scrollTop); for (let i = 1; i <= 60; i++) await a.ask("say", { text: `line ${i}` }); await a.oohki.bots.quiet();
+	await page.reload(); await page.getByText("line 60", { exact: true }).waitFor(); assert.equal(await lines.count(), 12); const box = (await page.locator(".thread").boundingBox())!; await page.mouse.move(box.x + 200, box.y + 200);
+	await page.mouse.wheel(0, -500); await until(async () => await lines.count() === 52); await page.waitForTimeout(200);
+	const at = await top(), seen = (await page.getByText("line 54", { exact: true }).boundingBox())!; assert.ok(at > 1000 && seen.y > box.y && seen.y < box.y + box.height, `what came above moves nothing: ${at}, ${seen.y}`);
+	await page.mouse.wheel(0, -90_000); await until(async () => await lines.count() === 60); assert.equal(await page.getByRole("button", { name: "Show earlier" }).count(), 0);
+	await page.setViewportSize({ width: 1000, height: 3000 }); await page.reload(); await page.getByText("line 60", { exact: true }).waitFor(); await until(async () => await lines.count() > 12); assert.ok(await page.getByText("line 60", { exact: true }).isVisible()); await end();
+});
+
 test("what they said yes to is listed also when it is further back than the lines that are here", async () => {
 	const folder = newHome(); let n = 0; const { page, a, say, end } = await set(() => n++ ? "ok" : { tool: "read_file", input: { path: folder } }); await say("Look."); await page.getByRole("button", { name: "Yes", exact: true }).click(); await page.locator(".thread").getByText("ok", { exact: true }).waitFor();
 	for (let i = 1; i <= 20; i++) await a.ask("say", { text: `line ${i}` }); await a.oohki.bots.quiet(); await page.setViewportSize({ width: 1300, height: 800 }); await page.reload(); await page.getByRole("tab", { name: "What it may do" }).click(); await page.getByText("You said yes").waitFor(); assert.match(await page.getByRole("heading", { name: /^You said yes/ }).innerText(), /1$/); await end();
