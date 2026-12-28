@@ -92,6 +92,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		retry: ({ bot }) => { bots.retry(to(bot)); return { ok: true }; },
 		reply: ({ question, text: said }) => { const [words] = sent({ text: said }), id = bots.reply(number(question), words); if (id === undefined) throw new Refused(404, "not_found", "no such question"); return { id }; },
 		reopen: ({ question }) => ({ ok: bots.reopen(number(question)) }),
+		pieces: ({ post }) => ({ tasks: oohki.pieces(number(post)) }),
 		undo: ({ line, execution }) => { const ok = bots.undoMemory(text(execution)); for (const l of live) l.changed(number(line)); return { ok }; },
 		correct: ({ bot, fact, quote, note }) => { const words = text(quote), more = maybe(note); if (!words.trim() || words.length > LONGEST || (more?.length ?? 0) > LONGEST) throw new Refused(400, "bad_request", "nothing in it, or too much"); return remembers(to(bot), (who) => bots.correct(who, number(fact), { quote: words, note: more })); },
 		forget: ({ bot, fact }) => remembers(to(bot), (who) => bots.forget(who, number(fact))),
@@ -228,7 +229,9 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 				// It was said to several, and one of them need not do it any more; or to nobody now.
 				for (const p of turn ? [] : bots.postsOf(id)) { const post = oohki.post(p); this.send(post ? { type: "post", team: p.team, post } : { type: "unpost", team: p.team, id: p.id }); }
 			}
-			for (const p of bots.posts({ after: this.#posted })) { this.#posted = p.id; const post = oohki.post(p); if (post) this.send({ type: "post", team: p.team, post }); }
+			/** By their numbers: several reports are one post. */
+			const posts = new Map(bots.posts({ after: this.#posted }).flatMap((p) => { this.#posted = p.id; const post = oohki.post(p); return post ? [[post.id, { type: "post", team: p.team, post }] as const] : []; }));
+			for (const p of posts.values()) this.send(p);
 			for (const bot of new Set([...memory, ...holds])) this.holds(bot);
 			for (const id of memory.size ? this.#memory.keys() : []) {
 				const bot = bots.botOf(id)!, found = memory.has(bot) ? bots.turn(id) : undefined, turn = found && oohki.show(bot, found);

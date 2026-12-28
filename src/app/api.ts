@@ -71,7 +71,8 @@ export interface PageGoal extends Pick<Goal, "id" | "title" | "what" | "doneWhen
 export type PagePost = { readonly id: number; readonly at: number } & (
 	| { readonly kind: "said"; readonly text: string; readonly pictures?: readonly string[]; readonly to: readonly (PageHand & { readonly line: number })[]; readonly goal?: string }
 	| { readonly kind: "answer"; readonly by: PageHand; readonly line: number; readonly text: string; readonly names?: readonly PageNamed[]; readonly state: PageTurn["state"]; readonly timed?: PageTimed }
-	| { readonly kind: "given" | "report"; readonly by: PageHand; readonly task: PageTask }
+	/** All that was done between two things said there, as one. `done`: so many tasks, and `left`: so many that ended before they were finished. `last`: when the latest of them ended. */
+	| { readonly kind: "work"; readonly by: readonly PageHand[]; readonly done: number; readonly left: number; readonly last: number }
 	| { readonly kind: "begun"; readonly by: PageHand; readonly title: string }
 	| { readonly kind: "ended"; readonly end: PageEnd });
 export interface PageChat { readonly posts: readonly PagePost[]; /** There are some before these. */ readonly more: boolean }
@@ -200,6 +201,8 @@ export interface Requests {
 	"reply": { readonly question: number; readonly text: string };
 	/** It was not answered with what they said. */
 	"reopen": { readonly question: number };
+	/** Of a post that is `work`: the tasks, the latest first. */
+	"pieces": { readonly post: number };
 	"undo": { readonly line: number; readonly execution: string };
 	/** Put other words in the place of something that is kept, */
 	"correct": To & { readonly fact: number; readonly quote: string; readonly note?: string };
@@ -284,6 +287,7 @@ export interface Answers {
 	"retry": { readonly ok: boolean };
 	"reply": { readonly id: number };
 	"reopen": { readonly ok: boolean };
+	"pieces": { readonly tasks: readonly PageTask[] };
 	"undo": { readonly ok: boolean };
 	"correct": { readonly ok: boolean };
 	"forget": { readonly ok: boolean };

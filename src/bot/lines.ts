@@ -58,7 +58,7 @@ export interface Handed {
 }
 
 /** Which posts: numbers between these two, neither of them included. `team`: of all teams when it is not named. */
-export interface Page { readonly team?: string | undefined; readonly after?: number | undefined; readonly before?: number | undefined; readonly limit?: number | undefined; readonly byPerson?: boolean }
+export interface Page { readonly team?: string | undefined; readonly after?: number | undefined; readonly before?: number | undefined; readonly limit?: number | undefined; readonly byPerson?: boolean; readonly kinds?: readonly Post["kind"][] }
 /** One thing in the team chat. It is written down in the same step as what it is about, and holds none of it: `what` is the
  *  number of the line that was said or answered, of the task that was given or has ended, or of the goal that was begun or
  *  has ended. So nothing said is there twice, and what is taken back is gone here too. */
@@ -551,8 +551,8 @@ export class Lines {
 	answeredAtOnce(id: number, at: number): void { const { bot } = this.get(id)!; this.#post("answer", id, bot, bot, at); }
 	postsOf(id: number): Post[] { return (this.#db.prepare("SELECT * FROM post WHERE kind = 'said' AND id = (SELECT post FROM line WHERE id = ?) OR kind = 'answer' AND what = ? ORDER BY id").all(id, id) as Row[]).map(postOf); }
 	/** Oldest first. `limit`: the newest so many of them. */
-	posts({ team, after = 0, before = Number.MAX_SAFE_INTEGER, limit = -1, byPerson }: Page = {}): Post[] {
-		return (this.#db.prepare(`SELECT * FROM post WHERE id > ? AND id < ?${team === undefined ? "" : " AND team = ?"}${byPerson === undefined ? "" : ` AND by IS ${byPerson ? "" : "NOT "}NULL`} ORDER BY id DESC LIMIT ?`).all(after, before, ...(team === undefined ? [] : [team]), limit) as Row[]).reverse().map(postOf);
+	posts({ team, after = 0, before = Number.MAX_SAFE_INTEGER, limit = -1, byPerson, kinds }: Page = {}): Post[] {
+		return (this.#db.prepare(`SELECT * FROM post WHERE id > ? AND id < ?${team === undefined ? "" : " AND team = ?"}${byPerson === undefined ? "" : ` AND by IS ${byPerson ? "" : "NOT "}NULL`}${kinds ? ` AND kind IN (${kinds.map(() => "?").join(", ")})` : ""} ORDER BY id DESC LIMIT ?`).all(after, before, ...(team === undefined ? [] : [team]), ...(kinds ?? []), limit) as Row[]).reverse().map(postOf);
 	}
 	/** The lines that one post was, but for those taken back. */
 	linesAt(post: number): Line[] { return (this.#db.prepare("SELECT * FROM line WHERE post = ? AND state <> 'dropped' ORDER BY id").all(post) as Row[]).map(lineOf); }
