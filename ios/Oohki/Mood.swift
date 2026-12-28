@@ -57,4 +57,42 @@ extension Goal {
 		return [open > 0 ? Texts.busy(open) : halted ? Texts.stuck : Texts.thinks, waiting.isEmpty ? nil : Texts.need(waiting.count), asked].compactMap { $0 }.joined(separator: " \u{00b7} ")
 	}
 }
+/// One thing that stands still until they say a word.
+enum Want: Identifiable {
+	case card(Bot, Step), work(Bot, Work, Ask), stuck(Bot, Turn, Trouble), rests(Bot, Goal)
+	var id: String { switch self { case .card(_, let s): "card \(s.card ?? "")"; case .work(_, let w, let a): "work \(w.id) \(a.id)"; case .stuck(let b, _, _): "stuck \(b.id)"; case .rests(_, let g): "rests \(g.id)" } }
+	var bot: Bot { switch self { case .card(let b, _), .work(let b, _, _), .stuck(let b, _, _), .rests(let b, _): b } }
+}
+/// Who is at what.
+struct Doing: Identifiable { var bot: String; var name: String; var colour: Colour; var what: String; var id: String { bot + what } }
+
+extension Known {
+	/// All of it, what needs a yes first. Whether something has failed counts for a goal only: else its conversation says so.
+	var wants: [Want] {
+		var all: [Want] = bots.flatMap { b in b.turns.flatMap(\.steps).filter { $0.card != nil }.map { .card(b, $0) } + b.works.flatMap { w in w.asks.map { .work(b, w, $0) } } }
+		let stuck = Set(goals.flatMap { g in g.waiting.filter { $0.state == "failed" }.map(\.bot) + (halted(g.chief) ? [g.chief] : []) })
+		all += bots.compactMap { b in stuck.contains(b.id) ? b.turns.last { $0.state == "failed" && $0.problem?.again == nil }.map { .stuck(b, $0, $0.problem ?? Trouble(code: "", message: Texts.stuck)) } : nil }
+		return all + goals.compactMap { g in g.rests ? bot(g.chief).map { .rests($0, g) } : nil }
+	}
+	/// What they go on without. Of a goal that rests it belongs to what waits.
+	var asked: [Question] { goals.filter { !$0.rests }.flatMap(\.questions) }
+
+	/// In the words of who is at it, as far as they are known here.
+	func doing(_ goal: Goal) -> [Doing] {
+		goal.tasks.filter(\.isOpen).map { t in Doing(bot: t.bot, name: t.name, colour: t.colour, what: bot(t.bot)?.turns.first { $0.id == t.line }?.doing ?? t.title) }
+	}
+	/// Those who are at something that is for no goal.
+	var others: [Bot] {
+		let busy = Set(goals.flatMap { g in g.tasks.filter(\.isOpen).map(\.bot) + [g.chief] })
+		return bots.filter { b in !busy.contains(b.id) && mood(b, open: true) == .working }
+	}
+}
+extension Goal {
+	/// How long it has, or how much of what it may use is used.
+	func left(_ now: Date = .now) -> String {
+		guard let until else { return Texts.used(used, of: most) }
+		let minutes = Int((until / 1000 - now.timeIntervalSince1970) / 60)
+		return minutes < 1 ? Texts.isOver : Texts.left(minutes: minutes)
+	}
+}
 extension Mood { var face: Avatar.State { switch self { case .ready: .idle; case .working: .working; case .needsYou: .ask; case .away: .sleep } } }

@@ -42,7 +42,7 @@ struct Step: Codable, Hashable, Identifiable {
 
 struct Meanwhile: Codable, Hashable { var line: Int; var said: String; var steps: Int; var pictures: [String]?; var question: String?; var settled: [Settled]? }
 struct Errand: Codable, Hashable { var by: Hand; var title: String; var task: String; var goal: String? }
-struct Piece: Codable, Hashable, Identifiable { var id: Int; var bot: String; var name: String; var colour: Colour; var title: String; var state: String; /** When it is tried again without them. */ var again: Double? }
+struct Piece: Codable, Hashable, Identifiable { var id: Int; var bot: String; var name: String; var colour: Colour; var title: String; var state: String; /** When it is tried again without them. */ var again: Double?; /** Where it is worked on. */ var line: Int? }
 struct Timed: Codable, Hashable { var title: String }
 struct Done: Codable, Hashable { var by: String; var title: String; var state: String }
 
