@@ -31,6 +31,8 @@ export interface Turn {
 	readonly said: string;
 	/** The names of those the person sent with it. */
 	readonly pictures?: readonly string[];
+	/** The question they answered with it. */
+	readonly question?: string;
 	/** The pictures and videos the Bot shows in what it said. Known when it is done. */
 	readonly shows?: readonly Shown[];
 	/** Set when Oohki said it and not the person: the name of what happened. */
@@ -161,5 +163,5 @@ export function readTurn(line: Line, events: readonly Event[]): Turn {
 	const state: Turn["state"] = line.state === "queued" || line.state === "failed" ? line.state
 		: line.state === "working" ? (list.some((s) => s.state === "waiting") ? "waiting" : "working")
 		: line.state === "stopped" || outcome?.kind === "aborted" ? "stopped" : outcome?.kind === "completed" ? "done" : "limit";
-	return { id: line.id, at: line.at, said: line.text, ...(line.pictures.length ? { pictures: line.pictures } : {}), ...(line.shows.length ? { shows: line.shows } : {}), ...(line.news === null ? {} : { news: line.news }), state, steps: list, reply: [...answered, text.trim()].filter(Boolean).join("\n\n"), ...(meanwhile.length ? { meanwhile } : {}), ...(line.problem ? { problem: line.problem } : {}) };
+	return { id: line.id, at: line.at, said: line.text, ...(line.pictures.length ? { pictures: line.pictures } : {}), ...(line.shows.length ? { shows: line.shows } : {}), ...(line.question === null ? {} : { question: line.question }), ...(line.news === null ? {} : { news: line.news }), state, steps: list, reply: [...answered, text.trim()].filter(Boolean).join("\n\n"), ...(meanwhile.length ? { meanwhile } : {}), ...(line.problem ? { problem: line.problem } : {}) };
 }

@@ -65,7 +65,7 @@ function posted({ id: team, chat }: PageTeam, had: PageChat | undefined, e: Live
 		case "bot": {
 			if (e.bot.team !== team) return chat;
 			const { id, name, colour } = e.bot, as = <H extends PageHand>(h: H): H => h.bot === id ? { ...h, name, colour } : h;
-			return { ...chat, posts: posts.map((p) => p.kind === "said" ? { ...p, to: p.to.map(as) } : p.kind === "ended" ? p : "task" in p ? { ...p, by: as(p.by), task: as(p.task) } : { ...p, by: as(p.by) }) };
+			return { ...chat, posts: posts.map((p) => p.kind === "said" ? { ...p, to: p.to.map(as) } : p.kind === "ended" ? p : p.kind === "work" ? { ...p, by: p.by.map(as) } : { ...p, by: as(p.by) }) };
 		}
 		default: return chat;
 	}

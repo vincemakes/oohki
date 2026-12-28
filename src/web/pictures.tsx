@@ -61,10 +61,10 @@ function Large({ url, film, close }: { readonly url: string; readonly film: bool
 }
 
 /** What the person has said. The pictures stand over the words, as they did in the box. */
-export function Mine({ id, found = false, pictures, children }: { readonly id: string; readonly found?: boolean; readonly pictures?: readonly string[] | undefined; readonly children: string }): ReactNode {
+export function Mine({ id, found = false, pictures, question, children }: { readonly id: string; readonly found?: boolean; readonly pictures?: readonly string[] | undefined; /** What they answer with it. */ readonly question?: string | undefined; readonly children: string }): ReactNode {
 	const words = !pictures || children !== NO_WORDS, mark = found ? " found" : "";
 	return <>
 		{pictures && <div id={words ? undefined : id} className={words ? "shots" : `shots${mark}`}>{pictures.map((name, i) => <Shot key={`${i} ${name}`} name={name} />)}</div>}
-		{words && <div id={id} className={`me${mark}`}>{children}</div>}
+		{words && <div id={id} className={`me${mark}`}>{question && <small>{plain(question)}</small>}{children}</div>}
 	</>;
 }

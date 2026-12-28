@@ -1,12 +1,13 @@
 // The team chat: what the person says to several Bots, what they answer there, and who is at what.
-import { Fragment, memo, useCallback, useState, type ReactNode } from "react";
-import type { PageBot, PageChat, PageHand, PagePost, PageTurn } from "../app/api.ts";
+import { Fragment, memo, useCallback, useEffect, useState, type ReactNode } from "react";
+import type { PageBot, PageHand, PagePost, PageTask, PageTurn } from "../app/api.ts";
 import { named } from "../bot/named.ts";
 import type { AvatarState } from "./avatar.ts";
 import { Do, Said, Told, Trouble } from "./chat.tsx";
 import { Composer } from "./composer.tsx";
-import { Back, GoalEnd, Goals } from "./goal.tsx";
+import { GoalEnd, Goals, Row } from "./goal.tsx";
 import { Grows } from "./grows.tsx";
+import { Icon } from "./icons.tsx";
 import { ask, olderPosts, type Known, type OfTeam } from "./live.ts";
 import { when } from "./mood.ts";
 import { Mine } from "./pictures.tsx";
@@ -26,15 +27,16 @@ export const asksIn = ({ bots }: Known): boolean => bots.some((b) => b.turns.som
 export const busyIn = ({ bots }: Known): number => bots.filter((b) => b.turns.some((x) => x.chat && x.state === "working") || b.works.some((w) => w.chat)).length;
 /** What a team is called: by its chief, until it has a name of its own. */
 export const nameOf = ({ team, bots }: OfTeam): string => team.name || t.teams.of(bots[0]!.name);
+/** What a chief said last when it was told what the others have done. It says so to nobody in particular, and there one sees how far they are. */
+const word = ({ turns }: PageBot, from: number, until = Infinity): PageTurn | undefined => turns.findLast((x) => x.back && !x.chat && x.state === "done" && x.reply && x.at >= from && x.at < until);
 /** The last thing there, in one line. */
-export function lastSaid({ posts }: PageChat): string {
+export function lastSaid({ chat: { posts }, bots }: OfTeam): string {
 	const p = posts.at(-1), g = t.team;
 	switch (p?.kind) {
 		case undefined: return g.nothing;
 		case "said": return `${t.you}: ${bare(p.text)}`;
 		case "answer": return `${plain(p.by.name)}: ${bare(p.text) || t.states[p.state]}`;
-		case "given": return g.gave(plain(p.by.name), plain(p.task.name), plain(p.task.title));
-		case "report": return `${plain(p.by.name)}: ${plain(p.task.title)}`;
+		case "work": { const { reply } = word(bots[0]!, p.at) ?? {}; return reply ? `${plain(bots[0]!.name)}: ${bare(reply)}` : `${g.pieces(p.done || p.left)} ${p.done ? g.done : g.notDone}`; }
 		case "begun": return g.began(plain(p.by.name), plain(p.title));
 		case "ended": return g.ended(plain(p.end.title), t.goal.states[p.end.state]);
 	}
@@ -62,8 +64,20 @@ function readBy(bots: readonly PageBot[]): ReadonlyMap<number, Read> {
 	return how;
 }
 
+/** What they did between two things said, in one line; opened, each piece of it, which leads to where it was done. */
+function Work({ post: { id, by, done, left, last }, since, go }: { readonly post: Extract<PagePost, { kind: "work" }>; /** Something was said before it. */ readonly since: boolean; readonly go: Go }): ReactNode {
+	const g = t.team, [open, setOpen] = useState(false), [tasks, setTasks] = useState<readonly PageTask[]>([]);
+	useEffect(() => { let on = open; if (open) void ask("pieces", { post: id }).then((a) => { if (on) setTasks(a.tasks); }, () => {}); return () => { on = false; }; }, [open, id, last, done, left]);
+	return (
+		<div id={`post-${id}`} className="worked">
+			<button aria-expanded={open} onClick={() => setOpen(!open)}><span className="faces">{by.slice(0, 4).map((b) => <span key={b.bot} className={b.colour}><oohki-avatar size={22} /></span>)}</span><span><b>{g.pieces(done || left)}</b> {!done ? g.notDone : since ? g.since : g.done}{done > 0 && left > 0 && ` · ${g.left(left)}`}</span><Icon name="more" /></button>
+			{open && <div className="pieces">{tasks.map((x) => <Row key={x.id} task={x} go={go} />)}</div>}
+		</div>
+	);
+}
+
 /** `read`: how it is with each it was said to, as one text: so it is drawn anew only when that is another. */
-const One = memo(function One({ post, chief, read, canReveal, go }: { readonly post: PagePost; readonly chief: string; readonly read: string; readonly canReveal: boolean; readonly go: Go }): ReactNode {
+const One = memo(function One({ post, since, chief, read, canReveal, go }: { readonly post: PagePost; readonly since: boolean; readonly chief: string; readonly read: string; readonly canReveal: boolean; readonly go: Go }): ReactNode {
 	const g = t.team, id = `post-${post.id}`;
 	switch (post.kind) {
 		case "said": return (
@@ -74,12 +88,14 @@ const One = memo(function One({ post, chief, read, canReveal, go }: { readonly p
 			</>
 		);
 		case "answer": return <>{post.timed && <div className="sys"><Due timed={post.timed} /></div>}<By hand={post.by} chief={post.by.bot === chief} line={post.line} state={post.state === "stopped" ? "sleep" : "idle"} go={go}>{post.text && <Said names={post.names} shows={post.shows}>{post.text}</Said>}{(post.state === "stopped" || post.state === "limit") && <div className="sys">{t[post.state]}</div>}</By></>;
-		case "given": return <button id={id} className="sys gave" onClick={() => go(post.task.bot, post.task.line)}>{g.gave(plain(post.by.name), plain(post.task.name), plain(post.task.title))}</button>;
-		case "report": return <div id={id} className="told"><Back tasks={[post.task]} go={go} found={false} /></div>;
+		case "work": return <Work post={post} since={since} go={go} />;
 		case "begun": return <div id={id} className="sys">{g.began(plain(post.by.name), plain(post.title))}</div>;
 		case "ended": return post.end.checks.length ? <div id={id} className="told"><GoalEnd end={post.end} canReveal={canReveal} /></div> : <div id={id} className="sys">{g.ended(plain(post.end.title), t.goal.states[post.end.state])}</div>;
 	}
 });
+
+const Word = ({ of, chief, go }: { readonly of: PageTurn | undefined; readonly chief: PageBot; readonly go: Go }): ReactNode => of && <By hand={{ ...chief, bot: chief.id }} chief line={of.id} go={go}><Said names={of.names} shows={of.shows}>{of.reply}</Said></By>;
+const endOf = (p: PagePost): number => p.kind === "work" ? p.last : p.at;
 
 export function TeamChat({ known, choose, settings, go }: { readonly known: OfTeam; readonly choose: (bot: PageBot) => void; readonly settings: () => void; readonly go: Go }): ReactNode {
 	const { bots, chat: { posts, more }, canReveal } = known, chief = bots[0]!, goals = known.goals.filter((g) => g.state === "open"), now = bots.flatMap((bot) => bot.turns.flatMap((turn) => turn.chat && SHOWN.has(turn.state) ? [{ bot, turn }] : [])).sort((a, b) => a.turn.id - b.turn.id);
@@ -87,7 +103,7 @@ export function TeamChat({ known, choose, settings, go }: { readonly known: OfTe
 	return <>
 		<Goals goals={goals} halted={chief.turns.some((x) => x.state === "failed" && x.problem?.again === undefined)} canReveal={canReveal} settings={settings} go={go} few={0} />
 		<Grows first={posts[0]?.id} said={posts.findLast((p) => p.kind === "said")?.id} now={asksIn(known) ? "needsYou" : busyIn(known) ? "working" : undefined} parts={[posts, bots]} more={more} older={older}>
-			{posts.map((p, i) => <Fragment key={p.id}>{(!i || p.at - posts[i - 1]!.at > HOUR) && <div className="when">{when(p.at)}</div>}<One post={p} chief={chief.id} read={p.kind === "said" ? p.to.map((x) => how.get(x.line) ?? "").join(" ") : ""} canReveal={canReveal} go={go} /></Fragment>)}
+			{posts.map((p, i) => <Fragment key={p.id}>{(!i || p.at - endOf(posts[i - 1]!) > HOUR) && <div className="when">{when(p.at)}</div>}<One post={p} since={i > 0} chief={chief.id} read={p.kind === "said" ? p.to.map((x) => how.get(x.line) ?? "").join(" ") : ""} canReveal={canReveal} go={go} />{p.kind === "work" && <Word of={word(chief, p.at, posts[i + 1]?.at)} chief={chief} go={go} />}</Fragment>)}
 			{now.map(({ bot, turn }) => {
 				const { state, steps, problem } = turn;
 				return (

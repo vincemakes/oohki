@@ -6,9 +6,9 @@ import { begin, crew, give, plan, WAIT } from "./team.ts";
 const [, , home, where] = process.argv as [string, string, string, string];
 const dead = (): never => { console.log("READY"); for (;;) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1_000); };
 /** Dies right after this was written down, before anybody could say so. */
-const after: Readonly<Record<string, RegExp>> = { begun: /^INSERT INTO goal/, given: /^COMMIT/, ended: /^UPDATE task SET state/, instead: /^COMMIT/, stopped: /^COMMIT/, dropped: /^UPDATE line SET state = 'dropped'/, half: /^INSERT INTO post .*'said'/, said: /^COMMIT/, begun_line: /^UPDATE line SET state = 'working'/, answered: /^UPDATE line SET state = 'done'/ };
+const after: Readonly<Record<string, RegExp>> = { begun: /^INSERT INTO goal/, given: /^COMMIT/, ended: /^UPDATE task SET state/, instead: /^COMMIT/, stopped: /^COMMIT/, dropped: /^COMMIT/, half: /^INSERT INTO post .*'said'/, said: /^COMMIT/, begun_line: /^UPDATE line SET state = 'working'/, answered: /^UPDATE line SET state = 'done'/ };
 /** It counts only once this is on its way. */
-const from: Readonly<Record<string, RegExp>> = { given: /^INSERT INTO task/, instead: /^UPDATE task SET state/, stopped: /^UPDATE goal SET state/, said: /^INSERT INTO post .*'said'/ };
+const from: Readonly<Record<string, RegExp>> = { given: /^INSERT INTO task/, instead: /^UPDATE task SET state/, stopped: /^UPDATE goal SET state/, dropped: /^UPDATE line SET state = 'dropped'/, said: /^INSERT INTO post .*'said'/ };
 /** In the team chat it is the second thing said there. */
 const inChat = ["half", "said", "begun_line", "answered"].includes(where); let waits = inChat;
 if (after[where]) {

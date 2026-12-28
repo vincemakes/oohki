@@ -37,8 +37,8 @@ export interface PageNamed extends PageFile { readonly said: string }
 /** Something that was made. `at`: when it last changed. */
 export interface PageMade extends PageFile { readonly title: string; readonly at: number }
 
-/** `names`: the files that its answer names. `work`: that has ended, when this is where it was told. `given`: another Bot gave this to it. `handed`: another chief handed this over. `back`: what came of the tasks it gave, and which of them stand still. `goes`: the title of a goal that the person let go on here. `byItself`: a goal with a time went on without them, or its time was over. `timed`: it was time for this. `chat`: what comes of it is seen in the team chat too. */
-export type PageTurn = Omit<Turn, "steps" | "meanwhile" | "readIn"> & { readonly meanwhile?: readonly (Meanwhile & { readonly chat?: true; readonly pictures?: readonly string[] })[]; readonly chat?: true; readonly byItself?: "alone" | "over"; readonly steps: readonly PageStep[]; readonly names?: readonly PageNamed[]; readonly work?: PageWork; readonly given?: PageGiven; readonly handed?: PageParcel & { readonly by: PageHand; readonly files: readonly PageNamed[] }; readonly back?: readonly PageTask[]; readonly goes?: string; readonly timed?: PageTimed };
+/** `settled`: the questions that the chief has seen answered in it. `names`: the files that its answer names. `work`: that has ended, when this is where it was told. `given`: another Bot gave this to it. `handed`: another chief handed this over. `back`: what came of the tasks it gave, and which of them stand still. `goes`: the title of a goal that the person let go on here. `byItself`: a goal with a time went on without them, or its time was over. `timed`: it was time for this. `chat`: what comes of it is seen in the team chat too. */
+export type PageTurn = Omit<Turn, "steps" | "meanwhile" | "readIn"> & { readonly meanwhile?: readonly (Meanwhile & { readonly chat?: true; readonly pictures?: readonly string[]; readonly question?: string; readonly settled?: readonly PageSettled[] })[]; readonly settled?: readonly PageSettled[]; readonly chat?: true; readonly byItself?: "alone" | "over"; readonly steps: readonly PageStep[]; readonly names?: readonly PageNamed[]; readonly work?: PageWork; readonly given?: PageGiven; readonly handed?: PageParcel & { readonly by: PageHand; readonly files: readonly PageNamed[] }; readonly back?: readonly PageTask[]; readonly goes?: string; readonly timed?: PageTimed };
 
 /** `time`: "09:00". `days`: "mon" and so on, none is every day. `date`: once, on this day. `next`: when that is, or would be if it is paused; not there when it has passed. */
 export interface PageWhen { readonly time: string; readonly days: readonly string[]; readonly date: string | null; readonly next?: number }
@@ -59,15 +59,20 @@ export interface PageTask extends PageHand { readonly id: number; readonly title
 export interface PageRepo { readonly name: string; readonly isPrivate?: boolean }
 /** `fresh`: the yes makes this Bot, in this colour. `model`: what one that is there has of its own. */
 export interface PagePlan { readonly title: string; readonly what: string; readonly doneWhen: readonly string[]; readonly most: number; /** With a time they are not counted. */ readonly hours: number | null; readonly sites: readonly string[]; readonly repos: readonly PageRepo[]; /** To read in. */ readonly folders: readonly string[]; readonly team: readonly { readonly name: string; readonly job: string; readonly does: string; readonly colour: string; readonly fresh: boolean; readonly model?: PageModel }[] }
-export interface PageEnd { readonly id: number; readonly title: string; readonly state: Goal["state"]; readonly doneWhen: readonly string[]; readonly checks: readonly Check[]; readonly names?: readonly PageNamed[] }
+export interface PageEnd { readonly id: number; readonly title: string; readonly state: Goal["state"]; readonly doneWhen: readonly string[]; readonly checks: readonly Check[]; readonly names?: readonly PageNamed[]; /** What they were asked for it and never answered. */ readonly unanswered?: readonly Pick<PageQuestion, "ask" | "note">[] }
+/** What the chief wants to know of the person, and goes on without. `note`: what it suggests, and what is done until there is an answer. */
+export interface PageQuestion { readonly id: number; readonly ask: string; readonly note: string; readonly choices: readonly string[] }
+/** One that the chief has seen answered in what they said. `open`: they can still say that it was not. */
+export interface PageSettled { readonly id: number; readonly ask: string; readonly answer: string; readonly open: boolean }
 /** What several Bots work on. `rests`: nothing goes on for it until the person says something. `used`: tasks so far, of `most`, or as many as it takes `until` then. */
-export interface PageGoal extends Pick<Goal, "id" | "title" | "what" | "doneWhen" | "state" | "line" | "at" | "most" | "until"> { readonly rests: boolean; /** Whose it is. */ readonly chief: string; readonly used: number; /** Who is in on it, without the chief. */ readonly team: readonly string[]; /** What is open to them until it ends: to read in, to read from, and to upload to. */ readonly folders: readonly string[]; readonly sites: readonly string[]; readonly repos: readonly string[]; readonly tasks: readonly PageTask[]; readonly endedAt?: number }
+export interface PageGoal extends Pick<Goal, "id" | "title" | "what" | "doneWhen" | "state" | "line" | "at" | "most" | "until"> { readonly rests: boolean; /** Whose it is. */ readonly chief: string; readonly used: number; /** Who is in on it, without the chief. */ readonly team: readonly string[]; /** What is open to them until it ends: to read in, to read from, and to upload to. */ readonly folders: readonly string[]; readonly sites: readonly string[]; readonly repos: readonly string[]; readonly tasks: readonly PageTask[]; /** Put to the person, and not answered. */ readonly questions: readonly PageQuestion[]; readonly endedAt?: number }
 
 /** One thing in the team chat. `to`: whom the person asked, and the line that each of them got. */
 export type PagePost = { readonly id: number; readonly at: number } & (
 	| { readonly kind: "said"; readonly text: string; readonly pictures?: readonly string[]; readonly to: readonly (PageHand & { readonly line: number })[]; readonly goal?: string }
 	| { readonly kind: "answer"; readonly by: PageHand; readonly line: number; readonly text: string; readonly names?: readonly PageNamed[]; readonly shows?: readonly Shown[]; readonly state: PageTurn["state"]; readonly timed?: PageTimed }
-	| { readonly kind: "given" | "report"; readonly by: PageHand; readonly task: PageTask }
+	/** All that was done between two things said there, as one. `done`: so many tasks, and `left`: so many that ended before they were finished. `last`: when the latest of them ended. */
+	| { readonly kind: "work"; readonly by: readonly PageHand[]; readonly done: number; readonly left: number; readonly last: number }
 	| { readonly kind: "begun"; readonly by: PageHand; readonly title: string }
 	| { readonly kind: "ended"; readonly end: PageEnd });
 export interface PageChat { readonly posts: readonly PagePost[]; /** There are some before these. */ readonly more: boolean }
@@ -191,6 +196,12 @@ export interface Requests {
 	"stop": To & { readonly line: number };
 	"drop": { readonly line: number };
 	"retry": To;
+	/** Answer a question that the chief goes on without: with one of its choices, or in any words. */
+	"reply": { readonly question: number; readonly text: string };
+	/** It was not answered with what they said. */
+	"reopen": { readonly question: number };
+	/** Of a post that is `work`: the tasks, the latest first. */
+	"pieces": { readonly post: number };
 	"undo": { readonly line: number; readonly execution: string };
 	/** Put other words in the place of something that is kept, */
 	"correct": To & { readonly fact: number; readonly quote: string; readonly note?: string };
@@ -272,6 +283,9 @@ export interface Answers {
 	"stop": { readonly ok: boolean };
 	"drop": { readonly ok: boolean };
 	"retry": { readonly ok: boolean };
+	"reply": { readonly id: number };
+	"reopen": { readonly ok: boolean };
+	"pieces": { readonly tasks: readonly PageTask[] };
 	"undo": { readonly ok: boolean };
 	"correct": { readonly ok: boolean };
 	"forget": { readonly ok: boolean };
