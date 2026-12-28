@@ -4,34 +4,44 @@ import { createAnthropicProvider } from "@vincemakes/kiso-provider-anthropic";
 import { createOpenAICompatProvider } from "@vincemakes/kiso-provider-openai";
 import { createOpenAIResponsesProvider } from "@vincemakes/kiso-provider-openai-responses";
 import { resolveContinuationScope } from "@vincemakes/kiso-runtime";
+import pkg from "../../package.json" with { type: "json" };
 import type { Connection } from "../bot/index.ts";
-import type { PageOffer, PageSource } from "./api.ts";
+import type { PageSource } from "./api.ts";
 import { listedPrice, type Price } from "./prices.ts";
 
 interface Source extends PageSource {
-	readonly key: "needed" | "optional";
 	readonly provider: "anthropic" | "openai-compat" | "openai-responses";
 	readonly at: string;
 	/** Its list of models, below `at`. */
 	readonly list: string;
+	/** Anybody is given that list, so it says nothing about a key. */
+	readonly open?: true;
 	/** What a model takes in when neither its list nor kiso says. */
 	readonly window: number;
+	/** Of one that is asked in OpenAI's way or in Anthropic's: where, below `at`. Its list says which way a model takes. */
+	readonly ways?: { readonly chat: string; readonly messages: string };
+	/** It refuses a request that does not say what conversation it belongs to, and this is where it looks for it. No other is told. */
+	readonly told?: string;
+	/** Its free models are for its own program. */
+	readonly freeIsItsOwn?: true;
 }
 
 const SOURCES: readonly Source[] = [
-	{ id: "anthropic", label: "Anthropic", provider: "anthropic", at: "https://api.anthropic.com", list: "/v1/models?limit=1000", key: "needed", window: 200_000 },
-	{ id: "openai", label: "OpenAI", provider: "openai-responses", at: "https://api.openai.com/v1", list: "/models", key: "needed", window: 128_000 },
-	{ id: "deepseek", label: "DeepSeek", provider: "openai-compat", at: "https://api.deepseek.com", list: "/models", key: "needed", window: 64_000 },
-	{ id: "openrouter", label: "OpenRouter", provider: "openai-compat", at: "https://openrouter.ai/api/v1", list: "/models", key: "needed", window: 64_000 },
-	{ id: "local", label: "On this computer (Ollama, LM Studio…)", provider: "openai-compat", at: "http://127.0.0.1:11434/v1", list: "/models", key: "optional", address: "http://127.0.0.1:11434/v1", window: 32_000 },
-	{ id: "other", label: "Another service that speaks OpenAI's API", provider: "openai-compat", at: "", list: "/models", key: "optional", address: "", window: 64_000 },
+	{ id: "anthropic", label: "Anthropic", pays: "use", provider: "anthropic", at: "https://api.anthropic.com", list: "/v1/models?limit=1000", key: "needed", window: 200_000 },
+	{ id: "openai", label: "OpenAI", pays: "use", provider: "openai-responses", at: "https://api.openai.com/v1", list: "/models", key: "needed", window: 128_000 },
+	{ id: "deepseek", label: "DeepSeek", pays: "use", provider: "openai-compat", at: "https://api.deepseek.com", list: "/models", key: "needed", window: 64_000 },
+	{ id: "openrouter", label: "OpenRouter", many: true, pays: "use", provider: "openai-compat", at: "https://openrouter.ai/api/v1", list: "/models", open: true, key: "needed", window: 64_000 },
+	{ id: "commandcode", label: "Command Code", many: true, pays: "credits", provider: "openai-compat", at: "https://api.commandcode.ai/provider", list: "/v1/models", open: true, ways: { chat: "/v1", messages: "" }, told: "CommandCode-Session-Id", key: "needed", window: 64_000 },
+	{ id: "opencode", label: "OpenCode", many: true, pays: "use", provider: "openai-compat", at: "https://opencode.ai/inference", list: "/v1/models", ways: { chat: "/openai/v1", messages: "/anthropic" }, told: "x-opencode-session", freeIsItsOwn: true, key: "needed", window: 64_000 },
+	{ id: "opencode-go", label: "OpenCode Go", many: true, pays: "plan", provider: "openai-compat", at: "https://opencode.ai/inference/go", list: "/v1/models", ways: { chat: "/openai/v1", messages: "/anthropic" }, told: "x-opencode-session", key: "needed", window: 64_000 },
+	{ id: "local", label: "On this computer", provider: "openai-compat", at: "http://127.0.0.1:11434/v1", list: "/models", key: "optional", address: "http://127.0.0.1:11434/v1", window: 32_000 },
+	{ id: "other", label: "Another address", provider: "openai-compat", at: "", list: "/models", key: "optional", address: "", window: 64_000 },
 ];
+/** What can be connected. */
+export const SERVICES: readonly PageSource[] = SOURCES.map(({ id, label, many, pays, key, address }) => ({ id, label, ...(many ? { many } : {}), ...(pays ? { pays } : {}), key, ...(address === undefined ? {} : { address }) }));
 
 /** Not a service but a program, with the person's own sign-in. */
-export const CLAUDE = { id: "claude", label: "Claude Code, on your own plan", key: "none" } as const satisfies PageSource;
-
-/** `claude`: the models it offers, if it can be used. */
-export const pageSources = (claude: readonly PageOffer[] | null): PageSource[] => [...SOURCES.map(({ id, label, key, address }) => ({ id, label, key, ...(address === undefined ? {} : { address }) })), ...(claude ? [{ ...CLAUDE, models: claude }] : [])];
+export const CLAUDE = { id: "claude", label: "Claude Code" } as const;
 
 export class ModelError extends Error {
 	readonly code: string;
@@ -57,45 +67,58 @@ export function addressOf(typed: string): URL {
 export function placeOf(id: string, address?: string): Place {
 	const source = SOURCES.find((s) => s.id === id);
 	if (!source) throw new ModelError("no_source", "Choose where the model comes from.");
-	if (source.address === undefined) return { source, at: source.at, account: source.id };
+	// A key that was given for the address before the service had a name here is found under it.
+	if (source.address === undefined) return { source, at: source.at, account: source.ways ? `other ${source.at}${source.ways.chat}` : source.id };
 	const url = addressOf(address ?? source.at);
 	if (url.search || url.hash) throw new ModelError("bad_address", "Give the address alone, without a question mark.");
-	const at = url.href.replace(/\/+$/, "");
-	return { source, at, account: `${source.id} ${at}` };
+	const at = url.href.replace(/\/+$/, ""), named = SOURCES.find((s) => s.ways && s.at + s.ways.chat === at);
+	return named ? placeOf(named.id) : { source, at, account: `${source.id} ${at}` };
 }
+/** One that is connected, in a word: of an address that the person typed, the host. */
+export const nameOf = ({ source, at }: Place): string => source.id === "other" ? new URL(at).host : source.label;
 
-export interface Listed { readonly id: string; readonly window?: number; readonly price?: Price }
+/** A model as its place lists it. `messages`: it is asked in Anthropic's way only. */
+export interface Listed { readonly id: string; readonly name?: string; readonly window?: number; readonly price?: Price; readonly messages?: true }
 
-/** On the person's own computers nobody sends a bill. */
-export const isFree = ({ source, at }: Place): boolean => source.id === "local" || isNear(new URL(at).hostname);
+/** Nobody sends a bill for what was asked: on the person's own computers, and on a plan. */
+export const isFree = ({ source, at }: Place): boolean => source.id === "local" || source.pays === "plan" || isNear(new URL(at).hostname);
 
 /** Asks the place which models there are. It costs nothing, and it shows whether the key is good. */
 export async function listModels({ source, at }: Place, key: string | undefined): Promise<Listed[]> {
 	if (source.key === "needed" && !key) throw new ModelError("no_key", "Paste a key first.");
 	const headers: Record<string, string> = !key ? {} : source.provider === "anthropic" ? { "x-api-key": key, "anthropic-version": "2023-06-01" } : { authorization: `Bearer ${key}` };
-	let answer: Response;
-	// A redirect could carry the key to somewhere else.
-	try { answer = await fetch(at + source.list, { headers, redirect: "error", signal: AbortSignal.timeout(15_000) }); } catch { throw new ModelError("unreachable", `Nothing answers at ${at}.`); }
-	if (answer.status === 401 || answer.status === 403) throw new ModelError("auth", "This key was refused.");
-	if (!answer.ok) throw new ModelError("unreachable", `${at} answered with error ${answer.status}.`);
-	const body = await answer.json().catch(() => null) as { data?: unknown } | null;
+	const send = async (to: string, how: RequestInit = {}): Promise<Response> => {
+		let answer: Response;
+		// A redirect could carry the key to somewhere else.
+		try { answer = await fetch(at + to, { ...how, headers: { ...headers, ...how.headers }, redirect: "error", signal: AbortSignal.timeout(15_000) }); } catch { throw new ModelError("unreachable", `Nothing answers at ${at}.`); }
+		if (answer.status === 401) throw new ModelError("auth", "This key was refused.");
+		if (answer.status === 403) throw new ModelError("auth", "The service does not let this key in. What it was made for, or its plan, may not cover this.");
+		return answer;
+	};
+	// A request with nothing in it: no model is asked, and a wrong key is turned away before that is looked at.
+	const [answer] = await Promise.all([send(source.list), ...(source.open ? [send(`${source.ways?.chat ?? ""}/chat/completions`, { method: "POST", headers: { "content-type": "application/json", ...(source.told ? { [source.told]: "none" } : {}) }, body: "{}" })] : [])]);
+	if (!answer!.ok) throw new ModelError("unreachable", `${at} answered with error ${answer!.status}.`);
+	const body = await answer!.json().catch(() => null) as { data?: unknown } | null;
 	if (!Array.isArray(body?.data)) throw new ModelError("unreachable", `${at} does not give a list of models.`);
-	return body.data.flatMap((m: Record<string, unknown>) => {
-		const window = [m["max_input_tokens"], m["context_length"]].find((w): w is number => typeof w === "number" && w > 0), price = listedPrice(m["pricing"]);
-		return typeof m?.["id"] === "string" ? [{ id: m["id"], ...(window ? { window } : {}), ...(price ? { price } : {}) }] : [];
+	return body.data.flatMap((m: Record<string, any> | null) => {
+		const id = m?.["id"], price = listedPrice(m ?? {});
+		// Some list what draws, films and speaks as well.
+		if (typeof id !== "string" || source.ways && (m!["type"] ?? "chat") !== "chat" || source.freeIsItsOwn && price?.[0] === 0) return [];
+		const name = [m!["name"], m!["display_name"]].find((n): n is string => typeof n === "string" && n !== "" && n !== id), window = [m!["max_input_tokens"], m!["limit"]?.input, m!["limit"]?.context, m!["context_length"]].find((w): w is number => typeof w === "number" && w > 0);
+		const takes: string = [m!["supported_endpoints"] ?? Object.keys(m!["api"] ?? {})].join();
+		return [{ id, ...(name ? { name } : {}), ...(window ? { window } : {}), ...(price ? { price } : {}), ...(source.ways && /messages/.test(takes) && !/chat.completions/.test(takes) ? { messages: true } as const : {}) }];
 	});
 }
 
-/** Services that refuse a request which does not say what conversation it belongs to, and where they look for it. No other is told. */
-const TOLD: Readonly<Record<string, string>> = { "api.commandcode.ai": "CommandCode-Session-Id" };
-
 /** `conversation`: the same for all requests of one, and of no other. */
-export function connection({ source, at }: Place, model: string, key: string | undefined, window: number | undefined, conversation: string): Connection {
-	const { provider } = source, told = TOLD[new URL(at).hostname], scope = resolveContinuationScope(provider, model, at);
+export function connection({ source, at }: Place, { id: model, window, messages }: Listed, key: string | undefined, conversation: string): Connection {
+	const { ways, told } = source, provider = messages ? "anthropic" : source.provider, baseUrl = at + (ways ? messages ? ways.messages : ways.chat : ""), scope = resolveContinuationScope(provider, model, baseUrl);
+	// They want to see which program asks. The adapter for Anthropic's way gives the key where Anthropic looks for it; these name another place.
+	const headers = told && { [told]: conversation, "user-agent": `Oohki/${pkg.version}`, ...(messages && key ? { authorization: `Bearer ${key}` } : {}) };
 	// The adapters insist on a key; a service on this computer that wants none is sent this word.
-	const config = { baseUrl: at, apiKey: key ?? "none", ...(told ? { headers: { [told]: conversation } } : {}), ...(scope && provider !== "anthropic" ? { scope } : {}) };
+	const config = { baseUrl, apiKey: key ?? "none", ...(headers ? { headers } : {}), ...(scope && provider !== "anthropic" ? { scope } : {}) };
 	const adapter = provider === "anthropic" ? createAnthropicProvider({ ...config, promptCaching: true }) : provider === "openai-responses" ? createOpenAIResponsesProvider(config) : createOpenAICompatProvider(config);
-	return { model, provider, baseUrl: at, windowTokens: window ?? source.window, adapter: orInWords(key ? withoutKey(adapter, key) : adapter) };
+	return { model, provider, baseUrl, windowTokens: window ?? source.window, adapter: orInWords(key ? withoutKey(adapter, key) : adapter) };
 }
 
 /** What a service answers when a request itself is the reason: another one like it would not do better. */

@@ -10,13 +10,13 @@ import { claudeBot, MODELS, type ClaudeBot, type Model } from "../harness/claude
 import { codex } from "../harness/codex.ts";
 import type { Harness } from "../harness/harness.ts";
 import { Works, type Look as Before, type Work } from "../harness/works.ts";
-import { COLOURS, type Answers, type Colour, type PageBot, type PageChat, type PageEnd, type PageFace, type PageFile, type PageFound, type PageGiven, type PageGoal, type PageHand, type PageHolds, type RoomLimits, type Limits, type PageMade, type PageModel, type PageMoney, type PageNamed, type PageOffer, type PagePost, type PageRunning, type PageSource, type PageStep, type PageTask, type PageTeam, type PageTime, type PageTurn, type PageWho, type PageWork } from "./api.ts";
+import { COLOURS, type Answers, type Colour, type PageBot, type PageChat, type PageEnd, type PageFace, type PageFile, type PageFound, type PageGiven, type PageGoal, type PageHand, type PageHolds, type RoomLimits, type Limits, type PageMade, type PageModel, type PageMoney, type PageNamed, type PagePost, type PageProvider, type PageRunning, type PageStep, type PageTask, type PageTeam, type PageTime, type PageTurn, type PageWho, type PageWork } from "./api.ts";
 import type { Keys } from "./keys.ts";
 import { find, openers, sorted, thingsIn, titleOf, type Found, type Openers, type Thing } from "./made.ts";
-import { CLAUDE, connection, isFree, listModels, ModelError, pageSources, placeOf } from "./models.ts";
+import { CLAUDE, connection, isFree, listModels, ModelError, nameOf, placeOf, type Listed, type Place } from "./models.ts";
 import { namesIn } from "./names.ts";
 import { Phones } from "./phones.ts";
-import { isPriced, type Price } from "./prices.ts";
+import { isPriced } from "./prices.ts";
 import { Room, roomFor } from "./room.ts";
 import { meant } from "./runs.ts";
 import { Serving } from "./serving.ts";
@@ -33,15 +33,15 @@ const CHIEF = { id: "oohki", name: "Oohki", role: "You are the person's own assi
 
 /** What the page shows of a Bot and the Bot itself has no use for. */
 type Look = Pick<PageFace, "does" | "colour"> & { readonly job?: string };
-/** `price`: as the service gave it when the model was chosen. */
-type Chosen = PageModel & { readonly window?: number; readonly price?: Price };
+/** What the person has connected, with what it had when it was last asked. */
+interface Provided { readonly source: string; readonly address?: string; readonly models: readonly Listed[] }
 /** Whom a model is for: nobody named is all that have none of their own; with a card, the one of this name on it. */
 export interface For { readonly bot?: string | undefined; readonly card?: string | undefined; readonly name?: string | undefined }
 /** What the person chose on a goal's card that waits, by name. Null is what the others use. */
-interface Picks { readonly card: string; readonly of: Readonly<Record<string, Chosen | null>> }
+interface Picks { readonly card: string; readonly of: Readonly<Record<string, PageModel | null>> }
 type By<T> = Readonly<Record<string, T>>;
 /** `models`: of the Bots that have one of their own. `picks`: by the chief whose card it is. `cast`: of those that a chief's goal is just making, by name. `teams`: what the person calls them, the oldest first. */
-interface Settings { teams?: readonly Omit<PageTeam, "chat">[]; limits?: Limits; room?: RoomLimits; web?: boolean; model?: Chosen; models?: Readonly<Record<string, Chosen>>; picks?: By<Picks>; cast?: By<By<Chosen>>; services?: readonly Service[]; looks?: Readonly<Record<string, Look>> }
+interface Settings { teams?: readonly Omit<PageTeam, "chat">[]; limits?: Limits; room?: RoomLimits; web?: boolean; providers?: readonly Provided[]; model?: PageModel; models?: By<PageModel>; picks?: By<Picks>; cast?: By<By<PageModel>>; services?: readonly Service[]; looks?: Readonly<Record<string, Look>> }
 
 /** So many lines back a line that waits is looked for. */
 const PENDING = 200;
@@ -78,6 +78,8 @@ export class Oohki {
 	readonly #claude: ClaudeBot | null;
 	/** What Claude Code offers. */
 	#offers: readonly Model[] = MODELS;
+	/** Why one of those that are connected did not say what it has, by the name of its key. */
+	readonly #troubles = new Map<string, NonNullable<PageProvider["problem"]>>();
 	readonly #choosers = new Set<() => void>();
 	/** Those that the person can open. */
 	readonly #sites: Sites;
@@ -105,6 +107,7 @@ export class Oohki {
 		this.phones = new Phones(path.join(home, "phones.json"), { way, now: rest.now });
 		this.#file = path.join(home, "settings.json");
 		this.#settings = fs.existsSync(this.#file) ? JSON.parse(fs.readFileSync(this.#file, "utf8")) as Settings : {};
+		if (!this.#settings.providers) this.#settings = withProviders(this.#settings);
 		// From when there was one chief, with one card.
 		const { picks } = this.#settings;
 		if (typeof picks?.["card"] === "string") this.#settings.picks = { [CHIEF.id]: picks as unknown as Picks };
@@ -166,7 +169,7 @@ export class Oohki {
 
 	all(limit: number): PageBot[] { return this.faces().map((f) => ({ ...f, holds: this.holds(f.id), works: this.running(f.id), ...this.page(f.id, limit) })); }
 
-	hire({ job = "", team = this.bot, ...face }: Omit<PageFace, "id" | "job"> & { readonly job?: string; readonly team?: string }, model?: Chosen): PageWho {
+	hire({ job = "", team = this.bot, ...face }: Omit<PageFace, "id" | "job"> & { readonly job?: string; readonly team?: string }, model?: PageModel): PageWho {
 		const { name, does, colour } = this.#seemly({ ...face, name: face.name.trim() || job }, team), made = oneLine(job, 30) || name, id = this.#idFor(made);
 		this.bots.create({ id, name, role: roleOf(does, made === name ? "" : made), team });
 		this.#keep({ ...this.#settings, looks: { ...this.#settings.looks, [id]: { job: made, does, colour } }, ...(model ? { models: { ...this.#settings.models, [id]: model } } : {}) });
@@ -224,16 +227,66 @@ export class Oohki {
 
 	/** Of every Bot that has none of its own. */
 	get model(): PageModel | null { return shown(this.#settings.model); }
-	get sources(): PageSource[] { return pageSources(this.#claude && this.#offers); }
+	/** Where models come from now. Claude Code is one of them without being connected: the person has signed in there. */
+	get providers(): PageProvider[] {
+		const troubled = (account: string): Pick<PageProvider, "problem"> => { const problem = this.#troubles.get(account); return problem ? { problem } : {}; };
+		return [
+			...(this.#claude ? [{ source: CLAUDE.id, name: CLAUDE.label, models: this.#offers, ...troubled(CLAUDE.id) }] : []),
+			...(this.#settings.providers ?? []).map(({ source, address, models }) => { const place = placeOf(source, address); return { source, ...(address === undefined ? {} : { address }), name: nameOf(place), models: models.map(({ id, name }) => ({ id, ...(name ? { name } : {}) })), ...troubled(place.account) }; }),
+		];
+	}
+	/** Said again when something about them is another. */
+	async #telling(what: () => unknown): Promise<void> {
+		const before = JSON.stringify(this.providers);
+		await what();
+		if (JSON.stringify(this.providers) !== before) for (const w of this.#choosers) w();
+	}
+	watchProviders(w: () => void): () => void { this.#choosers.add(w); return () => { this.#choosers.delete(w); }; }
 	/** Another version of Claude Code has other models. */
 	async #ask(): Promise<void> {
 		const now = await this.#claude?.models().catch(() => undefined);
-		if (!now || JSON.stringify(now) === JSON.stringify(this.#offers)) return;
-		this.#offers = now;
-		for (const w of this.#choosers) w();
+		await this.#telling(() => { if (now) this.#offers = now; });
 	}
-	watchSources(w: () => void): () => void { this.#choosers.add(w); return () => { this.#choosers.delete(w); }; }
-	#chosen(bot: string): Chosen | undefined { return this.#settings.models?.[bot] ?? this.#settings.model; }
+	/** Asks each of them again what it has. */
+	async lookAtModels(): Promise<void> {
+		const troubled = (account: string, { code, message }: { readonly code?: string; readonly message?: string } = {}): Promise<void> => this.#telling(() => { if (code && message) this.#troubles.set(account, { code, message }); else this.#troubles.delete(account); });
+		await Promise.all([
+			this.#ask(), this.#claude?.trouble().then((trouble) => troubled(CLAUDE.id, trouble)),
+			...(this.#settings.providers ?? []).map(async ({ source, address }) => {
+				const place = placeOf(source, address);
+				try { const models = await listModels(place, await this.#keys.get(place.account)); if (this.#at(place)) await this.#telling(() => { this.#troubles.delete(place.account); this.#provided(place, models); }); } catch (e) { if (!(e instanceof ModelError)) throw e; await troubled(place.account, e); }
+			}),
+		]);
+	}
+	#at({ account }: Place): Provided | undefined { return this.#settings.providers?.find((p) => placeOf(p.source, p.address).account === account); }
+	#provided(place: Place, models: readonly Listed[]): void {
+		const now = { ...by(place), models }, { providers = [] } = this.#settings, had = this.#at(place);
+		this.#keep({ ...this.#settings, providers: had ? providers.map((p) => p === had ? now : p) : [...providers, now] });
+	}
+	/** Connects one, or gives it another key: once it is sure that it answers, and that the key is good. */
+	async provide(source: string, address: string | undefined, key: string | undefined): Promise<void> {
+		const place = placeOf(source, address), given = clean(key), models = await listModels(place, given ?? await this.#keys.get(place.account));
+		if (given) await this.#keys.set(place.account, given);
+		await this.#telling(() => { this.#troubles.delete(place.account); this.#provided(place, models); });
+	}
+	/** Takes one away, with its key. Returns the Bots that ran on it: they go on with what the others use. */
+	async withdraw(source: string, address: string | undefined): Promise<string[]> {
+		const place = placeOf(source, address), its = (m: PageModel | null | undefined): boolean => !!m && m.source !== CLAUDE.id && placeOf(m.source, m.address).account === place.account;
+		if (its(this.#settings.model)) throw new ModelError("in_use", "The default runs on it. Choose another default first.");
+		await this.#keys.remove(place.account);
+		const { providers = [], models = {}, cast = {}, picks = {} } = this.#settings, had = this.#at(place), left = (of: By<PageModel>): By<PageModel> => Object.fromEntries(Object.entries(of).filter(([, m]) => !its(m)));
+		await this.#telling(() => {
+			this.#troubles.delete(place.account);
+			this.#change({
+				...this.#settings, providers: providers.filter((p) => p !== had), models: left(models), cast: Object.fromEntries(Object.entries(cast).map(([team, of]) => [team, left(of)])),
+				picks: Object.fromEntries(Object.entries(picks).map(([chief, { card, of }]) => [chief, { card, of: Object.fromEntries(Object.entries(of).map(([name, m]) => [name, its(m) ? null : m])) }])),
+			});
+		});
+		return Object.keys(models).filter((bot) => its(models[bot]) && this.bots.list().some((b) => b.id === bot));
+	}
+	#chosen(bot: string): PageModel | undefined { return this.#settings.models?.[bot] ?? this.#settings.model; }
+	/** What its service says of it, if it says anything. */
+	#listed(place: Place, model: string): Listed { return this.#at(place)?.models.find((m) => m.id === model) ?? { id: model }; }
 
 	/** Whether every site is open to every Bot, without a card for each: until the person shuts it. What is on this computer or in its network is not a site. */
 	get web(): boolean { return this.#settings.web !== false; }
@@ -262,22 +315,11 @@ export class Oohki {
 			if (!this.#claude) throw new NoModelError("Claude Code cannot be used here.");
 			return { model: chosen.model, windowTokens: 200_000, ...this.#claude.talk(stretch, this.bots.placeOf(bot), chosen.model, chosen.effort) };
 		}
-		const place = placeOf(chosen.source, chosen.address), key = await this.#keys.get(place.account);
+		const place = placeOf(chosen.source, chosen.address), listed = this.#listed(place, chosen.model), key = await this.#keys.get(place.account);
 		if (!key && place.source.key === "needed") throw new NoModelError("The key for this model is not in the keychain.");
 		// Not the stretch's own name: that has the Bot's in it.
-		const made = connection(place, chosen.model, key, chosen.window, createHmac("sha256", this.token).update(stretch.id).digest("hex").slice(0, 32));
-		return isFree(place) ? made : { ...made, ...this.spending.before({ bot, model: chosen.model, provider: place.source.provider, listed: chosen.price }, made.adapter!) };
-	}
-
-	async models(source: string, address: string | undefined, key: string | undefined): Promise<readonly PageOffer[]> {
-		if (source === CLAUDE.id && this.#claude) {
-			const trouble = await this.#claude.trouble();
-			if (trouble) throw new ModelError(trouble.code, trouble.message);
-			await this.#ask();
-			return this.#offers;
-		}
-		const place = placeOf(source, address);
-		return (await listModels(place, clean(key) ?? await this.#keys.get(place.account))).map(({ id }) => ({ id }));
+		const made = connection(place, listed, key, createHmac("sha256", this.token).update(stretch.id).digest("hex").slice(0, 32));
+		return isFree(place) ? made : { ...made, ...this.spending.before({ bot, model: chosen.model, provider: made.provider!, listed: listed.price }, made.adapter!) };
 	}
 
 	/** One that the chief finds. What was chosen for it on the card of a goal holds from its first line on. */
@@ -286,10 +328,9 @@ export class Oohki {
 		if (model) this.#keep({ ...this.#settings, cast: { ...this.#settings.cast, [team]: cast } });
 		return this.bots.list().find((b) => b.id === id)!;
 	}
-	/** What the chief was told for a Bot, of what can be had without asking a service. */
-	#meant(bot: string | undefined, words: Words): Chosen | string {
-		const used = [this.#settings.model, ...Object.values(this.#settings.models ?? {})].flatMap((runs) => runs && runs.source !== CLAUDE.id ? [{ runs, offer: { id: runs.model } }] : []);
-		return meant(words, bot === undefined ? this.#settings.model : this.#chosen(bot), [...(this.#claude ? this.#offers.map((offer): { runs: Chosen; offer: PageOffer } => ({ runs: { source: CLAUDE.id, model: offer.id }, offer })) : []), ...used]);
+	/** What the chief was told for a Bot, of what is connected. */
+	#meant(bot: string | undefined, words: Words): PageModel | string {
+		return meant(words, bot === undefined ? this.#settings.model : this.#chosen(bot), this.providers.flatMap(({ source, address, models }) => models.map((offer) => ({ runs: { source, model: offer.id, ...(address === undefined ? {} : { address }) }, offer }))));
 	}
 	/** For a chief: the person says what a Bot runs on, and need not look for where that is chosen. */
 	#puts(chief: string): BotTool {
@@ -320,7 +361,7 @@ export class Oohki {
 		return undefined;
 	}
 	/** What one who is in on it has of its own after the yes: as the person chose it on the card, else as they told the chief, else as it is now. */
-	#would(card: string | undefined, { name, bot, runs }: Plan["team"][number]): Chosen | null {
+	#would(card: string | undefined, { name, bot, runs }: Plan["team"][number]): PageModel | null {
 		const { picks = {}, models } = this.#settings, picked = Object.values(picks).find((p) => p.card === card)?.of[name.toLowerCase()];
 		if (picked !== undefined) return picked;
 		const said = runs && this.#meant(bot, runs);
@@ -328,7 +369,7 @@ export class Oohki {
 	}
 	/** Answer a card. Returns which Bots run on something else with it. Undefined: the answer came too late. */
 	async answer(bot: string, card: string, yes: boolean): Promise<string[] | undefined> {
-		const cast = (of: By<Chosen>): void => { if (team.length) this.#keep({ ...this.#settings, cast: { ...this.#settings.cast, [bot]: of } }); }, had = this.#settings.cast?.[bot] ?? {}, team = (yes ? this.#waiting(bot, card)?.plan.team ?? [] : []).map((b) => ({ ...b, would: this.#would(card, b) }));
+		const cast = (of: By<PageModel>): void => { if (team.length) this.#keep({ ...this.#settings, cast: { ...this.#settings.cast, [bot]: of } }); }, had = this.#settings.cast?.[bot] ?? {}, team = (yes ? this.#waiting(bot, card)?.plan.team ?? [] : []).map((b) => ({ ...b, would: this.#would(card, b) }));
 		// Written down first: one that the goal makes gets it when it is made, also after a crash.
 		cast(Object.fromEntries(team.flatMap((b) => b.would && b.bot === undefined ? [[b.name.toLowerCase(), b.would]] : [])));
 		if (!await this.bots.answer(bot, card, yes)) { cast(had); return undefined; }
@@ -342,7 +383,7 @@ export class Oohki {
 	}
 
 	/** What was chosen, once it is sure that the place has it. A good key is kept. */
-	async #known({ source, address, model, effort }: PageModel, key: string | undefined): Promise<Chosen> {
+	async #known({ source, address, model, effort }: PageModel, key: string | undefined): Promise<PageModel> {
 		if (source === CLAUDE.id && this.#claude) {
 			// Whether it is there and signed in, too.
 			const trouble = await this.#claude.trouble(), offer = this.#offers.find((o) => o.id === model);
@@ -352,18 +393,18 @@ export class Oohki {
 			return { source, model, ...(effort === undefined ? {} : { effort }) };
 		}
 		if (effort !== undefined) throw new ModelError("no_effort", "How hard it thinks cannot be chosen there.");
-		const place = placeOf(source, address), given = clean(key), id = model.trim();
+		const place = placeOf(source, address), id = model.trim();
 		if (!id) throw new ModelError("no_model", "Choose a model.");
-		const listed = (await listModels(place, given ?? await this.#keys.get(place.account))).find((m) => m.id === id);
-		if (!listed) throw new ModelError("no_model", `There is no model "${id}" there.`);
-		if (given) await this.#keys.set(place.account, given);
-		return { source, model: id, ...(place.source.address === undefined ? {} : { address: place.at }), ...(listed.window ? { window: listed.window } : {}), ...(listed.price ? { price: listed.price } : {}) };
+		const there = (): boolean => !!this.#at(place)?.models.some((m) => m.id === id);
+		if (key || !there()) await this.provide(source, address, key);
+		if (!there()) throw new ModelError("no_model", `There is no model "${id}" there.`);
+		return { ...by(place), model: id };
 	}
 	/** Returns the line of the card, when it is for one on a card. */
 	async connect(model: PageModel, key?: string, whom: For = {}): Promise<number | undefined> { return this.#set(await this.#known(model, key), whom); }
 	/** What the others use. */
 	share(whom: For): number | undefined { return this.#set(undefined, whom); }
-	#set(model: Chosen | undefined, { bot, card, name = "" }: For): number | undefined {
+	#set(model: PageModel | undefined, { bot, card, name = "" }: For): number | undefined {
 		if (card === undefined) { this.#choose(model, bot); return undefined; }
 		const chief = bot ?? this.bot, waits = this.#waiting(chief, card), { picks } = this.#settings, before = picks?.[chief], who = name.toLowerCase();
 		if (!waits?.plan.team.some((b) => b.name.toLowerCase() === who)) throw new ModelError("late", "This card does not wait any more.");
@@ -372,15 +413,20 @@ export class Oohki {
 	}
 
 	/** Undefined for a Bot: what the others use. */
-	#choose(model: Chosen | undefined, bot?: string): void {
-		const before = new Map(this.bots.list().map(({ id }) => [id, this.#chosen(id)?.source])), { [bot ?? ""]: _, ...others } = this.#settings.models ?? {};
-		this.#keep(bot === undefined ? { ...this.#settings, ...(model ? { model } : {}) } : { ...this.#settings, models: { ...others, ...(model ? { [bot]: model } : {}) } });
+	#choose(model: PageModel | undefined, bot?: string): void {
+		const { [bot ?? ""]: _, ...others } = this.#settings.models ?? {};
+		this.#change(bot === undefined ? { ...this.#settings, ...(model ? { model } : {}) } : { ...this.#settings, models: { ...others, ...(model ? { [bot]: model } : {}) } });
+	}
+	/** Some of them run on something else with it. */
+	#change(settings: Settings): void {
+		const before = new Map(this.bots.list().map(({ id }) => [id, this.#chosen(id)?.source]));
+		this.#keep(settings);
 		// Claude Code remembers what it was told, and nothing of what was said to a model meanwhile.
 		this.bots.reconnected([...before].flatMap(([id, was]) => { const now = this.#chosen(id)?.source; return was !== now && (was === CLAUDE.id || now === CLAUDE.id) ? [id] : []; }));
 	}
 
 	get money(): PageMoney {
-		const used = this.bots.list().flatMap((b) => this.#chosen(b.id) ?? []).filter((c) => c.source !== CLAUDE.id && !c.price && !isPriced(c.model) && !isFree(placeOf(c.source, c.address)));
+		const used = this.bots.list().flatMap((b) => this.#chosen(b.id) ?? []).filter((c) => { if (c.source === CLAUDE.id) return false; const place = placeOf(c.source, c.address); return !isPriced(c.model) && !isFree(place) && !this.#listed(place, c.model).price; });
 		return { ...this.spending.sum, limits: this.spending.limits, guessed: [...new Set(used.map((c) => c.model))] };
 	}
 	/** What had stopped at the limit goes on when there is room again. */
@@ -641,7 +687,20 @@ export class Oohki {
 
 /** Which word of its input says what a step of Claude Code's is about. */
 const OF_CLAUDE: Readonly<Record<string, string>> = { search_web: "query", helper: "title", reach: "host", use_tool: "tool" };
-const shown = (chosen: Chosen | null | undefined): PageModel | null => chosen ? { source: chosen.source, model: chosen.model, ...(chosen.address ? { address: chosen.address } : {}), ...(chosen.effort ? { effort: chosen.effort } : {}) } : null;
+/** The place, as it is written down with a choice. */
+const by = ({ source, at }: Place): { readonly source: string; readonly address?: string } => ({ source: source.id, ...(source.address === undefined ? {} : { address: at }) });
+/** From when a service was known only by what was chosen there, and each choice had in it what the service said of the model. */
+function withProviders(settings: Settings): Settings {
+	const providers = new Map<string, Provided>(), known = <M extends PageModel>(old: M): PageModel => {
+		if (old.source === CLAUDE.id) return old;
+		const { source, address, model, window, price } = old as PageModel & Omit<Listed, "id">, place = placeOf(source, address), had = providers.get(place.account)?.models ?? [];
+		if (!had.some((m) => m.id === model)) providers.set(place.account, { ...by(place), models: [...had, { id: model, ...(window ? { window } : {}), ...(price ? { price } : {}) }] });
+		return { ...by(place), model };
+	};
+	const { model, models } = settings;
+	return { ...settings, ...(model ? { model: known(model) } : {}), ...(models ? { models: Object.fromEntries(Object.entries(models).map(([bot, m]) => [bot, known(m)])) } : {}), providers: [...providers.values()] };
+}
+const shown = (chosen: PageModel | null | undefined): PageModel | null => chosen ? { source: chosen.source, model: chosen.model, ...(chosen.address ? { address: chosen.address } : {}), ...(chosen.effort ? { effort: chosen.effort } : {}) } : null;
 
 const withPictures = (pictures: readonly string[]): { readonly pictures?: readonly string[] } => pictures.length ? { pictures } : {};
 

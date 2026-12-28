@@ -9,7 +9,7 @@ import { kindOf } from "../bot/index.ts";
 import { LONGEST, MOST_BYTES, MOST_CORES, MOST_DOLLARS, MOST_GB, MOST_PICTURES, type Answers, type Colour, type LiveEvent, type PageTurn, type PhoneEvent, type Requests } from "./api.ts";
 import { forPhone, workForPhone } from "./far.ts";
 import { ServiceError } from "./link.ts";
-import { ModelError } from "./models.ts";
+import { ModelError, SERVICES } from "./models.ts";
 import { NotABotError, type For, type Oohki } from "./oohki.ts";
 import { PhoneError, Phones } from "./phones.ts";
 
@@ -110,7 +110,9 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		close: ({ bot, line, folder, site }) => { const who = to(bot), ok = site === undefined ? bots.closeFolder(who, text(folder)) : bots.closeSite(who, text(site)); for (const l of live) { if (line !== undefined) l.changed(number(line)); l.holds(who); } return { ok }; },
 		time: ({ bot, id, what }) => { const does = text(what); if (does !== "run" && does !== "on" && does !== "pause" && does !== "remove") throw new Refused(400, "bad_request", "no such thing to do"); return remembers(to(bot), (who) => bots.times.do(who, number(id), does)); },
 		files: ({ bot }) => { oohki.reveal?.(bots.filesOf(to(bot))); return { ok: oohki.reveal !== undefined }; },
-		models: async ({ source, address, key }) => ({ models: await oohki.models(text(source), maybe(address), maybe(key)) }),
+		provide: async ({ source, address, key }) => { await oohki.provide(text(source), maybe(address), maybe(key)); return { ok: true }; },
+		withdraw: async ({ source, address }) => { for (const id of await oohki.withdraw(text(source), maybe(address))) for (const l of live) l.send({ type: "bot", bot: oohki.who(id) }); return { ok: true }; },
+		models: async () => { await oohki.lookAtModels(); return { ok: true }; },
 		connect: async ({ bot, card, name, source, address, key, model, effort }) => {
 			const whom = { bot: maybe(bot) === undefined ? undefined : to(bot), card: maybe(card), name: maybe(name) }, at = maybe(address), hard = maybe(effort);
 			return runs(whom, await oohki.connect({ source: text(source), model: text(model), ...(at === undefined ? {} : { address: at }), ...(hard === undefined ? {} : { effort: hard }) }, maybe(key), whom));
@@ -219,7 +221,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			const goals = oohki.goals();
 			this.#goals = JSON.stringify(goals);
 			this.#posted = bots.posts({ limit: 1 })[0]?.id ?? 0;
-			this.send({ type: "state", teams: oohki.teams.map((x) => ({ ...x, chat: oohki.chat(PAGE, undefined, x.id) })), bots: all, goals, model: oohki.model, money: oohki.money, room: oohki.room.page, web: oohki.web, services: oohki.services.page, skills: oohki.skills.page, sources: oohki.sources, phones: oohki.phones.page, keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined });
+			this.send({ type: "state", teams: oohki.teams.map((x) => ({ ...x, chat: oohki.chat(PAGE, undefined, x.id) })), bots: all, goals, model: oohki.model, money: oohki.money, room: oohki.room.page, web: oohki.web, services: oohki.services.page, skills: oohki.skills.page, sources: SERVICES, providers: oohki.providers, phones: oohki.phones.page, keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined });
 		}
 		/** Said again only when it is not what was said last. */
 		holds(bot: string): void {
@@ -295,7 +297,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		}
 		end(): void { clearInterval(this.#beat); if (this.#timer) clearTimeout(this.#timer); this.#res.end(); }
 	}
-	const unwatch = [bots.watch((line) => { for (const l of live) l.changed(line); }), works.watch((w) => { for (const l of live) l.works(w.bot); }), oohki.watchHired((bot) => { for (const l of live) l.send({ type: "bot", bot }); }), oohki.watchSources(() => { for (const l of live) l.send({ type: "sources", sources: oohki.sources }); }), oohki.spending.watch(() => { for (const l of live) l.spent(); }), oohki.room.watch(() => { for (const l of live) l.send({ type: "room", room: oohki.room.page }); }), oohki.services.watch(() => { for (const l of live) l.send({ type: "services", services: oohki.services.page }); }), oohki.skills.watch(() => { for (const l of live) l.send({ type: "skills", skills: oohki.skills.page }); }), oohki.phones.watch(() => {
+	const unwatch = [bots.watch((line) => { for (const l of live) l.changed(line); }), works.watch((w) => { for (const l of live) l.works(w.bot); }), oohki.watchHired((bot) => { for (const l of live) l.send({ type: "bot", bot }); }), oohki.watchProviders(() => { for (const l of live) l.send({ type: "providers", providers: oohki.providers }); }), oohki.spending.watch(() => { for (const l of live) l.spent(); }), oohki.room.watch(() => { for (const l of live) l.send({ type: "room", room: oohki.room.page }); }), oohki.services.watch(() => { for (const l of live) l.send({ type: "services", services: oohki.services.page }); }), oohki.skills.watch(() => { for (const l of live) l.send({ type: "skills", skills: oohki.skills.page }); }), oohki.phones.watch(() => {
 		const { on, phones } = oohki.phones.page;
 		for (const l of live) if (l.phone === undefined) l.send({ type: "phones", phones: oohki.phones.page }); else if (!on || !phones.some((p) => p.id === l.phone)) l.end();
 	})];

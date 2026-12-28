@@ -42,7 +42,7 @@ const en = {
 	settings: { title: "Settings", back: "Back to Oohki", version: (number: string) => `Oohki ${number}`, parts: { general: "General", models: "Models", services: "Services", skills: "Skills", phone: "Phone", limits: "Limits" },
 		app: "App", look: "Appearance", lookMore: "As your computer is, or always light or dark", looks: { system: "System", light: "Light", dark: "Dark" }, may: "What your Bots may do", spends: "Money", computer: "This computer",
 		mostInDay: "Most in a day", mostInMonth: "Most in a month", today: (sum: string) => `${sum} so far today`, month: (sum: string) => `${sum} so far this month`, noLimit: "No limit", underACent: "Less than $0.01",
-		money: "At a limit no model is asked for more, and your line is kept. Leave a field empty for no limit. This is counted with the prices the services list, so your bill can differ. Claude Code and Codex use your own plan and are not counted.",
+		money: "At a limit no model is asked for more, and your line is kept. Leave a field empty for no limit. This is counted with the prices the services list, so your bill can differ. What runs on a plan (Claude Code, Codex, OpenCode Go) is not counted.",
 		guessed: (models: string, read: number, written: number) => `The price of ${models} is not known here. A million tokens are counted as $${read} when read and $${written} when written.`,
 		mostMemory: "Most memory", mostDisk: "Most disk", takes: (gb: number) => `${gb} GB now`,
 		mostCores: "Most CPU", uses: (n: number) => `${n === 1 ? "1 core" : `${n} cores`} now`,
@@ -92,7 +92,7 @@ const en = {
 	cameWith: { team: (n: number) => n === 1 ? "1 Bot" : `${n} Bots`, folders: (n: number) => n === 1 ? "1 folder" : `${n} folders`, sites: (n: number) => n === 1 ? "1 site" : `${n} sites`, repos: (n: number) => n === 1 ? "1 repository" : `${n} repositories` },
 	keeps: "What it remembers", youSaid: (day: string) => `You said this ${day}`, onDay: (day: string) => `on ${day}`, keepsHow: "These are your own words. Change or drop one here, or just say so.",
 	change: "Change", changeIt: (quote: string) => `Change \u201c${quote}\u201d`, dropKept: "Drop", dropIt: (quote: string) => `Drop \u201c${quote}\u201d`, inYourWords: "In your words", save: "Save", keepsNone: "Nothing yet. Tell it something worth keeping, and it is kept here in your own words.",
-	runsOn: "Runs on", asOthers: "The same as the others",
+	runsOn: "Runs on",
 	more: (of: string) => `More for ${of}`, edit: "Edit", rename: "Rename", delete: "Delete",
 	/** Before a Bot or a team goes. */
 	goes: {
@@ -249,15 +249,17 @@ const en = {
 	desktop: { done: (by: string, title: string, files: number) => `${by} is done with \u201c${title}\u201d.${files ? ` ${files} ${files === 1 ? "file" : "files"} changed.` : ""}`, failed: (by: string, title: string) => `${by} could not finish \u201c${title}\u201d.`,
 		view: "View", copyAll: "Copy message", ended: "Oohki has ended", endedMore: "Something went wrong. Open it again: whatever it was doing goes on from where it was." },
 	model: {
-		title: "Choose a model", why: "Oohki has no model of its own. You bring one, and pay its service directly.",
-		where: "Provider", which: "Model", effort: "Effort", choose: "Choose\u2026", address: "Address", key: "Key", keyOptional: "Key, if it wants one", keyHint: "Empty: as before",
-		keyLasts: "The key goes into your Mac’s keychain. It is sent to this service and nowhere else.", keyDoesNotLast: "The key is kept until Oohki ends. It is sent to this service and nowhere else.",
-		titleOf: (name: string) => `What ${name} runs on`, only: (name: string) => `For ${name} only`, all: "For every Bot without one of its own",
-		shares: "So far it runs on what the others use.", share: "Use what the others use",
-		usual: "Plan default", asUsual: (name: string) => `${name} (plan default)`, claude: "Claude Code, as you installed it and signed in. It counts against your plan.",
+		providers: "Providers", keysLast: "Where your models come from. Keys stay in your Mac\u2019s keychain, and each goes to its own service only.", keysDoNotLast: "Where your models come from. Keys are kept until Oohki ends, and each goes to its own service only.",
+		/** How it is paid. */
+		pays: { use: "pay as you go", plan: "plan", credits: "plan or credits" }, yourPlan: "Your own plan", yours: "Your own address", count: (n: number) => n === 1 ? "1 model" : `${n} models`,
+		one: "One maker", many: "Many makers, one key", own: "Your own", local: "Ollama, LM Studio\u2026",
+		connect: "Connect a provider", where: "Provider", address: "Address", key: "Key", keyOptional: "Key, if it wants one", keyFor: (name: string) => `New key for ${name}`, newKey: "New key", changeKey: "Change key", looking: "Asking\u2026",
+		remove: "Remove", removes: (name: string) => `Remove ${name}?`, inUse: "The default runs on it. Choose another default first.",
+		gone: (bots: readonly string[]) => `Its key goes too.${bots.length ? ` ${bots.length > 1 ? `${bots.slice(0, -1).join(", ")} and ${bots.at(-1)} run` : `${bots[0]} runs`} on it and ${bots.length > 1 ? "go" : "goes"} on with the default.` : ""}`,
+		who: "Who runs on what", usual: "Default", all: "For every Bot without a model of its own", titleOf: (name: string) => `What ${name} runs on`,
+		search: "Search models", noProvider: "No model is connected yet.", plan: "Plan default", asPlan: (name: string) => `${name} (plan default)`, effort: "Effort",
 		/** The first: nothing is chosen. */
 		efforts: { "": "Default", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" } as Readonly<Record<string, string>>,
-		see: "See its models", looking: "Asking…", none: "It offers none", close: "Done",
 	},
 };
 export const t = en;

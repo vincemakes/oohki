@@ -5,8 +5,8 @@ import { GUESS, MOST_CORES, MOST_DOLLARS, MOST_GB } from "../app/api.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { ask, type Known } from "./live.ts";
 import { atLogin, type AtLogin } from "./login.ts";
-import { Choose } from "./model.tsx";
 import { Phones } from "./phones.tsx";
+import { Models } from "./providers.tsx";
 import { Services } from "./services.tsx";
 import { Skills } from "./skills.tsx";
 import { t } from "./texts.ts";
@@ -80,8 +80,6 @@ const Limits = ({ money, room }: Known): ReactNode => <>
 		<Most holds={room.limits.disk} most={MOST_GB} unit="GB" name={s.mostDisk} sum={s.takes(room.disk)} keep={(disk) => ask("room", { ...room.limits, disk })} />
 	</Group>
 </>;
-
-const Models = ({ known }: { readonly known: Known }): ReactNode => <section><p>{known.model ? t.model.all : t.model.why}</p><Choose known={known} now={known.model} whom={{}} /></section>;
 
 /** It lies over everything, so what one was reading is still where it was. */
 export function Settings({ known, at, go, close }: { readonly known: Known; readonly at: Part; readonly go: (part: Part) => void; readonly close: () => void }): ReactNode {

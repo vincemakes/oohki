@@ -6,7 +6,7 @@ import http from "node:http";
 import path from "node:path";
 import { newHome, until } from "../bot/scripted.ts";
 import { lastIsResult, lastSaid } from "../app/page.ts";
-import { KEY, set, talksSlowly } from "./browser.ts";
+import { choose, KEY, models, set, talksSlowly } from "./browser.ts";
 
 const { version: VERSION } = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../../package.json"), "utf8")) as { version: string };
 
@@ -89,9 +89,9 @@ test("the chief is known by its tag, also among several teams, and has a dot for
 });
 
 test("a list to choose from works with the keys, and only it closes with Escape", async () => {
-	const { page, a, end } = await set(() => "ok"); await page.getByRole("button", { name: "Settings" }).click(); const it = page.getByRole("dialog", { name: "Settings" }), which = it.getByRole("combobox", { name: "Model" }), focused = () => page.evaluate(() => document.activeElement!.getAttribute("role") === "option" && document.activeElement!.textContent); await it.getByRole("button", { name: "Models" }).click();
-	await which.focus(); await page.keyboard.press("ArrowDown"); await it.getByRole("option", { name: "small", selected: true }).waitFor(); await until(async () => await focused() === "small"); await page.keyboard.press("Escape"); await it.getByRole("option").first().waitFor({ state: "detached" }); assert.ok(await it.isVisible()); assert.ok(await which.evaluate((e) => e === document.activeElement));
-	await page.keyboard.press("ArrowDown"); await until(async () => await focused() === "small"); await page.keyboard.press("l"); assert.equal(await focused(), "large"); await page.keyboard.press("Home"); assert.equal(await focused(), "small"); await page.keyboard.press("End"); await page.keyboard.press("Enter"); await until(() => a.oohki.model?.model === "large"); await which.getByText("large").waitFor(); await page.keyboard.press("Escape"); await it.waitFor({ state: "detached" }); await end();
+	const { page, end } = await set(() => "ok"), it = await models(page), which = it.getByRole("combobox", { name: "Provider", exact: true }), focused = () => page.evaluate(() => document.activeElement!.getAttribute("role") === "option" && document.activeElement!.textContent!.split(" \u00b7 ")[0]); await choose(it, "Connect a provider", "OpenAI \u00b7 pay as you go");
+	await which.focus(); await page.keyboard.press("ArrowDown"); await it.getByRole("option", { name: "OpenAI", selected: true }).waitFor(); await until(async () => await focused() === "OpenAI"); await page.keyboard.press("Escape"); await it.getByRole("option").first().waitFor({ state: "detached" }); assert.ok(await it.isVisible()); assert.ok(await which.evaluate((e) => e === document.activeElement));
+	await page.keyboard.press("ArrowDown"); await until(async () => await focused() === "OpenAI"); await page.keyboard.press("d"); assert.equal(await focused(), "DeepSeek"); await page.keyboard.press("Home"); assert.equal(await focused(), "Anthropic"); await page.keyboard.press("End"); await page.keyboard.press("Enter"); await which.getByText("Another address").waitFor(); await it.getByLabel("Address").waitFor(); await page.keyboard.press("Escape"); await it.waitFor({ state: "detached" }); await end();
 });
 
 test("many steps that went well are one line; one that did not is never hidden in it", async () => {

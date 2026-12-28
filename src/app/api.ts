@@ -90,15 +90,10 @@ export interface PageWork extends Pick<Work, "id" | "title" | "ground" | "folder
 }
 export type PageRunning = PageWork & Pick<Running, "doing" | "asks">;
 
-/** Where models come from. `key`: whether it wants one; `none`: it is a program on this computer, and the person has signed in there. `address`: where it is, when the person may say. */
-export interface PageSource {
-	readonly id: string;
-	readonly label: string;
-	readonly key: "needed" | "optional" | "none";
-	readonly address?: string;
-	/** Its models, where they are known without asking. */
-	readonly models?: readonly PageOffer[];
-}
+/** A service that models can come from. `many`: those of many makers, behind one key. `pays`: for what is used, by a plan, or with credits, which a plan may bring; not said where only the person knows. `key`: whether it wants one. `address`: where it is, when the person may say. */
+export interface PageSource { readonly id: string; readonly label: string; readonly many?: true; readonly pays?: "use" | "plan" | "credits"; readonly key: "needed" | "optional"; readonly address?: string }
+/** One that is connected, with the models it had when it was last asked. "claude" as its source is a program on this computer, and the person has signed in there. `problem`: why it did not say what it has. */
+export interface PageProvider { readonly source: string; readonly address?: string; readonly name: string; readonly models: readonly PageOffer[]; readonly problem?: { readonly code: string; readonly message: string } }
 /** A model that can be chosen. `name`: with its version, where the place says it. `efforts`: how hard it can be told to think, from the least to the most. */
 export interface PageOffer { readonly id: string; readonly name?: string; readonly efforts?: readonly string[] }
 /** What stays from line to line: the person's sentences the Bot keeps, the folders and sites that are open to it, and what it does at a set time. */
@@ -159,7 +154,7 @@ export type PageTurnNow = Omit<PageTurn, "steps"> & { readonly steps: readonly (
 
 export type LiveEvent =
 	/** `bots`: the chief first. */
-	| { readonly type: "state"; /** The oldest first. */ readonly teams: readonly PageTeam[]; readonly bots: readonly PageBot[]; /** Those that are open, and the last that have ended. Oldest first. */ readonly goals: readonly PageGoal[]; readonly model: PageModel | null; readonly money: PageMoney; readonly room: PageRoom; /** The whole web is open to all Bots. */ readonly web: boolean; readonly services: readonly PageService[]; readonly skills: PageSkills; readonly sources: readonly PageSource[]; readonly phones: PagePhones; /** Whether a key stays when Oohki ends. */ readonly keysLast: boolean; /** Whether the Bot's folder can be shown on this computer. */ readonly canReveal: boolean }
+	| { readonly type: "state"; /** The oldest first. */ readonly teams: readonly PageTeam[]; readonly bots: readonly PageBot[]; /** Those that are open, and the last that have ended. Oldest first. */ readonly goals: readonly PageGoal[]; readonly model: PageModel | null; readonly money: PageMoney; readonly room: PageRoom; /** The whole web is open to all Bots. */ readonly web: boolean; readonly services: readonly PageService[]; readonly skills: PageSkills; /** What can be connected, and what is. */ readonly sources: readonly PageSource[]; readonly providers: readonly PageProvider[]; readonly phones: PagePhones; /** Whether a key stays when Oohki ends. */ readonly keysLast: boolean; /** Whether the Bot's folder can be shown on this computer. */ readonly canReveal: boolean }
 	| { readonly type: "turn"; readonly bot: string; readonly turn: PageTurnNow }
 	| { readonly type: "gone"; readonly id: number }
 	/** New in the team chat, or another now; */
@@ -175,8 +170,8 @@ export type LiveEvent =
 	/** Another team, or another name. */
 	| { readonly type: "team"; readonly team: Omit<PageTeam, "chat"> }
 	| { readonly type: "model"; readonly model: PageModel }
-	/** Claude Code is another version now, with other models. */
-	| { readonly type: "sources"; readonly sources: readonly PageSource[] }
+	/** One more is connected or one less, or one of them has other models now. */
+	| { readonly type: "providers"; readonly providers: readonly PageProvider[] }
 	/** Something was spent, or the limit is another. */
 	| { readonly type: "money"; readonly money: PageMoney }
 	/** They take more or less of the computer, or may. */
@@ -237,9 +232,13 @@ export interface Requests {
 	"time": To & { readonly id: number; readonly what: "run" | "on" | "pause" | "remove" };
 	/** Show the Bot's own folder. */
 	"files": To;
-	/** Which models a key opens. Nothing is kept yet. An absent key means the one already kept for this place. */
-	"models": { readonly source: string; readonly address?: string; readonly key?: string };
-	/** `bot`: for this one only. Nobody named: for all that have none of their own. */
+	/** Connect a service that models come from, or give it another key. It is asked what it has, and nothing is kept when it refuses. */
+	"provide": { readonly source: string; readonly address?: string; readonly key?: string };
+	/** Take it away, with its key. The Bots that run on it go on with what the others use; what those use cannot be taken away. */
+	"withdraw": { readonly source: string; readonly address?: string };
+	/** Ask all that are connected again what they have. */
+	"models": Readonly<Record<never, never>>;
+	/** Choose a model, `bot`: for this one only. Nobody named: for all that have none of their own. A service that is not connected yet is, with this. */
 	"connect": To & OnCard & PageModel & { readonly key?: string };
 	/** This Bot uses what the others use again. */
 	"share": { readonly bot: string } & OnCard;
@@ -323,7 +322,9 @@ export interface Answers {
 	"close": { readonly ok: boolean };
 	"time": { readonly ok: boolean };
 	"files": { readonly ok: boolean };
-	"models": { readonly models: readonly PageOffer[] };
+	"provide": { readonly ok: boolean };
+	"withdraw": { readonly ok: boolean };
+	"models": { readonly ok: boolean };
 	"connect": { readonly ok: boolean };
 	"share": { readonly ok: boolean };
 	"limit": { readonly ok: boolean };
