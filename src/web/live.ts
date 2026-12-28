@@ -100,6 +100,12 @@ export class RefusedError extends Error {
 	constructor({ code, message }: Refusal["error"]) { super(message); this.code = code; }
 }
 
+/** A picture or a video, by the name it is kept under: where this page has it now. */
+export async function fetched(name: string): Promise<string> {
+	const res = await fetch(`/api/picture/${name}`, { headers: headers() });
+	if (!res.ok) throw new Error(res.statusText);
+	return URL.createObjectURL(await res.blob());
+}
 export async function ask<K extends keyof Requests>(what: K, body: Requests[K]): Promise<Answers[K]> {
 	if (known.link !== "open") throw new Error("not connected");
 	const res = await fetch(`/api/${what}`, { method: "POST", headers: { ...headers(), "content-type": "application/json" }, body: JSON.stringify(body) });

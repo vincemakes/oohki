@@ -1,23 +1,31 @@
 // Pictures on their way from the page to the model, and back to every page.
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { MOST_BYTES, MOST_PICTURES } from "../../src/app/api.ts";
 import { BLUE, RED } from "../bot/scripted.ts";
-import { app, chatOf, connected, ended, lastSaid } from "./page.ts";
+import { app, type App, chatOf, connected, ended, lastSaid } from "./page.ts";
 
 const [red, blue] = [RED, BLUE].map((b) => b.toString("base64")) as [string, string], url = (data: string): string => `data:image/png;base64,${data}`;
 type Block = { readonly type: string; readonly text?: string; readonly image_url?: { readonly url: string } };
+const got = async (a: App, name: string, token = a.oohki.token): Promise<string> => { const res = await fetch(`${a.served.url}api/picture/${name}`, { headers: { authorization: `Bearer ${token}` } }); return res.ok ? `data:${res.headers.get("content-type")};base64,${Buffer.from(await res.arrayBuffer()).toString("base64")}` : String(res.status); };
 const blocks = (m: { content: unknown }): Block[] => typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content as Block[];
 
 test("what is sent with a line is seen by the model and on every page, also when there are no words", async () => {
 	const seen: Block[][] = [], a = await connected((m) => { seen.push(blocks(m.at(-1)!)); return "A red point."; }), p = await a.page(), { id } = await a.ask("say", { text: "", pictures: [red, blue] }), turn = await ended(p, id);
-	assert.equal(turn.reply, "A red point."); assert.deepEqual(seen[0]!.flatMap((b) => b.image_url?.url ?? []), [url(red), url(blue)]); assert.equal(turn.pictures!.length, 2); assert.deepEqual(await Promise.all(turn.pictures!.map(async (name) => (await a.ask("picture", { name })).url)), [url(red), url(blue)]);
-	assert.equal((await a.ask("picture", { name: "oohki/../../token" } as never) as { status?: number }).status, 404); await a.close();
+	assert.equal(turn.reply, "A red point."); assert.deepEqual(seen[0]!.flatMap((b) => b.image_url?.url ?? []), [url(red), url(blue)]); assert.equal(turn.pictures!.length, 2); assert.deepEqual(await Promise.all(turn.pictures!.map((name) => got(a, name))), [url(red), url(blue)]);
+	for (const name of ["oohki/..%2F..%2Ftoken", "oohki/none.png", ""]) assert.equal(await got(a, name), "404", name); assert.equal(await got(a, turn.pictures![0]!, "another"), "401"); await a.close();
 });
 
 test("in the team chat too", async () => {
 	const a = await connected(() => "Seen."), p = await a.page(); await a.ask("hire", { name: "Builder", does: "Builds.", colour: "blue" }); const { ids } = await a.ask("post", { text: "@Builder like this", pictures: [red] }); await ended(p, ids[0]!);
-	const post = chatOf(p).posts[0]!; assert.equal(post.kind === "said" && (await a.ask("picture", { name: post.pictures![0]! })).url, url(red)); await a.close();
+	const post = chatOf(p).posts[0]!; assert.equal(post.kind === "said" && await got(a, post.pictures![0]!), url(red)); await a.close();
+});
+
+test("what a Bot shows is on every page, in its own conversation and in the team chat", async () => {
+	const a = await connected(() => "Done.\n\n![Home](home.png)"), p = await a.page(); fs.writeFileSync(path.join(a.oohki.bots.filesOf("oohki"), "home.png"), RED); const { id } = await a.ask("say", { text: "Show me." }), { shows } = await ended(p, id); assert.equal(shows![0]!.said, "home.png"); assert.equal(await got(a, shows![0]!.name), url(red));
+	await a.ask("hire", { name: "Builder", does: "Builds.", colour: "blue" }); await a.ask("post", { text: "Here too." }); await a.oohki.bots.quiet(); const answers = (await a.page()).state().teams[0]!.chat.posts.flatMap((x) => x.kind === "answer" ? [x.shows] : []); assert.deepEqual(answers, [shows]); await a.close();
 });
 
 test("a model that takes no pictures is told that there was one, and the conversation goes on", async () => {

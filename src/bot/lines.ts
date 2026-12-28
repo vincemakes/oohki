@@ -2,6 +2,7 @@
 // are done in order, and a line is crossed off only when kiso's log shows that its run ended. This file is the paper;
 // who does the lines is in bots.ts.
 import { DatabaseSync } from "node:sqlite";
+import type { Shown } from "./turns.ts";
 
 /** `queued`: not begun. `working`: begun, its run is in the log of `session` after event `after`. `failed`: the run could
  *  not go on, `problem` says why; it is still the Bot's to do. `done`: ended, at event `upto`. `dropped`: taken back.
@@ -42,6 +43,8 @@ export interface Line {
 	readonly handed: Handed | null;
 	/** The names of the pictures the person sent with it. */
 	readonly pictures: readonly string[];
+	/** The pictures and videos the Bot showed in its answer. */
+	readonly shows: readonly Shown[];
 }
 /** What goes from one team to another. Kept with the line that tells of it, for who gave it away may be gone later. */
 export interface Handed {
@@ -192,7 +195,7 @@ const lineOf = (r: Row): Line => ({
 	id: r["id"] as number, bot: r["bot"] as string, text: r["text"] as string, state: r["state"] as LineState, at: r["at"] as number,
 	session: r["session"] as string | null, after: r["after"] as number | null, upto: r["upto"] as number | null,
 	endedAt: r["ended_at"] as number | null, problem: r["problem"] === null ? null : JSON.parse(r["problem"] as string) as Problem, news: r["news"] as string | null,
-	from: { task: r["task"] as number | null, goal: r["goal"] as number | null, root: r["root"] as number | null }, post: r["post"] as number | null, heard: r["heard"] as number | null, readIn: r["read_in"] as number | null, handed: r["handed"] === null ? null : JSON.parse(r["handed"] as string) as Handed, pictures: r["pictures"] === null ? [] : JSON.parse(r["pictures"] as string) as string[],
+	from: { task: r["task"] as number | null, goal: r["goal"] as number | null, root: r["root"] as number | null }, post: r["post"] as number | null, heard: r["heard"] as number | null, readIn: r["read_in"] as number | null, handed: r["handed"] === null ? null : JSON.parse(r["handed"] as string) as Handed, pictures: r["pictures"] === null ? [] : JSON.parse(r["pictures"] as string) as string[], shows: r["shows"] === null ? [] : JSON.parse(r["shows"] as string) as Shown[],
 });
 const taskOf = (r: Row): Task => ({
 	id: r["id"] as number, step: r["step"] as string, goal: r["goal"] as number | null, root: r["root"] as number, by: r["by"] as string, line: r["line"] as number, bot: r["bot"] as string, title: r["title"] as string, task: r["task"] as string,
@@ -254,8 +257,8 @@ export class Lines {
 					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, bot TEXT NOT NULL, title TEXT NOT NULL, task TEXT NOT NULL, time TEXT NOT NULL, days TEXT NOT NULL, date TEXT,
 					state TEXT NOT NULL DEFAULT 'on', upto INTEGER NOT NULL, chat INTEGER NOT NULL DEFAULT 0) STRICT;
 				COMMIT;`);
-			// From before anything but the person could say a line, before Bots worked together, before the team chat, before a goal could have a time, before a Bot read one while it was at another, before a task could take the place of another, before a goal had repositories, and folders to read in, before there were several teams, before one could hand over to another, and before a line could have pictures.
-			for (const [table, columns] of [["line", [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"], ["read_in", "INTEGER"], ["handed", "TEXT"], ["pictures", "TEXT"]]], ["schedule", [["chat", "INTEGER NOT NULL DEFAULT 0"]]], ["goal", [["until", "INTEGER"], ["sites", "TEXT NOT NULL DEFAULT '[]'"], ["repos", "TEXT NOT NULL DEFAULT '[]'"], ["folders", "TEXT NOT NULL DEFAULT '[]'"]]], ["task", [["instead", "INTEGER"]]], ["post", [["team", "TEXT"]]]] as const) {
+			// From before anything but the person could say a line, before Bots worked together, before the team chat, before a goal could have a time, before a Bot read one while it was at another, before a task could take the place of another, before a goal had repositories, and folders to read in, before there were several teams, before one could hand over to another, before a line could have pictures, and before an answer could.
+			for (const [table, columns] of [["line", [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"], ["read_in", "INTEGER"], ["handed", "TEXT"], ["pictures", "TEXT"], ["shows", "TEXT"]]], ["schedule", [["chat", "INTEGER NOT NULL DEFAULT 0"]]], ["goal", [["until", "INTEGER"], ["sites", "TEXT NOT NULL DEFAULT '[]'"], ["repos", "TEXT NOT NULL DEFAULT '[]'"], ["folders", "TEXT NOT NULL DEFAULT '[]'"]]], ["task", [["instead", "INTEGER"]]], ["post", [["team", "TEXT"]]]] as const) {
 				const has = new Set((this.#db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).map((c) => c["name"]));
 				for (const [name, type] of columns) if (!has.has(name)) this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
 			}
@@ -303,13 +306,19 @@ export class Lines {
 
 	/** `knew`: what is kept now, which its stretch has seen come about. `quiet`: there was nothing to tell, so nothing is said in the
 	 *  team chat. */
-	done(id: number, upto: number, at: number, knew: string, quiet = false): void {
+	done(id: number, upto: number, at: number, knew: string, quiet = false, shows: readonly Shown[] = []): void {
 		this.#whole(() => {
 			this.#db.prepare("UPDATE stretch SET knew = ? WHERE id = (SELECT session FROM line WHERE id = ?)").run(knew, id);
-			this.#db.prepare("UPDATE line SET state = 'done', upto = ?, ended_at = ?, problem = NULL WHERE id = ?").run(upto, at, id);
+			this.#db.prepare("UPDATE line SET state = 'done', upto = ?, ended_at = ?, problem = NULL, shows = ? WHERE id = ?").run(upto, at, shows.length ? JSON.stringify(shows) : null, id);
 			this.#withIt(id, "done", at);
 			if (!quiet) this.#answered(id, at);
 		});
+	}
+
+	/** Under which name that is kept which one of these Bots showed so last. */
+	shown(bots: readonly string[], said: string): string | undefined {
+		for (const r of this.#db.prepare("SELECT shows FROM line WHERE shows IS NOT NULL AND bot IN (SELECT value FROM json_each(?)) ORDER BY id DESC LIMIT 100").iterate(JSON.stringify(bots))) { const it = (JSON.parse((r as Row)["shows"] as string) as Shown[]).find((x) => x.said === said); if (it) return it.name; }
+		return undefined;
 	}
 
 	/** See `stopped`. */

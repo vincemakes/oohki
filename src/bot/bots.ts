@@ -19,7 +19,7 @@ import type { Passage } from "./recall.ts";
 import { isNothing, Schedules } from "./schedule.ts";
 import { Team, type TeamOptions } from "./team.ts";
 import { standardTools, type BotTool } from "./tools.ts";
-import { bring, brought, CUT_OFF, inStretch, NO_WORDS, NOT_THERE, orCut, outcomeOf, readTurn, textIn, type Turn } from "./turns.ts";
+import { apart, bring, brought, CUT_OFF, inStretch, NO_WORDS, NOT_THERE, orCut, outcomeOf, readTurn, textIn, type Shown, type Turn } from "./turns.ts";
 import { siteOf, webTools, type FetchOptions } from "./web.ts";
 
 export interface Bot {
@@ -339,7 +339,7 @@ export class Bots {
 	/** The pictures of a line, by their names, */
 	picturesOf(lineId: number): readonly string[] { return this.#lines.get(lineId)?.pictures ?? []; }
 	/** and one of them as an address that has all of it. */
-	picture(name: string): string | undefined { return this.#pictures.shown(name); }
+	picture(name: string): { readonly file: string; readonly type: string } | undefined { return this.#pictures.shown(name); }
 	/** What another chief handed over with a line, */
 	handed(lineId: number): Handed | undefined { return this.#lines.get(lineId)?.handed ?? undefined; }
 	/** and where it went from a step. */
@@ -732,8 +732,21 @@ export class Bots {
 		if (!outcome) throw new Error("the run ended without saying how");
 		if (outcome.kind === "aborted" && this.#lines.get(line.id)?.problem?.code === SWITCHED.code && !this.#stops.has(line.id)) return SWITCHED;
 		if (outcome.kind === "error") return this.#programs.get(session)?.trouble() ?? this.#troubles.get(session)?.() ?? { code: nameOf(outcome.error), message: outcome.error.message };
-		this.#lines.done(line.id, mine().at(-1)!.seq, this.#now(), this.#known(line.bot), !!this.times.run(line.news ?? undefined) && isNothing(this.#turn(line).reply));
+		const turn = this.#turn(line);
+		this.#lines.done(line.id, mine().at(-1)!.seq, this.#now(), this.#known(line.bot), !!this.times.run(line.news ?? undefined) && isNothing(turn.reply), this.#shows(line, turn));
 		return null;
+	}
+
+	/** What it shows them is kept as it is now: the next one it makes often has the same name. It is looked for where the Bot works, in
+	 *  the folder of this goal first, and it can show nothing that it could not read without asking. Or another of its team has shown it:
+	 *  who tells the person what came of a task writes the name as it stands in the report. */
+	#shows({ bot, from: { goal } }: Line, { reply, steps }: Turn): Shown[] {
+		const reach = this.#reachOf(bot), [own, ...shared] = reach.mine(), places = [...(goal === null ? [] : [this.teamOf(bot)!.folder(goal)]), own!, ...shared.reverse()], all = new Set<string>();
+		apart([...steps.map((s) => s.before ?? ""), reply].join("\n\n"), (said) => { if (!/^(https?|data):/i.test(said)) all.add(said); return false; });
+		return [...all].slice(0, MOST_SHOWN).flatMap((said) => {
+			const at = decoded(said).replace(/^file:\/\//i, ""), full = (/^[~/]/.test(at) ? [at] : places.map((dir) => path.join(dir, at))).map((p) => reach.full(p)).find((p) => reach.root(p) && fs.existsSync(p)), chief = this.chiefOf(bot), name = full ? this.#pictures.copy(chief || bot, full) : chief ? this.#lines.shown(this.#of(chief).map((b) => b.id), said) : undefined;
+			return name ? [{ said, name }] : [];
+		});
 	}
 
 	/** The line goes to the stretch under way, or begins a new one. Only ever between two lines. */
@@ -892,6 +905,10 @@ export class Bots {
 }
 
 type Input = Readonly<Record<string, unknown>>;
+
+/** So many are shown with one line at most. */
+const MOST_SHOWN = 20;
+const decoded = (name: string): string => { try { return decodeURIComponent(name); } catch { return name; } };
 
 /** What is kept of what was typed. A line may be nothing but pictures. */
 function wordsOf(text: string, pictures: readonly Uint8Array[]): string {

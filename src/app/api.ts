@@ -1,5 +1,5 @@
 // What travels between the page and the server. Types, and one list both sides go by.
-import type { Check, Goal, Meanwhile, Problem, Step, Turn } from "../bot/index.ts";
+import type { Check, Goal, Meanwhile, Problem, Shown, Step, Turn } from "../bot/index.ts";
 import type { Look, Running, Work } from "../harness/works.ts";
 
 export interface PageStep extends Step {
@@ -66,7 +66,7 @@ export interface PageGoal extends Pick<Goal, "id" | "title" | "what" | "doneWhen
 /** One thing in the team chat. `to`: whom the person asked, and the line that each of them got. */
 export type PagePost = { readonly id: number; readonly at: number } & (
 	| { readonly kind: "said"; readonly text: string; readonly pictures?: readonly string[]; readonly to: readonly (PageHand & { readonly line: number })[]; readonly goal?: string }
-	| { readonly kind: "answer"; readonly by: PageHand; readonly line: number; readonly text: string; readonly names?: readonly PageNamed[]; readonly state: PageTurn["state"]; readonly timed?: PageTimed }
+	| { readonly kind: "answer"; readonly by: PageHand; readonly line: number; readonly text: string; readonly names?: readonly PageNamed[]; readonly shows?: readonly Shown[]; readonly state: PageTurn["state"]; readonly timed?: PageTimed }
 	| { readonly kind: "given" | "report"; readonly by: PageHand; readonly task: PageTask }
 	| { readonly kind: "begun"; readonly by: PageHand; readonly title: string }
 	| { readonly kind: "ended"; readonly end: PageEnd });
@@ -185,7 +185,6 @@ export interface Requests {
 	/** Say it in the team chat, to whom it names. `goal`: it is asked for that one. */
 	"post": Sent & { readonly team?: string; readonly goal?: number };
 	/** One of those that were sent, by its name. */
-	"picture": { readonly name: string };
 	/** Of the team chat, what was there before. */
 	"posts": { readonly team?: string; readonly before: number };
 	"answer": To & { readonly card: string; readonly yes: boolean };
@@ -268,7 +267,6 @@ export interface Answers {
 	"say": { readonly id: number };
 	"post": { readonly ids: readonly number[] };
 	/** An address that has all of it. */
-	"picture": { readonly url: string };
 	"posts": PageChat;
 	"answer": { readonly ok: boolean };
 	"stop": { readonly ok: boolean };

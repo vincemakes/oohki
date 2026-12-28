@@ -222,7 +222,7 @@ const en = {
 	} as Readonly<Record<"waiting" | "next" | "refused" | "unanswered" | "failed" | "stopped" | "unknown", (what: string, doing: string) => string>>,
 	gone: "Oohki is not running. This page comes back by itself when it is.",
 	picture: {
-		add: "Add a picture", drop: "Let go to add it", leave: "Leave it out", see: "See it larger", one: "A picture", close: "Close",
+		add: "Add a picture", drop: "Let go to add it", leave: "Leave it out", see: "See it larger", one: "A picture", play: "Play it", film: "A video", close: "Close",
 		cannot: "Only pictures can be added, and this one cannot be opened.", most: (n: number) => `${n} pictures at most in one line.`,
 	},
 	notSent: "Not sent. Your line is still here.", tooLong: "Not sent: this is too long for one line. It is still here.",
