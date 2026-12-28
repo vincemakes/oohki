@@ -3,6 +3,7 @@ import Markdown, { RuleType } from "markdown-to-jsx/react";
 import type { PageBot, PageGoal, PageNamed, PageStep, PageTurn, Problem } from "../app/api.ts";
 import type { Shown } from "../bot/index.ts";
 import { apart } from "../bot/turns.ts";
+import { Copy } from "./copy.tsx";
 import { Aim, Back, Given, GoalEnd, Goals, HandedOver, HandsOver } from "./goal.tsx";
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
@@ -98,7 +99,7 @@ export const Said = memo(({ names, shows, children }: { readonly names?: readonl
 				a: ({ href, children: c }: { href?: string; children?: ReactNode }) => /^(https?|mailto):/i.test(href ?? "") ? <a href={href} title={href} target="_blank" rel="noopener noreferrer">{c}</a> : <span>{c}</span>,
 				img: ({ src, alt }: { src?: string; alt?: string }) => /^https?:/i.test(src ?? "") ? <a href={src} title={src} target="_blank" rel="noopener noreferrer">{alt || src}</a> : <span>{alt || src}</span>,
 			},
-		}}>{words}</Markdown></div>}
+		}}>{words}</Markdown><Copy says={words} /></div>}
 		{shown.length > 0 && <div className="shown">{shown.map(({ said, what }, i) => { const of = known.get(said), called = what || said; return <Shot key={`${i} ${said}`} name={kept.get(said)!} what={what} instead={<div className="t">{of ? <Named of={of}>{called}</Named> : called}</div>} />; })}</div>}
 	</>;
 });

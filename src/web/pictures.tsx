@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MOST_BYTES } from "../app/api.ts";
 import { NO_WORDS } from "../bot/turns.ts";
+import { Copy } from "./copy.tsx";
 import { Icon } from "./icons.tsx";
 import { fetched } from "./live.ts";
 import { plain } from "./plain.ts";
@@ -65,6 +66,6 @@ export function Mine({ id, found = false, pictures, question, children }: { read
 	const words = !pictures || children !== NO_WORDS, mark = found ? " found" : "";
 	return <>
 		{pictures && <div id={words ? undefined : id} className={words ? "shots" : `shots${mark}`}>{pictures.map((name, i) => <Shot key={`${i} ${name}`} name={name} />)}</div>}
-		{words && <div id={id} className={`me${mark}`}>{question && <small>{plain(question)}</small>}{children}</div>}
+		{words && <div id={id} className={`me${mark}`}>{question && <small>{plain(question)}</small>}{children}<Copy says={children} /></div>}
 	</>;
 }

@@ -94,6 +94,9 @@ oohki-avatar { --body:var(--pc); --eyes:var(--pe); flex:none; }
 .me { align-self:flex-end; max-width:76%; background:var(--ink); color:var(--bg); padding:10px 14px; border-radius:18px 18px 4px 18px; font-size:14.5px; white-space:pre-wrap; overflow-wrap:anywhere; }
 /* All of one height: before they are here their place is, and nothing below them moves. */
 .shots { align-self:flex-end; max-width:76%; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; } .shots + .me { margin-top:-10px; }
+/* Beside what was said, and in view for as long as that is. In a card there is none. */
+.t, .me { position:relative; } .copy { display:none; } .stack > .t > .copy, .me > .copy { display:block; position:absolute; inset:0 auto 0 100%; width:41px; padding:7px; padding-left:6px; opacity:0; transition:opacity .12s; } .me > .copy { inset:0 100% 0 auto; padding:7px 6px 7px 7px; }
+.copy button { position:sticky; top:7px; width:28px; height:28px; padding:0; border:0; border-radius:8px; background:none; color:var(--mute); display:grid; place-items:center; transition:background .12s, color .12s; } .copy button:hover { background:var(--hover); color:var(--ink); } .copy .icon { width:16px; height:16px; } :is(.t, .me):hover > .copy, .copy:has(:focus-visible), .copy.done { opacity:1 !important; }
 .shot { position:relative; height:148px; min-width:64px; max-width:min(300px, 100%); padding:0; border:0; border-radius:14px; background:var(--soft); overflow:hidden; transition:box-shadow .15s; } .shot:empty { width:148px; } .shot:hover:enabled { box-shadow:var(--lift); }
 .shot img { display:block; height:100%; min-width:100%; max-width:100%; object-fit:cover; } .shots:has(.shot + .shot) .shot { height:104px; } .shots:has(.shot + .shot) .shot:empty { width:104px; }
 /* A white page on white has an edge too. */
@@ -107,7 +110,7 @@ oohki-avatar { --body:var(--pc); --eyes:var(--pe); flex:none; }
 .stack > :nth-child(1 of .by, .t, .card) { anchor-name:--says; } .oo:has(> .stack > .by), .oo:not(:has(> .stack > :is(.t, .card))) { --down:-3px; }
 .stack { min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:9px; }
 .t { background:var(--soft); padding:10px 14px; border-radius:18px; font-size:14.5px; line-height:1.58; overflow-wrap:anywhere; max-width:100%; } .stack > :nth-child(1 of .t) { border-top-left-radius:4px; }
-.t > :first-child, .t > div > :first-child { margin-top:0; } .t > :last-child, .t > div > :last-child { margin-bottom:0; }
+.t > :first-child, .t > div > :first-child { margin-top:0; } .t > :nth-last-child(1 of :not(.copy)), .t > div > :last-child { margin-bottom:0; }
 .t a { color:inherit; text-underline-offset:2px; text-decoration-color:var(--mute); }
 .t p, .t ul, .t ol, .t pre, .t table, .t blockquote { margin:0 0 .75em; }
 .t h1, .t h2, .t h3, .t h4 { font-size:15.5px; margin:1.2em 0 .4em; }
@@ -252,5 +255,5 @@ a.btn { display:inline-flex; align-items:center; text-decoration:none; } .servic
 
 /* what lies over the conversation when there is no room beside it */
 .side.over, .panel.over { position:fixed; inset:0 auto 0 0; z-index:3; max-width:88vw; } .panel.over { inset:0 0 0 auto; } :is(.side, .panel).over { box-shadow:var(--float); } .scrim { position:fixed; inset:0; z-index:2; }
-@media (max-width:640px) { .ledge { --row:132px; } .ledge button { width:25%; } .ledge oohki-avatar, .free i { zoom:.7; } .ledge .ask { padding:0 5px; font-size:10px; } .pill > small { display:none; } .col, .composer { padding-left:14px; padding-right:14px; } .me { max-width:88%; } .oo { max-width:100%; } .card.ended, .told .given { width:calc(100% - 41px); } .card.goal header, .card.aim header { flex-wrap:wrap; } .card.goal header b, .card.aim header b { flex:1 0 100%; } .peeker { right:38px; } .box:has(.runs) textarea { flex-basis:100%; } .box:has(.runs) .does { flex:1; } .box .runs { margin:0 auto 0 -8px; } }
+@media (max-width:640px) { .ledge { --row:132px; } .ledge button { width:25%; } .ledge oohki-avatar, .free i { zoom:.7; } .ledge .ask { padding:0 5px; font-size:10px; } .pill > small { display:none; } .col, .composer { padding-left:14px; padding-right:14px; } .me { max-width:88%; } .oo { max-width:100%; } .stack > .t > .copy { inset:0 0 0 auto; } .stack > .t > .copy button { background:var(--soft); } .card.ended, .told .given { width:calc(100% - 41px); } .card.goal header, .card.aim header { flex-wrap:wrap; } .card.goal header b, .card.aim header b { flex:1 0 100%; } .peeker { right:38px; } .box:has(.runs) textarea { flex-basis:100%; } .box:has(.runs) .does { flex:1; } .box .runs { margin:0 auto 0 -8px; } }
 @media (prefers-reduced-motion:reduce) { * { animation:none !important; } }

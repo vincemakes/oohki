@@ -115,8 +115,10 @@ app.on("web-contents-created", (_, contents) => {
 		if (/^(https?|mailto):/i.test(url)) { if (unseen) console.log(`outside: ${url}`); else void shell.openExternal(url); }
 		return { action: "deny" };
 	});
-	contents.on("context-menu", (_e, at) => {
-		const items: MenuItemConstructorOptions[] = at.isEditable ? [{ role: "cut" }, { role: "copy" }, { role: "paste" }] : at.selectionText.trim() ? [{ role: "copy" }] : [];
+	contents.on("context-menu", async (_e, at) => {
+		const items: MenuItemConstructorOptions[] = at.isEditable ? [{ role: "cut" }, { role: "copy" }, { role: "paste" }] : at.selectionText.trim() ? [{ role: "copy" }] : [], by = contents.getZoomFactor();
+		// Over something said, its own button does it. That is held from now on: what is said may move while the menu is open.
+		if (!at.isEditable && await contents.executeJavaScript(`!!(globalThis.over = document.elementFromPoint(${at.x / by}, ${at.y / by})?.closest(".stack > .t, .me")?.querySelector(".copy button"))`)) items.push({ label: t.desktop.copyAll, click: () => { void contents.executeJavaScript("globalThis.over.click()", true); } });
 		if (items.length) Menu.buildFromTemplate(items).popup();
 	});
 });
@@ -134,8 +136,10 @@ function start(): void {
 	// Run from its sources, it has Electron's own icon in the Dock.
 	if (!app.isPackaged) app.dock?.setIcon(path.join(import.meta.dirname, "../../assets/icon.png"));
 	Menu.setApplicationMenu(menu());
-	session.defaultSession.setPermissionRequestHandler((_c, _what, answer) => answer(false));
-	session.defaultSession.setPermissionCheckHandler(() => false);
+	// It may put on the clipboard what the person wants copied. It never reads what is there.
+	const may = (what: string): boolean => what === "clipboard-sanitized-write";
+	session.defaultSession.setPermissionRequestHandler((_c, what, answer) => answer(may(what)));
+	session.defaultSession.setPermissionCheckHandler((_c, what) => may(what));
 	quiet = unseen ? process.env["OOHKI_UNSEEN"] === "login" : canOpenAtLogin && app.getLoginItemSettings().wasOpenedAtLogin;
 	let wrong = "";
 	const child = beside = utilityProcess.fork(path.join(import.meta.dirname, "../app/main.ts"), [], { serviceName: "Oohki", stdio: "inherit", execArgv: ["--disable-warning=ExperimentalWarning"] });
