@@ -1,5 +1,5 @@
 // The page's side of the server: what it knows, and what it asks for.
-import type { Answers, LiveEvent, PageBot, PageChat, PageGoal, PageModel, PageMoney, PageRoom, PageService, PageSkills, PageSource, PageTeam, Refusal, Requests } from "../app/api.ts";
+import type { Answers, LiveEvent, PageBot, PageChat, PageGoal, PageModel, PageMoney, PagePhones, PageRoom, PageService, PageSkills, PageSource, PageTeam, Refusal, Requests } from "../app/api.ts";
 import { eventsOf, gathered, heard } from "./heard.ts";
 
 export interface Known {
@@ -18,6 +18,7 @@ export interface Known {
 	readonly services: readonly PageService[];
 	readonly skills: PageSkills;
 	readonly sources: readonly PageSource[];
+	readonly phones: PagePhones;
 	readonly keysLast: boolean;
 	readonly canReveal: boolean;
 }
@@ -80,7 +81,7 @@ async function findToken(): Promise<string> {
 	return kept && await isKnown(kept) ? kept : "";
 }
 
-let known: Known = { link: "opening", teams: [], bots: [], goals: [], model: null, money: { today: 0, month: 0, limits: { day: null, month: null }, guessed: [] }, room: { memory: 0, disk: 0, cores: 0, limits: { memory: null, disk: null, cores: null } }, web: false, services: [], skills: { there: [], broken: [] }, sources: [], keysLast: true, canReveal: false };
+let known: Known = { link: "opening", teams: [], bots: [], goals: [], model: null, money: { today: 0, month: 0, limits: { day: null, month: null }, guessed: [] }, room: { memory: 0, disk: 0, cores: 0, limits: { memory: null, disk: null, cores: null } }, web: false, services: [], skills: { there: [], broken: [] }, sources: [], phones: { on: false, phones: [] }, keysLast: true, canReveal: false };
 const watchers = new Set<() => void>();
 const tell = (): void => { for (const w of watchers) w(); };
 const now = (change: Partial<Known>): void => { known = { ...known, ...change }; tell(); };
@@ -144,7 +145,7 @@ export async function reach(bot: string, line: number): Promise<void> {
 
 function hear(e: LiveEvent): void {
 	const bots = heard(known.bots, e), teams = gathered(known.teams, e);
-	if (e.type !== "state") { soon(teams !== known.teams ? { bots, teams } : e.type === "model" ? { model: e.model } : e.type === "sources" ? { sources: e.sources } : e.type === "money" ? { money: e.money } : e.type === "room" ? { room: e.room } : e.type === "web" ? { web: e.web } : e.type === "services" ? { services: e.services } : e.type === "skills" ? { skills: e.skills } : e.type === "goals" ? { goals: e.goals } : { bots }); return; }
+	if (e.type !== "state") { soon(teams !== known.teams ? { bots, teams } : e.type === "model" ? { model: e.model } : e.type === "sources" ? { sources: e.sources } : e.type === "money" ? { money: e.money } : e.type === "room" ? { room: e.room } : e.type === "web" ? { web: e.web } : e.type === "services" ? { services: e.services } : e.type === "skills" ? { skills: e.skills } : e.type === "phones" ? { phones: e.phones } : e.type === "goals" ? { goals: e.goals } : { bots }); return; }
 	const { type: _, ...rest } = e;
 	now({ ...rest, link: "open", bots, teams });
 }

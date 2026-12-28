@@ -1,0 +1,103 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { PHONE_MAY } from "../../src/app/server.ts";
+import { wayIn } from "../../src/app/way.ts";
+import { newHome, until } from "../bot/scripted.ts";
+import { app, connected, lastIsResult, lastSaid } from "./page.ts";
+import { between, codeIn, paired, reachable, send } from "./phone.ts";
+
+test("nothing gets in from outside until the person switches it on, and nothing after they switch it off", async () => {
+	const a = await reachable(), tries = { code: "x".repeat(43), name: "iPhone" };
+	assert.equal(a.oohki.phones.page.on, false); assert.equal((await send(a.door.at, "pair", tries)).status, 403); assert.equal((await fetch(a.door.at)).status, 403);
+	assert.equal((await a.ask("pairPhone", {})).status, 409, "no code while it is off");
+	await a.ask("phones", { on: true }); const phone = await paired(a.door.at, codeIn(await a.link())), live = await phone.hears();
+	assert.equal((await phone.ask("say", { text: "hi" })).status, 200);
+	await a.ask("phones", { on: false }); await until(live.over); assert.equal((await phone.ask("say", { text: "hi" })).status, 403); assert.equal(a.oohki.bots.turns("oohki").length, 1);
+	await a.ask("phones", { on: true }); assert.equal((await phone.ask("find", { text: "hi" })).status, 200, "it need not be paired again");
+	await a.close();
+});
+
+test("a code works once, for two minutes, and only from outside; wrong ones are slowed down", async () => {
+	let now = Date.UTC(2026, 11, 28); const a = await reachable({ now: () => now }); await a.ask("phones", { on: true });
+	const pair = (code: string) => send(a.door.at, "pair", { code, name: "iPhone" }), first = await a.link(), second = codeIn(await a.link());
+	assert.match(first, /^oohki:\/\/127\.0\.0\.1:\d+#[\w-]{22}$/); assert.equal((await pair(codeIn(first))).status, 401, "only the latest is good");
+	assert.equal((await send(a.served.url.slice(0, -1), "pair", { code: second, name: "x" })).status, 401); assert.equal((await pair(second)).status, 200); assert.equal((await pair(second)).status, 401, "used");
+	const late = codeIn(await a.link()); now += 121_000; assert.equal((await pair(late)).status, 401);
+	const good = codeIn(await a.link()); for (let i = 0; i < 9; i++) assert.equal((await pair("w".repeat(43))).status, 401);
+	assert.equal((await pair(good)).status, 429, "not even the right one"); now += 121_000; assert.equal((await pair(codeIn(await a.link()))).status, 200);
+	await a.close();
+});
+
+test("a phone has a key of its own: only its digest is kept, it holds after a restart, and removing it ends it at once", async () => {
+	const a = await reachable(); await a.ask("phones", { on: true });
+	const one = await paired(a.door.at, codeIn(await a.link()), "Ann's\niPhone"), two = await paired(a.door.at, codeIn(await a.link())), live = await one.hears(), other = await two.hears();
+	const kept = fs.readFileSync(path.join(a.home, "oohki/phones.json"), "utf8"); assert.ok(!kept.includes(one.key) && !kept.includes(two.key)); assert.equal(fs.statSync(path.join(a.home, "oohki/phones.json")).mode & 0o777, 0o600);
+	assert.deepEqual(a.oohki.phones.page.phones.map((p) => p.name), ["Ann's iPhone", "iPhone"]); assert.ok(!JSON.stringify(a.oohki.phones.page).includes("digest"));
+	await a.ask("removePhone", { id: a.oohki.phones.page.phones[0]!.id }); await until(live.over); assert.equal((await one.ask("find", { text: "x" })).status, 401); assert.equal(other.over(), false); other.close();
+	await a.served.close(); await a.oohki.close(); const b = await app({ home: a.home, way: async () => ({ address: a.door.at }) }); a.door.to = Number(new URL(b.served.url).port);
+	await until(async () => (await two.ask("find", { text: "x" })).status === 200); assert.equal((await one.ask("find", { text: "x" })).status, 401);
+	a.door.close(); await b.close();
+});
+
+test("the page's token opens nothing from outside, a phone's key nothing on this computer, and neither gets around it", async () => {
+	const a = await reachable(); await a.ask("phones", { on: true }); const phone = await paired(a.door.at, codeIn(await a.link())), page = { authorization: `Bearer ${a.oohki.token}` }, own = new URL(a.served.url).host;
+	assert.equal((await send(a.door.at, "say", { text: "hi" }, page)).status, 401); assert.equal((await send(a.served.url.slice(0, -1), "say", { text: "hi" }, { authorization: `Bearer ${phone.key}` })).status, 401);
+	for (const at of ["/", "/app.js", "/api/prove?nonce=0123456789abcdef"]) assert.notEqual((await fetch(a.door.at + at)).status, 200, at);
+	const tries: [string, Record<string, string>][] = [["a browser", { origin: a.door.at }], ["the open internet", { "tailscale-funnel-request": "?1" }]];
+	for (const [who, marks] of tries) { a.door.marks = marks; assert.equal((await phone.ask("say", { text: "hi" })).status, 403, who); }
+	// Whoever is outside can name this computer itself; the marks still say where it came from.
+	a.door.marks = { host: own }; for (const [name, headers] of [["say", {}], ["say", page]] as const) assert.equal((await phone.ask(name, { text: "hi" }, headers)).status, 403);
+	a.door.marks = {}; assert.deepEqual(a.oohki.bots.turns("oohki"), []); assert.equal((await phone.ask("say", { text: "hi" })).status, 200);
+	await a.close();
+});
+
+test("a phone may answer, give a task, look and stop: all else is refused here, also what comes later", async () => {
+	const a = await reachable(); await a.ask("phones", { on: true }); const phone = await paired(a.door.at, codeIn(await a.link()));
+	assert.deepEqual([...PHONE_MAY].sort(), ["allow", "answer", "callOff", "drop", "find", "further", "halt", "older", "pieces", "post", "posts", "reopen", "reply", "retry", "say", "stop"]);
+	for (const no of ["connect", "models", "share", "limit", "room", "web", "addService", "signIn", "turnService", "removeService", "checkServices", "skills", "skill", "removeSkill", "showSkills", "files", "show", "showGoal", "open", "close", "dismiss", "phones", "lookPhones", "pairPhone", "removePhone"])
+		{ const r = await phone.ask(no, {}); assert.equal(r.status, 403, no); assert.equal(r.error!.code, "not_from_phone", no); }
+	const dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="; assert.equal((await phone.ask("say", { text: "see", pictures: [dot] })).status, 200);
+	const look = (key: string) => fetch(`${a.door.at}/api/picture/${a.oohki.bots.turns("oohki")[0]!.pictures![0]}`, { headers: { authorization: `Bearer ${key}` } }), seen = await look(phone.key);
+	assert.equal(seen.headers.get("content-type"), "image/png"); assert.equal(Buffer.from(await seen.arrayBuffer()).toString("base64"), dot); assert.equal((await look("nobody")).status, 401);
+	await a.close();
+});
+
+test("a phone is sent little: the latest lines without what was done for them, words for what goes on, and nothing about keys or limits", async () => {
+	const big = "x".repeat(200_000), a = await reachable({}, (o) => connected((m) => lastIsResult(m) ? `Read it. ${lastSaid(m)}` : lastSaid(m).startsWith("write") ? { tool: "write_file", input: { path: "big.txt", content: big } } : lastSaid(m) === "keep" ? { tool: "remember", input: { quote: "something never said", note: "n" } } : "ok", o));
+	await a.ask("phones", { on: true }); const phone = await paired(a.door.at, codeIn(await a.link())), done = async (n: number) => until(() => a.oohki.bots.turns("oohki").filter((t) => t.state === "done").length === n);
+	for (let i = 0; i < 15; i++) { await a.ask("say", { text: i === 14 ? "write it" : `line ${i}` }); await done(i + 1); }
+	const live = await phone.hears(), first = live.events[0]!; assert.ok(first.type === "state"); const [chief] = first.bots; assert.equal(chief!.turns.length, 12); assert.equal(chief!.more, true); assert.ok(live.size() < 20_000, `${live.size()}`);
+	for (const no of ["money", "room", "services", "skills", "sources", "keysLast", "phones", "holds"]) assert.ok(!(no in first) && !(no in chief!), no);
+	const before = await phone.ask("older", { before: chief!.turns[0]!.id }) as unknown as { turns: { said: string }[] }; assert.deepEqual(before.turns.map((t) => t.said), ["line 0", "line 1", "line 2"]); assert.ok(!JSON.stringify(await phone.ask("older", { before: 1e9 })).includes("xxxx"));
+	await a.ask("say", { text: "keep" }); const card = await until(() => live.events.flatMap((e) => e.type === "turn" ? e.turn.steps : []).find((s) => s.card)); assert.equal(card.words, "Wants to keep something"); assert.equal(card.input!["quote"], "something never said", "of what waits for a yes all is seen");
+	assert.equal((await phone.ask("answer", { card: card.card, yes: false })).ok, true); await until(() => live.events.some((e) => e.type === "turn" && e.turn.said === "keep" && e.turn.state === "done"));
+	live.close(); await a.close();
+});
+
+test("what a phone sends twice, because it heard no answer, is done once", async () => {
+	const a = await reachable(); await a.ask("phones", { on: true }); const phone = await paired(a.door.at, codeIn(await a.link())), once = { "x-once": "5b0c8a0e-1" };
+	const [one, two] = await Promise.all([phone.ask("say", { text: "hi" }, once), phone.ask("say", { text: "hi" }, once)]), three = await phone.ask("say", { text: "hi" }, once);
+	assert.equal(one["id"], two["id"]); assert.equal(one["id"], three["id"]); assert.equal(a.oohki.bots.turns("oohki").length, 1); assert.notEqual((await phone.ask("say", { text: "hi" }, { "x-once": "another" }))["id"], one["id"]);
+	await a.close();
+});
+
+test("the page is told what stands in the way, and of a phone as soon as it is there", async () => {
+	let way: Awaited<ReturnType<typeof wayIn>> = { problem: "closed", command: "tailscale serve --bg 4646" }; const door = await between(), a = await app({ way: async () => way }), page = await a.page();
+	door.to = Number(new URL(a.served.url).port); await a.ask("phones", { on: true }); assert.deepEqual(a.oohki.phones.page.way, way); assert.equal((await a.ask("pairPhone", {})).status, 409);
+	way = { address: door.at }; await a.ask("lookPhones", {}); await paired(door.at, codeIn((await a.ask("pairPhone", {})).link), "iPhone 18");
+	await until(() => page.events.some((e) => e.type === "phones" && e.phones.phones[0]?.name === "iPhone 18")); page.close(); door.close(); await a.close();
+});
+
+test("the way in is read from the program that leads here, and never set up by Oohki", async () => {
+	const dir = newHome(), says = (status: object, serve: object): string => { const f = path.join(dir, "tailscale"); fs.writeFileSync(f, `#!/bin/sh\necho "$@" >> "${dir}/asked"\ncase "$1" in status) echo '${JSON.stringify(status)}';; serve) echo '${JSON.stringify(serve)}';; esac\n`, { mode: 0o755 }); return f; };
+	const up = { BackendState: "Running", Self: { DNSName: "mac.tail1.ts.net." } }, leads = (to: string, more = {}) => ({ TCP: { 443: { HTTPS: true } }, Web: { "mac.tail1.ts.net:443": { Handlers: { "/": { Proxy: to } } } }, ...more });
+	assert.deepEqual(await wayIn(4646, [path.join(dir, "none")]), { problem: "missing" }); assert.deepEqual(await wayIn(4646, [says({ BackendState: "Stopped" }, {})]), { problem: "off" });
+	const closed = { problem: "closed", command: "tailscale serve --bg 4646" };
+	assert.deepEqual(await wayIn(4646, [says(up, {})]), closed); assert.deepEqual(await wayIn(4646, [says(up, leads("http://127.0.0.1:3000"))]), { ...closed, command: "tailscale serve --bg --https=8443 4646" }, "it leads to something else, which stays");
+	assert.deepEqual(await wayIn(4646, [says(up, leads("http://127.0.0.1:4646"))]), { address: "https://mac.tail1.ts.net" });
+	assert.deepEqual(await wayIn(4646, [says(up, { Web: { "mac.tail1.ts.net:8443": { Handlers: { "/": { Proxy: "http://localhost:4646" } } } } })]), { address: "https://mac.tail1.ts.net:8443" });
+	assert.deepEqual(await wayIn(4646, [says(up, leads("http://127.0.0.1:4646", { AllowFunnel: { "mac.tail1.ts.net:443": true } }))]), { problem: "public" });
+	assert.deepEqual([...new Set(fs.readFileSync(path.join(dir, "asked"), "utf8").trim().split("\n"))].sort(), ["serve status --json", "status --json"]);
+});
