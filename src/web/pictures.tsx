@@ -4,6 +4,7 @@ import { MOST_BYTES } from "../app/api.ts";
 import { NO_WORDS } from "../bot/turns.ts";
 import { Icon } from "./icons.tsx";
 import { ask } from "./live.ts";
+import { plain } from "./plain.ts";
 import { t } from "./texts.ts";
 
 /** One that waits in the box. `url`: all of it. */
@@ -55,10 +56,10 @@ function Large({ url, close }: { readonly url: string; readonly close: () => voi
 }
 
 /** What the person has said. The pictures stand over the words, as they did in the box. */
-export function Mine({ id, found = false, pictures, children }: { readonly id: string; readonly found?: boolean; readonly pictures?: readonly string[] | undefined; readonly children: string }): ReactNode {
+export function Mine({ id, found = false, pictures, question, children }: { readonly id: string; readonly found?: boolean; readonly pictures?: readonly string[] | undefined; /** What they answer with it. */ readonly question?: string | undefined; readonly children: string }): ReactNode {
 	const words = !pictures || children !== NO_WORDS, mark = found ? " found" : "";
 	return <>
 		{pictures && <div id={words ? undefined : id} className={words ? "shots" : `shots${mark}`}>{pictures.map((name, i) => <Shot key={`${i} ${name}`} name={name} />)}</div>}
-		{words && <div id={id} className={`me${mark}`}>{children}</div>}
+		{words && <div id={id} className={`me${mark}`}>{question && <small>{plain(question)}</small>}{children}</div>}
 	</>;
 }
