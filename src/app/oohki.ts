@@ -476,7 +476,7 @@ export class Oohki {
 	post(post: Post): PagePost | undefined {
 		const { id, at, kind, what, by } = post, said = kind === "said" ? this.bots.saidAt(id) : [], who = by === null ? undefined : this.#hand(by);
 		if (kind === "said") { const goal = said.flatMap((l) => l.goal ?? [])[0]; return said.length ? { id, at, kind, text: said[0]!.text, ...withPictures(said[0]!.pictures), to: said.map((l) => ({ ...this.#hand(l.bot), line: l.line })), ...(goal === undefined ? {} : { goal: this.#team.goal(goal)!.title }) } : undefined; }
-		if (kind === "answer") { const turn = this.bots.turn(what), text = this.bots.answerOf(what); if (!turn || text === undefined) return undefined; const timed = this.#timed(turn)?.timed; return { id, at, kind, by: who!, line: turn.readIn ?? what, text, ...this.#named(by!, text, this.#goalOf(turn.readIn === undefined ? turn.news : this.bots.turn(turn.readIn)!.news)), state: turn.readIn === undefined ? turn.state : "done", ...(timed ? { timed } : {}) }; }
+		if (kind === "answer") { const turn = this.bots.turn(what), text = this.bots.answerOf(what); if (!turn || text === undefined) return undefined; const timed = this.#timed(turn)?.timed; return { id, at, kind, by: who!, line: turn.readIn ?? what, text, ...this.#named(by!, text, this.#goalOf(turn.readIn === undefined ? turn.news : this.bots.turn(turn.readIn)!.news)), ...(turn.shows ? { shows: turn.shows } : {}), state: turn.readIn === undefined ? turn.state : "done", ...(timed ? { timed } : {}) }; }
 		if (kind === "given") return undefined;
 		if (kind === "report") return this.#done(this.#beside(post));
 		const g = this.#team.goal(what)!;

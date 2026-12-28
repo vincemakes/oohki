@@ -1,13 +1,15 @@
 import { Fragment, memo, useState, type ReactNode } from "react";
 import Markdown, { RuleType } from "markdown-to-jsx/react";
 import type { PageBot, PageGoal, PageNamed, PageStep, PageTurn, Problem } from "../app/api.ts";
+import type { Shown } from "../bot/index.ts";
+import { apart } from "../bot/turns.ts";
 import { Aim, Back, Given, GoalEnd, Goals, HandedOver, HandsOver } from "./goal.tsx";
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
 import { ask, older, reach } from "./live.ts";
 import { Named, withNames } from "./made.tsx";
 import { when } from "./mood.ts";
-import { Mine } from "./pictures.tsx";
+import { Mine, Shot } from "./pictures.tsx";
 import { plain } from "./plain.ts";
 import { Settled } from "./questions.tsx";
 import { isAnswer, isLong, isTold, staysBefore, str } from "./said.ts";
@@ -45,7 +47,7 @@ const OneTurn = memo(function OneTurn({ turn, asks, found, bot, name, canReveal,
 	/** What came of it, cut where the person has said something meanwhile. */
 	const meanwhile = turn.meanwhile ?? [], cuts = [...new Set(meanwhile.map((m) => m.steps))], from = cuts.at(-1) ?? 0, here = steps.slice(from).filter(isHere);
 	const one = (s: PageStep): ReactNode => <Told key={s.id} step={s} line={line} bot={bot} name={name} canReveal={canReveal} go={go} />;
-	const shown = (some: readonly PageStep[]): ReactNode => together(some, isSaid).map((x) => <Fragment key={x[0]!.id}>{isSaid(x[0]!) && <Said names={turn.names}>{x[0]!.before!}</Said>}<Some steps={x.filter(isTold)} one={one} /></Fragment>);
+	const shown = (some: readonly PageStep[]): ReactNode => together(some, isSaid).map((x) => <Fragment key={x[0]!.id}>{isSaid(x[0]!) && <Said names={turn.names} shows={turn.shows}>{x[0]!.before!}</Said>}<Some steps={x.filter(isTold)} one={one} /></Fragment>);
 	return (
 		<>
 			{turn.timed ? <div id={`line-${line}`} className="sys"><Due timed={turn.timed} /></div>
@@ -69,7 +71,7 @@ const OneTurn = memo(function OneTurn({ turn, asks, found, bot, name, canReveal,
 				<div className="oo"><oohki-avatar size={26} state={state === "working" ? "working" : state === "waiting" ? "ask" : "idle"} /><div className="stack">
 					{shown(here)}
 					{/* A few words may still turn out to be said on the way. Right after the person's they are for them. */}
-					{reply && (!busy || isLong(reply) || cuts.at(-1) === steps.length) && <Said names={turn.names}>{reply}</Said>}
+					{reply && (!busy || isLong(reply) || cuts.at(-1) === steps.length) && <Said names={turn.names} shows={turn.shows}>{reply}</Said>}
 					{state === "working" && <div className="sys busy" role="img" aria-label={t.working}><i className="dots"><b /><b /><b /></i>{turn.trying && t.trying}</div>}
 					{problem && <Trouble problem={problem} bot={bot} line={line} own={turn.news === undefined || !!turn.given || !!turn.timed} choose={choose} settings={settings} />}
 				</div></div>
@@ -80,22 +82,26 @@ const OneTurn = memo(function OneTurn({ turn, asks, found, bot, name, canReveal,
 	);
 });
 
-/** What a Bot writes is text with marks. Never markup that runs, no link into this page, and a picture is a link: loading it would
- *  tell its server. `names`: the files in it that are there, which can be opened. */
-export const Said = memo(({ names, children }: { readonly names?: readonly PageNamed[] | undefined; readonly children: string }) => { const known = new Map((names ?? []).map((n) => [n.said, n])); return (
-	<div className="t"><Markdown options={{
-		disableParsingRawHTML: true, forceBlock: true,
-		...(known.size ? { renderRule: (next, node, inner, state) => {
-			if (node.type === RuleType.text) return <Fragment key={state.key}>{withNames(node.text, known)}</Fragment>;
-			const of = node.type === RuleType.codeInline ? known.get(node.text) : node.type === RuleType.link ? known.get(node.target ?? "") : undefined;
-			return of ? <Named key={state.key} of={of}>{node.type === RuleType.link ? inner(node.children, state) : next()}</Named> : next();
-		} } : {}),
-		overrides: {
-			a: ({ href, children: c }: { href?: string; children?: ReactNode }) => /^(https?|mailto):/i.test(href ?? "") ? <a href={href} title={href} target="_blank" rel="noopener noreferrer">{c}</a> : <span>{c}</span>,
-			img: ({ src, alt }: { src?: string; alt?: string }) => src ? <a href={src} title={src} target="_blank" rel="noopener noreferrer">{alt || src}</a> : <span>{alt}</span>,
-		},
-	}}>{children}</Markdown></div>
-); });
+/** What a Bot writes is text with marks. Never markup that runs, and no link into this page. The pictures and videos in it that are
+ *  kept here stand under it. Any other is a link: loading it would tell its server. `names`: the files in it that are there, which can be opened. */
+export const Said = memo(({ names, shows, children }: { readonly names?: readonly PageNamed[] | undefined; readonly shows?: readonly Shown[] | undefined; readonly children: string }) => {
+	const known = new Map((names ?? []).map((n) => [n.said, n])), kept = new Map((shows ?? []).map((x) => [x.said, x.name])), { words, shown } = apart(children, (said) => kept.has(said));
+	return <>
+		{words && <div className="t"><Markdown options={{
+			disableParsingRawHTML: true, forceBlock: true,
+			...(known.size ? { renderRule: (next, node, inner, state) => {
+				if (node.type === RuleType.text) return <Fragment key={state.key}>{withNames(node.text, known)}</Fragment>;
+				const of = node.type === RuleType.codeInline ? known.get(node.text) : node.type === RuleType.link || node.type === RuleType.image ? known.get(node.target ?? "") : undefined;
+				return of ? <Named key={state.key} of={of}>{node.type === RuleType.link ? inner(node.children, state) : node.type === RuleType.image ? node.alt || of.path : next()}</Named> : next();
+			} } : {}),
+			overrides: {
+				a: ({ href, children: c }: { href?: string; children?: ReactNode }) => /^(https?|mailto):/i.test(href ?? "") ? <a href={href} title={href} target="_blank" rel="noopener noreferrer">{c}</a> : <span>{c}</span>,
+				img: ({ src, alt }: { src?: string; alt?: string }) => /^https?:/i.test(src ?? "") ? <a href={src} title={src} target="_blank" rel="noopener noreferrer">{alt || src}</a> : <span>{alt || src}</span>,
+			},
+		}}>{words}</Markdown></div>}
+		{shown.length > 0 && <div className="shown">{shown.map(({ said, what }, i) => { const of = known.get(said), called = what || said; return <Shot key={`${i} ${said}`} name={kept.get(said)!} what={what} instead={<div className="t">{of ? <Named of={of}>{called}</Named> : called}</div>} />; })}</div>}
+	</>;
+});
 
 /** A button for something the server does. It cannot be pressed twice; what comes of it is seen in the conversation. `off`: not yet. */
 export function Do({ what, acc, off: not = false, children }: { readonly what: () => Promise<unknown>; readonly acc?: boolean; readonly off?: boolean; readonly children: string }): ReactNode {

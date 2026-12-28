@@ -87,14 +87,14 @@ const One = memo(function One({ post, since, chief, read, canReveal, go }: { rea
 				{post.to.map((x, i) => { const how = read.split(" ")[i] as Read | ""; return how && <div key={x.line} className="sys mine">{g[how](plain(x.name))}{how !== "read" && <Do what={() => ask("drop", { line: x.line })}>{t.takeBack}</Do>}</div>; })}
 			</>
 		);
-		case "answer": return <>{post.timed && <div className="sys"><Due timed={post.timed} /></div>}<By hand={post.by} chief={post.by.bot === chief} line={post.line} state={post.state === "stopped" ? "sleep" : "idle"} go={go}>{post.text && <Said names={post.names}>{post.text}</Said>}{(post.state === "stopped" || post.state === "limit") && <div className="sys">{t[post.state]}</div>}</By></>;
+		case "answer": return <>{post.timed && <div className="sys"><Due timed={post.timed} /></div>}<By hand={post.by} chief={post.by.bot === chief} line={post.line} state={post.state === "stopped" ? "sleep" : "idle"} go={go}>{post.text && <Said names={post.names} shows={post.shows}>{post.text}</Said>}{(post.state === "stopped" || post.state === "limit") && <div className="sys">{t[post.state]}</div>}</By></>;
 		case "work": return <Work post={post} since={since} go={go} />;
 		case "begun": return <div id={id} className="sys">{g.began(plain(post.by.name), plain(post.title))}</div>;
 		case "ended": return post.end.checks.length ? <div id={id} className="told"><GoalEnd end={post.end} canReveal={canReveal} /></div> : <div id={id} className="sys">{g.ended(plain(post.end.title), t.goal.states[post.end.state])}</div>;
 	}
 });
 
-const Word = ({ of, chief, go }: { readonly of: PageTurn | undefined; readonly chief: PageBot; readonly go: Go }): ReactNode => of && <By hand={{ ...chief, bot: chief.id }} chief line={of.id} go={go}><Said names={of.names}>{of.reply}</Said></By>;
+const Word = ({ of, chief, go }: { readonly of: PageTurn | undefined; readonly chief: PageBot; readonly go: Go }): ReactNode => of && <By hand={{ ...chief, bot: chief.id }} chief line={of.id} go={go}><Said names={of.names} shows={of.shows}>{of.reply}</Said></By>;
 const endOf = (p: PagePost): number => p.kind === "work" ? p.last : p.at;
 
 export function TeamChat({ known, choose, settings, go }: { readonly known: OfTeam; readonly choose: (bot: PageBot) => void; readonly settings: () => void; readonly go: Go }): ReactNode {
@@ -109,7 +109,7 @@ export function TeamChat({ known, choose, settings, go }: { readonly known: OfTe
 				return (
 					<Fragment key={turn.id}>{turn.timed && <div className="sys"><Due timed={turn.timed} /></div>}<By hand={{ ...bot, bot: bot.id }} chief={bot === chief} line={turn.id} state={state === "working" ? "working" : "ask"} go={go}>
 						{state === "working" && <div className="sys busy" role="status"><i className="dots"><b /><b /><b /></i><span>{doing(turn)}</span><Do what={() => ask("stop", { bot: bot.id, line: turn.id })}>{t.stop}</Do></div>}
-						{steps.filter((s) => s.card).map((s) => <Fragment key={s.id}>{staysBefore(s) && !isAnswer(turn, s) && <Said names={turn.names}>{s.before!}</Said>}<Told step={s} line={turn.id} bot={bot.id} name={bot.name} canReveal={canReveal} go={go} /></Fragment>)}
+						{steps.filter((s) => s.card).map((s) => <Fragment key={s.id}>{staysBefore(s) && !isAnswer(turn, s) && <Said names={turn.names} shows={turn.shows}>{s.before!}</Said>}<Told step={s} line={turn.id} bot={bot.id} name={bot.name} canReveal={canReveal} go={go} /></Fragment>)}
 						{problem && <Trouble problem={problem} bot={bot.id} line={turn.id} own={turn.news === undefined || !!turn.given || !!turn.timed} choose={() => choose(bot)} settings={settings} />}
 					</By></Fragment>
 				);

@@ -1,6 +1,8 @@
 // Sending pictures in a real browser: put into the box in three ways, seen before they are sent, and where they were said.
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import type { Page } from "playwright-core";
 import { RED, until } from "../bot/scripted.ts";
 import { set } from "./browser.ts";
@@ -22,6 +24,21 @@ test("pasted, chosen or let go over the window, a picture waits in the box; one 
 	const over = await held(page, [file(await drawn(page, 30, 40, "coral"))]); await page.dispatchEvent(".thread, .hello", "dragover", { dataTransfer: over }); await page.locator(".word").getByText("Let go to add it").waitFor(); await page.dispatchEvent(".thread, .hello", "drop", { dataTransfer: over }); await until(async () => await waits.count() === 3); assert.equal(await page.getByText("Let go to add it").count(), 0);
 	const leave = page.getByRole("button", { name: "Leave it out" }), shown = () => leave.evaluateAll((all) => all.map((b) => Number(getComputedStyle(b).opacity))); await page.mouse.move(5, 5); await until(async () => (await shown()).join() === "0,0,0"); await waits.nth(1).hover(); await until(async () => (await shown()).join() === "0,1,0"); await leave.nth(1).click(); assert.equal(await waits.count(), 2); await box.fill("What are these?"); await box.press("Enter"); await until(async () => await waits.count() === 0 && await box.inputValue() === "");
 	await page.locator(".shots img").nth(1).waitFor(); assert.equal(await page.locator(".shots + .me").innerText(), "What are these?"); await a.oohki.bots.quiet(); assert.equal(seen[0]!.length, 2); assert.equal(seen[0]![0], `data:image/png;base64,${RED.toString("base64")}`, "as it was"); await end();
+});
+
+/** Half a second of a moving square, as the browser itself writes it. */
+const filmed = async (page: Page): Promise<Buffer> => Buffer.from(await page.evaluate(async () => {
+	const x = document.createElement("canvas"); x.width = 320; x.height = 200; const b = x.getContext("2d")!, r = new MediaRecorder(x.captureStream(30), { mimeType: "video/webm" }), parts: Blob[] = []; r.ondataavailable = (e) => { parts.push(e.data); }; const over = new Promise((ok) => { r.onstop = ok; }); r.start();
+	for (let i = 0; i < 15; i++) { b.fillStyle = "teal"; b.fillRect(0, 0, 320, 200); b.fillStyle = "coral"; b.fillRect(i * 15, 60, 80, 80); await new Promise((ok) => { setTimeout(ok, 33); }); } r.stop(); await over; return [...new Uint8Array(await new Blob(parts).arrayBuffer())];
+}));
+test("what a Bot shows stands under its words, and opens large; what is not shown is a name to click, and nothing is loaded from elsewhere", async () => {
+	let says = ""; const { page, a, end } = await set(() => says, { app: { openers: { program: () => {}, folder: () => {} } } }), own = a.oohki.bots.filesOf("oohki"), put = (name: string, bytes: Buffer): void => fs.writeFileSync(path.join(own, name), bytes), last = page.locator(".oo").last(), say = async (text: string) => { says = text; await a.ask("say", { text: "Show me." }); await a.oohki.bots.quiet(); };
+	put("home.png", await drawn(page, 900, 600)); put("game.webm", await filmed(page)); await say("Here they are.\n\n![The first page](home.png)\n\n![The game](game.webm)"); const home = last.getByRole("button", { name: "See it larger: The first page" }), game = last.getByRole("button", { name: "Play it: The game" }); await home.locator("img").waitFor(); await until(() => game.locator("video").evaluate((v) => (v as HTMLVideoElement).videoWidth === 320));
+	assert.equal(await last.locator(".t").innerText(), "Here they are."); const [one, two, words] = await Promise.all([home, game, last.locator(".t")].map(async (x) => (await x.boundingBox())!)); assert.deepEqual([one!.height, Math.round(one!.width), two!.y], [164, 246, one!.y]); assert.ok(one!.y > words!.y + words!.height && one!.x === words!.x && two!.x > one!.x);
+	await home.click(); const large = page.getByRole("dialog"); await large.locator("img").waitFor(); await page.keyboard.press("Escape"); await large.waitFor({ state: "detached" }); await game.click(); const film = large.locator("video"); await until(() => film.evaluate((v) => (v as HTMLVideoElement).currentTime > 0)); await film.click(); assert.equal(await large.count(), 1, "it is stopped with a click, and not closed"); await page.keyboard.press("Escape"); await large.waitFor({ state: "detached" });
+	await say("![Only this](home.png)"); await last.getByRole("button", { name: "See it larger: Only this" }).waitFor(); assert.equal(await last.locator(".t").count(), 0, "no empty bubble"); put("bad.png", Buffer.concat([RED.subarray(0, 20), Buffer.from("broken")])); put("plan.md", Buffer.from("x")); await say("![Bad](bad.png)\n\n![Plan](plan.md) ![Gone](gone.png) ![Theirs](https://example.com/a.png)");
+	await last.getByRole("button", { name: "Bad", exact: true }).waitFor(); await last.getByRole("button", { name: "Plan", exact: true }).waitFor(); assert.equal(await last.getByText("Gone").count(), 1); assert.equal(await last.getByRole("link", { name: "Theirs" }).getAttribute("href"), "https://example.com/a.png"); assert.equal(await last.locator("img, video").count(), 0);
+	await page.setViewportSize({ width: 360, height: 640 }); await until(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".shot")].every((e) => e.getBoundingClientRect().right <= innerWidth))); await end();
 });
 
 test("a line that is only a picture has no words of ours in it; the picture opens large, and is there after a reload", async () => {

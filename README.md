@@ -48,7 +48,8 @@ You need not wait until a Bot is done to say something. It reads it after the st
 under your line you see when it will be read, and you can take it back until then. Stop, or Escape, ends what it is at.
 
 You can send pictures along: paste them, drop them on the window or pick them with the plus. All Bots of that team can look
-at them later, except that a Bot on a model with a key sees only those that were sent to it.
+at them later, except that a Bot on a model with a key sees only those that were sent to it. Bots show you
+pictures and videos the same way: under their words, large with a click, and as they were when they were shown.
 
 The Bot works freely in a folder of its own, and reads any public website; in the settings you can have it ask for each
 site instead. It looks into a folder of yours once you have opened it, and asks each time before it changes something

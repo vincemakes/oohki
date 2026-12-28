@@ -4,6 +4,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { pipeline } from "node:stream/promises";
 import { kindOf } from "../bot/index.ts";
 import { LONGEST, MOST_BYTES, MOST_CORES, MOST_DOLLARS, MOST_GB, MOST_PICTURES, type Answers, type Colour, type LiveEvent, type PageTurn, type Requests } from "./api.ts";
 import { ServiceError } from "./link.ts";
@@ -27,7 +28,7 @@ const FILES: Readonly<Record<string, readonly [file: string, type: string]>> = {
 };
 const HEADERS = {
 	// No inline script, no other origin, no picture from elsewhere: whatever a model writes, the page cannot be made to call out.
-	"content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+	"content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 	"x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "no-store", "cross-origin-resource-policy": "same-origin",
 };
 
@@ -80,7 +81,6 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 	const handlers: Handlers = {
 		say: ({ bot, ...given }) => { const [words, pictures] = sent(given); return { id: bots.say(to(bot), words, pictures) }; },
 		post: ({ team: of, goal, ...given }) => { const [words, pictures] = sent(given); return { ids: bots.post(words, goal === undefined ? undefined : number(goal), team(of), pictures) }; },
-		picture: ({ name }) => { const url = bots.picture(text(name)); if (url === undefined) throw new Refused(404, "not_found", "no such picture"); return { url }; },
 		posts: ({ team: of, before }) => oohki.chat(PAGE, number(before), team(of)),
 		answer: async ({ bot, card, yes }) => {
 			const changed = await oohki.answer(to(bot), text(card), sure(yes));
@@ -270,6 +270,13 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			const l = new Live(res);
 			live.add(l);
 			res.on("close", () => { live.delete(l); l.end(); });
+			return;
+		}
+		if (name.startsWith("picture/") && req.method === "GET") {
+			const it = bots.picture(name.slice(8)); if (!it) throw new Refused(404, "not_found", "no such picture");
+			res.writeHead(200, { ...HEADERS, "content-type": it.type, "content-length": fs.statSync(it.file).size });
+			// Who leaves in the middle of it does not want the rest.
+			await pipeline(fs.createReadStream(it.file), res).catch(() => {});
 			return;
 		}
 		if (req.method !== "POST" || !Object.hasOwn(handlers, name)) throw new Refused(404, "not_found", "nothing here");

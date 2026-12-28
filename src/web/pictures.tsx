@@ -1,9 +1,9 @@
-// Pictures: made ready to be sent, and shown where they were said.
+// Pictures: made ready to be sent, and shown where they were said, those of the person and those of a Bot.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MOST_BYTES } from "../app/api.ts";
 import { NO_WORDS } from "../bot/turns.ts";
 import { Icon } from "./icons.tsx";
-import { ask } from "./live.ts";
+import { fetched } from "./live.ts";
 import { plain } from "./plain.ts";
 import { t } from "./texts.ts";
 
@@ -35,24 +35,29 @@ export const inBase64 = ({ url }: Ready): string => url.slice(url.indexOf(",") +
 
 /** Asked for once, by name. They do not change. */
 const had = new Map<string, string>();
-function Shot({ name }: { readonly name: string }): ReactNode {
-	const [url, setUrl] = useState(had.get(name)), [open, setOpen] = useState(false);
+/** `what`: what it is, as its Bot says. `instead`: when it cannot be shown here. */
+export function Shot({ name, what = "", instead }: { readonly name: string; readonly what?: string; readonly instead?: ReactNode }): ReactNode {
+	const [url, setUrl] = useState(had.get(name)), [open, setOpen] = useState(false), [bad, setBad] = useState(false), film = /\.(mp4|mov|webm)$/.test(name), does = film ? t.picture.play : t.picture.see;
 	useEffect(() => {
 		if (url) return;
 		let here = true;
-		ask("picture", { name }).then((p) => { had.set(name, p.url); if (here) setUrl(p.url); }, () => {});
+		fetched(name).then((at) => { had.set(name, at); if (here) setUrl(at); }, () => { if (here) setBad(true); });
 		return () => { here = false; };
 	}, [name, url]);
+	if (bad && instead) return instead;
 	return <>
-		<button type="button" className="shot" aria-label={t.picture.see} title={t.picture.see} disabled={!url} onClick={() => setOpen(true)}>{url && <img src={url} alt="" />}</button>
-		{open && <Large url={url!} close={() => setOpen(false)} />}
+		<button type="button" className={film ? "shot film" : "shot"} aria-label={what ? `${does}: ${plain(what)}` : does} title={plain(what) || does} disabled={!url} onClick={() => setOpen(true)}>{url && (film
+			// The very first moment is often still empty.
+			? <><video src={`${url}#t=0.1`} preload="metadata" muted playsInline onError={() => setBad(true)} /><Icon name="play" /></>
+			: <img src={url} alt="" onError={() => setBad(true)} />)}</button>
+		{open && <Large url={url!} film={film} close={() => setOpen(false)} />}
 	</>;
 }
 
-function Large({ url, close }: { readonly url: string; readonly close: () => void }): ReactNode {
+function Large({ url, film, close }: { readonly url: string; readonly film: boolean; readonly close: () => void }): ReactNode {
 	const dialog = useRef<HTMLDialogElement>(null);
 	useEffect(() => { dialog.current!.showModal(); }, []);
-	return <dialog ref={dialog} className="large" aria-label={t.picture.one} onClose={close} onClick={() => dialog.current!.close()}><img src={url} alt="" /><button type="button" aria-label={t.picture.close} title={t.picture.close}><Icon name="close" /></button></dialog>;
+	return <dialog ref={dialog} className="large" aria-label={film ? t.picture.film : t.picture.one} onClose={close} onClick={() => dialog.current!.close()}>{film ? <video src={url} controls autoPlay onClick={(e) => e.stopPropagation()} /> : <img src={url} alt="" />}<button type="button" aria-label={t.picture.close} title={t.picture.close}><Icon name="close" /></button></dialog>;
 }
 
 /** What the person has said. The pictures stand over the words, as they did in the box. */
