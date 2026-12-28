@@ -1,0 +1,19 @@
+name: ios
+on:
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test on the first iPhone that is here
+        run: |
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcodebuild test -project ios/Oohki.xcodeproj -scheme Oohki -destination "id=$id" -parallel-testing-enabled NO -quiet

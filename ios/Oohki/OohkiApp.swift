@@ -1,0 +1,28 @@
+// Oohki on the phone. No Bot runs here: they, their files and what they remember stay on the computer.
+import SwiftUI
+
+@main struct OohkiApp: App {
+	@State private var link = Link()
+	var body: some Scene { WindowGroup { Root().environment(link).tint(.ink) } }
+}
+
+private struct Root: View {
+	@Environment(Link.self) private var link
+	@Environment(\.scenePhase) private var phase
+	@State private var offered: Invitation?
+	@State private var path: [Place] = []
+	@AppStorage("seen") private var seen = Data()
+
+	var body: some View {
+		ZStack {
+			if link.paired == nil || link.removed || offered != nil { PairPage(offered: $offered).transition(.opacity) } else {
+				NavigationStack(path: $path) { ChatPage(path: $path).navigationDestination(for: Place.self) { to in TalkPage(place: to) { path.append($0) } } }
+			}
+		}
+		.animation(.easeOut(duration: 0.25), value: link.paired)
+		.onOpenURL { if let invite = Invitation($0) { offered = invite } }
+		.onChange(of: phase, initial: true) { _, now in if now == .active { link.wake() } else if now == .background { link.rest() } }
+		.onChange(of: link.known.bots.map(\.id)) { Seen.note(link.known.bots, in: &seen) }
+		.onChange(of: link.paired) { _, now in if now == nil { path = []; seen = Data(); Drafts.shared.all = [:] } }
+	}
+}

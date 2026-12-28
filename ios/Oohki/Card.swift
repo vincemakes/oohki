@@ -1,0 +1,80 @@
+// What waits for a yes. All that it would do is here to be read, and what cannot be taken back wants a face first.
+import LocalAuthentication
+import SwiftUI
+
+/// Nothing of these leaves the computer or changes a file of the person's, and each can be undone there.
+private let harmless: Set = ["remember", "forget", "hire_bot"]
+
+enum Owner {
+	/// Whether the one who holds the phone is the one whose it is. Nil: yes. Else why not, or nothing when they thought better of it.
+	static func proves() async -> String? {
+		let context = LAContext()
+		guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else { return Texts.noPasscode }
+		return (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: Texts.faceID)) == true ? nil : ""
+	}
+}
+
+/// A question with yes and no.
+struct Choice<Details: View>: View {
+	let title: String, risky: Bool
+	let answer: (Bool) async throws(LinkError) -> Void
+	@ViewBuilder var details: Details
+	@State private var wrong: String?
+	var body: some View {
+		VStack(alignment: .leading, spacing: 14) {
+			Text(title).font(.of(17, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+			details
+			if let wrong { Text(wrong).font(.of(14, weight: .medium)) }
+			HStack(spacing: 8) {
+				Do { () throws(LinkError) in
+					wrong = nil
+					if risky, let no = await Owner.proves() { wrong = no.isEmpty ? nil : no; return }
+					try await answer(true)
+				} label: { Text(Texts.yes) }.buttonStyle(Pill(strong: true, wide: true))
+				Do { () throws(LinkError) in try await answer(false) } label: { Text(Texts.no) }.buttonStyle(Pill(wide: true))
+			}
+		}.frame(maxWidth: .infinity, alignment: .leading).carded()
+	}
+}
+
+struct CardView: View {
+	let bot: Bot, step: Step
+	@Environment(Link.self) private var link
+	private struct Answer: Encodable { var bot: String; var card: String; var yes: Bool }
+	var body: some View {
+		Choice(title: step.words, risky: !harmless.contains(step.tool)) { yes throws(LinkError) in try await link.ask("answer", Answer(bot: bot.id, card: step.card ?? "", yes: yes)) } details: {
+			VStack(alignment: .leading, spacing: 11) { ForEach(Array(CardView.details(step).enumerated()), id: \.offset) { _, d in Detail(name: d.name, text: d.text) } }
+		}
+	}
+	/// Each with its name. What Oohki has not worked out is shown as it was given, so that nothing is agreed to unseen.
+	static func details(_ s: Step) -> [(name: String, text: String)] {
+		var out: [(name: String, text: String)] = []
+		func add(_ name: String, _ text: String?) { if let text, !text.isEmpty { out.append((name, text)) } }
+		if let p = s.plan {
+			add(Texts.what, p.what); add(Texts.doneWhen, p.doneWhen.map { "\u{2022} \($0)" }.joined(separator: "\n")); add(Texts.takes, p.hours.map(Texts.hours)); add(Texts.who, p.team.map { $0.does.isEmpty ? $0.name : "\($0.name): \($0.does)" }.joined(separator: "\n"))
+			add(Texts.reads, (p.folders + p.sites).joined(separator: "\n")); add(Texts.uploads, p.repos.map { $0.isPrivate == false ? "\($0.name) (public)" : $0.name }.joined(separator: "\n"))
+			return out
+		}
+		if let t = s.sets { add(Texts.what, t.task); add(Texts.when, ([t.date ?? t.days.joined(separator: ", "), t.time].filter { !$0.isEmpty }).joined(separator: " ")); return out }
+		if let h = s.hands { add(Texts.what, h.task); add(Texts.file, h.files.joined(separator: "\n")); return out }
+		if s.replaces == true { add("", Texts.replaces) }
+		add(Texts.instead, s.concerns); add(Texts.why, s.input?["why"]?.shown)
+		for (k, v) in (s.input ?? [:]).sorted(by: { $0.key < $1.key }) where k != "why" { add(k == "url" ? Texts.address : k.prefix(1).uppercased() + k.dropFirst().replacingOccurrences(of: "_", with: " "), v.shown) }
+		return out
+	}
+}
+private struct Detail: View {
+	let name: String, text: String
+	@State private var all = false
+	private var long: Bool { text.count > 360 || text.count(where: { $0 == "\n" }) > 8 }
+	var body: some View {
+		VStack(alignment: .leading, spacing: 3) {
+			if !name.isEmpty { Text(name).font(.of(13)).foregroundStyle(Color.mute) }
+			Text(text).font(.of(15)).lineSpacing(2).lineLimit(all || !long ? nil : 8).textSelection(.enabled)
+			if long, !all { Button(Texts.all) { all = true }.font(.of(14, weight: .semibold)).tint(.ink) }
+		}.frame(maxWidth: .infinity, alignment: .leading)
+	}
+}
+extension View {
+	func carded() -> some View { let shape = RoundedRectangle(cornerRadius: 24); return padding(18).background { shape.fill(Color.up).shadow(color: .black.opacity(0.06), radius: 14, y: 5) }.overlay { shape.stroke(Color.line, lineWidth: 1) } }
+}

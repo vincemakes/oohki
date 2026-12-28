@@ -1,0 +1,300 @@
+// A conversation with one Bot, or with all of a team: what was said, what has come of it, and a place to write.
+import PhotosUI
+import SwiftUI
+
+private let hour = 3_600_000.0
+
+struct TalkPage: View {
+	let place: Place
+	let go: (Place) -> Void
+	@Environment(Link.self) private var link
+	@Environment(\.dismiss) private var dismiss
+	@AppStorage("seen") private var seen = Data()
+	@State private var asking = false
+
+	private var to: Unsent.To { switch place { case .bot(let id): .bot(id); case .team(let id): .team(id) } }
+	private var bot: Bot? { if case .bot(let id) = place { link.known.bot(id) } else { nil } }
+	private var team: Team? { if case .team(let id) = place { link.known.teams.first { $0.id == id } } else { nil } }
+
+	var body: some View {
+		ScrollView {
+			LazyVStack(spacing: 14) {
+				if bot?.more ?? team?.chat.more ?? false { Button(Texts.older) { asking = true; Task { if let bot { await link.older(of: bot) } else if let team { await link.older(of: team) }; asking = false } }.font(.of(14, weight: .medium)).foregroundStyle(Color.mute).padding(8).disabled(asking || link.state != .open) }
+				if let bot { lines(of: bot) }
+				if let team { posts(of: team) }
+				ForEach(link.unsent.filter { $0.to == to }) { Late(of: $0) }
+			}
+			.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
+		}
+		.defaultScrollAnchor(.bottom).defaultScrollAnchor(.top, for: .alignment).scrollDismissesKeyboard(.interactively).scrollIndicators(.hidden).background(Color.ground)
+		.safeAreaInset(edge: .top, spacing: 0) { head }
+		.safeAreaInset(edge: .bottom, spacing: 0) { Composer(place: place, name: team == nil ? Texts.message(bot?.name ?? "") : Texts.messageAll) { link.say($0, $1, to: to) } }
+		.toolbar(.hidden, for: .navigationBar)
+		.onChange(of: bot?.turns.last?.id, initial: true) { if let bot { Seen.note(link.known.bots, open: bot.id, in: &seen) } }
+		.onChange(of: bot == nil && team == nil) { _, gone in if gone { dismiss() } }
+	}
+
+	private var head: some View {
+		VStack(spacing: 10) {
+			ZStack {
+				HStack { RoundButton(icon: "chevron.left", name: Texts.back) { dismiss() }; Spacer() }
+				HStack(spacing: 9) {
+					if let bot { Avatar(colour: bot.colour, state: link.known.mood(bot, open: link.state != .lost).face, size: 28); Text(bot.name) }
+					if let team {
+						let asks = link.state == .lost ? nil : link.known.asking(in: team)
+						if let asks { Avatar(colour: asks.colour, state: .ask, size: 28) } else { HStack(spacing: -9) { ForEach(link.known.members(of: team.id).prefix(4)) { Avatar(colour: $0.colour, size: 22) } } }
+						Text(Texts.everyone); if let asks { NeedsYou(colour: asks.colour).padding(.trailing, -8) }
+					}
+				}
+				.font(.of(17, weight: .semibold)).lineLimit(1).padding(.leading, 12).padding(.trailing, 18).frame(height: 44).lifted().padding(.horizontal, 60).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+			}
+			if link.state == .lost { Away() }
+			ForEach(link.known.goals.filter { $0.chief == bot?.id ?? team?.id }) { GoalLine(goal: $0, here: place, go: go) }
+		}
+		.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 10)
+		.background { VStack(spacing: 0) { Color.ground; LinearGradient(colors: [.ground, .ground.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 28) }.ignoresSafeArea() }
+	}
+
+	@ViewBuilder private func lines(of bot: Bot) -> some View {
+		if bot.turns.isEmpty, !link.unsent.contains(where: { $0.to == to }) { VStack(spacing: 14) { Avatar(colour: bot.colour, state: .hello, size: 96); Text(bot.does.isEmpty ? Texts.hello : bot.does).font(.of(16)).foregroundStyle(Color.mute).multilineTextAlignment(.center) }.padding(.horizontal, 24).padding(.vertical, 90) }
+		ForEach(Array(bot.turns.enumerated()), id: \.element.id) { i, turn in
+			if i == 0 || turn.at - bot.turns[i - 1].at > hour { Note(When.heading(turn.at)).padding(.top, 6) }
+			OneTurn(bot: bot, turn: turn)
+		}
+		ForEach(bot.works) { UnderWay(bot: bot, work: $0) }
+	}
+	@ViewBuilder private func posts(of team: Team) -> some View {
+		let members = link.known.members(of: team.id)
+		if team.chat.posts.isEmpty { Note(Texts.nothingYet).padding(.vertical, 90) }
+		ForEach(Array(team.chat.posts.enumerated()), id: \.element.id) { i, post in
+			if i == 0 || post.at - team.chat.posts[i - 1].at > hour { Note(When.heading(post.at)).padding(.top, 6) }
+			OnePost(post: post)
+		}
+		// Who is at something that will be answered here.
+		ForEach(members) { bot in ForEach(bot.turns.filter { $0.chat == true && $0.isBusy }) { turn in
+			Its(hand: bot.hand, named: true, state: turn.state == "waiting" ? .ask : .working) {
+				if let card = turn.card { CardView(bot: bot, step: card) } else { Busy(bot: bot, turn: turn) }
+			}
+		} }
+	}
+}
+
+/// A word from Oohki, in the middle.
+struct Note: View { let text: String; init(_ text: String) { self.text = text }; var body: some View { Text(text).font(.of(13)).foregroundStyle(Color.mute).multilineTextAlignment(.center).frame(maxWidth: .infinity) } }
+
+/// What the person said.
+struct Mine<Under: View>: View {
+	let text: String
+	var pictures: [String] = [], own: [Data] = []
+	var question: String?
+	var faint = false
+	@ViewBuilder var under: Under
+	var body: some View {
+		VStack(alignment: .trailing, spacing: 6) {
+			// What was sent together stays together.
+			VStack(alignment: .leading, spacing: 4) {
+				ForEach(pictures, id: \.self) { Shot(name: $0) }
+				ForEach(own, id: \.self) { if let i = UIImage(data: $0) { Image(uiImage: i).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 18)) } }
+				if !text.isEmpty, pictures.isEmpty || text != Texts.noWords {
+					VStack(alignment: .leading, spacing: 4) { if let question { Text(question).font(.of(13)).opacity(0.65) }; Text(text).font(.of(16)).lineSpacing(3).textSelection(.enabled) }.padding(.horizontal, 12).padding(.vertical, 6)
+				}
+			}
+			.foregroundStyle(Color.ground).padding(5).frame(maxWidth: pictures.isEmpty && own.isEmpty ? nil : 250).background(Color.ink, in: UnevenRoundedRectangle(topLeadingRadius: 23, bottomLeadingRadius: 23, bottomTrailingRadius: 6, topTrailingRadius: 23)).opacity(faint ? 0.55 : 1)
+			under
+		}
+		.frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 56)
+	}
+}
+extension Mine where Under == EmptyView { init(text: String, pictures: [String] = [], question: String? = nil) { self.init(text: text, pictures: pictures, question: question) { EmptyView() } } }
+
+/// Something of a Bot's, beside it.
+struct Its<Content: View>: View {
+	let hand: Hand
+	var named = false
+	var state = Avatar.State.idle
+	var faceless = false
+	@ViewBuilder var content: Content
+	var body: some View {
+		HStack(alignment: .top, spacing: 8) {
+			Avatar(colour: hand.colour, state: state, size: 30).padding(.top, named ? 24 : 6).frame(height: faceless ? 0 : nil).opacity(faceless ? 0 : 1).accessibilityHidden(true)
+			VStack(alignment: .leading, spacing: 8) { if named { Text(hand.name).font(.of(14, weight: .medium)).foregroundStyle(Color.mute).padding(.leading, 4) }; content }.frame(maxWidth: .infinity, alignment: .leading)
+		}
+	}
+}
+struct Said: View {
+	let text: String
+	var shows: [Shown]?
+	var body: some View {
+		let (words, shown) = Marks.apart(text, shows ?? [])
+		if !words.isEmpty { Marks(words).foregroundStyle(Color.ink).padding(.horizontal, 17).padding(.vertical, 12).background(Color.soft, in: UnevenRoundedRectangle(topLeadingRadius: 6, bottomLeadingRadius: 22, bottomTrailingRadius: 22, topTrailingRadius: 22)) }
+		ForEach(shown, id: \.name) { Shot(name: $0.name, what: $0.what) }
+	}
+}
+/// Said, but not here yet.
+private struct Late: View {
+	let of: Unsent
+	@Environment(Link.self) private var link
+	var body: some View {
+		Mine(text: of.text, own: of.pictures, question: of.question?.ask, faint: of.refused == nil) {
+			HStack(spacing: 12) {
+				Text(of.refused ?? (link.state == .open ? Texts.sending : Texts.late)).foregroundStyle(Color.mute)
+				if of.refused != nil { Button(Texts.tryAgain) { link.again(of.id) } }
+				if of.lines == nil, of.refused != nil || link.state != .open { Button(Texts.takeBack) { link.drop(of.id) } }
+			}.font(.of(13, weight: .medium)).tint(.ink)
+		}
+	}
+}
+
+/// What the person asks of the computer. It cannot be pressed twice, and when it did not arrive that is said.
+struct Do<L: View>: View {
+	let what: () async throws(LinkError) -> Void
+	@ViewBuilder let label: L
+	@Environment(Link.self) private var link
+	@State private var off = false
+	@State private var wrong: String?
+	var body: some View {
+		Button { off = true; Task { do { try await what() } catch { wrong = LinkError.words(error) ?? Texts.gone }; off = false } } label: { label }
+			.disabled(off || link.state != .open)
+			.alert(wrong ?? "", isPresented: Binding { wrong != nil } set: { if !$0 { wrong = nil } }) { Button("OK") {} }
+	}
+}
+
+private struct Busy: View {
+	let bot: Bot, turn: Turn
+	@Environment(Link.self) private var link
+	var body: some View {
+		HStack(spacing: 10) {
+			Dots(colour: bot.colour)
+			Text(turn.doing ?? Texts.working).font(.of(15)).foregroundStyle(Color.mute).lineLimit(1)
+			Spacer(minLength: 4)
+			Do { () throws(LinkError) in struct Stop: Encodable { var bot: String; var line: Int }; try await link.ask("stop", Stop(bot: bot.id, line: turn.id)) } label: { Label(Texts.stop, systemImage: "stop.fill").font(.of(13, weight: .semibold)).labelStyle(.titleAndIcon).imageScale(.small).foregroundStyle(Color.ink).padding(.horizontal, 12).frame(height: 30).lifted() }.buttonStyle(Press())
+		}.padding(.leading, 4).padding(.vertical, 4)
+	}
+}
+
+private struct OneTurn: View {
+	let bot: Bot, turn: Turn
+	@Environment(Link.self) private var link
+	var body: some View {
+		if let t = turn.timed { Note(Texts.timed(t.title)) } else if let w = turn.work { Pieces(all: [(nil, "\(w.by): \(w.title)", w.state)]) } else if let g = turn.given ?? turn.handed { Given(given: g) } else if let back = turn.back { Pieces(all: back.map { (Hand(bot: $0.bot, name: $0.name, colour: $0.colour), $0.title, $0.state) }) } else if let title = turn.goes { Note(Texts.goes(title)) } else {
+			Mine(text: turn.said, pictures: turn.pictures ?? [], question: turn.question) {
+				if turn.state == "queued" {
+					HStack(spacing: 12) { Text(turn.soon == true ? Texts.soon : Texts.queued).foregroundStyle(Color.mute); Do { () throws(LinkError) in try await link.ask("drop", ["line": turn.id]) } label: { Text(Texts.takeBack) } }.font(.of(13, weight: .medium)).tint(.ink)
+				}
+				Taken(settled: turn.settled)
+			}
+		}
+		let cuts = Array(Set((turn.meanwhile ?? []).map(\.steps))).sorted()
+		ForEach(Array(cuts.enumerated()), id: \.element) { i, cut in
+			steps(from: i == 0 ? 0 : cuts[i - 1], to: cut)
+			ForEach((turn.meanwhile ?? []).filter { $0.steps == cut }, id: \.line) { m in Mine(text: m.said, pictures: m.pictures ?? [], question: m.question) { Taken(settled: m.settled) } }
+		}
+		steps(from: cuts.last ?? 0, to: turn.steps.count)
+		if !turn.reply.isEmpty || turn.state == "working" || turn.problem != nil {
+			Its(hand: bot.hand, state: turn.state == "working" ? .working : .idle) {
+				if !turn.reply.isEmpty { Said(text: turn.reply, shows: turn.shows) }
+				if turn.state == "working" { Busy(bot: bot, turn: turn) }
+				if let p = turn.problem { Wrong(bot: bot, turn: turn, problem: p) }
+			}
+		}
+		if turn.state == "stopped" { Note(Texts.stopped) }
+		if turn.state == "limit" { Note(Texts.limit) }
+	}
+	@ViewBuilder private func steps(from: Int, to: Int) -> some View {
+		let some = turn.steps[min(from, turn.steps.count)..<min(max(from, to), turn.steps.count)]
+		if !some.isEmpty {
+			// Only what is said has a face beside it, and what waits for an answer.
+			Its(hand: bot.hand, state: turn.state == "waiting" ? .ask : .idle, faceless: !some.contains { $0.card != nil || $0.before != nil }) {
+				ForEach(some) { s in
+					if let before = s.before { Said(text: before, shows: turn.shows) }
+					if s.card != nil { CardView(bot: bot, step: s) } else if let end = s.ended { EndView(end: end) } else if !s.words.isEmpty { StepView(step: s) }
+				}
+			}
+		}
+	}
+}
+/// One thing that was done, in a few words.
+private struct StepView: View {
+	let step: Step
+	private var icon: String { switch step.state { case "done": "checkmark"; case "failed", "unknown": "exclamationmark"; case "refused", "stopped": "xmark"; default: "circle.dotted" } }
+	var body: some View { HStack(alignment: .firstTextBaseline, spacing: 9) { Image(systemName: icon).font(.of(11, weight: .bold)); Text(step.words).font(.of(14)).lineLimit(3) }.foregroundStyle(Color.mute).padding(.leading, 4) }
+}
+private struct Given: View {
+	let given: Errand
+	@State private var open = false
+	var body: some View {
+		Button { withAnimation(.snappy) { open.toggle() } } label: {
+			HStack(alignment: .top, spacing: 10) {
+				Avatar(colour: given.by.colour, size: 24)
+				VStack(alignment: .leading, spacing: 3) { Text(given.title).font(.of(15, weight: .semibold)); Text(open ? given.task : Texts.from(given.by.name)).font(.of(14)).foregroundStyle(Color.mute).multilineTextAlignment(.leading) }
+				Spacer(minLength: 0); Image(systemName: "chevron.down").font(.of(12, weight: .semibold)).foregroundStyle(Color.mute).rotationEffect(.degrees(open ? 180 : 0)).padding(.top, 5)
+			}.foregroundStyle(Color.ink).padding(14).outlined()
+		}.buttonStyle(Press())
+	}
+}
+/// What others did, each with a sign of how it ended.
+private struct Pieces: View {
+	let all: [(Hand?, String, String)]
+	var body: some View {
+		VStack(spacing: 0) { ForEach(Array(all.enumerated()), id: \.offset) { i, p in
+			if i > 0 { Rectangle().fill(Color.line).frame(height: 1) }
+			HStack(spacing: 10) {
+				if let hand = p.0 { Avatar(colour: hand.colour, state: p.2 == "done" ? .done : p.2 == "working" ? .working : p.2 == "waiting" ? .ask : .idle, size: 24); Text(hand.name).font(.of(15, weight: .semibold)) }
+				Text(p.1).font(.of(15)).foregroundStyle(p.0 == nil ? Color.ink : .mute).lineLimit(2); Spacer(minLength: 4)
+				if p.2 == "done" { Image(systemName: "checkmark").font(.of(13, weight: .semibold)) } else if p.2 == "failed" || p.2 == "limit" || p.2 == "stopped" { Image(systemName: "minus").font(.of(13, weight: .semibold)).foregroundStyle(Color.mute) }
+			}.frame(minHeight: 44)
+		} }.padding(.horizontal, 14).padding(.vertical, 3).outlined().padding(.leading, 38)
+	}
+}
+private struct EndView: View {
+	let end: End
+	var body: some View {
+		VStack(alignment: .leading, spacing: 9) {
+			Text(Texts.over(end.title, end.state)).font(.of(15, weight: .semibold))
+			ForEach(Array(end.doneWhen.enumerated()), id: \.offset) { i, what in let met = end.checks.indices.contains(i) ? end.checks[i].met : nil; HStack(alignment: .firstTextBaseline, spacing: 9) { Image(systemName: met == true ? "checkmark" : "minus").font(.of(12, weight: .bold)); Text(what).font(.of(15)) }.foregroundStyle(met == true ? Color.ink : .mute) }
+			if let open = end.unanswered, !open.isEmpty {
+				Text(Texts.unanswered).font(.of(14, weight: .semibold)).padding(.top, 4)
+				ForEach(open, id: \.self) { q in VStack(alignment: .leading, spacing: 2) { Text(q.ask).font(.of(15)); Text(q.note).font(.of(14)).foregroundStyle(Color.mute) } }
+			}
+		}.frame(maxWidth: .infinity, alignment: .leading).padding(16).outlined()
+	}
+}
+private struct Wrong: View {
+	let bot: Bot, turn: Turn, problem: Trouble
+	@Environment(Link.self) private var link
+	var body: some View {
+		VStack(alignment: .leading, spacing: 12) {
+			Text(problem.code == "no_model" ? Texts.noModel : problem.message).font(.of(15))
+			HStack(spacing: 8) {
+				Do { () throws(LinkError) in try await link.ask("retry", ["bot": bot.id]) } label: { Text(Texts.tryAgain) }.buttonStyle(Pill(strong: true))
+				if turn.news == nil { Do { () throws(LinkError) in try await link.ask("drop", ["line": turn.id]) } label: { Text(Texts.takeBack) }.buttonStyle(Pill()) }
+			}
+		}.frame(maxWidth: .infinity, alignment: .leading).padding(16).outlined()
+	}
+}
+private struct UnderWay: View {
+	let bot: Bot, work: Work
+	@Environment(Link.self) private var link
+	private struct Allow: Encodable { var bot: String; var work: Int; var ask: String; var yes: Bool }
+	var body: some View {
+		Its(hand: bot.hand, state: work.asks.isEmpty ? .working : .ask) {
+			HStack(spacing: 10) { Dots(colour: bot.colour); Text("\(work.by): \(work.title)").font(.of(15)).foregroundStyle(Color.mute).lineLimit(2) }.padding(.vertical, 6)
+			ForEach(work.asks, id: \.id) { ask in Choice(title: ask.what, risky: true) { yes throws(LinkError) in try await link.ask("allow", Allow(bot: bot.id, work: work.id, ask: ask.id, yes: yes)) } details: { EmptyView() } }
+		}
+	}
+}
+
+private struct OnePost: View {
+	let post: Post
+	var body: some View {
+		switch post.kind {
+		case "said": Mine(text: post.text ?? "", pictures: post.pictures ?? [])
+		case "answer": if let by = post.hands.first { Its(hand: by, named: true, state: post.state == "stopped" ? .sleep : .idle) { if let t = post.text, !t.isEmpty { Said(text: t, shows: post.shows) }; if post.state == "stopped" { Note(Texts.stopped) } } }
+		case "work": HStack(spacing: 8) { HStack(spacing: -8) { ForEach(post.hands.prefix(4), id: \.bot) { Avatar(colour: $0.colour, state: .done, size: 22) } }; Text(Texts.pieces(post.done ?? 0, post.left ?? 0)).font(.of(14)).foregroundStyle(Color.mute) }.frame(maxWidth: .infinity)
+		case "begun": Note(Texts.began(post.hands.first?.name ?? "", post.title ?? ""))
+		case "ended": if let end = post.end { EndView(end: end) }
+		default: EmptyView()
+		}
+	}
+}
+extension View { func outlined() -> some View { background(Color.up, in: RoundedRectangle(cornerRadius: 20)).overlay { RoundedRectangle(cornerRadius: 20).stroke(Color.line, lineWidth: 1) } } }
