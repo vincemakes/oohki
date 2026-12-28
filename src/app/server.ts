@@ -90,6 +90,8 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		stop: async ({ bot, line }) => ({ ok: await bots.stop(to(bot), number(line)) }),
 		drop: ({ line }) => ({ ok: bots.drop(number(line)) }),
 		retry: ({ bot }) => { bots.retry(to(bot)); return { ok: true }; },
+		reply: ({ question, text: said }) => { const [words] = sent({ text: said }), id = bots.reply(number(question), words); if (id === undefined) throw new Refused(404, "not_found", "no such question"); return { id }; },
+		reopen: ({ question }) => ({ ok: bots.reopen(number(question)) }),
 		undo: ({ line, execution }) => { const ok = bots.undoMemory(text(execution)); for (const l of live) l.changed(number(line)); return { ok }; },
 		correct: ({ bot, fact, quote, note }) => { const words = text(quote), more = maybe(note); if (!words.trim() || words.length > LONGEST || (more?.length ?? 0) > LONGEST) throw new Refused(400, "bad_request", "nothing in it, or too much"); return remembers(to(bot), (who) => bots.correct(who, number(fact), { quote: words, note: more })); },
 		forget: ({ bot, fact }) => remembers(to(bot), (who) => bots.forget(who, number(fact))),
