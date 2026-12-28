@@ -1,6 +1,7 @@
 import { Fragment, memo, useState, type ReactNode } from "react";
 import Markdown, { RuleType } from "markdown-to-jsx/react";
 import type { PageBot, PageGoal, PageNamed, PageStep, PageTurn, Problem } from "../app/api.ts";
+import { isLong, isTold, saidIn } from "../app/told.ts";
 import { Aim, Back, Given, GoalEnd, Goals, HandedOver, HandsOver } from "./goal.tsx";
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
@@ -9,7 +10,7 @@ import { Named, withNames } from "./made.tsx";
 import { when } from "./mood.ts";
 import { Mine } from "./pictures.tsx";
 import { plain } from "./plain.ts";
-import { isAnswer, isLong, isTold, staysBefore, str } from "./said.ts";
+import { str } from "./said.ts";
 import { OneStep, Some, together, What } from "./steps.tsx";
 import { t } from "./texts.ts";
 import { Due, Timed } from "./times.tsx";
@@ -39,8 +40,7 @@ export function Thread({ bot, goals, line, canReveal, choose, settings, go }: { 
 /** `asks`: it is read once a card is answered. */
 const OneTurn = memo(function OneTurn({ turn, asks, found, bot, name, canReveal, choose, settings, go }: { readonly go: Go; readonly turn: PageTurn; readonly asks: boolean; readonly found: boolean; readonly bot: string; readonly name: string; readonly canReveal: boolean; readonly choose: () => void; readonly settings: () => void }): ReactNode {
 	const { state, steps, reply, problem } = turn, line = turn.id, busy = state === "working" || state === "waiting";
-	// The way to the answer is beside the conversation, not in it. Where no answer came, the last that was said stands for it.
-	const last = busy || reply ? undefined : steps.findLast((s) => s.before), isSaid = (s: PageStep): boolean => staysBefore(s) || s === last || isAnswer(turn, s), isHere = (s: PageStep): boolean => isTold(s) || isSaid(s);
+	const isSaid = saidIn(turn), isHere = (s: PageStep): boolean => isTold(s) || isSaid(s);
 	/** What came of it, cut where the person has said something meanwhile. */
 	const meanwhile = turn.meanwhile ?? [], cuts = [...new Set(meanwhile.map((m) => m.steps))], from = cuts.at(-1) ?? 0, here = steps.slice(from).filter(isHere);
 	const one = (s: PageStep): ReactNode => <Told key={s.id} step={s} line={line} bot={bot} name={name} canReveal={canReveal} go={go} />;
@@ -163,5 +163,5 @@ export const Told = memo(function Told({ step, line, bot, name, canReveal, go }:
 			</div>
 		);
 	}
-	return <OneStep step={step} />;
+	return <OneStep step={step} bot={bot} line={line} />;
 });

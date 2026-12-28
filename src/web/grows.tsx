@@ -31,10 +31,11 @@ export function Grows({ first, said = 0, parts, more, older, find, reach, now, c
 	const below = (): number => { const v = view.current!; return v.scrollHeight - v.scrollTop - v.clientHeight; }, look = (): void => setAway(!atEnd.current && below() >= NEAR);
 	// Where it is set to is noted too, or a small turn of the wheel in the same moment would not be seen as one upwards.
 	const toEnd = (): void => { const v = view.current!; v.scrollTop = v.scrollHeight; top.current = v.scrollTop; };
-	// The end stays in view while it grows, unless the person has scrolled away from it; what is loaded above moves nothing.
+	// The end stays in view while it grows, unless the person has scrolled away from it; what is loaded above moves nothing. It is
+	// counted from where it stood before: by now the browser may have made up for some of it by itself.
 	useLayoutEffect(() => {
 		const v = view.current!, was = before.current;
-		if (first !== undefined && was.first !== undefined && first < was.first) v.scrollTop += v.scrollHeight - was.height;
+		if (first !== undefined && was.first !== undefined && first < was.first) { v.scrollTop = top.current + v.scrollHeight - was.height; top.current = v.scrollTop; }
 		else if (atEnd.current || said > was.said) toEnd();
 		before.current = { first, said, height: v.scrollHeight }; look();
 	}, parts);
@@ -54,8 +55,10 @@ export function Grows({ first, said = 0, parts, more, older, find, reach, now, c
 		return () => { on = false; };
 	}, [find]);
 	// The height of the last change is no longer right once the window or an opened step has changed it.
-	const measure = (): void => { before.current.height = view.current!.scrollHeight; };
+	const measure = (): void => { const v = view.current!; before.current.height = v.scrollHeight; top.current = v.scrollTop; };
 	const load = async (): Promise<void> => { if (!loading.current) { loading.current = true; await older(measure).catch(() => {}); loading.current = false; } };
+	// A window that is not full cannot be scrolled up in.
+	useEffect(() => { const v = view.current!; if (more && v.scrollHeight <= v.clientHeight) void load(); }, [first, more]);
 	// Whoever scrolls up, however little, leaves the end at once: held there until some way off, they would be pulled back with
 	// every word that comes. On the way down it is reached a little before it. What only became shorter was not scrolled, and
 	// being told that it stands where it was set to says nothing.
@@ -65,12 +68,19 @@ export function Grows({ first, said = 0, parts, more, older, find, reach, now, c
 		if (sizeOf(v) !== size.current) return;
 		if (by > 0 || v.scrollHeight < before.current.height) atEnd.current = near < NEAR; else if (by < 0 && near >= 2) atEnd.current = false;
 		look();
+		// What was before is there by the time they come to it.
+		if (more && by < 0 && v.scrollTop < v.clientHeight) void load();
 	};
 	// The wheel is heard before anything has moved: a browser begins slowly, and a word that comes just then would undo it.
 	const wheeled = ({ deltaY }: React.WheelEvent): void => { const v = view.current!; if (deltaY < 0 && v.scrollTop > 0) atEnd.current = false; else if (deltaY > 0 && below() < 2) atEnd.current = true; };
-	// Whoever opens something at the end wants to read it from its beginning. How long it is shows with the next picture; a word that
-	// comes before that must not take them to the end of it.
-	const opened = ({ target }: React.MouseEvent): void => { if (!(target as Element).closest("summary, [aria-expanded]")) return; const was = atEnd.current; atEnd.current = false; requestAnimationFrame(() => { if (!view.current) return; atEnd.current = was && below() < NEAR; look(); }); };
+	// Whoever opens something at the end wants to read it from its beginning. How long it is shows with the next picture, or once it was
+	// asked for; a word that comes before that must not take them to the end of it.
+	const opened = ({ target }: React.MouseEvent): void => {
+		const button = (target as Element).closest("summary, [aria-expanded]"), was = atEnd.current;
+		if (!button) return;
+		const there = (): void => { if (!view.current) return; if (button.isConnected && button.closest("[aria-busy]")) { requestAnimationFrame(there); return; } atEnd.current = was && below() < NEAR; look(); };
+		atEnd.current = false; requestAnimationFrame(there);
+	};
 	const back = (): void => { atEnd.current = true; toEnd(); look(); }, label = now ? `${t[now]}. ${t.latest}` : t.latest;
 	return (
 		<>

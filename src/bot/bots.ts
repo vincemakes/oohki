@@ -548,6 +548,9 @@ export class Bots {
 		return this.#lines.of(this.#bot(botId).id, { ...page, own: true }).map((l) => this.#turn(l, logs));
 	}
 
+	/** So many of the newest it takes to have all that are not over. */
+	unfinished(botId: string): number { return this.#lines.unfinished(this.#bot(botId).id); }
+
 	/** Undefined when the line was taken back. */
 	turn(lineId: number): Turn | undefined {
 		const line = this.#lines.get(lineId);

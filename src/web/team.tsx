@@ -1,6 +1,7 @@
 // The team chat: what the person says to several Bots, what they answer there, and who is at what.
 import { Fragment, memo, useCallback, useState, type ReactNode } from "react";
 import type { PageBot, PageChat, PageHand, PagePost, PageTurn } from "../app/api.ts";
+import { isAnswer, staysBefore } from "../app/told.ts";
 import { named } from "../bot/named.ts";
 import type { AvatarState } from "./avatar.ts";
 import { Do, Said, Told, Trouble } from "./chat.tsx";
@@ -11,7 +12,7 @@ import { ask, olderPosts, type Known, type OfTeam } from "./live.ts";
 import { when } from "./mood.ts";
 import { Mine } from "./pictures.tsx";
 import { plain } from "./plain.ts";
-import { bare, doing, isAnswer, staysBefore } from "./said.ts";
+import { bare, doing } from "./said.ts";
 import { t } from "./texts.ts";
 import { Due } from "./times.tsx";
 import { UnderWay } from "./work.tsx";

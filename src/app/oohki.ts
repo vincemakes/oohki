@@ -24,6 +24,7 @@ import { Services, type Service, type ServicesOptions } from "./services.ts";
 import { Skills } from "./skills.ts";
 import { LIMITS, Spending } from "./spending.ts";
 import { tryPage, type Stage } from "./stage.ts";
+import { hadYes, isOver, isTold, saidIn } from "./told.ts";
 import { Uploads, type UploadsOptions } from "./uploads.ts";
 
 /** The first of them, who is always there. The others are chiefs in the same way, each of its own team. */
@@ -390,10 +391,10 @@ export class Oohki {
 		this.room.changed();
 	}
 
-	/** Newest `limit` turns, or those before a line. */
+	/** `limit` turns before a line; or the newest, and with them all that are not over: one that waits for the person may have many behind it. */
 	page(bot: string, limit: number, before?: number): { turns: PageTurn[]; more: boolean } {
-		const turns = this.bots.turns(bot, { limit: limit + 1, before });
-		return { turns: turns.slice(-limit).map((t) => this.show(bot, t)), more: turns.length > limit };
+		const most = before === undefined ? Math.max(limit, this.bots.unfinished(bot)) : limit, turns = this.bots.turns(bot, { limit: most + 1, before });
+		return { turns: turns.slice(-most).map((t) => this.show(bot, t)), more: turns.length > most };
 	}
 
 	#work(w: Work): PageWork {
@@ -599,19 +600,46 @@ export class Oohki {
 		return run && { said: run.schedule.title, ...(quiet ? { reply: "" } : {}), timed: { title: run.schedule.title, due: run.due, late: run.due !== null && at - run.due > LATE, missed: run.missed, quiet } };
 	}
 
+	/** Once a line is over nobody waits for how it came about. The conversation gets what it shows of it, and the rest is there when it is asked for. */
 	show(bot: string, turn: Turn): PageTurn {
 		const told = turn.news === undefined ? undefined : this.works.get(Number(/^work (\d+)$/.exec(turn.news)?.[1]));
 		// What the Bot is told is written for a Bot. The person sees the work itself.
-		const { meanwhile, readIn: _, ...rest } = turn;
-		return { ...rest, ...(meanwhile ? { meanwhile: meanwhile.map((m) => ({ ...m, ...(this.bots.inChat(m.line) ? { chat: true } : {}), ...withPictures(this.bots.picturesOf(m.line)) })) } : {}), ...(this.bots.inChat(turn.id) ? { chat: true } : {}), ...this.#named(bot, [turn.reply, ...turn.steps.map((s) => s.before ?? "")].join("\n"), this.#goalOf(turn.news)), ...(told ? { said: told.title, work: this.#work(told) } : turn.news === undefined ? {} : this.#timed(turn) ?? this.#together(bot, turn.news, turn)), steps: turn.steps.map((step): PageStep => {
-			const change = step.execution && (step.tool === "remember" || step.tool === "forget") ? this.bots.memoryChange(step.execution) : undefined;
-			const about = step.state === "waiting" ? this.bots.fact(bot, Number(step.input["fact"] ?? step.input["replaces"]))?.quote : undefined;
-			return {
-				...step, ...(about ? { concerns: about } : {}), ...this.#placed(bot, turn.id, step), ...this.#aim(bot, step),
-				...(change && step.state === "done" ? { memory: { undone: change.undone, undoable: change.undoable, ...(change.added ? { added: change.added.quote + (change.added.note ? ` (${change.added.note})` : "") } : {}), ...(change.removed ? { removed: change.removed.quote } : {}) } } : {}),
-			};
-		}) };
+		const { meanwhile, readIn: _, ...rest } = turn, is = { ...rest, ...(told ? { said: told.title, work: this.#work(told) } : turn.news === undefined ? {} : this.#timed(turn) ?? this.#together(bot, turn.news, turn)) };
+		const over = isOver(is), isSaid = saidIn({ ...is, ...(meanwhile ? { meanwhile } : {}) }), steps = over ? turn.steps.filter((s) => isTold(s) || isSaid(s)) : turn.steps, among = new Set(steps);
+		return {
+			...is, ...(meanwhile ? { meanwhile: meanwhile.map((m) => ({ ...m, steps: turn.steps.slice(0, m.steps).filter((s) => among.has(s)).length, ...(this.bots.inChat(m.line) ? { chat: true } : {}), ...withPictures(this.bots.picturesOf(m.line)) })) } : {}), ...(this.bots.inChat(turn.id) ? { chat: true } : {}),
+			...this.#named(bot, [turn.reply, ...steps.map((s) => s.before ?? "")].join("\n"), this.#goalOf(turn.news)), ...(over ? { all: turn.steps.length } : {}), steps: steps.map((s) => over ? inShort(this.#step(bot, turn.id, s)) : this.#step(bot, turn.id, s)),
+		};
 	}
+	#step(bot: string, line: number, step: Turn["steps"][number]): PageStep {
+		const change = step.execution && (step.tool === "remember" || step.tool === "forget") ? this.bots.memoryChange(step.execution) : undefined;
+		const about = step.state === "waiting" ? this.bots.fact(bot, Number(step.input["fact"] ?? step.input["replaces"]))?.quote : undefined;
+		return {
+			...step, ...(about ? { concerns: about } : {}), ...this.#placed(bot, line, step), ...this.#aim(bot, step),
+			...(change && step.state === "done" ? { memory: { undone: change.undone, undoable: change.undoable, ...(change.added ? { added: change.added.quote + (change.added.note ? ` (${change.added.note})` : "") } : {}), ...(change.removed ? { removed: change.removed.quote } : {}) } } : {}),
+		};
+	}
+	steps(bot: string, line: number, one?: number): PageStep[] {
+		const all = this.bots.botOf(line) === bot ? this.bots.turn(line)?.steps ?? [] : [];
+		return one === undefined ? all.map((s) => inShort(this.#step(bot, line, s))) : all.filter((s) => s.id === one).map((s) => this.#step(bot, line, s));
+	}
+	/** In the newest `limit` lines. */
+	agreed(bot: string, limit: number): Answers["agreed"] {
+		const turns = this.bots.turns(bot, { limit: limit + 1 });
+		return { yes: turns.slice(-limit).flatMap(({ id, at, steps }) => steps.filter(hadYes).map((s) => ({ line: id, at, step: inShort(this.#step(bot, id, s)) }))), more: turns.length > limit };
+	}
+}
+
+/** So much of a text goes with a step in short: more than the one line that says it. */
+const LINE = 300;
+/** Without what came of it, and what it was given only as far as one line can say it. */
+function inShort({ result, input, ...step }: PageStep): PageStep {
+	let more = !!result;
+	const cut = (v: unknown): unknown => {
+		if (typeof v === "string") { more ||= v.length > LINE; return v.slice(0, LINE); }
+		return Array.isArray(v) ? v.map(cut) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([name, x]) => [name, cut(x)])) : v;
+	};
+	return { ...step, input: cut(input) as PageStep["input"], ...(more ? { more } : {}) };
 }
 
 /** Which word of its input says what a step of Claude Code's is about. */

@@ -1,7 +1,8 @@
 // What a Bot did for a line, step by step.
-import { Fragment, memo, useState, type ReactNode } from "react";
+import { Fragment, memo, useEffect, useRef, useState, type ReactNode } from "react";
 import type { PageStep, PageTurn } from "../app/api.ts";
 import { Icon, type IconName } from "./icons.tsx";
+import { ask } from "./live.ts";
 import { plain } from "./plain.ts";
 import { bare, says, str } from "./said.ts";
 import { t } from "./texts.ts";
@@ -20,15 +21,25 @@ export function What({ tool, input }: { readonly tool: string; readonly input: P
 	return <pre>{tool === "write_file" ? str(input["content"]) : (tool === "run" || tool === "xcode") && input["command"] !== undefined ? str(input["command"]) : tool === "read_page" ? str(input["url"]) : tool === "hand_over" || tool === "helper" ? str(input["task"]) : tool === "reach" ? str(input["host"]) : tool === "search_web" ? str(input["query"]) : tool === "give_task" ? str(input["task"]) : tool === "hire_bot" ? str(input["does"]) : tool === "upload" ? `${t.asks.uploadWhat(str(input["folder"]), str(input["into"]))}\n\u201c${str(input["message"])}\u201d` : tool === "see_service" ? str(input["find"] ?? input["service"]) : JSON.stringify(input, null, 2)}</pre>;
 }
 
-/** What is behind the line is there once somebody looks: of hundreds of steps nearly all stay shut. */
-function Fold({ className, line, children }: { readonly className: string; readonly line: ReactNode; readonly children: () => ReactNode }): ReactNode {
-	const [seen, setSeen] = useState(false);
-	return <details className={className}><summary onClick={() => setSeen(true)}>{line}</summary>{seen && children()}</details>;
+/** What is behind the line is there once somebody looks: of hundreds of steps nearly all stay shut. `fetch`: it has to be asked for first.
+ *  When that fails, it is asked for with the next click. */
+function Fold({ className, line, fetch, children }: { readonly className: string; readonly line: ReactNode; readonly fetch?: (() => Promise<void>) | undefined; readonly children: () => ReactNode }): ReactNode {
+	const [seen, setSeen] = useState(false), [busy, setBusy] = useState(false);
+	const look = (): void => { if (seen || busy) return; if (!fetch) { setSeen(true); return; } setBusy(true); void fetch().then(() => setSeen(true), () => {}).finally(() => setBusy(false)); };
+	return <details className={className} aria-busy={busy || undefined}><summary onClick={look}>{line}</summary>{seen && children()}</details>;
 }
+const isPlain = ({ tool, result }: PageStep): boolean => PLAIN.has(tool) || tool === "read_page" && !!result;
 /** One line, and behind it what came of the step. */
-export const OneStep = memo(function OneStep({ step, waits = false }: { readonly step: PageStep; readonly waits?: boolean }): ReactNode {
-	const { tool, input, state, result } = step, line = <><Icon name={ICON[tool] ?? "more"} /><span>{says(step, { waits })}</span></>, given = !PLAIN.has(tool) && !(tool === "read_page" && result);
-	return result || given ? <Fold className={`step ${state}`} line={line}>{() => <>{given && <What tool={tool} input={input} />}{result && <pre>{result}</pre>}</>}</Fold> : <div className={`step ${state}`}>{line}</div>;
+export const OneStep = memo(function OneStep({ step, bot, line, waits = false }: { readonly step: PageStep; readonly bot: string; readonly line: number; readonly waits?: boolean }): ReactNode {
+	// Whoever reads in it when the line comes to its end goes on reading.
+	const all = useRef(step), { tool, state, result, more } = step;
+	if (!more) all.current = step;
+	const title = <><Icon name={ICON[tool] ?? "more"} /><span>{says(step, { waits })}</span></>;
+	return result || more || !isPlain(step) ? (
+		<Fold className={`step ${state}`} line={title} fetch={all.current.more && (async () => { all.current = (await ask("steps", { bot, line, step: step.id })).steps[0] ?? step; })}>
+			{() => <>{!isPlain(all.current) && <What tool={tool} input={all.current.input} />}{all.current.result && <pre>{all.current.result}</pre>}</>}
+		</Fold>
+	) : <div className={`step ${state}`}>{title}</div>;
 });
 
 /** From so many steps in a row that went well and ask for nothing, one line says them all. */
@@ -51,7 +62,16 @@ function inShort(steps: readonly PageStep[]): string {
 /** `one`: how a step is drawn. */
 export const Some = ({ steps, one }: { readonly steps: readonly PageStep[]; readonly one: (s: PageStep) => ReactNode }): ReactNode => steps.length < MANY ? steps.map(one) : <Fold className="step" line={<><Icon name="more" /><span>{inShort(steps)}</span></>}>{() => <div className="all">{steps.map(one)}</div>}</Fold>;
 
-/** All of them, with what the Bot said between them. */
-export const Steps = memo(function Steps({ turn }: { readonly turn: PageTurn }): ReactNode {
-	return <div className="steps">{together(turn.steps, (s) => !!s.before).map((some) => <Fragment key={some[0]!.id}>{some[0]!.before && <p>{bare(some[0]!.before)}</p>}<Some steps={some} one={(s) => <OneStep key={s.id} step={s} waits={turn.state === "waiting"} />} /></Fragment>)}</div>;
+/** What was seen last. When a line comes to its end it goes to another place in the list, and that must not be empty for a moment. */
+let seen: { readonly line: number; readonly steps: readonly PageStep[] } | undefined;
+/** All of them, with what the Bot said between them. Once the line is over they are asked for. */
+export const Steps = memo(function Steps({ turn, bot }: { readonly turn: PageTurn; readonly bot: string }): ReactNode {
+	const { id: line, all } = turn, [asked, setAsked] = useState<readonly PageStep[]>(() => seen?.line === line ? seen.steps : []), steps = all === undefined ? turn.steps : asked;
+	useEffect(() => { seen = { line, steps }; }, [line, steps]);
+	useEffect(() => {
+		let on = all !== undefined;
+		if (on) void ask("steps", { bot, line }).then((a) => { if (on) setAsked(a.steps); }, () => {});
+		return () => { on = false; };
+	}, [turn, bot]);
+	return <div className="steps">{together(steps, (s) => !!s.before).map((some) => <Fragment key={some[0]!.id}>{some[0]!.before && <p>{bare(some[0]!.before)}</p>}<Some steps={some} one={(s) => <OneStep key={s.id} step={s} bot={bot} line={line} waits={turn.state === "waiting"} />} /></Fragment>)}</div>;
 });

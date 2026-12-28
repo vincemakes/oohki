@@ -1,6 +1,7 @@
 // Beside the conversation: what the Bot is at, what it may do, and who it is.
 import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { LONGEST, type PageBot, type PageFace, type PageGoal, type PageHolds, type PageStep, type PageTurn, type PageWork } from "../app/api.ts";
+import { LONGEST, type Answers, type PageBot, type PageFace, type PageGoal, type PageHolds, type PageStep, type PageTurn, type PageWork, type PageYes } from "../app/api.ts";
+import { hadYes } from "../app/told.ts";
 import { Do, isSpent } from "./chat.tsx";
 import { standing } from "./goal.tsx";
 import { Job, Swatches } from "./hire.tsx";
@@ -65,9 +66,10 @@ function Work({ known, bot, chief, go }: { readonly known: Known; readonly bot: 
 	// The steps of one line are seen: of the one it is at, or else of the newest, until the person chooses another.
 	useEffect(() => setChosen(undefined), [newest]);
 	const open = chosen ?? now.find((x) => x.state !== "failed")?.id ?? done[0]?.id;
+	const did = (x: PageTurn): number => x.all ?? x.steps.length;
 	const row = (x: PageTurn): ReactNode => <Fragment key={x.id}>
-		<Item icon={<Icon name={x.problem && (x.problem.code === "no_model" || x.problem.again !== undefined) ? "clock" : STATE[x.state]} />} title={plain(x.said)} more={x.state === "done" ? when(x.at) : x.state === "queued" && !x.problem && now.length > 0 ? t.afterThis : standsAt(x)} open={x.steps.length ? x.id === open : undefined} does={() => { setChosen(x.id === open && x.steps.length ? 0 : x.id); go(bot.id, x.id); }} />
-		{x.id === open && x.steps.length > 0 && <Steps turn={x} />}
+		<Item icon={<Icon name={x.problem && (x.problem.code === "no_model" || x.problem.again !== undefined) ? "clock" : STATE[x.state]} />} title={plain(x.said)} more={x.state === "done" ? when(x.at) : x.state === "queued" && !x.problem && now.length > 0 ? t.afterThis : standsAt(x)} open={did(x) ? x.id === open : undefined} does={() => { setChosen(x.id === open && did(x) ? 0 : x.id); go(bot.id, x.id); }} />
+		{x.id === open && did(x) > 0 && <Steps turn={x} bot={bot.id} />}
 	</Fragment>;
 	return (
 		<>
@@ -83,14 +85,12 @@ function Work({ known, bot, chief, go }: { readonly known: Known; readonly bot: 
 	);
 }
 
-/** What the person said yes to, the newest first: once each, with how often, and all websites as one, for there can be hundreds. An upload to a repository of the goal has no card, for it had its yes with the goal. */
-function agreed(turns: readonly PageTurn[]): { readonly step: PageStep; readonly at: number; readonly line: number; readonly times: number; readonly withGoal: boolean; readonly sites: ReadonlySet<string> }[] {
+/** What the person said yes to, the newest first: once each, with how often, and all websites as one, for there can be hundreds. */
+function agreed(yes: readonly PageYes[]): { readonly step: PageStep; readonly at: number; readonly line: number; readonly times: number; readonly withGoal: boolean; readonly sites: ReadonlySet<string> }[] {
 	const all = new Map<string, ReturnType<typeof agreed>[number]>();
-	for (const { id: line, at, steps } of turns.toReversed()) for (const step of steps.toReversed()) {
-		const withGoal = step.tool === "upload" && step.state === "done" && !step.agreed;
-		if (!step.agreed && !withGoal) continue;
+	for (const { line, at, step } of yes.toReversed()) {
 		const isSite = step.tool === "read_page" || step.tool === "reach", key = isSite ? "" : says(step, { asked: true }), had = all.get(key), sites = new Set(had?.sites).add(isSite ? step.site ?? step.place ?? "" : "");
-		all.set(key, had ? { ...had, times: had.times + 1, sites } : { step, at, line, times: 1, withGoal, sites });
+		all.set(key, had ? { ...had, times: had.times + 1, sites } : { step, at, line, times: 1, withGoal: !step.agreed, sites });
 	}
 	return [...all.values()];
 }
@@ -98,7 +98,14 @@ function agreed(turns: readonly PageTurn[]): { readonly step: PageStep; readonly
 const reach = ({ tool, input }: PageStep): string => tool === "begin_goal" ? (["team", "folders", "sites", "repos"] as const).flatMap((k) => Array.isArray(input[k]) && input[k].length ? [t.cameWith[k](input[k].length)] : []).join(", ") : "";
 
 function Access({ web, bot, goals, asking, stuck, go }: { /** Any site is open to all Bots. */ readonly web: boolean; readonly bot: PageBot; /** Those it is in on. */ readonly goals: readonly PageGoal[]; readonly asking: readonly PageTurn[]; readonly stuck: readonly PageWork[]; readonly go: Go }): ReactNode {
-	const { open, sites } = bot.holds, yes = agreed(bot.turns), closes = open.length + (web ? 0 : sites.length) > 0, lent = goals.flatMap((g) => [...g.folders, ...g.sites, ...g.repos]).length;
+	const { open, sites } = bot.holds, [all, setAll] = useState<Answers["agreed"]>({ yes: [], more: false }), yes = agreed(all.yes), closes = open.length + (web ? 0 : sites.length) > 0, lent = goals.flatMap((g) => [...g.folders, ...g.sites, ...g.repos]).length;
+	// They reach further back than the lines that are here.
+	const beat = bot.turns.map((x) => `${x.id} ${x.state} ${x.steps.filter(hadYes).length}`).join();
+	useEffect(() => {
+		let on = true;
+		void ask("agreed", { bot: bot.id }).then((now) => { if (on) setAll(now); }, () => {});
+		return () => { on = false; };
+	}, [bot.id, beat]);
 	const row = (icon: IconName, name: string, more: string, close: () => Promise<unknown>): ReactNode => <div key={name} className="item"><span className="ic"><Icon name={icon} /></span><span className="what"><b title={name}>{plain(name)}</b><small>{more}</small></span><button className="btn" aria-label={t.closeIt(name)} onClick={() => void close().catch(() => {})}>{t.close}</button></div>;
 	return (
 		<>
@@ -112,7 +119,7 @@ function Access({ web, bot, goals, asking, stuck, go }: { /** Any site is open t
 				{!web && g.sites.length > 0 && <details className="time"><summary className="item"><span className="ic"><Icon name="web" /></span><span className="what"><b>{t.lentSites(g.sites.length)}</b><small>{t.lentRead}</small></span></summary><div><p>{g.sites.map(plain).join(", ")}</p></div></details>}
 			</Fragment>)}
 			{closes ? <p>{t.openedHow}</p> : !web && !lent && <p>{t.openedNone}</p>}
-			{yes.length > 0 && <><Head end={yes.length}>{t.saidYes}</Head>{yes.slice(0, FEW).map(({ step, at, line, times, withGoal, sites }) => <Item key={step.id} icon={<Icon name={ICON[step.tool] ?? "check"} />} title={sites.size > 1 ? t.readSites(sites.size) : says(step, { asked: true })} more={[withGoal ? t.withGoal : when(at), times > 1 && sites.size === 1 ? t.times.often(times) : "", reach(step)].filter(Boolean).join(" \u00b7 ")} does={() => go(bot.id, line)} />)}{bot.more && <p>{t.saidYesMore}</p>}</>}
+			{yes.length > 0 && <><Head end={yes.length}>{t.saidYes}</Head>{yes.slice(0, FEW).map(({ step, at, line, times, withGoal, sites }) => <Item key={step.id} icon={<Icon name={ICON[step.tool] ?? "check"} />} title={sites.size > 1 ? t.readSites(sites.size) : says(step, { asked: true })} more={[withGoal ? t.withGoal : when(at), times > 1 && sites.size === 1 ? t.times.often(times) : "", reach(step)].filter(Boolean).join(" \u00b7 ")} does={() => go(bot.id, line)} />)}{all.more && <p>{t.saidYesMore}</p>}</>}
 		</>
 	);
 }

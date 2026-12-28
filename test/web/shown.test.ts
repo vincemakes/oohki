@@ -15,7 +15,9 @@ test("the end stays in view while it grows; earlier lines load above without a j
 	const gap = () => page.locator(".thread").evaluate((v) => v.scrollHeight - v.scrollTop - v.clientHeight); await say("the last"); await until(() => a.oohki.bots.turns("oohki").at(-1)!.state === "done"); await until(async () => Math.abs(await gap()) < 3);
 	// It ends narrower than it began: what was measured before the window changed no longer holds.
 	for (const width of [1200, 360]) { await page.setViewportSize({ width, height: 640 }); await page.waitForTimeout(150); assert.ok(Math.abs(await gap()) < 3, `still at the end when the window is ${width} wide`); }
-	assert.equal(await page.getByText("line 2", { exact: true }).count(), 0); const first = page.getByText("line 7", { exact: true }); await page.locator(".thread").evaluate((v) => { v.scrollTop = 0; }); const at = (await first.boundingBox())!.y;
+	assert.equal(await page.getByText("line 2", { exact: true }).count(), 0); const first = page.getByText("line 36", { exact: true });
+	// They come by themselves. Where that did not work, there is a button.
+	await page.route("**/api/older", (r) => r.abort()); await page.locator(".thread").evaluate((v) => { v.scrollTop = 0; }); await page.waitForTimeout(200); await page.unroute("**/api/older"); const at = (await first.boundingBox())!.y;
 	await page.getByRole("button", { name: "Show earlier" }).click(); await page.getByText("line 2", { exact: true }).waitFor({ state: "attached" }); const moved = Math.round((await first.boundingBox())!.y - at); assert.ok(Math.abs(moved) < 60, `moved ${moved} px`);
 	assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".oo, .me")].every((e) => e.getBoundingClientRect().right <= innerWidth))); await end();
 });
@@ -97,7 +99,7 @@ test("many steps that went well are one line; one that did not is never hidden i
 	const person = fs.realpathSync(newHome()), dir = path.join(person, "Bills"); fs.mkdirSync(dir); for (const f of ["a", "b", "c"]) fs.writeFileSync(path.join(dir, `${f}.txt`), f);
 	const read = (f: string) => ({ tool: "read_file", input: { path: `${dir}/${f}.txt` } }), calls = [{ tool: "read_file", input: { path: dir } }, read("a"), read("b"), read("b"), read("c"), read("gone"), read("a"), read("c")]; let n = 0;
 	const { page, say, end } = await set(() => calls[n++] ?? "All read.", { app: { person } }); await say("Read my bills"); await page.getByRole("button", { name: "Yes", exact: true }).click(); await page.getByText("All read.").waitFor(); assert.equal(await page.locator(".thread .step").count(), 0, "the way there is not in the conversation"); await page.getByRole("button", { name: "Details" }).click();
-	const one = page.getByText("Read 3 files", { exact: true }); assert.equal(await one.count(), 1); await page.getByText("Tried to read ~/Bills/gone.txt. Did not work").waitFor(); assert.equal(await page.getByText("Read ~/Bills/b.txt").first().isVisible(), false);
+	const one = page.getByText("Read 3 files", { exact: true }); await one.waitFor(); await page.getByText("Tried to read ~/Bills/gone.txt. Did not work").waitFor(); assert.equal(await page.getByText("Read ~/Bills/b.txt").first().isVisible(), false);
 	await one.click(); assert.equal(await page.getByText("Read ~/Bills/b.txt").first().isVisible(), true); await end();
 });
 

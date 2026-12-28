@@ -3,7 +3,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import type { TestContext } from "node:test";
-import type { Answers, LiveEvent, PageChat, PageTeam, PageTurn, Requests } from "../../src/app/api.ts";
+import type { Answers, LiveEvent, PageChat, PageStep, PageTeam, PageTurn, Requests } from "../../src/app/api.ts";
 import { KeysUntilExit, type Keys } from "../../src/app/keys.ts";
 import { Oohki } from "../../src/app/oohki.ts";
 import { serve, type Served } from "../../src/app/server.ts";
@@ -37,12 +37,14 @@ export interface Page {
 	readonly turns: Map<number, PageTurn>;
 	readonly events: LiveEvent[];
 	readonly state: () => Extract<LiveEvent, { type: "state" }>;
+	/** With everything that was done for it, as whoever opens it all sees it: of a line that is over the page has only what the conversation shows. */
+	readonly all: (turn: PageTurn) => Promise<PageTurn>;
 	readonly close: () => void;
 }
 /** What the page has of a team's chat after all it was told: of the first one, if none is named. */
 export const chatOf = ({ events }: Page, team = "oohki"): PageChat => events.reduce<readonly PageTeam[]>(gathered, []).find((x) => x.id === team)!.chat;
 export async function open(url: string, token: string): Promise<Page> {
-	const turns = new Map<number, PageTurn>(), events: LiveEvent[] = [], stop = new AbortController();
+	const turns = new Map<number, PageTurn>(), whose = new Map<number, string>(), events: LiveEvent[] = [], stop = new AbortController();
 	const res = await fetch(`${url}api/live`, { headers: { authorization: `Bearer ${token}` }, signal: stop.signal });
 	if (!res.ok) throw new Error(`live: ${res.status}`);
 	void (async () => {
@@ -51,14 +53,17 @@ export async function open(url: string, token: string): Promise<Page> {
 			const parts = (rest + chunk).split("\n\n"); rest = parts.pop()!;
 			for (const p of parts) {
 				const e = JSON.parse(p.slice(6)) as LiveEvent; events.push(e);
-				if (e.type === "state") { turns.clear(); for (const t of e.bots.flatMap((b) => b.turns)) turns.set(t.id, t); }
+				if (e.type === "state") { turns.clear(); for (const b of e.bots) for (const t of b.turns) { turns.set(t.id, t); whose.set(t.id, b.id); } }
+				if (e.type === "turn") whose.set(e.turn.id, e.bot);
 				if (e.type === "turn") turns.set(e.turn.id, whole(e.turn, turns.get(e.turn.id)));
 				if (e.type === "gone") turns.delete(e.id);
 			}
 		}
 	})().catch(() => {});
+	const steps = async (line: number, step?: number): Promise<readonly PageStep[]> => ((await (await fetch(`${url}api/steps`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ bot: whose.get(line), line, step }) })).json()) as Answers["steps"]).steps;
+	const all: Page["all"] = async (turn) => turn.all === undefined ? turn : { ...turn, steps: (await Promise.all((await steps(turn.id)).map((s) => steps(turn.id, s.id)))).flat() };
 	await until(() => events.length);
-	return { turns, events, state: () => events.findLast((e) => e.type === "state")!, close: () => stop.abort() };
+	return { turns, all, events, state: () => events.findLast((e) => e.type === "state")!, close: () => stop.abort() };
 }
 
 export interface App { oohki: Oohki; served: Served; home: string; keys: Keys; ask: <K extends keyof Requests>(name: K, body: Requests[K]) => Promise<Answers[K] & { status: number; error?: { code: string; message: string } }>; page: () => Promise<Page>; close: () => Promise<void> }
@@ -84,6 +89,6 @@ export async function connected(answer: Parameters<typeof service>[1], options: 
 	if (!c.ok) throw new Error(JSON.stringify(c));
 	return { ...a, service: s, close: async () => { await a.close(); s.close(); } };
 }
-export const ended = (p: Page, id: number, state: PageTurn["state"] = "done"): Promise<PageTurn> => until(() => { const t = p.turns.get(id); return t?.state === state ? t : undefined; });
+export const ended = async (p: Page, id: number, state: PageTurn["state"] = "done"): Promise<PageTurn> => p.all(await until(() => { const t = p.turns.get(id); return t?.state === state ? t : undefined; }));
 export const lastSaid = (messages: { role: string; content: unknown }[]): string => { const c = messages.findLast((m) => m.role === "user")!.content; return typeof c === "string" ? c : (c as { text?: string }[])[0]?.text ?? ""; };
 export const lastIsResult = (messages: { role: string }[]): boolean => messages.at(-1)!.role === "tool";

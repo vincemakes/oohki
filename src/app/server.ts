@@ -9,8 +9,10 @@ import { LONGEST, MOST_BYTES, MOST_CORES, MOST_DOLLARS, MOST_GB, MOST_PICTURES, 
 import { ServiceError } from "./link.ts";
 import { ModelError } from "./models.ts";
 import { NotABotError, type For, type Oohki } from "./oohki.ts";
+import { isOver } from "./told.ts";
 
-const PAGE = 40;
+/** With so many of its lines a Bot is there at once, as many as the list beside the conversation has; and so many come at a time after that. */
+const FIRST = 12, PAGE = 40;
 const FOUND = 30;
 const BODY = 1 << 20;
 /** With a line come its pictures, and in base64 four letters are three bytes. */
@@ -19,8 +21,6 @@ const WITH_PICTURES = BODY + MOST_PICTURES * Math.ceil(MOST_BYTES / 3) * 4;
 const EVERY_MS = 40;
 /** And when it takes long to say how they are, so many times as long is left between: the Bots need this process too. */
 const REST = 4;
-/** How a line stands that is not over yet. */
-const LIVE = new Set<PageTurn["state"]>(["queued", "working", "waiting"]);
 
 const FILES: Readonly<Record<string, readonly [file: string, type: string]>> = {
 	"/": ["index.html", "text/html; charset=utf-8"], "/app.js": ["app.js", "text/javascript; charset=utf-8"], "/app.css": ["app.css", "text/css; charset=utf-8"],
@@ -119,7 +119,9 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		skill: ({ name }) => { const said = oohki.skills.read(text(name)); if (said === undefined) throw new Refused(404, "not_found", "no such skill"); return { text: said }; },
 		removeSkill: async ({ name }) => ({ ok: await oohki.skills.remove(text(name)) }),
 		showSkills: () => ({ ok: oohki.showSkills() }),
-		older: ({ bot, before }) => oohki.page(to(bot), PAGE, number(before)),
+		older: ({ bot, before }) => { const page = oohki.page(to(bot), PAGE, number(before)); for (const l of live) l.knows(page.turns); return page; },
+		steps: ({ bot, line, step }) => ({ steps: oohki.steps(to(bot), number(line), step === undefined ? undefined : number(step)) }),
+		agreed: ({ bot }) => oohki.agreed(to(bot), PAGE),
 		find: ({ text: t }) => ({ found: oohki.find(text(t), FOUND) }),
 		hire: ({ team: of, name, job, does, colour }) => ({ id: oohki.hire({ team: team(of), name: text(name), job: maybe(job) ?? "", does: text(does), colour: text(colour) as Colour }).id }),
 		// Its chief is told of by then: a team without one cannot be shown.
@@ -166,8 +168,8 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		constructor(res: http.ServerResponse) {
 			this.#res = res;
 			res.on("drain", () => { this.#full = false; this.#flush(); });
-			const all = oohki.all(PAGE);
-			for (const b of all) { this.#holds.set(b.id, JSON.stringify(b.holds)); for (const t of b.turns) this.#noteMemory(t); }
+			const all = oohki.all(FIRST);
+			for (const b of all) { this.#holds.set(b.id, JSON.stringify(b.holds)); this.knows(b.turns); }
 			const goals = oohki.goals();
 			this.#goals = JSON.stringify(goals);
 			this.#posted = bots.posts({ limit: 1 })[0]?.id ?? 0;
@@ -178,6 +180,8 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			const holds = oohki.holds(bot), now = JSON.stringify(holds);
 			if (now !== this.#holds.get(bot)) { this.#holds.set(bot, now); this.send({ type: "holds", bot, holds }); }
 		}
+		/** What memory changes in one of these is told from now on. */
+		knows(turns: readonly PageTurn[]): void { for (const t of turns) this.#noteMemory(t); }
 		/** Whatever moves may move a goal. */
 		#aims(): void {
 			const goals = oohki.goals(), now = JSON.stringify(goals);
@@ -191,7 +195,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		/** All of it the first time, then only what is another now. */
 		#turn(bot: string, turn: PageTurn): void {
 			const was = this.#said.get(turn.id), now = new Map(turn.steps.map((s) => [s.id, JSON.stringify(s)]));
-			if (LIVE.has(turn.state)) this.#said.set(turn.id, now); else this.#said.delete(turn.id);
+			if (isOver(turn)) this.#said.delete(turn.id); else this.#said.set(turn.id, now);
 			this.send({ type: "turn", bot, turn: was ? { ...turn, steps: turn.steps.map((s) => was.get(s.id) === now.get(s.id) ? s.id : s) } : turn });
 		}
 		#gone(id: number): void { this.#said.delete(id); this.send({ type: "gone", id }); }
@@ -221,7 +225,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 				// It is seen in the one it was read in, which is another now as well.
 				if (found?.readIn !== undefined) { this.#gone(id); continue; }
 				if (turn ? this.#noteMemory(turn) : this.#memory.delete(id)) memory.add(bot);
-				if (!turn || turn.timed || turn.steps.some((s) => s.agreed || s.tool === "schedule")) holds.add(bot);
+				if (!found || turn?.timed || found.steps.some((s) => s.agreed || s.tool === "schedule")) holds.add(bot);
 				if (turn) this.#turn(bot, turn); else this.#gone(id);
 				// It was said to several, and one of them need not do it any more; or to nobody now.
 				for (const p of turn ? [] : bots.postsOf(id)) { const post = oohki.post(p); this.send(post ? { type: "post", team: p.team, post } : { type: "unpost", team: p.team, id: p.id }); }
