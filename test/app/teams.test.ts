@@ -39,7 +39,7 @@ test("a team can be given another name or none; chiefs stay, and after a restart
 });
 
 test("each chief has its own goal and its own card: what is chosen on one is not lost to the other, and each goal is stopped for itself", async () => {
-	const s = talker(), a = await connected(does, { claude: s.claude }), p = await a.page(), on = (model: string) => ({ source: "claude", model }); await a.ask("models", { source: "claude" }); await a.ask("team", HOME); const goals = () => p.events.findLast((e) => e.type === "goals" || e.type === "state")!.goals;
+	const s = talker(), a = await connected(does, { claude: s.claude }), p = await a.page(), on = (model: string) => ({ source: "claude", model }); await a.ask("models", {}); await a.ask("team", HOME); const goals = () => p.events.findLast((e) => e.type === "goals" || e.type === "state")!.goals;
 	const begin = plan({ tool: "begin_goal", input: GOAL }), one = await cardOf(p, (await a.ask("say", { text: begin })).id), two = await cardOf(p, (await a.ask("say", { bot: "nest", text: begin })).id);
 	assert.ok((await a.ask("connect", { bot: "oohki", card: one.card!, name: "Builder", ...on("opus") })).ok); assert.ok((await a.ask("connect", { bot: "nest", card: two.card!, name: "Builder", ...on("sonnet") })).ok); assert.deepEqual((await a.page()).state().bots.slice(0, 2).map((b) => b.turns[0]!.steps[0]!.plan!.team[0]!.model!.model), ["opus", "sonnet"]);
 	assert.deepEqual((await Promise.all([a.ask("answer", { bot: "nest", card: two.card!, yes: true }), a.ask("answer", { bot: "oohki", card: one.card!, yes: true })])).map((x) => x.ok), [true, true]); await until(() => goals().length === 2);

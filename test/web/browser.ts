@@ -22,6 +22,11 @@ async function painted(page: Page): Promise<void> {
 /** Chooses from a list that the page draws itself. */
 export async function choose(of: Locator, name: string, what: string): Promise<void> { await of.getByRole("combobox", { name }).click(); await of.getByRole("option", { name: what, exact: true }).click(); }
 
+/** Opens the list of models where it says what somebody runs on, and takes one. */
+export async function runOn(of: Locator, whose: string, model: string): Promise<void> { await of.getByRole("button", { name: new RegExp(`^What ${whose} runs on`) }).click(); await of.page().getByRole("dialog", { name: `What ${whose} runs on` }).getByRole("option", { name: model, exact: true }).click(); }
+/** The part of the settings where services are connected. */
+export async function models(page: Page): Promise<Locator> { await page.getByRole("button", { name: "Settings" }).click(); const it = page.getByRole("dialog", { name: "Settings" }); await it.getByRole("button", { name: "Models" }).click(); return it; }
+
 type Answer = Parameters<typeof service>[1];
 /** `shut`: the person wants to be asked for each website. */
 export async function set(answer: Answer, { connect = true, shut = false, app: more = {} as Parameters<typeof app>[0] } = {}): Promise<{ page: Page; a: App; s: Awaited<ReturnType<typeof service>>; say: (line: string) => Promise<void>; errors: string[]; end: () => Promise<void> }> {

@@ -44,11 +44,11 @@ export function costOf(model: string, listed: Price | undefined, { read, kept, s
 	return times * ((read * r + kept * k + stored * r * STORED) * (long?.read ?? 1) + written * w * (long?.written ?? 1)) / 1_000_000;
 }
 
-/** Out of a service's list of models, where it gives prices for one token. When they change with the hour, the dearest. */
-export function listedPrice(given: unknown): Price | undefined {
-	if (typeof given !== "object" || given === null) return undefined;
-	const all = [given, ...(Array.isArray((given as { overrides?: unknown }).overrides) ? (given as { overrides: unknown[] }).overrides : [])] as Record<string, unknown>[];
-	const most = (what: string): number | undefined => { const n = all.map((p) => p?.[what]).filter((v) => typeof v === "string" || typeof v === "number").map(Number); return n.length && n.every((v) => Number.isFinite(v) && v >= 0) ? Math.max(...n) * 1_000_000 : undefined; };
-	const read = most("prompt"), written = most("completion");
-	return read === undefined || written === undefined ? undefined : [read, most("input_cache_read") ?? read, written];
+/** Out of a service's list of models, where it gives prices: for one token, or, as OpenCode does, for a million. When they change with the hour or with how much is read, the dearest. */
+export function listedPrice({ pricing, cost }: Readonly<Record<string, any>>): Price | undefined {
+	const { input, output } = cost?.text ?? {}, all = (of: any): any[] => of ? [of, ...(Array.isArray(of.overrides) ? of.overrides : [])] : [];
+	const most = (values: unknown[], times: number): number | undefined => { const n = values.filter((v) => typeof v === "string" || typeof v === "number").map(Number); return n.length && n.every((v) => Number.isFinite(v) && v >= 0) ? Math.max(...n) * times : undefined; };
+	const of = (one: string, many: unknown[]): number | undefined => most(all(pricing).map((p) => p?.[one]), 1_000_000) ?? most(many, 1);
+	const read = of("prompt", all(input).map((p) => p?.price)), written = of("completion", all(output).map((p) => p?.price));
+	return read === undefined || written === undefined ? undefined : [read, of("input_cache_read", all(input).map((p) => p?.cache?.read)) ?? read, written];
 }

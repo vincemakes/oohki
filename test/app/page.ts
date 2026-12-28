@@ -12,13 +12,22 @@ import { newHome, until } from "../bot/scripted.ts";
 
 /** A model service that speaks OpenAI's API and wants one key, or null: none. Everything it hears is kept. */
 export async function service(key: string | null, answer: (messages: { role: string; content: unknown }[], tools: string) => string | { tool: string; input: object }) {
-	let refused = false; const says: { lists: object[]; used?: object; /** It takes no pictures. */ blind?: boolean } = { lists: [{ id: "small" }, { id: "large", context_length: 50_000 }] }, heard: { url: string; key: string | undefined }[] = [];
+	let refused = false; const says: { lists: object[]; used?: object; /** It takes no pictures. */ blind?: boolean; /** Anybody may see its models. */ open?: boolean } = { lists: [{ id: "small" }, { id: "large", context_length: 50_000 }] }, heard: { url: string; key: string | undefined; headers: http.IncomingHttpHeaders; body: string }[] = [];
 	const server = http.createServer(async (req, res) => {
-		heard.push({ url: req.url!, key: req.headers.authorization });
-		let body = ""; for await (const c of req) body += c;
+		const one = { url: req.url!, key: req.headers.authorization, headers: req.headers, body: "" }; heard.push(one);
+		let body = ""; for await (const c of req) body += c; one.body = body;
+		if (says.open && req.url!.endsWith("/models")) { res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ data: says.lists })); return; }
 		if (refused || key !== null && req.headers.authorization !== `Bearer ${key}`) { res.writeHead(401, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: `Incorrect API key provided: ${String(req.headers.authorization).slice(7)}.` } })); return; }
 		if (req.url!.endsWith("/models")) { res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ data: says.lists })); return; }
 		if (says.blind && body.includes('"image_url"')) { res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: "unknown variant `image_url`, expected `text`" } })); return; }
+		if (!JSON.parse(body).messages) { res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: "messages: field required" } })); return; }
+		if (req.url!.endsWith("/messages")) {
+			// In Anthropic's way, and in words only.
+			const part = (type: string, more: object): void => { res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...more })}\n\n`); };
+			res.writeHead(200, { "content-type": "text/event-stream" }); part("message_start", { message: { id: "m", type: "message", role: "assistant", model: "x", content: [], stop_reason: null, usage: { input_tokens: 10, output_tokens: 0 } } });
+			part("content_block_start", { index: 0, content_block: { type: "text", text: "" } }); part("content_block_delta", { index: 0, delta: { type: "text_delta", text: String(answer(JSON.parse(body).messages, "")) } }); part("content_block_stop", { index: 0 });
+			part("message_delta", { delta: { stop_reason: "end_turn" }, usage: { output_tokens: 5 } }); part("message_stop", {}); res.end(); return;
+		}
 		const given = JSON.parse(body), does = answer(given.messages, JSON.stringify(given.tools ?? [])), send = (delta: object, finish: string | null = null) => res.write(`data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", model: "small", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`);
 		res.writeHead(200, { "content-type": "text/event-stream" });
 		if (typeof does === "string") { send({ role: "assistant", content: does }); send({}, "stop"); }

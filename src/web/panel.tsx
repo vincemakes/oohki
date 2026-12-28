@@ -7,7 +7,7 @@ import { Job, Swatches } from "./hire.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { ask, RefusedError, type Known } from "./live.ts";
 import { Made } from "./made.tsx";
-import { inShort } from "./model.tsx";
+import { from, inShort } from "./model.tsx";
 import { dayOf, justNow, moodOf, news, when, type Mood } from "./mood.ts";
 import { plain } from "./plain.ts";
 import { called, says, wants } from "./said.ts";
@@ -178,7 +178,7 @@ function Who({ known, bot, chief, choose }: { readonly known: Known; readonly bo
 			{wrong && <p role="alert">{wrong}</p>}
 			{!chief && <label className="field">{t.isFor}<textarea rows={3} value={does} maxLength={400} placeholder={t.doesHint} onChange={(e) => setDoes(e.target.value)} onBlur={() => save({})} onKeyDown={enter} /></label>}
 			<Memory key={bot.id} bot={bot} />
-			<Head>{t.runsOn}</Head><Item icon={<Icon name="model" />} title={bot.model ?? known.model ? inShort((bot.model ?? known.model)!, known) : t.noModel} more={bot.model ? known.sources.find((s) => s.id === bot.model!.source)?.label ?? "" : t.asOthers} does={choose} />
+			<Head>{t.runsOn}</Head><Item icon={<Icon name="model" />} title={bot.model ?? known.model ? inShort((bot.model ?? known.model)!, known) : t.noModel} more={bot.model ? known.providers.find((p) => from(p, bot.model))?.name ?? "" : t.model.usual} does={choose} />
 		</>
 	);
 }
