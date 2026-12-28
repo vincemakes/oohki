@@ -1,15 +1,17 @@
 // The page's server. It answers this computer only, and only to who holds the token: other pages in the same browser, and
-// other programs that can open a port, are strangers.
+// other programs that can open a port, are strangers. A phone comes in by a way of its own, with a key of its own, and may do less.
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { kindOf } from "../bot/index.ts";
-import { LONGEST, MOST_BYTES, MOST_CORES, MOST_DOLLARS, MOST_GB, MOST_PICTURES, type Answers, type Colour, type LiveEvent, type PageTurn, type Requests } from "./api.ts";
+import { LONGEST, MOST_BYTES, MOST_CORES, MOST_DOLLARS, MOST_GB, MOST_PICTURES, type Answers, type Colour, type LiveEvent, type PageTurn, type PhoneEvent, type Requests } from "./api.ts";
+import { forPhone, workForPhone } from "./far.ts";
 import { ServiceError } from "./link.ts";
 import { ModelError } from "./models.ts";
 import { NotABotError, type For, type Oohki } from "./oohki.ts";
+import { PhoneError, Phones } from "./phones.ts";
 
 const PAGE = 40;
 const FOUND = 30;
@@ -20,6 +22,14 @@ const WITH_PICTURES = BODY + MOST_PICTURES * Math.ceil(MOST_BYTES / 3) * 4;
 const EVERY_MS = 40;
 /** And when it takes long to say how they are, so many times as long is left between: the Bots need this process too. */
 const REST = 4;
+/** So many lines of each Bot a phone gets at first, it is told of one at most this often, and it hears something at least this often: it
+ *  could not tell otherwise that nobody is there any more. */
+const FEW = 12, FAR_MS = 250, BEAT_MS = 20_000;
+/** All that a phone may ask for: to answer, to give a task, to look, and to stop. Whatever is not named here is refused, also what the
+ *  page learns later: keys, services, skills, limits and what opens on this computer are for who sits at it. */
+export const PHONE_MAY: ReadonlySet<string> = new Set<keyof Requests>(["say", "post", "posts", "answer", "reply", "reopen", "allow", "retry", "further", "stop", "drop", "halt", "callOff", "older", "pieces", "find"]);
+/** Of so many things that phones have sent it is known what came of them. */
+const SENT = 400;
 /** How a line stands that is not over yet. */
 const LIVE = new Set<PageTurn["state"]>(["queued", "working", "waiting"]);
 
@@ -122,6 +132,10 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		skill: ({ name }) => { const said = oohki.skills.read(text(name)); if (said === undefined) throw new Refused(404, "not_found", "no such skill"); return { text: said }; },
 		removeSkill: async ({ name }) => ({ ok: await oohki.skills.remove(text(name)) }),
 		showSkills: () => ({ ok: oohki.showSkills() }),
+		phones: async ({ on }) => { await oohki.phones.turn(sure(on)); return { ok: true }; },
+		lookPhones: async () => { await oohki.phones.look(); return { ok: true }; },
+		pairPhone: () => oohki.phones.offer(),
+		removePhone: ({ id }) => ({ ok: oohki.phones.remove(text(id)) }),
 		older: ({ bot, before }) => oohki.page(to(bot), PAGE, number(before)),
 		find: ({ text: t }) => ({ found: oohki.find(text(t), FOUND) }),
 		hire: ({ team: of, name, job, does, colour }) => ({ id: oohki.hire({ team: team(of), name: text(name), job: maybe(job) ?? "", does: text(does), colour: text(colour) as Colour }).id }),
@@ -145,9 +159,38 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		open: ({ bot, goal, path: at }) => oohki.open(goal === undefined ? { bot: to(bot) } : { goal: number(goal) }, text(at)),
 	};
 
-	/** One open page. Changed lines are collected and sent as they are at that moment; a page that reads slowly gets fewer, not stale ones. */
+	/** What a phone sent is done once: it sends it again when it has heard no answer, and cannot know whether it arrived. */
+	const once = new Map<string, Promise<unknown>>();
+	const onlyOnce = (key: string | undefined, does: () => unknown): Promise<unknown> => {
+		const had = key === undefined ? undefined : once.get(key);
+		if (had || key === undefined) return had ?? Promise.resolve(does());
+		const now = (async () => does())();
+		once.set(key, now);
+		// What was refused can be tried again.
+		now.catch(() => once.delete(key));
+		if (once.size > SENT) once.delete(once.keys().next().value!);
+		return now;
+	};
+
+	/** What a phone hears of what the page hears. Null: nothing. */
+	const far = (e: LiveEvent): PhoneEvent | null => {
+		switch (e.type) {
+			case "state": return { type: "state", computer: oohki.phones.computer, teams: e.teams, bots: e.bots.map(({ holds: _, turns, works, ...b }) => ({ ...b, turns: turns.map(forPhone), works: works.map(workForPhone) })), goals: e.goals, model: e.model };
+			case "turn": return { ...e, turn: forPhone(e.turn as PageTurn) };
+			case "works": return { ...e, works: e.works.map(workForPhone) };
+			case "gone": case "post": case "unpost": case "goals": case "bot": case "left": case "team": case "model": return e;
+			default: return null;
+		}
+	};
+
+	/** One open page, or a phone. Changed lines are collected and sent as they are at that moment; a page that reads slowly gets fewer, not stale ones. */
 	class Live {
 		readonly #res: http.ServerResponse;
+		/** Whose it is, when it is not the page. */
+		readonly phone: string | undefined;
+		readonly #beat: NodeJS.Timeout | undefined;
+		/** Of the lines under way, what a phone was told last. Most of what is done for one it does not hear of. */
+		readonly #heard = new Map<number, string>();
 		readonly #dirty = new Set<number>();
 		/** Whose handed over work has moved. */
 		readonly #moved = new Set<string>();
@@ -166,15 +209,17 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		#goals = "";
 		/** The last of the team chat that was sent. */
 		#posted: number;
-		constructor(res: http.ServerResponse) {
+		constructor(res: http.ServerResponse, phone?: string) {
 			this.#res = res;
+			this.phone = phone;
+			if (phone !== undefined) this.#beat = setInterval(() => { res.write(":\n\n"); }, BEAT_MS).unref();
 			res.on("drain", () => { this.#full = false; this.#flush(); });
-			const all = oohki.all(PAGE);
+			const all = oohki.all(phone === undefined ? PAGE : FEW);
 			for (const b of all) { this.#holds.set(b.id, JSON.stringify(b.holds)); for (const t of b.turns) this.#noteMemory(t); }
 			const goals = oohki.goals();
 			this.#goals = JSON.stringify(goals);
 			this.#posted = bots.posts({ limit: 1 })[0]?.id ?? 0;
-			this.send({ type: "state", teams: oohki.teams.map((x) => ({ ...x, chat: oohki.chat(PAGE, undefined, x.id) })), bots: all, goals, model: oohki.model, money: oohki.money, room: oohki.room.page, web: oohki.web, services: oohki.services.page, skills: oohki.skills.page, sources: oohki.sources, keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined });
+			this.send({ type: "state", teams: oohki.teams.map((x) => ({ ...x, chat: oohki.chat(PAGE, undefined, x.id) })), bots: all, goals, model: oohki.model, money: oohki.money, room: oohki.room.page, web: oohki.web, services: oohki.services.page, skills: oohki.skills.page, sources: oohki.sources, phones: oohki.phones.page, keysLast: oohki.keysLast, canReveal: oohki.reveal !== undefined });
 		}
 		/** Said again only when it is not what was said last. */
 		holds(bot: string): void {
@@ -195,10 +240,19 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		#turn(bot: string, turn: PageTurn): void {
 			const was = this.#said.get(turn.id), now = new Map(turn.steps.map((s) => [s.id, JSON.stringify(s)]));
 			if (LIVE.has(turn.state)) this.#said.set(turn.id, now); else this.#said.delete(turn.id);
-			this.send({ type: "turn", bot, turn: was ? { ...turn, steps: turn.steps.map((s) => was.get(s.id) === now.get(s.id) ? s.id : s) } : turn });
+			this.send({ type: "turn", bot, turn: was && this.phone === undefined ? { ...turn, steps: turn.steps.map((s) => was.get(s.id) === now.get(s.id) ? s.id : s) } : turn });
 		}
 		#gone(id: number): void { this.#said.delete(id); this.send({ type: "gone", id }); }
-		send(event: LiveEvent): void { if (!this.#res.writableEnded && !this.#res.write(`data: ${JSON.stringify(event)}\n\n`)) this.#full = true; }
+		send(event: LiveEvent): void {
+			const said = this.phone === undefined ? event : far(event);
+			if (!said || this.#res.writableEnded) return;
+			const words = JSON.stringify(said);
+			if (this.phone !== undefined && said.type === "turn") {
+				if (this.#heard.get(said.turn.id) === words) return;
+				if (LIVE.has(said.turn.state)) this.#heard.set(said.turn.id, words); else this.#heard.delete(said.turn.id);
+			}
+			if (!this.#res.write(`data: ${words}\n\n`)) this.#full = true;
+		}
 		changed(line: number): void {
 			this.#dirty.add(line);
 			this.#soon();
@@ -206,7 +260,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		works(bot: string): void { this.#moved.add(bot); this.#soon(); }
 		remembers(bot: string): void { this.#corrected.add(bot); this.#soon(); }
 		spent(): void { this.#spent = true; this.#soon(); }
-		#soon(): void { this.#timer ??= setTimeout(() => { this.#timer = null; const began = performance.now(); this.#flush(); this.#took = performance.now() - began; }, Math.max(EVERY_MS, REST * this.#took)); }
+		#soon(): void { this.#timer ??= setTimeout(() => { this.#timer = null; const began = performance.now(); this.#flush(); this.#took = performance.now() - began; }, Math.max(this.phone === undefined ? EVERY_MS : FAR_MS, REST * this.#took)); }
 		#flush(): void {
 			if (this.#full || this.#res.writableEnded) return;
 			const changed = [...this.#dirty], moved = [...this.#moved].filter(isBot);
@@ -239,23 +293,28 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			}
 			if (changed.length || moved.length) this.#aims();
 		}
-		end(): void { if (this.#timer) clearTimeout(this.#timer); this.#res.end(); }
+		end(): void { clearInterval(this.#beat); if (this.#timer) clearTimeout(this.#timer); this.#res.end(); }
 	}
-	const unwatch = [bots.watch((line) => { for (const l of live) l.changed(line); }), works.watch((w) => { for (const l of live) l.works(w.bot); }), oohki.watchHired((bot) => { for (const l of live) l.send({ type: "bot", bot }); }), oohki.watchSources(() => { for (const l of live) l.send({ type: "sources", sources: oohki.sources }); }), oohki.spending.watch(() => { for (const l of live) l.spent(); }), oohki.room.watch(() => { for (const l of live) l.send({ type: "room", room: oohki.room.page }); }), oohki.services.watch(() => { for (const l of live) l.send({ type: "services", services: oohki.services.page }); }), oohki.skills.watch(() => { for (const l of live) l.send({ type: "skills", skills: oohki.skills.page }); })];
+	const unwatch = [bots.watch((line) => { for (const l of live) l.changed(line); }), works.watch((w) => { for (const l of live) l.works(w.bot); }), oohki.watchHired((bot) => { for (const l of live) l.send({ type: "bot", bot }); }), oohki.watchSources(() => { for (const l of live) l.send({ type: "sources", sources: oohki.sources }); }), oohki.spending.watch(() => { for (const l of live) l.spent(); }), oohki.room.watch(() => { for (const l of live) l.send({ type: "room", room: oohki.room.page }); }), oohki.services.watch(() => { for (const l of live) l.send({ type: "services", services: oohki.services.page }); }), oohki.skills.watch(() => { for (const l of live) l.send({ type: "skills", skills: oohki.skills.page }); }), oohki.phones.watch(() => {
+		const { on, phones } = oohki.phones.page;
+		for (const l of live) if (l.phone === undefined) l.send({ type: "phones", phones: oohki.phones.page }); else if (!on || !phones.some((p) => p.id === l.phone)) l.end();
+	})];
 
 	const answer = async (req: http.IncomingMessage, res: http.ServerResponse): Promise<void> => {
 		const own = `127.0.0.1:${(server.address() as { port: number }).port}`, hosts = [own, own.replace("127.0.0.1", "localhost")];
+		const isFar = Phones.isFar(req.headers);
+		if (isFar && !oohki.phones.admits(req.headers)) throw new Refused(403, "stranger", "no way in");
 		// A stranger's domain can be made to point at 127.0.0.1; the browser then still names the domain here.
-		if (!hosts.includes(req.headers.host ?? "")) throw new Refused(403, "stranger", "not this address");
+		if (!isFar && !hosts.includes(req.headers.host ?? "")) throw new Refused(403, "stranger", "not this address");
 		if (req.headers.origin !== undefined && !hosts.some((h) => req.headers.origin === `http://${h}`)) throw new Refused(403, "stranger", "not this page");
-		const where = new URL(req.url ?? "/", `http://${own}`).pathname, file = FILES[where];
+		const where = new URL(req.url ?? "/", `http://${own}`).pathname, file = isFar ? undefined : FILES[where];
 		if (file && (req.method === "GET" || req.method === "HEAD")) {
 			res.writeHead(200, { ...HEADERS, "content-type": file[1] });
 			res.end(req.method === "HEAD" ? undefined : fs.readFileSync(path.join(assets, file[0])));
 			return;
 		}
 		if (!where.startsWith("/api/")) throw new Refused(404, "not_found", "nothing here");
-		if (where === "/api/prove" && req.method === "GET") {
+		if (!isFar && where === "/api/prove" && req.method === "GET") {
 			// Shows a page that this is the server its token is from, before the page sends the token.
 			const nonce = new URL(req.url!, `http://${own}`).searchParams.get("nonce") ?? "";
 			if (!/^[\w-]{16,64}$/.test(nonce)) throw new Refused(400, "bad_request", "a nonce expected");
@@ -263,11 +322,13 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			res.end(JSON.stringify({ proof: createHmac("sha256", oohki.token).update(nonce).digest("hex") }));
 			return;
 		}
-		if (!timingSafeEqual(digest(req.headers.authorization ?? ""), expected)) throw new Refused(401, "no_token", "Open Oohki with the address it printed when it started.");
-		const name = where.slice(5);
+		const name = where.slice(5), pairs = isFar && name === "pair", phone = isFar ? oohki.phones.who(req.headers.authorization) : undefined;
+		if (isFar && !pairs && !phone) throw new Refused(401, "no_phone", "This phone is not paired any more.");
+		if (!isFar && !timingSafeEqual(digest(req.headers.authorization ?? ""), expected)) throw new Refused(401, "no_token", "Open Oohki with the address it printed when it started.");
 		if (name === "live" && req.method === "GET") {
 			res.writeHead(200, { ...HEADERS, "content-type": "text/event-stream; charset=utf-8" });
-			const l = new Live(res);
+			if (phone !== undefined) oohki.phones.saw(phone);
+			const l = new Live(res, phone);
 			live.add(l);
 			res.on("close", () => { live.delete(l); l.end(); });
 			return;
@@ -279,7 +340,8 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			await pipeline(fs.createReadStream(it.file), res).catch(() => {});
 			return;
 		}
-		if (req.method !== "POST" || !Object.hasOwn(handlers, name)) throw new Refused(404, "not_found", "nothing here");
+		if (phone !== undefined && !PHONE_MAY.has(name)) throw new Refused(403, "not_from_phone", "This can be done on the computer only.");
+		if (req.method !== "POST" || !pairs && !Object.hasOwn(handlers, name)) throw new Refused(404, "not_found", "nothing here");
 		if (!/^application\/json\b/.test(req.headers["content-type"] ?? "")) throw new Refused(415, "bad_request", "JSON expected");
 		const chunks: Buffer[] = [];
 		let size = 0;
@@ -290,14 +352,16 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		let body: unknown;
 		try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { throw new Refused(400, "bad_request", "JSON expected"); }
 		if (typeof body !== "object" || body === null) throw new Refused(400, "bad_request", "JSON expected");
-		const result = await (handlers[name as keyof Handlers] as (b: object) => unknown)(body);
+		const given = body as Record<string, unknown>, does = (): unknown => pairs ? oohki.phones.pair(text(given["code"]), text(given["name"])) : (handlers[name as keyof Handlers] as (b: object) => unknown)(given);
+		const key = req.headers["x-once"], came = await (phone === undefined ? does() : onlyOnce(typeof key === "string" ? `${phone} ${name} ${key}` : undefined, does));
+		const result = phone !== undefined && name === "older" ? { ...came as Answers["older"], turns: (came as Answers["older"]).turns.map(forPhone) } : came;
 		res.writeHead(200, { ...HEADERS, "content-type": "application/json" });
 		res.end(JSON.stringify(result));
 	};
 
 	const server = http.createServer((req, res) => {
 		answer(req, res).catch((e: unknown) => {
-			const { status, code } = e instanceof Refused ? e : e instanceof ModelError || e instanceof ServiceError ? { status: 422, code: e.code } : e instanceof NotABotError ? { status: 400, code: "bad_request" } : { status: 500, code: "internal" };
+			const { status, code } = e instanceof Refused ? e : e instanceof PhoneError ? { status: { off: 409, wrong_code: 401, too_many: 429 }[e.code], code: e.code } : e instanceof ModelError || e instanceof ServiceError ? { status: 422, code: e.code } : e instanceof NotABotError ? { status: 400, code: "bad_request" } : { status: 500, code: "internal" };
 			if (status === 500) console.error(e);
 			if (res.headersSent) { res.end(); return; }
 			// What is left of a refused upload is not read.
@@ -306,6 +370,8 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		});
 	});
 	await new Promise<void>((ok, failed) => { server.once("error", failed); server.listen(port, "127.0.0.1", ok); });
+	const { port: at } = server.address() as { port: number };
+	void oohki.phones.served(at).catch((e: unknown) => { console.error(e); });
 	return {
 		url: `http://127.0.0.1:${(server.address() as { port: number }).port}/`,
 		close: async () => { for (const u of unwatch) u(); for (const l of live) l.end(); server.closeAllConnections(); await new Promise((r) => server.close(r)); },

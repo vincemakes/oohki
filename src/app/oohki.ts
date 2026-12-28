@@ -15,6 +15,7 @@ import type { Keys } from "./keys.ts";
 import { find, openers, sorted, thingsIn, titleOf, type Found, type Openers, type Thing } from "./made.ts";
 import { CLAUDE, connection, isFree, listModels, ModelError, pageSources, placeOf } from "./models.ts";
 import { namesIn } from "./names.ts";
+import { Phones } from "./phones.ts";
 import { isPriced, type Price } from "./prices.ts";
 import { Room, roomFor } from "./room.ts";
 import { meant } from "./runs.ts";
@@ -24,6 +25,7 @@ import { Services, type Service, type ServicesOptions } from "./services.ts";
 import { Skills } from "./skills.ts";
 import { LIMITS, Spending } from "./spending.ts";
 import { tryPage, type Stage } from "./stage.ts";
+import { wayIn, type Way } from "./way.ts";
 import { Uploads, type UploadsOptions } from "./uploads.ts";
 
 /** The first of them, who is always there. The others are chiefs in the same way, each of its own team. */
@@ -70,6 +72,8 @@ export class Oohki {
 	readonly services: Services;
 	/** How the Bots do some things. */
 	readonly skills: Skills;
+	/** The phones that may come in. */
+	readonly phones: Phones;
 	readonly #harnesses: readonly Harness[];
 	readonly #claude: ClaudeBot | null;
 	/** What Claude Code offers. */
@@ -91,13 +95,14 @@ export class Oohki {
 	readonly #openers: Openers;
 	#settings: Settings;
 
-	constructor({ home, keys, reveal = process.platform === "darwin" ? (folder) => { spawn("/usr/bin/open", [folder], { stdio: "ignore" }); } : undefined, harnesses = [claudeCode(), codex()], claude = claudeBot(), stage, github = {}, openers: open = openers, patience, ...rest }: { readonly home: string; readonly keys: Keys; /** The programs a Bot can hand work to. */ readonly harnesses?: readonly Harness[]; /** A Bot can run on it. Null: none can. */ readonly claude?: ClaudeBot | null; readonly reveal?: ((folder: string) => void) | undefined; /** Where Bots try the pages they make. */ readonly stage?: Stage; /** For tests: another GitHub. */ readonly github?: Pick<UploadsOptions, "env" | "address">; /** How a file is opened for the person. */ readonly openers?: Openers; /** For tests: with a service. */ readonly patience?: ServicesOptions["patience"] } & Pick<BotsOptions, "now" | "pauseMs" | "person" | "hosts">) {
+	constructor({ home, keys, reveal = process.platform === "darwin" ? (folder) => { spawn("/usr/bin/open", [folder], { stdio: "ignore" }); } : undefined, harnesses = [claudeCode(), codex()], claude = claudeBot(), stage, github = {}, openers: open = openers, patience, way = wayIn, ...rest }: { readonly home: string; readonly keys: Keys; /** The programs a Bot can hand work to. */ readonly harnesses?: readonly Harness[]; /** A Bot can run on it. Null: none can. */ readonly claude?: ClaudeBot | null; readonly reveal?: ((folder: string) => void) | undefined; /** Where Bots try the pages they make. */ readonly stage?: Stage; /** For tests: another GitHub. */ readonly github?: Pick<UploadsOptions, "env" | "address">; /** How a file is opened for the person. */ readonly openers?: Openers; /** For tests: with a service. */ readonly patience?: ServicesOptions["patience"]; /** How a phone gets here. */ readonly way?: (port: number) => Promise<Way> } & Pick<BotsOptions, "now" | "pauseMs" | "person" | "hosts">) {
 		this.reveal = reveal;
 		this.#openers = open;
 		fs.mkdirSync(home, { recursive: true, mode: 0o700 });
 		this.#keys = keys;
 		this.#sites = new Sites(path.join(home, "sites.json"));
 		this.keysLast = keys.last;
+		this.phones = new Phones(path.join(home, "phones.json"), { way, now: rest.now });
 		this.#file = path.join(home, "settings.json");
 		this.#settings = fs.existsSync(this.#file) ? JSON.parse(fs.readFileSync(this.#file, "utf8")) as Settings : {};
 		// From when there was one chief, with one card.
