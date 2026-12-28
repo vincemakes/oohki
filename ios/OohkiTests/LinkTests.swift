@@ -1,0 +1,124 @@
+import Foundation
+import SwiftUI
+import Testing
+@testable import Oohki
+
+private func turn(_ id: Int, _ said: String = "x", state: String = "done", reply: String = "") -> Turn { Turn(id: id, at: 0, said: said, state: state, steps: [], reply: reply) }
+private func bot(_ id: String, _ turns: [Turn], more: Bool = false) -> Bot { Bot(id: id, name: id, job: id, does: "", colour: .blue, team: "oohki", turns: turns, more: more, works: []) }
+private func heard(_ json: String) throws -> Heard { try JSONDecoder().decode(Heard.self, from: Data(json.utf8)) }
+
+struct InvitationTests {
+	private let code = "abcdefghijklmnopqrstuv"
+	@Test func goesOnlyWhereItIsEncrypted() throws {
+		#expect(Invitation(URL(string: "oohki://mac.tail1.ts.net#\(code)")!)?.address.absoluteString == "https://mac.tail1.ts.net")
+		#expect(Invitation(URL(string: "oohki://mac.tail1.ts.net:8443#\(code)")!)?.address.absoluteString == "https://mac.tail1.ts.net:8443")
+		#expect(Invitation(URL(string: "oohki://127.0.0.1:5000#\(code)")!)?.address.absoluteString == "http://127.0.0.1:5000")
+	}
+	@Test(arguments: ["https://mac.ts.net#abcdefghijklmnopqrstuv", "oohki://mac.ts.net", "oohki://mac.ts.net#short", "oohki://me@mac.ts.net#abcdefghijklmnopqrstuv", "oohki://mac.ts.net/x#abcdefghijklmnopqrstuv", "oohki://mac.ts.net?a=b#abcdefghijklmnopqrstuv", "oohki://#abcdefghijklmnopqrstuv"])
+	func takesNothingElse(_ link: String) { #expect(URL(string: link).flatMap(Invitation.init) == nil) }
+}
+
+struct KnownTests {
+	@Test func aLineIsPutInItsPlaceOrAtTheEnd() throws {
+		var k = Known(bots: [bot("oohki", [turn(4), turn(6)])])
+		k.hear(.turn("oohki", turn(6, state: "working"))); k.hear(.turn("oohki", turn(9))); #expect(k.bots[0].turns.map(\.id) == [4, 6, 9]); #expect(k.bots[0].turns[1].state == "working")
+		// One from before what is here would leave a gap.
+		k.hear(.turn("oohki", turn(2))); #expect(k.bots[0].turns.map(\.id) == [4, 6, 9])
+		k.hear(.gone(6)); #expect(k.bots[0].turns.map(\.id) == [4, 9])
+	}
+	@Test func whatWasLookedUpStaysAfterABreakUnlessSomethingIsMissing() {
+		var k = Known(bots: [bot("oohki", [turn(5), turn(6)], more: true)])
+		k.older([turn(1), turn(2)], more: false, of: "oohki"); #expect(k.bots[0].turns.map(\.id) == [1, 2, 5, 6])
+		k.hear(.state(Known(bots: [bot("oohki", [turn(6), turn(7)], more: true)]))); #expect(k.bots[0].turns.map(\.id) == [1, 2, 5, 6, 7]); #expect(!k.bots[0].more)
+		k.hear(.state(Known(bots: [bot("oohki", [turn(20)], more: true)]))); #expect(k.bots[0].turns.map(\.id) == [20]); #expect(k.bots[0].more)
+	}
+	@Test func whatANewerComputerSaysIsNoError() throws {
+		guard case .other = try heard(#"{"type":"weather","sun":true}"#) else { Issue.record("not passed over"); return }
+		guard case .bot(let who) = try heard(#"{"type":"bot","bot":{"id":"a","name":"A","job":"A","does":"","colour":"silver","team":"oohki"}}"#) else { Issue.record("no Bot"); return }
+		#expect(who.colour == .blue)
+	}
+	@Test func aPostHasOneHandOrSeveral() throws {
+		let by = #"{"bot":"a","name":"A","colour":"blue"}"#
+		for (json, n) in [(by, 1), ("[\(by),\(by)]", 2)] { guard case .post(_, let p) = try heard(#"{"type":"post","team":"oohki","post":{"id":1,"at":0,"kind":"work","by":\#(json)}}"#) else { Issue.record("no post"); return }; #expect(p.hands.count == n) }
+	}
+	@Test func whoNeedsThePersonComesBeforeWhoWorks() {
+		var b = bot("oohki", [turn(1, state: "working"), turn(2, state: "waiting")]); let k = Known(bots: [b])
+		#expect(k.mood(b, open: true) == .needsYou); #expect(k.mood(b, open: false) == .away)
+		b.turns.removeLast(); #expect(k.mood(b, open: true) == .working)
+	}
+}
+
+struct GoalTests {
+	private func goal(_ more: String = "", tasks: [String] = [], questions: Int = 0, rests: Bool = false) throws -> Goal {
+		let q = (0..<questions).map { #"{"id":\#($0),"ask":"Q\#($0)?","note":"n","choices":["a","b"]}"# }.joined(separator: ","), t = tasks.enumerated().map { #"{"id":\#($0),"bot":"builder","name":"Builder","colour":"blue","title":"T",\#($1)}"# }.joined(separator: ",")
+		return try JSONDecoder().decode(Goal.self, from: Data(#"{"id":1,"title":"Games","what":"w","doneWhen":[],"state":"open","at":0,"most":24,"used":2,"until":null,"rests":\#(rests),"chief":"oohki","team":[],"tasks":[\#(t)],"questions":[\#(q)]\#(more)}"#.utf8))
+	}
+	/// A question is no stop: they go on without the answer.
+	@Test func aQuestionAloneNeedsNobody() throws {
+		let g = try goal(tasks: [#""state":"working""#, #""state":"queued""#], questions: 1); #expect(!g.needsYou(halted: false)); #expect(g.standing(halted: false) == "2 at work \u{00b7} 1 question")
+		let k = Known(bots: [bot("oohki", [turn(1, state: "done", reply: "On it.")])], goals: [g]); #expect(k.mood(k.bots[0], open: true) == .ready); #expect(k.news(k.bots[0]) == "Q0?")
+		let more = Known(bots: k.bots, goals: [try goal(tasks: [#""state":"working""#], questions: 3)]); #expect(more.news(more.bots[0]) == "3 questions")
+	}
+	@Test func whatStandsStillDoes() throws {
+		#expect(try goal(rests: true).needsYou(halted: false)); #expect(try goal(rests: true).standing(halted: false) == Texts.rests); #expect(try goal(questions: 2, rests: true).standing(halted: false) == "2 questions")
+		let asks = try goal(tasks: [#""state":"waiting""#, #""state":"working""#]); #expect(asks.needsYou(halted: false)); #expect(asks.standing(halted: false) == "2 at work \u{00b7} one needs you")
+		// It is tried again without them.
+		#expect(try !goal(tasks: [#""state":"failed","again":5"#]).needsYou(halted: false)); #expect(try goal(tasks: [#""state":"working""#]).needsYou(halted: true))
+	}
+	@Test func inTheTeamChatOnlyWhatWaitsThere() {
+		var b = bot("builder", [turn(1, state: "waiting")]); let t = Team(id: "oohki", name: "", chat: Chat(posts: [], more: false))
+		#expect(!Known(teams: [t], bots: [b]).asks(in: t)); b.turns[0].chat = true; #expect(Known(teams: [t], bots: [b]).asks(in: t))
+	}
+	@Test func whatTheChiefTookForAnAnswerIsRead() throws {
+		let line = #"{"id":1,"at":0,"said":"In Japan.","state":"done","steps":[],"reply":"","settled":[{"id":4,"ask":"Where?","answer":"Japan","open":true}],"meanwhile":[{"line":2,"said":"x","steps":0,"settled":[{"id":5,"ask":"When?","answer":"Now","open":false}]}]}"#
+		let t = try JSONDecoder().decode(Turn.self, from: Data(line.utf8)); #expect(t.settled?.first?.answer == "Japan"); #expect(t.settled?.first?.open == true); #expect(t.meanwhile?.first?.settled?.first?.id == 5)
+		let end = try JSONDecoder().decode(End.self, from: Data(#"{"id":1,"title":"Games","state":"done","doneWhen":[],"checks":[],"unanswered":[{"ask":"Where?","note":"Japan until then."}]}"#.utf8)); #expect(end.unanswered?.first?.ask == "Where?")
+	}
+}
+
+struct CardTests {
+	/// Whoever says yes has seen it all, also what this app has no name for.
+	@Test func nothingOnACardIsLeftOut() {
+		let s = Step(id: 1, tool: "run", state: "running", words: "Wants to run", card: "c", input: ["command": .text("rm -r build"), "why": .text("too old"), "new_thing": .fields(["a": .list([.number(1), .yes(true)])])], replaces: true, concerns: "build")
+		let all = CardView.details(s).map { "\($0.name)=\($0.text)" }
+		for part in ["Command=rm -r build", "Why=too old", "New thing=a: 1\nYes", "About=build", "=\(Texts.replaces)"] { #expect(all.contains(part), "\(part) in \(all)") }
+	}
+}
+
+struct MarksTests {
+	@Test func inOneLineThereAreNoMarks() { #expect(Marks.bare("## Done\n\n- the **light** is on\n- [see](https://a.b/c)") == "Done the light is on see") }
+	@Test func onlyWhatTheComputerKeepsIsShown() {
+		let (words, shown) = Marks.apart("Done.\n\n![Home](home.png)\n![x](https://a.b/c.png)", [Shown(said: "home.png", name: "oohki/1.png")])
+		#expect(words == "Done.\n\n\n![x](https://a.b/c.png)"); #expect(shown.map(\.name) == ["oohki/1.png"]); #expect(shown.map(\.what) == ["Home"])
+	}
+}
+
+@MainActor struct UnsentTests {
+	/// Nobody answers there.
+	private let nowhere = Paired(address: URL(string: "http://127.0.0.1:9")!, key: "k", computer: "Mac")
+	@Test func whatIsWrittenWhileTheComputerIsAwayIsKept() async throws {
+		let folder = URL.temporaryDirectory.appending(path: UUID().uuidString), link = Link(folder: folder, paired: nowhere)
+		link.say("make it brighter", [Data([1])], to: .bot("oohki")); #expect(link.unsent.count == 1); #expect(link.unsent[0].refused == nil)
+		let later = Link(folder: folder, paired: nowhere); #expect(later.unsent == link.unsent)
+		later.drop(later.unsent[0].id); #expect(Link(folder: folder, paired: nowhere).unsent.isEmpty)
+	}
+	/// Words for a question stay with it on their way, and it is not asked again meanwhile.
+	@Test func anAnswerKnowsItsQuestion() {
+		let folder = URL.temporaryDirectory.appending(path: UUID().uuidString), link = Link(folder: folder, paired: nowhere), q = Question(id: 7, ask: "Where?", note: "", choices: [])
+		link.say("Japan", [], to: .bot("oohki"), answers: q); let later = Link(folder: folder, paired: nowhere)
+		#expect(later.unsent.first?.question?.id == 7); #expect(later.isAnswered(q))
+	}
+	@Test func aRemovedPhoneKeepsNothing() throws {
+		let folder = URL.temporaryDirectory.appending(path: UUID().uuidString), link = Link(folder: folder, paired: nowhere)
+		link.say("a secret", [], to: .bot("oohki")); link.removedThere()
+		#expect(link.removed); #expect(link.paired == nil); #expect(link.unsent.isEmpty); #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path()).isEmpty)
+	}
+}
+
+struct LookTests {
+	/// The system draws from other threads as well, and asks for a colour there.
+	@Test func aColourIsKnownOnEveryThread() async {
+		let ink = UIColor(Color.ink), light = await Task.detached { var white: CGFloat = 1; ink.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)).getWhite(&white, alpha: nil); return white }.value
+		#expect(light < 0.1)
+	}
+}

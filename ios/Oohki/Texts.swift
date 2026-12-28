@@ -1,0 +1,54 @@
+// Everything the app says itself. What a step did comes in words from the computer.
+import Foundation
+
+enum Texts {
+	static let chat = "Chat", you = "You", yes = "Yes", no = "No", working = "Working", needsYou = "Needs you", everyone = "Everyone", chief = "Chief", stop = "Stop", back = "Back", close = "Close", cancel = "Cancel", send = "Send", older = "Show earlier"
+	static let scan = "Scan the code on your Mac", scanMore = "In Oohki, open Settings, then Phone.", safe = "Only this phone and your Mac can read what is sent."
+	static let noCamera = "Oohki may not use the camera. Allow it in Settings, or scan the code with the Camera app.", openSettings = "Open Settings"
+	static let connect = "Connect", connecting = "Connecting\u{2026}", removed = "This phone was removed on your computer. Scan a new code to come back."
+	static func connectTo(_ host: String) -> String { "Connect to \(host)?" }
+	static let connectMore = "Go on only if this code is on the screen of your own computer."
+	static let noKeychain = "This iPhone did not keep the key."
+	static let cannotReach = "Your Mac did not answer. See whether it is awake, and whether this phone is on the same private network."
+	static let away = "Your Mac can\u{2019}t be reached", awayMore = "What you write now is sent when it\u{2019}s back."
+	static func lastSeen(_ when: String) -> String { "Last heard from: \(when)" }
+	static let sayHi = "Say what you need", hello = "Tell me what you want to do."
+	static let starts = ["Make a small game", "A page of news every morning", "Tidy up the files on my desktop"]
+	static func teamOf(_ name: String) -> String { "\(name)\u{2019}s team" }
+	static func atWork(_ n: Int) -> String { "\(n) at work" }
+	static func message(_ name: String) -> String { "Message \(name)" }
+	static let messageAll = "Message everyone, or @ one"
+	static let queued = "Waits for the lines before it", soon = "Read as soon as this step is done", late = "Sent when your Mac is back", sending = "Sending", takeBack = "Take back", tryAgain = "Try again"
+	static let stopped = "You stopped this.", limit = "It ended before it was finished. Say \u{201c}go on\u{201d} to continue.", trying = "No answer from the model. Trying again\u{2026}"
+	static let noModel = "No model is connected yet. Choose one on your computer; your line is kept."
+	static let nothingYet = "Nothing has been said here yet."
+	static func timed(_ title: String) -> String { "It was time for \u{201c}\(title)\u{201d}" }
+	static func goes(_ title: String) -> String { "Goes on with \u{201c}\(title)\u{201d}" }
+	static func from(_ name: String) -> String { "From \(name)" }
+	static func began(_ name: String, _ title: String) -> String { "\(name) began \u{201c}\(title)\u{201d}" }
+	static func over(_ title: String, _ state: String) -> String { "\u{201c}\(title)\u{201d}: \(ends[state] ?? state)" }
+	private static let ends = ["done": "reached", "missed": "ended, not reached", "stopped": "stopped"]
+	static func pieces(_ done: Int, _ left: Int) -> String { [done > 0 ? "\(done) \(done == 1 ? "piece" : "pieces") of work done" : nil, left > 0 ? "\(left) not finished" : nil].compactMap { $0 }.joined(separator: ", ") }
+	static func questions(_ n: Int) -> String { n == 1 ? "1 question" : "\(n) questions" }
+	static func busy(_ n: Int) -> String { n == 1 ? "One at work" : "\(n) at work" }
+	static func need(_ n: Int) -> String { n == 1 ? "one needs you" : "\(n) need you" }
+	static let thinks = "Thinks about what comes next", stuck = "Could not go on", rests = "Waits for your word", isOver = "Its time is over", further = "Let it go on"
+	static let canAnswer = "Say in the chat how to go on, or let it go on by itself.", canPick = "Nothing goes on until you answer, or let it go on.", dayMore = "It gets a day more when you let it go on.", more = "It gets more tasks when you let it go on."
+	static func usedUp(_ most: Int) -> String { "Has used its \(most) tasks" }
+	static let goOn = "The work goes on without your answer.", reply = "Reply", ownWords = "In your own words", settled = "Settled:", undo = "Undo", unanswered = "Never answered"
+	static func replyTo(_ question: String) -> String { "Reply to: \(question)" }
+	static let picture = "A picture", photos = "Add photos", leaveOut = "Leave it out", noPicture = "This picture could not be opened.", noFilm = "This video cannot be shown here.", noWords = "(a picture)"
+	static let faceID = "To approve this", noPasscode = "Set a passcode on this iPhone first. Without one, anybody who holds it could approve this."
+	static let why = "Why", what = "What", doneWhen = "Done when", who = "Who", reads = "May read", uploads = "May upload to", takes = "Time", when = "When", file = "Files", replaces = "This takes the place of a file that is there.", instead = "About", all = "Show all of it", address = "Address"
+	static func hours(_ n: Double) -> String { n == 1 ? "1 hour" : "\(Int(n)) hours" }
+	static let gone = "It did not reach your computer. Try again."
+	static let today = "Today", yesterday = "Yesterday"
+}
+
+/// Times, as short as can be.
+enum When {
+	static func brief(_ at: Double) -> String { let d = Date(timeIntervalSince1970: at / 1000), c = Calendar.current; return c.isDateInToday(d) ? clock(d) : d > .now.addingTimeInterval(-6 * 86_400) ? d.formatted(.dateTime.weekday(.abbreviated)) : d.formatted(.dateTime.day().month(.abbreviated)) }
+	static func heading(_ at: Double) -> String { heading(Date(timeIntervalSince1970: at / 1000)) }
+	static func heading(_ d: Date) -> String { let c = Calendar.current; return "\(c.isDateInToday(d) ? Texts.today : c.isDateInYesterday(d) ? Texts.yesterday : d.formatted(.dateTime.day().month(.wide))) \(clock(d))" }
+	private static func clock(_ d: Date) -> String { d.formatted(date: .omitted, time: .shortened) }
+}
