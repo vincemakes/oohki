@@ -62,7 +62,7 @@ function Only({ mine, at, seen, go, edit, drop, hire }: Its): ReactNode {
 	return (
 		<>
 			<button className={`chief ${chief!.colour} ${chief!.id === at ? "on" : ""}`} aria-current={chief!.id === at} onClick={() => go(chief!.id)}>
-				<span className="av"><Figure mood={mood} size={60} /><Icon name="star" /></span>
+				<span className="av"><Figure mood={mood} size={60} />{mood !== "needsYou" && <Icon name="star" />}</span>
 				<b>{chief!.name}</b>{mood === "needsYou" ? <em className="ask">{t.needsYou}</em> : <small>{t.chief}</small>}
 				{mood !== "needsYou" && !seen(chief!.id, lastOf(chief!)) && <i className="dot" aria-label={t.unread} />}
 			</button>
@@ -98,7 +98,7 @@ function Row({ known, bot, chief = false, on, seen, go, edit, drop }: { readonly
 	return (
 		<div className="row">
 			<button className={`bot ${chief ? "leads" : ""} ${bot.colour} ${on ? "on" : ""}`} aria-current={on} onClick={() => go(bot.id)}>
-				<span className="av"><Figure mood={mood} size={chief ? 44 : 36} />{chief && <Icon name="star" />}</span>
+				<span className="av"><Figure mood={mood} size={chief ? 44 : 36} />{chief && !asks && <Icon name="star" />}</span>
 				<span className="what"><b>{bot.name}{chief ? <em>{t.chief}</em> : <Job of={bot} />}</b><small>{news(bot)}</small></span><span className="end">{last && <time>{brief(last.at)}</time>}{asks ? <em className="ask">{t.needsYou}</em> : !seen && <i className="dot" aria-label={t.unread} />}</span>
 			</button>
 			<More of={bot.name} ways={[{ icon: "change", says: t.edit, does: () => edit(bot.id) }, ...drop ? [{ icon: "bin", says: t.delete, does: () => drop(bot.id) } as const] : []]} />

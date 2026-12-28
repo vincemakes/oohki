@@ -8,9 +8,10 @@ import { bare, called, doing, wants } from "./said.ts";
 import { t } from "./texts.ts";
 
 export type Mood = "ready" | "working" | "needsYou" | "noModel" | "away";
-export const moodOf = ({ link, model }: Known, { turns, works, model: own }: PageBot): Mood => {
+/** A goal that rests is the turn of the person, and who leads it says so. */
+export const moodOf = ({ link, model, goals }: Pick<Known, "link" | "model" | "goals">, { id, turns, works, model: own }: PageBot): Mood => {
 	const states = new Set(turns.slice(-40).map((x) => x.state));
-	return link !== "open" ? "away" : states.has("waiting") || works.some((w) => w.asks.length) ? "needsYou" : states.has("working") || works.length ? "working" : !(own ?? model) ? "noModel" : "ready";
+	return link !== "open" ? "away" : states.has("waiting") || works.some((w) => w.asks.length) || goals.some((g) => g.chief === id && g.rests) ? "needsYou" : states.has("working") || works.length ? "working" : !(own ?? model) ? "noModel" : "ready";
 };
 export const FACE: Readonly<Record<Mood, AvatarState>> = { ready: "idle", working: "working", needsYou: "ask", noModel: "idle", away: "sleep" };
 
