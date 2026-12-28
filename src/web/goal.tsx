@@ -62,7 +62,7 @@ export function Aim({ plan, card, bot, name }: { readonly plan: PagePlan; readon
 	);
 }
 
-const Row = ({ task, go }: { readonly task: PageTask; readonly go: Go }): ReactNode => (
+export const Row = ({ task, go }: { readonly task: PageTask; readonly go: Go }): ReactNode => (
 	<button className={`item ${task.colour} ${wantsThem(task) ? "wants" : ""}`} onClick={() => go(task.bot, task.line)}>
 		<oohki-avatar size={26} state={task.again === undefined ? FACE[task.state] : "sleep"} /><span className="what"><b>{plain(task.title)}</b><small>{plain(task.name)} · {task.again !== undefined ? t.goesOn(when(task.again)) : isSpent(task.problem) ? t.goal.atLimit : t.states[task.state]}</small></span>
 	</button>

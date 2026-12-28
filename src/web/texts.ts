@@ -145,7 +145,7 @@ const en = {
 		more: (chief: string) => `Name a Bot with @ and it answers here. Without a name it goes to ${chief}. The others read it when they are next asked.`,
 		toChief: (chief: string) => `Goes to ${chief}. Name others with @.`, goes: (names: readonly string[]) => `Goes to ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]}.`,
 		for: (goal: string) => `For \u201c${goal}\u201d`, waits: (name: string) => `${name} reads this after what it is at now`, soon: (name: string) => `${name} reads this as soon as its step is done`, afterCard: (name: string) => `${name} reads this when you have answered its card`, read: (name: string) => `${name} has read this and goes on`, open: (name: string) => `Open the conversation with ${name}`,
-		gave: (by: string, to: string, title: string) => `${by} gave ${to} a task: ${title}`, began: (by: string, title: string) => `${by} began \u201c${title}\u201d`, ended: (title: string, how: string) => `\u201c${title}\u201d: ${how}`,
+		pieces: (n: number) => n === 1 ? "One piece of work" : `${n} pieces of work`, done: "done", since: "done since then", notDone: "not finished", left: (n: number) => `${n} not finished`, began: (by: string, title: string) => `${by} began \u201c${title}\u201d`, ended: (title: string, how: string) => `\u201c${title}\u201d: ${how}`,
 	},
 	/** What several Bots do together. */
 	goal: {

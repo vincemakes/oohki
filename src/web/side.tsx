@@ -112,7 +112,7 @@ function Together({ mine, at, seen: seenAt, go }: Omit<Its, "hire" | "edit" | "d
 	return (
 		<button className={`bot ink ${on ? "on" : ""}`} aria-current={on} onClick={() => go(place)}>
 			<span className="av"><Pair bots={bots} size={24} /></span>
-			<span className="what"><b>{t.team.title}</b><small>{lastSaid(chat)}</small></span><span className="end">{last && <time>{brief(last.at)}</time>}{asks ? <em className="ask">{t.needsYou}</em> : !seen && <i className="dot" aria-label={t.unread} />}</span>
+			<span className="what"><b>{t.team.title}</b><small>{lastSaid(mine)}</small></span><span className="end">{last && <time>{brief(last.at)}</time>}{asks ? <em className="ask">{t.needsYou}</em> : !seen && <i className="dot" aria-label={t.unread} />}</span>
 		</button>
 	);
 }
