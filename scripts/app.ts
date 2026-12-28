@@ -14,12 +14,15 @@ fs.rmSync(to, { recursive: true, force: true });
 run("/usr/bin/ditto", path.join(root, "node_modules/electron/dist/Electron.app"), to);
 
 // Only what runs: the sources, the page, and the packages they need.
-for (const f of ["package.json", "LICENSE", "src", "dist/web"]) fs.cpSync(path.join(root, f), path.join(app, f), { recursive: true });
+for (const f of ["package.json", "LICENSE", "NOTICE", "src", "dist/web"]) fs.cpSync(path.join(root, f), path.join(app, f), { recursive: true });
 for (const dir of run("npm", "ls", "--omit=dev", "--all", "--parseable").trim().split("\n").slice(1)) {
 	const packed = path.join(app, path.relative(root, dir));
-	// A package's own packages are named by themselves.
-	fs.cpSync(dir, packed, { recursive: true, filter: (f) => path.relative(dir, f).split(path.sep)[0] !== "node_modules" });
+	// A package's own packages are named by themselves. What only an editor or a debugger reads stays here.
+	fs.cpSync(dir, packed, { recursive: true, filter: (f) => path.relative(dir, f).split(path.sep)[0] !== "node_modules" && !/\.(map|d\.[cm]?ts)$/.test(f) });
 }
+
+// Whoever gets the program gets the terms of what it is made of.
+for (const f of ["LICENSE", "LICENSES.chromium.html"]) fs.copyFileSync(path.join(root, "node_modules/electron/dist", f), path.join(inside, "Resources", f === "LICENSE" ? "LICENSE.electron" : f));
 
 const icons = path.join(root, "dist/Oohki.iconset");
 fs.rmSync(icons, { recursive: true, force: true });
