@@ -2,7 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { PageStep, PageTurn } from "../../src/app/api.ts";
-import { called, doing, isLong, isTold, says, staysBefore } from "../../src/web/said.ts";
+import { isLong, isTold, staysBefore } from "../../src/app/told.ts";
+import { called, doing, says } from "../../src/web/said.ts";
 import { t } from "../../src/web/texts.ts";
 
 const step = (tool: string, state: PageStep["state"], more: Partial<PageStep> = {}): PageStep => ({ id: 1, tool, input: {}, state, ...more });
@@ -34,7 +35,7 @@ test("and that is never longer than a few words", () => {
 });
 
 test("the conversation holds what asks, what has come of it, and what may be the answer", () => {
-	for (const s of [step("read_file", "waiting", { card: "c" }), step("write_file", "done", { place }), step("remember", "done", { memory: { undone: false, undoable: true, added: "x" } }), step("hand_over", "done"), step("run", "unknown"), step("run", "done", { changes: ["~/Bills"] })]) assert.equal(isTold(s), true, `${s.tool} ${s.state}`);
+	for (const s of [step("read_file", "waiting", { card: "c" }), step("write_file", "done", { place }), step("remember", "done", { memory: { undone: false, undoable: true, added: "x" } }), step("hand_over", "done"), step("run", "unknown"), step("run", "done", { input: { changes: ["/x/Bills"] } })]) assert.equal(isTold(s), true, `${s.tool} ${s.state}`);
 	for (const s of [step("read_file", "done", { place }), step("run", "failed"), step("write_file", "refused"), step("read_page", "running"), step("recall", "done")]) assert.equal(isTold(s), false, `${s.tool} ${s.state}`);
 	assert.deepEqual([staysBefore(step("run", "done", { before: "Let me add that up." })), staysBefore(step("write_file", "done", { before: "I'll write it down." })), staysBefore(step("run", "done")), staysBefore(step("run", "done", { before: A_LOT })), staysBefore(step("remember", "done", { before: "It is the mill." })), staysBefore(step("run", "waiting", { card: "c", before: "I need this." }))], [false, false, false, true, true, false], "what is said does not go away again with a yes");
 	assert.equal(isLong("One line."), false); assert.equal(isLong("One line.\n\nAnd another."), true); assert.equal(isLong("\u6211".repeat(60)), true, "sixty letters of this kind are a paragraph"); assert.equal(isLong("\u6211".repeat(30)), false);

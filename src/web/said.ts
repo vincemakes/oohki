@@ -1,5 +1,6 @@
 // A line and its steps in few words: beside its name, in a row of a list, and for whoever is not looking.
 import type { PageStep, PageTurn } from "../app/api.ts";
+import { isAnswer, isLong } from "../app/told.ts";
 import { plain } from "./plain.ts";
 import { t } from "./texts.ts";
 
@@ -28,18 +29,6 @@ export function says({ tool, input, state, unanswered, place, site, memory, conc
 	return state === "done" ? `${done} ${what}` : state === "running" && !waits ? `${doing} ${what}` : t.step[state === "running" ? "next" : unanswered ? "unanswered" : state](`${small(todo)} ${what}`, `${small(doing)} ${what}`);
 }
 
-/** Only on the way to an answer: it changed nothing of the person's, and nobody has to know of it to understand the answer. */
-const LOOKS = new Set(["read_file", "open_folder", "run", "xcode", "read_page", "recall", "search_web", "reach", "helper", "use_tool", "try_page", "see_service", "read_skill"]), isOnTheWay = (s: PageStep): boolean => LOOKS.has(s.tool) && !s.changes || s.tool === "use_service" && !s.agreed;
-/** The steps that belong into the conversation: what asks the person, what has come of the work, and what nobody knows the end of. */
-export const isTold = (s: PageStep): boolean => !!(s.card || s.memory || s.ended) || s.state === "unknown" || s.state === "done" && !isOnTheWay(s);
-
-/** More than a word on the way: this may be the answer itself. In bytes, for one letter can be a whole word. */
-export const isLong = (text: string): boolean => /\n\s*\S/.test(text) || new TextEncoder().encode(text).length > 160;
-const FILES = new Set(["write_file", "edit_file"]);
-/** What was said before a step stays with it. Before one that is only on the way, or a file, it stays when there is much of it:
- *  some give their answer first, and look something up or write it down after that. A card says itself what it is for. */
-export const staysBefore = (s: PageStep): boolean => !!s.before && (isLong(s.before) || !isOnTheWay(s) && !s.changes && !FILES.has(s.tool));
-
 /** So wide is the line that says what it is at: four or five words, or ten characters of Chinese, which are wider. */
 const BRIEF = 32;
 const wide = (s: string): number => [...s].reduce((n, c) => n + (c > "\u2e7f" ? 3.2 : 1), 0);
@@ -60,9 +49,6 @@ export function called(command: string): string {
 	const last = (w: string): string => w.replace(/^["']|["']$/g, "").split("/").findLast(Boolean) ?? w, what = told[0] === "run" ? told.slice(0, 2) : told.slice(0, 1);
 	return [last(program), ...what.filter((w) => /^[\w@~./][^=<>$*"']*$/.test(w)).map(last)].join(" ");
 }
-
-/** Said before this step, but to the person, who had put in a word. */
-export const isAnswer = ({ meanwhile }: PageTurn, s: PageStep): boolean => !!meanwhile?.some((m) => m.answer === s.id);
 
 /** What it is at, in a few words. Its own, when it has said so in this answer and can be that brief: the first of a long sentence will do. */
 export function doing(turn: PageTurn): string {
