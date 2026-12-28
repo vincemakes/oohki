@@ -81,10 +81,11 @@ test("the list goes away whole; its button stays where it is, and gets a dot whe
 	await page.reload(); await show.locator(".dot").waitFor(); assert.equal(await list.count(), 0, "it stays away"); await show.click(); await list.getByRole("button", { name: /^Ledger/ }).click(); await hide.click(); await page.getByRole("textbox", { name: "Message Ledger" }).waitFor(); assert.equal(await show.locator(".dot").count(), 0); await end();
 });
 
-test("the chief has a star and a dot for what is new, each in a place of its own", async () => {
+test("the chief is known by its tag, also among several teams, and has a dot for what is new", async () => {
 	const { page, a, end } = await set(() => "ok"); await page.setViewportSize({ width: 1300, height: 800 }); await a.ask("hire", { name: "Ledger", does: "", colour: "green" }); await page.getByRole("button", { name: /^Ledger/ }).first().click(); await page.getByRole("textbox", { name: "Message Ledger" }).waitFor();
 	await a.ask("say", { text: "Good morning" }); const chief = page.locator(".side .chief"); await chief.locator(".dot").waitFor();
-	const [star, dot, all] = await chief.evaluate((e) => [e.querySelector(".icon")!, e.querySelector(".dot")!, e].map((x) => x.getBoundingClientRect().toJSON() as DOMRect) as [DOMRect, DOMRect, DOMRect]); assert.ok(star.right <= dot.left || dot.right <= star.left || star.bottom <= dot.top || dot.bottom <= star.top, JSON.stringify({ star, dot })); assert.ok(star.left >= all.left && dot.right <= all.right, JSON.stringify({ star, dot, all })); await end();
+	assert.equal(await chief.getByText("Chief", { exact: true }).count(), 1); assert.equal(await chief.locator(".icon").count(), 0); const [dot, all] = await chief.evaluate((e) => [e.querySelector(".dot")!, e].map((x) => x.getBoundingClientRect().toJSON() as DOMRect) as [DOMRect, DOMRect]); assert.ok(dot.right <= all.right && dot.top >= all.top, JSON.stringify({ dot, all }));
+	await a.ask("team", { name: "Apps", chief: "Nest", colour: "violet" }); const leads = page.locator(".side .leads"); await until(async () => await leads.count() === 2); assert.deepEqual(await leads.locator("em").allInnerTexts(), ["Chief", "Chief"]); assert.equal(await leads.locator(".av .icon").count(), 0); await end();
 });
 
 test("a list to choose from works with the keys, and only it closes with Escape", async () => {

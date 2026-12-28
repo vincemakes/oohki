@@ -19,7 +19,7 @@ async function begun(says: Record<string, object[]> = {}, ...more: object[]) {
 }
 
 test("they stand first with the goal; a choice, or words of their own, answers one, and the conversation says to what", async () => {
-	const { page, goal, asks, thread, row, end } = await begun(); await row.getByText("Needs you").waitFor(); assert.equal(await row.locator(".av .icon").count(), 0, "no star over the hand that it holds up"); await goal.getByText("Needs you").waitFor(); assert.equal(await thread.getByText("Asked you").count(), 0);
+	const { page, goal, asks, thread, row, end } = await begun(); await row.getByText("Needs you").waitFor(); await goal.getByText("Needs you").waitFor(); assert.equal(await thread.getByText("Asked you").count(), 0);
 	await goal.locator(".fold").click(); assert.equal(await asks.count(), 3); assert.match(await asks.first().innerText(), /^Where shall the site be\?\s+Germany is near the players\. Until then it stays here\.\s+Germany\s+America\s+Reply$/);
 	await asks.first().getByRole("button", { name: "Germany" }).click(); await until(async () => await asks.count() === 2); const mine = thread.locator(".me").last(); assert.match(await mine.innerText(), /^Where shall the site be\?\s*Germany$/);
 	await asks.first().getByRole("button", { name: "Reply" }).click(); const field = asks.first().getByRole("textbox", { name: "Reply to: Another name for the lighthouse?" }); assert.equal(await field.evaluate((x) => x === document.activeElement), true); assert.equal(await asks.first().getByRole("button", { name: "Reply" }).count(), 0); assert.equal(await asks.first().getByRole("button", { name: "Keep it" }).count(), 1, "the choices stay");
@@ -28,7 +28,7 @@ test("they stand first with the goal; a choice, or words of their own, answers o
 });
 
 test("answered in passing, the conversation says what was taken from it, and one click takes that back", async () => {
-	const { goal, asks, thread, row, say, end } = await begun({ "Germany it is, and go on.": [ask({ number: 1, answer: "Germany" })] }, GIVEN); await row.getByText("3 questions").waitFor(); assert.equal(await row.getByText("Needs you").count(), 0, "nothing waits for them there"); assert.equal(await row.locator(".av .icon").count(), 1); await goal.locator(".fold").click(); await asks.first().getByRole("button", { name: "Reply" }).click(); await asks.first().getByRole("textbox").fill("Or France");
+	const { goal, asks, thread, row, say, end } = await begun({ "Germany it is, and go on.": [ask({ number: 1, answer: "Germany" })] }, GIVEN); await row.getByText("3 questions").waitFor(); assert.equal(await row.getByText("Needs you").count(), 0, "nothing waits for them there"); await goal.locator(".fold").click(); await asks.first().getByRole("button", { name: "Reply" }).click(); await asks.first().getByRole("textbox").fill("Or France");
 	await say("Germany it is, and go on."); const line = thread.locator(".settled"); await line.waitFor(); assert.match(await line.innerText(), /^Settled: Where shall the site be\? Germany\s*Undo$/); await goal.getByText("2 questions").waitFor(); assert.equal(await goal.getByRole("textbox").inputValue(), "Or France", "their words are not taken from them");
 	await line.getByRole("button", { name: "Undo" }).click(); await goal.getByText("3 questions").waitFor(); await until(async () => await line.count() === 0); await goal.getByRole("textbox").press("Enter"); await goal.getByText("2 questions").waitFor(); assert.match(await thread.locator(".me").last().innerText(), /^Where shall the site be\?\s*Or France$/); await end();
 });
