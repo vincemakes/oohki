@@ -34,7 +34,7 @@ export function Teams({ known, go, hire }: { readonly known: Known; readonly go:
 					<section key={x.id} aria-label={nameOf(mine)}>
 						<header><h2>{nameOf(mine)}</h2><small>{standing(known, bots)}</small>{bots.length > 1 && <button className="btn" onClick={() => go(place)}>{t.team.title}</button>}</header>
 						<div className="ledge">
-							{bots.map((b) => { const mood = moodOf(known, b); return <button key={b.id} className={b.colour} title={news(b)} onClick={() => go(b.id)}>{mood === "needsYou" && <em className="ask">{t.needsYou}</em>}<Figure mood={mood} size={b === chief ? 104 : 76} /><b>{b === chief && <Icon name="star" />}<span>{b.name}</span></b></button>; })}
+							{bots.map((b) => { const mood = moodOf(known, b); return <button key={b.id} className={b.colour} title={news(b)} onClick={() => go(b.id)}>{mood === "needsYou" && <em className="ask">{t.needsYou}</em>}<Figure mood={mood} size={b === chief ? 104 : 76} /><b><span>{b.name}</span></b></button>; })}
 							<button className="free" onClick={() => hire(x.id)}><i><Icon name="plus" /></i><b>{t.newBot}</b></button>
 						</div>
 					</section>
