@@ -146,12 +146,20 @@ export interface PageSkills { readonly there: readonly PageSkill[]; readonly bro
 /** `effort`: one of its source's. Not named: what the model does by itself. */
 export interface PageModel { readonly source: string; readonly model: string; readonly address?: string; readonly effort?: string }
 
+/** How a phone gets here: at this address; or what stands in the way, with what the person can type to change it. `closed`: nothing leads
+ *  here yet. `public`: what leads here is open to the whole internet, and nobody is let in by it. */
+export type Way = { readonly address: string } | { readonly problem: "missing" | "off" | "closed" | "public"; readonly command?: string };
+/** `at`: when it was paired. `seen`: when it last came. */
+export interface PagePhone { readonly id: string; readonly name: string; readonly at: number; readonly seen: number }
+/** `way`: not there while it is off, or being looked for. */
+export interface PagePhones { readonly on: boolean; readonly way?: Way; readonly phones: readonly PagePhone[] }
+
 /** A line as it is now. A step that is as it was said last is only its number: a long line has hundreds, and each word of the answer is a change. */
 export type PageTurnNow = Omit<PageTurn, "steps"> & { readonly steps: readonly (PageStep | number)[] };
 
 export type LiveEvent =
 	/** `bots`: the chief first. */
-	| { readonly type: "state"; /** The oldest first. */ readonly teams: readonly PageTeam[]; readonly bots: readonly PageBot[]; /** Those that are open, and the last that have ended. Oldest first. */ readonly goals: readonly PageGoal[]; readonly model: PageModel | null; readonly money: PageMoney; readonly room: PageRoom; /** The whole web is open to all Bots. */ readonly web: boolean; readonly services: readonly PageService[]; readonly skills: PageSkills; readonly sources: readonly PageSource[]; /** Whether a key stays when Oohki ends. */ readonly keysLast: boolean; /** Whether the Bot's folder can be shown on this computer. */ readonly canReveal: boolean }
+	| { readonly type: "state"; /** The oldest first. */ readonly teams: readonly PageTeam[]; readonly bots: readonly PageBot[]; /** Those that are open, and the last that have ended. Oldest first. */ readonly goals: readonly PageGoal[]; readonly model: PageModel | null; readonly money: PageMoney; readonly room: PageRoom; /** The whole web is open to all Bots. */ readonly web: boolean; readonly services: readonly PageService[]; readonly skills: PageSkills; readonly sources: readonly PageSource[]; readonly phones: PagePhones; /** Whether a key stays when Oohki ends. */ readonly keysLast: boolean; /** Whether the Bot's folder can be shown on this computer. */ readonly canReveal: boolean }
 	| { readonly type: "turn"; readonly bot: string; readonly turn: PageTurnNow }
 	| { readonly type: "gone"; readonly id: number }
 	/** New in the team chat, or another now; */
@@ -175,7 +183,21 @@ export type LiveEvent =
 	| { readonly type: "room"; readonly room: PageRoom }
 	| { readonly type: "web"; readonly web: boolean }
 	| { readonly type: "services"; readonly services: readonly PageService[] }
-	| { readonly type: "skills"; readonly skills: PageSkills };
+	| { readonly type: "skills"; readonly skills: PageSkills }
+	| { readonly type: "phones"; readonly phones: PagePhones };
+
+/** A step as a phone is told of it. `words`: what was done, or what a card asks for. One that waits for a yes has all it has on the page. */
+export type PhoneStep = Pick<PageStep, "id" | "tool" | "state" | "before" | "ended"> & Partial<PageStep> & { readonly words: string };
+export type PhoneWork = Pick<PageRunning, "id" | "title" | "by" | "state" | "asks">;
+/** `doing`: what it is at, in a few words. */
+export type PhoneTurn = Omit<PageTurn, "steps" | "work"> & { readonly steps: readonly PhoneStep[]; readonly work?: Pick<PageWork, "by" | "title" | "state">; readonly doing?: string };
+export type PhoneBot = PageWho & { readonly turns: readonly PhoneTurn[]; readonly more: boolean; readonly works: readonly PhoneWork[] };
+/** What a phone hears. A line always comes whole. */
+export type PhoneEvent =
+	| { readonly type: "state"; /** What it is called. */ readonly computer: string; readonly teams: readonly PageTeam[]; readonly bots: readonly PhoneBot[]; readonly goals: readonly PageGoal[]; readonly model: PageModel | null }
+	| { readonly type: "turn"; readonly bot: string; readonly turn: PhoneTurn }
+	| { readonly type: "works"; readonly bot: string; readonly works: readonly PhoneWork[] }
+	| Extract<LiveEvent, { type: "gone" | "post" | "unpost" | "goals" | "bot" | "left" | "team" | "model" }>;
 
 /** `bot`: whom it is for. Nobody named is the chief. */
 interface To { readonly bot?: string }
@@ -243,6 +265,14 @@ export interface Requests {
 	"removeSkill": { readonly name: string };
 	/** or open their folder. */
 	"showSkills": Readonly<Record<never, never>>;
+	/** Let phones in, or none any more. */
+	"phones": { readonly on: boolean };
+	/** See again whether they can get here. */
+	"lookPhones": Readonly<Record<never, never>>;
+	/** What a new one reads from the screen, */
+	"pairPhone": Readonly<Record<never, never>>;
+	/** and one that is not to come any more. */
+	"removePhone": { readonly id: string };
 	"older": To & { readonly before: number };
 	"find": { readonly text: string };
 	/** Without a name it is called by its job, and the other way round. */
@@ -308,6 +338,10 @@ export interface Answers {
 	"skill": { readonly text: string };
 	"removeSkill": { readonly ok: boolean };
 	"showSkills": { readonly ok: boolean };
+	"phones": { readonly ok: boolean };
+	"lookPhones": { readonly ok: boolean };
+	"pairPhone": { readonly link: string; readonly until: number };
+	"removePhone": { readonly ok: boolean };
 	"older": { readonly turns: readonly PageTurn[]; readonly more: boolean };
 	"find": { readonly found: readonly PageFound[] };
 	"hire": { readonly id: string };
