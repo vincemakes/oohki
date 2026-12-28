@@ -85,8 +85,9 @@ yes they upload there by themselves until the goal ends, signed in as you throug
 way for them to overwrite history, delete a repository or upload a workflow.
 
 With several Bots there is a team chat. What you say there goes to the Bots you name with @, or to the chief, and only they
-answer. You see there what they give each other, what came of it, and what waits for your yes. A Bot reads what was said
-meanwhile when you next name it, so following along costs nothing. What you say to a Bot alone stays between you two.
+answer. What they did between two things said there is one line, which opens to each piece of it, and beneath it stands
+what the chief said last of how far they are. What waits for your yes is there too. A Bot reads what was said meanwhile
+when you next name it, so following along costs nothing. What you say to a Bot alone stays between you two.
 Say something to a Bot at work, and it answers as soon as the step it is at is done, takes it in, and goes on.
 
 For another part of your life make another team: it has a chief of its own, with its own Bots, team chat and goals.
