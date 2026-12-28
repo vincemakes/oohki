@@ -9,7 +9,10 @@ const step = (turn: PageTurn, s: PageStep): PhoneStep[] => {
 	return isTold(s) || "before" in before ? [{ id: s.id, tool: s.tool, state: s.state, words: isTold(s) ? says(s, { short: true }) : "", ...before, ...(s.ended ? { ended: s.ended } : {}) }] : [];
 };
 export function forPhone(turn: PageTurn): PhoneTurn {
-	const { steps, work, ...rest } = turn;
-	return { ...rest, steps: steps.flatMap((s) => step(turn, s)), ...(work ? { work: { by: work.by, title: work.title, state: work.state } } : {}), ...(turn.state === "working" ? { doing: doing(turn) } : {}) };
+	const { steps, work, meanwhile, ...rest } = turn;
+	const told = steps.map((s) => step(turn, s));
+	// Where something was said in between is counted in steps, and here there are fewer of them.
+	const between = meanwhile?.map((m) => ({ ...m, steps: told.slice(0, m.steps).flat().length }));
+	return { ...rest, ...(between ? { meanwhile: between } : {}), steps: told.flat(), ...(work ? { work: { by: work.by, title: work.title, state: work.state } } : {}), ...(turn.state === "working" ? { doing: doing(turn) } : {}) };
 }
 export const workForPhone = ({ id, title, by, state, asks }: PageRunning): PhoneWork => ({ id, title, by, state, asks });

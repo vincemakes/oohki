@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import type { PageTurn } from "../../src/app/api.ts";
+import { forPhone } from "../../src/app/far.ts";
 import { PHONE_MAY } from "../../src/app/server.ts";
 import { wayIn } from "../../src/app/way.ts";
 import { newHome, until } from "../bot/scripted.ts";
@@ -74,6 +76,12 @@ test("a phone is sent little: the latest lines without what was done for them, w
 	await a.ask("say", { text: "keep" }); const card = await until(() => live.events.flatMap((e) => e.type === "turn" ? e.turn.steps : []).find((s) => s.card)); assert.equal(card.words, "Wants to keep something"); assert.equal(card.input!["quote"], "something never said", "of what waits for a yes all is seen");
 	assert.equal((await phone.ask("answer", { card: card.card, yes: false })).ok, true); await until(() => live.events.some((e) => e.type === "turn" && e.turn.said === "keep" && e.turn.state === "done"));
 	live.close(); await a.close();
+});
+
+test("what was said in between stands where it was said, though a phone is told of fewer steps", () => {
+	const step = (id: number, tool: string): PageTurn["steps"][number] => ({ id, tool, input: { path: "a.txt" }, state: "done" }), said = (line: number, steps: number) => ({ line, said: `word ${line}`, steps });
+	const told = forPhone({ id: 1, at: 0, said: "go", state: "done", reply: "ok", steps: [step(2, "read_file"), step(3, "write_file"), step(4, "read_file"), step(5, "write_file")], meanwhile: [said(6, 1), said(7, 3), said(8, 4)] } as unknown as PageTurn);
+	assert.deepEqual(told.steps.map((s) => s.id), [3, 5]); assert.deepEqual(told.meanwhile!.map((m) => m.steps), [0, 1, 2]);
 });
 
 test("what a phone sends twice, because it heard no answer, is done once", async () => {
