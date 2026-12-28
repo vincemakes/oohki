@@ -60,10 +60,13 @@ a Bot can hand it a longer piece of work, after your yes: open a folder to the B
 whom. A git repository is copied and gets a branch of its own, so your files stay as they are; nothing is pushed or
 merged. It works on your own plan. You can go on talking meanwhile, and you are told what came of it.
 
-A Bot, the chief too, can also run on your own Claude Code instead of a model with a key: choose it for all, or for one Bot
-under "Name and look". It is the program as you installed it, signed in by you; Oohki does not see your sign-in. The Bot
-keeps its role, its memory and its cards. It counts against your plan, and when that has reached its limit the Bot stops
-and says so.
+Models come from the providers you connect in the settings, under Models: a maker such as Anthropic, OpenAI or DeepSeek, a
+service with many makers for one key (OpenRouter, Command Code, OpenCode), a model on your own computer, or any address that
+speaks OpenAI's API. The same page says who runs on what: there is a default, and each Bot can have a model of its own.
+
+A Bot, the chief too, can also run on your own Claude Code instead of a model with a key. It is the program as you installed
+it, signed in by you; Oohki does not see your sign-in. The Bot keeps its role, its memory and its cards. It counts against your
+plan, and when that has reached its limit the Bot stops and says so.
 
 In the settings you can connect services that speak the [Model Context Protocol](https://modelcontextprotocol.io), by
 their address or as a program on your computer: issues, notes, a calendar. All your Bots can use them then. What only reads
@@ -109,7 +112,7 @@ when each is next and what came of it, and can run it now, pause it or remove it
 Models with a key cost money. In the settings you say how much may be spent in a day and in a month, for all Bots together;
 at first that is $5 and $50. Oohki looks at it before every request, and at the limit your line waits until you allow more.
 It counts with the prices the services list, so your bill can differ a little, and what is under way when the limit is
-reached is still finished. Claude Code and Codex use your own plan and are not counted.
+reached is still finished. What runs on a plan (Claude Code, Codex, OpenCode Go) is not counted.
 
 ## Route
 
