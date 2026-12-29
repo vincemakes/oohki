@@ -59,6 +59,11 @@ struct GoalTests {
 		let k = Known(bots: [bot("oohki", [turn(1, state: "done", reply: "On it.")])], goals: [g]); #expect(k.mood(k.bots[0], open: true) == .ready); #expect(k.news(k.bots[0]) == "Q0?")
 		let more = Known(bots: k.bots, goals: [try goal(tasks: [#""state":"working""#], questions: 3)]); #expect(more.news(more.bots[0]) == "3 questions")
 	}
+	/// What they have left for something else stands there and asks for nothing. An older Oohki says nothing of it.
+	@Test func aGoalThatTheyKnowOfDoesNotCall() throws {
+		let known = try goal(#","aside":true"#, questions: 1, rests: true), new = try goal(#","aside":false"#, rests: true); #expect(!known.needsYou(halted: true)); #expect(known.standing(halted: false) == "At rest \u{00b7} 1 question"); #expect(new.needsYou(halted: false))
+		let k = Known(bots: [bot("oohki", [])], goals: [known]); #expect(k.wants.isEmpty); #expect(k.mood(k.bots[0], open: true) == .ready); #expect(k.questions(for: k.bots[0]).isEmpty)
+	}
 	/// The last ones that have ended come along. Here nothing is done with them.
 	@Test func aGoalThatWasStoppedIsGone() throws {
 		let open = try goal(); var stopped = try goal(questions: 1); stopped.state = "stopped"

@@ -83,11 +83,13 @@ when it is wanted. It is written after your yes. You see your skills in the sett
 
 For something larger, tell the chief what you want to reach. It puts a goal to you: how one can tell that it is reached,
 and which Bots work on it, or none beside itself. After your yes they give each other tasks, tell each other what came of
-them, and go on by themselves, for up to 24 tasks; then it waits for you. You see who is on what, and can stop it at any time. What needs
-your yes otherwise still does. Several Bots use more of your model or your plan than one.
+them, and go on by themselves, for up to 24 tasks; then it waits for you. You see who is on what. "Stop" on its line has
+it rest at once, and "Let it go on" takes it up again; "End" ends it. What needs your yes otherwise still does. Several Bots
+use more of your model or your plan than one.
 
-There can be several goals at once. When you want something else than before, say so: the new goal takes the place of the
-old one, and goes on from what was made for that. What you say yes to names the goal that ends and those that stay open.
+There can be several goals at once. One that waits says so until you turn to something else; then it only stands there. When
+you want something else than before, say so: the new goal takes the place of the old one, and goes on from what was made for
+that. What you say yes to names the goal that ends and those that stay open.
 
 What only you can decide, and nobody has to wait for, stands with the goal as a question: what the chief suggests, and what
 they do until you answer. Pick one of its choices, reply in your own words, or say it in passing in the conversation; there

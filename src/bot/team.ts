@@ -208,8 +208,15 @@ export class Team {
 		return !line || !this.over(line);
 	}
 	#isStill(goal: Goal): boolean { return !this.#linesOf(goal).some((l) => isLive(l) || this.#with.awaits?.(l.id)) && !this.#hub.lines.tasksFor(goal.id).some((t) => t.state === "open" || !t.told); }
-	/** Open, and nothing goes on for it: the next word is the person's. */
-	rests(goal: Goal): boolean { return goal.state === "open" && !this.#hub.lines.next(this.#with.chief) && this.#isStill(goal); }
+	/** Open, and nothing goes on for it: the next word is the person's. While who leads it is at a word of theirs, that may be it. */
+	rests(goal: Goal): boolean { return goal.state === "open" && this.#hub.lines.next(this.#with.chief)?.news !== null && this.#isStill(goal); }
+	/** Nothing goes on for it, and they know: they had it stopped, or have turned to something else with who leads it since. Then it
+	 *  stands there and asks for nothing, whatever that one is at. */
+	isAside(goal: Goal): boolean {
+		if (goal.state !== "open" || !this.#isStill(goal)) return false;
+		const mine = this.#ownLines(goal).at(-1), since = Math.max(goal.at, ...this.#linesOf(goal).map((l) => l.endedAt ?? l.at));
+		return goal.paused !== null || !!mine && this.#hub.turn(mine).state === "stopped" || this.#hub.lines.lastSaid(this.#with.chief) > since;
+	}
 	#isOver(goal: Goal): boolean { return goal.until !== null && this.#hub.now() >= goal.until; }
 	/** Done for a goal whose time has not run out: then nobody is waited for. */
 	alone({ from }: Line): boolean { const goal = from.goal === null ? undefined : this.#hub.lines.goal(from.goal); return goal?.state === "open" && goal.until !== null && !this.#isOver(goal); }
@@ -227,10 +234,11 @@ export class Team {
 	#takeUp(goal: Goal): void {
 		const { lines, turn } = this.#hub, last = goal.team.length ? undefined : lines.of(this.#with.chief, { limit: 1 })[0];
 		if (!last || last.from.goal !== null || isLive(last)) return;
-		const { steps } = turn(last);
-		if (steps.some((s) => s.tool === "stop_task") || !steps.some((s) => JSON.stringify(s.input).includes(this.folder(goal.id)))) return;
+		// What was said before it was stopped is not a word to go on.
+		if (last.at <= (goal.paused ?? 0)) return;
+		if (!turn(last).steps.some((s) => JSON.stringify(s.input).includes(this.folder(goal.id)))) return;
 		lines.serve(last.id, goal.id);
-		lines.pause(goal.id, false);
+		lines.pause(goal.id, null);
 	}
 
 	/** Why it cannot be begun like this, or what a yes would be to. */
@@ -267,7 +275,15 @@ export class Team {
 		this.#leave(goal);
 		return true;
 	}
-	/** What is under way for one that has just ended ends too. */
+	/** What is under way for it ends, and it rests until the person lets it go on. */
+	hold(id: number): boolean {
+		const { lines, now } = this.#hub, goal = this.#goal(id);
+		if (goal?.state !== "open") return false;
+		lines.restGoal(id, this.#with.chief, now());
+		this.#leave(goal);
+		return true;
+	}
+	/** What is under way for one that has just ended, or rests, ends too. */
 	#leave(goal: Goal): void {
 		for (const l of this.#linesOf(goal)) this.#halt(l);
 		// It may have been begun for a task that is still open.
@@ -286,10 +302,10 @@ export class Team {
 	/** The person lets it go on. If it has used up its tasks, it gets as many again; if its time is over, a day more. */
 	further(id: number): boolean {
 		const { lines, now, came } = this.#hub, goal = lines.goal(id);
-		if (!goal || !this.rests(goal)) return false;
+		if (goal?.state !== "open" || !this.#isStill(goal)) return false;
 		if (this.#isOver(goal)) lines.prolong(id, now() + MORE);
 		if (this.#isUsedUp(lines.goal(id)!)) this.#refill(id);
-		lines.pause(id, false);
+		lines.pause(id, null);
 		const line = lines.addNews(this.#with.chief, `goal ${id} on ${lines.number("goal on")}`, `${FROM}\nThe person lets it go on.\n${this.#standing(lines.goal(id)!)}\n${leads(goal)}`, now(), { task: null, goal: id, root: lines.get(goal.line)?.from.root ?? goal.line });
 		if (line) came(line);
 		return true;
@@ -401,7 +417,7 @@ export class Team {
 			goal ? `${this.#standing(lines.goal(goal.id)!)}\n${LEAD} ${ASK}` : "Go on with it, and tell the person in a few words how.",
 		].join("\n\n"));
 		if (goal) {
-			lines.pause(goal.id, false);
+			lines.pause(goal.id, null);
 			for (const l of this.#linesOf(goal)) if (l.id !== told.id) this.#halt(l);
 			// What this very line has begun for it elsewhere ends too.
 			this.#with.halt?.(line.id);
@@ -435,7 +451,7 @@ export class Team {
 		if (serves && this.#isUsedUp(serves)) return no(`Goal ${goal} has used the ${mostOf(serves)} tasks that the person agreed to. Tell them where it stands and what is still to do. They can let it go on.`);
 		if (!serves && lines.tasksFrom(root).length >= MOST_ALONE) return no(`${MOST_ALONE} tasks have come of this one line. Tell the person where it stands. For more than that there are goals.`);
 		if (serves && line.from.goal === null) lines.serve(line.id, serves.id);
-		if (serves?.paused) lines.pause(serves.id, false);
+		if (serves?.paused) lines.pause(serves.id, null);
 		const { task: made, line: told } = lines.give({ step, goal, root, by: bot, line: line.id, bot: who.id, title: called, task: what, at: now(), instead: old?.id ?? null }, (id) => [
 			`${FROM} ${this.#who(bot)}, gives you task ${id}, "${called}"${serves ? `, for the goal "${serves.title}": ${short(serves.what, 600)}` : "."}`,
 			what,
@@ -567,8 +583,8 @@ export class Team {
 	}
 	/** Of these goals, those for which nothing is left under way rest now. One whose time is over is to be ended instead. */
 	#pause(ids: readonly (number | null)[]): Goal[] {
-		const { lines } = this.#hub, rest = [...new Set(ids)].flatMap((id) => { const goal = id === null ? undefined : this.#goal(id); return goal?.state === "open" && !this.#isOver(goal) && !lines.tasksFor(goal.id).some((t) => t.state === "open") ? [goal] : []; });
-		for (const g of rest) lines.pause(g.id, true);
+		const { lines, now } = this.#hub, rest = [...new Set(ids)].flatMap((id) => { const goal = id === null ? undefined : this.#goal(id); return goal?.state === "open" && !this.#isOver(goal) && !lines.tasksFor(goal.id).some((t) => t.state === "open") ? [goal] : []; });
+		for (const g of rest) lines.pause(g.id, now());
 		return rest;
 	}
 
@@ -639,7 +655,7 @@ export class Team {
 			if (state !== "open") continue;
 			this.#takeUp(lines.goal(id)!);
 			const goal = lines.goal(id)!;
-			if (this.#goesOn(goal) && (!goal.paused || this.#isOver(goal)) && this.rests(goal)) this.#goOn(goal);
+			if (this.#goesOn(goal) && (!goal.paused || this.#isOver(goal)) && !lines.next(this.#with.chief) && this.rests(goal)) this.#goOn(goal);
 		}
 	}
 

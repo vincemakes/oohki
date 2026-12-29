@@ -2,6 +2,7 @@
 
 - Status: **Proposed** (only the owner marks an ADR accepted)
 - Date: 2026-12-23
+- Changed: "Stop" has a goal rest, and "End" ends it (0044)
 
 ## Context
 
@@ -52,7 +53,7 @@ on without being told to. That is also how a computer can work through a night f
     again. Nothing wakes the chief to try again by itself, unless the person gave the goal a time (0012) or the chief works on it
     alone (0043).
 11. **Stop is for the whole goal**: every line and every program at work for it ends, and nobody is told, since telling
-    would begin new runs. The chief learns of it when it is next spoken to. It is written down in one step, and looked at
+    would begin new runs. The goal rests then and stays open; at rest, "End" ends it (0044). The chief learns of it when it is next spoken to. It is written down in one step, and looked at
     before any line or program is taken up, so it holds as well when Oohki goes down in the middle, or when a line could
     not go on just then. Who stops only the line of one Bot stops that task, and what was given on for it.
 12. **A Bot has a job from the start, and a nickname if the person gives it one.** The job is what the chief called it when it

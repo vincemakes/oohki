@@ -170,8 +170,8 @@ export interface Goal {
 	readonly sites: readonly string[];
 	/** Folders of the person's, whole paths, that all who are in on it read in while it is open. */
 	readonly folders: readonly string[];
-	/** The person had the work on it stopped: nobody goes on with it until they want that. */
-	readonly paused: boolean;
+	/** When the person had the work on it stopped: nobody goes on with it until they want that. */
+	readonly paused: number | null;
 	/** At its end: how each condition stands, in their order. */
 	readonly checks: readonly Check[] | null;
 }
@@ -230,7 +230,7 @@ const taskOf = (r: Row): Task => ({
 });
 const goalOf = (r: Row): Goal => ({
 	id: r["id"] as number, step: r["step"] as string, line: r["line"] as number, title: r["title"] as string, what: r["what"] as string, doneWhen: JSON.parse(r["done_when"] as string) as string[], team: JSON.parse(r["team"] as string) as string[],
-	state: r["state"] as Goal["state"], at: r["at"] as number, endedAt: r["ended_at"] as number | null, most: r["most"] as number, until: r["until"] as number | null, paused: r["paused"] === 1, instead: r["instead"] as number | null, sites: JSON.parse(r["sites"] as string) as string[], folders: JSON.parse(r["folders"] as string) as string[], checks: r["checks"] === null ? null : JSON.parse(r["checks"] as string) as Check[],
+	state: r["state"] as Goal["state"], at: r["at"] as number, endedAt: r["ended_at"] as number | null, most: r["most"] as number, until: r["until"] as number | null, paused: r["paused"] as number || null, instead: r["instead"] as number | null, sites: JSON.parse(r["sites"] as string) as string[], folders: JSON.parse(r["folders"] as string) as string[], checks: r["checks"] === null ? null : JSON.parse(r["checks"] as string) as Check[],
 });
 const scheduleOf = (r: Row): Schedule => ({
 	id: r["id"] as number, step: r["step"] as string, bot: r["bot"] as string, title: r["title"] as string, task: r["task"] as string, time: r["time"] as string, days: JSON.parse(r["days"] as string) as string[], date: r["date"] as string | null, until: r["until"] as string | null,
@@ -379,6 +379,9 @@ export class Lines {
 		return (this.#db.prepare(`SELECT * FROM line WHERE bot = ? AND id < ? AND state <> 'dropped'${own ? " AND read_in IS NULL" : ""} ORDER BY id DESC LIMIT ?`).all(bot, before, limit) as Row[]).reverse().map(lineOf);
 	}
 
+	/** When the person last said something to it. */
+	lastSaid(bot: string): number { return (this.#db.prepare("SELECT COALESCE(MAX(at), 0) AS at FROM line WHERE bot = ? AND news IS NULL AND state <> 'dropped'").get(bot) as Row)["at"] as number; }
+
 	stretch(id: string): Stretch | undefined {
 		const r = this.#db.prepare("SELECT * FROM stretch WHERE id = ?").get(id) as Row | undefined;
 		return r && stretchOf(r);
@@ -510,7 +513,16 @@ export class Lines {
 	/** With which line a task went to another team, when that is how it ended here. */
 	handedFrom({ goal, state, endedAt }: Task): Line | undefined { const r = goal === null || state !== "stopped" ? undefined : this.#db.prepare("SELECT * FROM line WHERE handed IS NOT NULL AND goal = ? AND at = ?").get(goal, endedAt) as Row | undefined; return r && lineOf(r); }
 	extend(goal: number, more: number): void { this.#db.prepare("UPDATE goal SET most = most + ? WHERE id = ?").run(more, goal); }
-	pause(goal: number, rests: boolean): void { this.#db.prepare("UPDATE goal SET paused = ? WHERE id = ?").run(rests ? 1 : 0, goal); }
+	/** Since `at`, or not any more. */
+	pause(goal: number, at: number | null): void { this.#db.prepare("UPDATE goal SET paused = ? WHERE id = ?").run(at ?? 0, goal); }
+	/** All at once, as when it is stopped, but it stays open. */
+	restGoal(id: number, chief: string, at: number): void {
+		this.#whole(() => {
+			this.pause(id, at);
+			this.#leaveTasks(id, at);
+			this.closeStretch(chief);
+		});
+	}
 	prolong(goal: number, until: number): void { this.#db.prepare("UPDATE goal SET until = ? WHERE id = ?").run(until, goal); }
 
 	// ---- what the person is asked, and nobody waits for ----------------------------

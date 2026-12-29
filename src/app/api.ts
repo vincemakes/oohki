@@ -72,7 +72,7 @@ export interface PageQuestion { readonly id: number; readonly ask: string; reado
 /** One that the chief has seen answered in what they said. `open`: they can still say that it was not. */
 export interface PageSettled { readonly id: number; readonly ask: string; readonly answer: string; readonly open: boolean }
 /** What Bots work on, or the chief alone. `rests`: nothing goes on for it until the person says something. `used`: tasks so far, and what the chief went on with by itself, of `most`, which counts the hours `until` then. */
-export interface PageGoal extends Pick<Goal, "id" | "title" | "what" | "doneWhen" | "state" | "line" | "at" | "most" | "until"> { readonly rests: boolean; /** Whose it is. */ readonly chief: string; readonly used: number; /** Who is in on it, without the chief. */ readonly team: readonly string[]; /** What is open to them until it ends: to read in, to read from, and to upload to. */ readonly folders: readonly string[]; readonly sites: readonly string[]; readonly tasks: readonly PageTask[]; /** Put to the person, and not answered. */ readonly questions: readonly PageQuestion[]; readonly endedAt?: number }
+export interface PageGoal extends Pick<Goal, "id" | "title" | "what" | "doneWhen" | "state" | "line" | "at" | "most" | "until"> { readonly rests: boolean; /** Nothing goes on for it and it asks for nothing: they had it stopped, or have turned to something else since. */ readonly aside: boolean; /** Whose it is. */ readonly chief: string; readonly used: number; /** Who is in on it, without the chief. */ readonly team: readonly string[]; /** What is open to them until it ends: to read in, to read from, and to upload to. */ readonly folders: readonly string[]; readonly sites: readonly string[]; readonly tasks: readonly PageTask[]; /** Put to the person, and not answered. */ readonly questions: readonly PageQuestion[]; readonly endedAt?: number }
 
 /** One thing in the team chat. `to`: whom the person asked, and the line that each of them got. */
 export type PagePost = { readonly id: number; readonly at: number } & (
@@ -306,6 +306,9 @@ export interface Requests {
 	/** Let a Bot go, and with a chief its whole team. Not the first chief, and nobody while one of them is at work or in a goal that is open. */
 	"dismiss": { readonly bot: string };
 	/** End a goal and all that is done for it, */
+	/** It is at rest at once, and stays open. */
+	"hold": { readonly goal: number };
+	/** It has ended. */
 	"callOff": { readonly goal: number };
 	/** let one that rests go on, */
 	"further": { readonly goal: number };
@@ -377,6 +380,7 @@ export interface Answers {
 	"halt": { readonly ok: boolean };
 	"show": { readonly ok: boolean };
 	"dismiss": { readonly ok: boolean };
+	"hold": { readonly ok: boolean };
 	"callOff": { readonly ok: boolean };
 	"further": { readonly ok: boolean };
 	"showGoal": { readonly ok: boolean };

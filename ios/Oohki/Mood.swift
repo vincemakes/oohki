@@ -6,10 +6,10 @@ enum Mood { case ready, working, needsYou, away }
 extension Known {
 	func mood(_ bot: Bot, open: Bool) -> Mood {
 		if !open { return .away }
-		if bot.turns.contains(where: { $0.state == "waiting" }) || bot.works.contains(where: { !$0.asks.isEmpty }) || goals.contains(where: { $0.chief == bot.id && $0.rests }) { return .needsYou }
+		if bot.turns.contains(where: { $0.state == "waiting" }) || bot.works.contains(where: { !$0.asks.isEmpty }) || goals.contains(where: { $0.chief == bot.id && $0.calls }) { return .needsYou }
 		return bot.turns.contains { $0.state == "working" } || !bot.works.isEmpty ? .working : .ready
 	}
-	func questions(for chief: Bot) -> [Question] { goals.filter { $0.chief == chief.id }.flatMap(\.questions) }
+	func questions(for chief: Bot) -> [Question] { goals.filter { $0.chief == chief.id && $0.aside != true }.flatMap(\.questions) }
 	/// What there is to say of it in one line.
 	func news(_ bot: Bot) -> String {
 		if let card = bot.turns.first(where: { $0.state == "waiting" })?.card { return card.words }
@@ -53,12 +53,16 @@ extension Piece {
 extension Goal {
 	var waiting: [Piece] { tasks.filter(\.needsYou) }
 	/// Something stands still until they say a word. A question alone does not.
-	func needsYou(halted: Bool) -> Bool { rests || halted || !waiting.isEmpty }
+	func needsYou(halted: Bool) -> Bool { calls || !isStill && halted || !waiting.isEmpty }
+	/// It rests, and they do not know it yet.
+	var calls: Bool { rests && aside != true }
+	var isStill: Bool { rests || aside == true }
 	var isOver: Bool { until.map { $0 <= Date.now.timeIntervalSince1970 * 1000 } ?? false }
 	var isUsedUp: Bool { used >= most }
 	/// How it stands, in a few words.
 	func standing(halted: Bool) -> String {
 		let open = tasks.count(where: \.isOpen), asked = questions.isEmpty ? nil : Texts.questions(questions.count)
+		if aside == true { return [Texts.aside, asked].compactMap { $0 }.joined(separator: " \u{00b7} ") }
 		if rests { return isOver ? Texts.isOver : isUsedUp ? Texts.usedUp(most) : asked ?? Texts.rests }
 		return [open > 0 ? Texts.busy(open) : halted ? Texts.stuck : team.isEmpty ? Texts.alone : Texts.thinks, waiting.isEmpty ? nil : Texts.need(waiting.count), asked].compactMap { $0 }.joined(separator: " \u{00b7} ")
 	}
@@ -78,10 +82,10 @@ extension Known {
 		var all: [Want] = bots.flatMap { b in b.turns.flatMap(\.steps).filter { $0.card != nil }.map { .card(b, $0) } + b.works.flatMap { w in w.asks.map { .work(b, w, $0) } } }
 		let stuck = Set(goals.flatMap { g in g.waiting.filter { $0.state == "failed" }.map(\.bot) + (halted(g.chief) ? [g.chief] : []) })
 		all += bots.compactMap { b in stuck.contains(b.id) ? b.turns.last { $0.state == "failed" && $0.problem?.again == nil }.map { .stuck(b, $0, $0.problem ?? Trouble(code: "", message: Texts.stuck)) } : nil }
-		return all + goals.compactMap { g in g.rests ? bot(g.chief).map { .rests($0, g) } : nil }
+		return all + goals.compactMap { g in g.calls ? bot(g.chief).map { .rests($0, g) } : nil }
 	}
 	/// What they go on without. Of a goal that rests it belongs to what waits.
-	var asked: [Question] { goals.filter { !$0.rests }.flatMap(\.questions) }
+	var asked: [Question] { goals.filter { !$0.isStill }.flatMap(\.questions) }
 
 	/// In the words of who is at it, as far as they are known here.
 	func doing(_ goal: Goal) -> [Doing] {

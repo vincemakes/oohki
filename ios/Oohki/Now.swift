@@ -123,7 +123,7 @@ private struct Rests: View {
 		ForEach(asked) { q in Asked(question: q, words: { words(q) }) { link.answer($0, q) } }
 		VStack(alignment: .leading, spacing: 14) {
 			VStack(alignment: .leading, spacing: 4) { Text(goal.title).font(.of(17, weight: .semibold)); Text(goal.next(asked: !asked.isEmpty)).font(.of(15)).foregroundStyle(Color.mute) }
-			Further(goal: goal, strong: asked.isEmpty)
+			HStack(spacing: 10) { Further(goal: goal, strong: asked.isEmpty); Ends(goal: goal) { Text(Texts.end) }.buttonStyle(Pill()) }
 		}.frame(maxWidth: .infinity, alignment: .leading).carded()
 	}
 }
@@ -208,8 +208,6 @@ struct GoalPage: View {
 	@Environment(Link.self) private var link
 	@Environment(\.dismiss) private var dismiss
 	@State private var own: Question?
-	@State private var stops = false
-	@State private var wrong: String?
 	@State private var made: Things?
 	@State private var opened: Thing?
 	var body: some View {
@@ -229,7 +227,7 @@ struct GoalPage: View {
 			Text(goal.title).font(.of(28, weight: .bold)).tracking(-0.6).accessibilityAddTraits(.isHeader)
 			Stands(goal: goal).padding(.bottom, 6)
 			if away { Away() }
-			if goal.rests { VStack(alignment: .leading, spacing: 12) { Text(goal.next(asked: !asked.isEmpty)).font(.of(15)).foregroundStyle(Color.mute); Further(goal: goal, strong: asked.isEmpty) } }
+			if goal.isStill { VStack(alignment: .leading, spacing: 12) { Text(goal.next(asked: !asked.isEmpty)).font(.of(15)).foregroundStyle(Color.mute); Further(goal: goal, strong: asked.isEmpty) } }
 			if !asked.isEmpty { title(Texts.questions(asked.count)); ForEach(asked) { q in Asked(question: q, words: { own = q }) { link.answer($0, q) } } }
 			if !doing.isEmpty { title(Texts.rightNow); ForEach(doing) { d in Button { go(.bot(d.bot)) } label: { AtWork(doing: d) }.buttonStyle(Press()) } }
 			if let some = made.map({ $0.made.isEmpty ? $0.papers : $0.made }), !some.isEmpty { title(Texts.made); VStack(spacing: 0) { ForEach(some.prefix(6)) { t in if t != some.first { Rectangle().fill(Color.line).frame(height: 1) }; MadeRow(thing: t) { opened = t } } }.padding(.horizontal, 18).background(Color.soft, in: RoundedRectangle(cornerRadius: 22)) }
@@ -238,11 +236,14 @@ struct GoalPage: View {
 		}.frame(maxWidth: .infinity, alignment: .leading)
 	}
 	private func title(_ text: String) -> some View { Text(text).font(.of(17, weight: .semibold)).padding(.top, 14).accessibilityAddTraits(.isHeader) }
+	private func halts(_ text: String, _ icon: String) -> some View { Label(text, systemImage: icon).font(.of(16, weight: .semibold)).imageScale(.small).foregroundStyle(Color.ink).padding(.horizontal, 20).frame(height: 54).lifted() }
 	private func foot(_ goal: Goal, _ chief: Bot) -> some View {
 		HStack(spacing: 10) {
-			Button { stops = true } label: { Label(Texts.stop, systemImage: "stop.fill").font(.of(16, weight: .semibold)).imageScale(.small).foregroundStyle(Color.ink).padding(.horizontal, 20).frame(height: 54).lifted() }.buttonStyle(Press()).disabled(link.state != .open)
-				.confirmationDialog(Texts.stopGoal(goal.title), isPresented: $stops, titleVisibility: .visible) { Button(Texts.stop, role: .destructive) { Task { do { try await link.ask("callOff", ["goal": goal.id]) } catch { wrong = LinkError.words(error) ?? Texts.gone } } } } message: { Text(Texts.stopGoalMore) }
-				.alert(wrong ?? "", isPresented: Binding { wrong != nil } set: { if !$0 { wrong = nil } }) { Button("OK") {} }
+			Group {
+				// An older Oohki can only end it.
+				if goal.isStill || goal.aside == nil { Ends(goal: goal) { halts(Texts.end, "xmark") } }
+				else { Do { () throws(LinkError) in try await link.ask("hold", ["goal": goal.id]) } label: { halts(Texts.stop, "stop.fill") } }
+			}.buttonStyle(Press())
 			Button { go(.bot(chief.id)) } label: { HStack(spacing: 10) { Avatar(colour: chief.colour, size: 28); Text(Texts.message(chief.name)).font(.of(17)).foregroundStyle(Color.mute); Spacer(minLength: 0) }.padding(.horizontal, 16).frame(height: 54).lifted() }.buttonStyle(Press())
 		}
 		.padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 8).background { LinearGradient(colors: [.ground.opacity(0), .ground], startPoint: .top, endPoint: .center).ignoresSafeArea() }

@@ -28,7 +28,7 @@ const REST = 4;
 const FEW = 12, FAR_MS = 250, BEAT_MS = 20_000;
 /** All that a phone may ask for: to answer, to give a task, to look, to stop, and to see to one Bot. Whatever is not named here is refused, also what the
  *  page learns later: keys, services, skills, limits and what opens on this computer are for who sits at it. */
-export const PHONE_MAY: ReadonlySet<string> = new Set<keyof Requests>(["say", "post", "posts", "answer", "reply", "reopen", "allow", "retry", "further", "stop", "drop", "halt", "callOff", "older", "pieces", "find", "things", "thing", "about", "time", "connect", "share", "hire"]);
+export const PHONE_MAY: ReadonlySet<string> = new Set<keyof Requests>(["say", "post", "posts", "answer", "reply", "reopen", "allow", "retry", "further", "stop", "drop", "halt", "hold", "callOff", "older", "pieces", "find", "things", "thing", "about", "time", "connect", "share", "hire"]);
 /** Of so many things that phones have sent it is known what came of them. */
 const SENT = 400;
 /** How a line stands that is not over yet. */
@@ -168,6 +168,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			for (const l of live) for (const id of gone) l.send({ type: "left", bot: id });
 			return { ok: gone.length > 0 };
 		},
+		hold: ({ goal }) => ({ ok: bots.teamOn(number(goal))?.hold(number(goal)) ?? false }),
 		callOff: ({ goal }) => ({ ok: bots.teamOn(number(goal))?.stop(number(goal)) ?? false }),
 		further: ({ goal }) => ({ ok: bots.teamOn(number(goal))?.further(number(goal)) ?? false }),
 		showGoal: ({ goal }) => ({ ok: oohki.showGoal(number(goal)) }),

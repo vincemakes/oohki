@@ -17,24 +17,24 @@ test("said once, everything ends at once in the middle of a step; the goal stays
 	const c = await busy(), n = c.log.length; await c.say("chief", plan([stop()], "All stopped."));
 	assert.deepEqual(states(c), ["stopped", "stopped"]); assert.deepEqual(["builder", "writer"].map((b) => c.bots.turns(b).map((t) => t.state)), [["stopped"], ["stopped"]]);
 	assert.match(steps(c)[0]!, /^Stopped: task 1 \(Builder, "[^)]+\), task 2 \(Writer, "[^)]+\)\. What has been made is in the folders\. Goal 1 stays open and rests until the person wants it to go on\.$/);
-	assert.deepEqual([c.goal().state, c.goal().paused, c.bots.turns("chief").length], ["open", true, 2]); assert.equal(c.log.length, n + 2, "nobody was asked anything more"); await c.bots.close();
+	assert.deepEqual([c.goal().state, c.goal().paused !== null, c.bots.turns("chief").length], ["open", true, 2]); assert.equal(c.log.length, n + 2, "nobody was asked anything more"); await c.bots.close();
 });
 
 test("one that is named ends, the rest goes on, and its goal with it", async () => {
-	const c = await busy(); await c.bots.say("chief", plan([stop("1", "task 9"), stop("Task 9")])); await until(() => c.bots.turns("chief")[1]?.state === "done"); assert.deepEqual(states(c), ["stopped", "open"]); assert.equal(c.goal().paused, false);
+	const c = await busy(); await c.bots.say("chief", plan([stop("1", "task 9"), stop("Task 9")])); await until(() => c.bots.turns("chief")[1]?.state === "done"); assert.deepEqual(states(c), ["stopped", "open"]); assert.equal(c.goal().paused !== null, false);
 	assert.match(steps(c)[0]!, /^Stopped: task 1 \(Builder, .*Not under way any more: task 9\.$/); assert.match(steps(c)[1]!, /^Nothing is stopped: task 9 is not under way\. Under way: task 2 \(Writer, /); await c.bots.stop("writer", c.bots.turns("writer")[0]!.id); await c.bots.quiet();
-	assert.equal(c.goal().paused, true, "stopped by hand, and nothing is left"); assert.match(c.bots.turns("chief").at(-1)!.said, /stopped by the person\.[^]*It rests: the person had the work on it stopped\./); assert.doesNotMatch(c.bots.turns("chief").at(-1)!.said, /Go on by yourself/); await c.bots.close();
+	assert.equal(c.goal().paused !== null, true, "stopped by hand, and nothing is left"); assert.match(c.bots.turns("chief").at(-1)!.said, /stopped by the person\.[^]*It rests: the person had the work on it stopped\./); assert.doesNotMatch(c.bots.turns("chief").at(-1)!.said, /Go on by yourself/); await c.bots.close();
 });
 
 test("a goal with hours left is not taken up again by itself; what the person then wants done is, and so is one day more", async () => {
 	const c = await busy({ next: () => "Seen." }, { hours: 5 }); await c.say("chief", plan([stop()])); const n = c.bots.turns("chief").length;
 	for (let i = 0; i < 2; i++) { c.clock.now += HOUR; c.bots.look(); await c.bots.quiet(); } assert.equal(c.bots.turns("chief").length, n);
-	const line = c.bots.say("chief", plan([give("Builder", "Go on.", { goal: 1 })])); await until(() => c.bots.turn(line)!.state === "done"); assert.equal(c.goal().paused, false); await c.bots.quiet(); assert.ok(c.bots.turns("chief").length > n + 1, "it is told how that went");
+	const line = c.bots.say("chief", plan([give("Builder", "Go on.", { goal: 1 })])); await until(() => c.bots.turn(line)!.state === "done"); assert.equal(c.goal().paused !== null, false); await c.bots.quiet(); assert.ok(c.bots.turns("chief").length > n + 1, "it is told how that went");
 	await c.bots.close();
 });
 
 test("after the time is over it is told once to end the goal, also when all was stopped", async () => {
-	const c = await busy({ next: () => "It stands like this." }, { hours: 2 }); await c.say("chief", plan([stop()])); assert.equal(c.goal().paused, true); c.clock.now += 3 * HOUR; c.bots.look(); await c.bots.quiet();
+	const c = await busy({ next: () => "It stands like this." }, { hours: 2 }); await c.say("chief", plan([stop()])); assert.equal(c.goal().paused !== null, true); c.clock.now += 3 * HOUR; c.bots.look(); await c.bots.quiet();
 	assert.equal(c.bots.turns("chief").filter((t) => /Its time is over/.test(t.said)).length, 1); await c.bots.close();
 });
 
@@ -42,7 +42,7 @@ test("a report that had come in and was not read yet does not set the work going
 	const c = crew(); c.bots.say("chief", plan([begin(), give("Builder", plan([], "The page is there.")), waits("Writer")])); await c.yes(); await until(() => c.bots.turns("writer")[0]?.steps[0]?.execution);
 	// The chief is asked something, and Builder is done meanwhile.
 	c.bots.say("chief", plan([WAIT])); await until(() => c.bots.turns("chief").at(-1)!.steps.length); const word = c.bots.say("chief", plan([stop()])); await c.bots.stop("chief", c.bots.turns("chief").at(-2)!.id); await c.bots.quiet();
-	assert.equal(c.bots.turn(word)!.state, "done"); assert.equal(c.goal().paused, true); assert.equal(states(c).includes("open"), false); await c.bots.close();
+	assert.equal(c.bots.turn(word)!.state, "done"); assert.equal(c.goal().paused !== null, true); assert.equal(states(c).includes("open"), false); await c.bots.close();
 });
 
 test("what the person asked another Bot directly is theirs to stop, and is named; what was handed over ends too", async () => {

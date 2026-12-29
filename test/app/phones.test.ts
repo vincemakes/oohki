@@ -57,7 +57,7 @@ test("the page's token opens nothing from outside, a phone's key nothing on this
 
 test("a phone may answer, give a task, look and stop: all else is refused here, also what comes later", async () => {
 	const a = await reachable(); await a.ask("phones", { on: true }); const phone = await paired(a.door.at, codeIn(await a.link()));
-	assert.deepEqual([...PHONE_MAY].sort(), ["about", "allow", "answer", "callOff", "connect", "drop", "find", "further", "halt", "hire", "older", "pieces", "post", "posts", "reopen", "reply", "retry", "say", "share", "stop", "thing", "things", "time"]);
+	assert.deepEqual([...PHONE_MAY].sort(), ["about", "allow", "answer", "callOff", "connect", "drop", "find", "further", "halt", "hire", "hold", "older", "pieces", "post", "posts", "reopen", "reply", "retry", "say", "share", "stop", "thing", "things", "time"]);
 	for (const no of ["always", "provide", "withdraw", "models", "change", "correct", "forget", "team", "limit", "room", "web", "addService", "signIn", "turnService", "removeService", "checkServices", "skills", "skill", "removeSkill", "showSkills", "files", "show", "showGoal", "made", "open", "close", "dismiss", "phones", "lookPhones", "pairPhone", "removePhone"])
 		{ const r = await phone.ask(no, {}); assert.equal(r.status, 403, no); assert.equal(r.error!.code, "not_from_phone", no); }
 	const dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="; assert.equal((await phone.ask("say", { text: "see", pictures: [dot] })).status, 200);

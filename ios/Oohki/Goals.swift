@@ -9,7 +9,7 @@ struct GoalLine: View {
 	@Environment(Link.self) private var link
 	@State private var open = false
 	private var asked: [Question] { goal.questions.filter { !link.isAnswered($0) } }
-	private var some: Bool { !asked.isEmpty || goal.rests || !goal.waiting.isEmpty }
+	private var some: Bool { !asked.isEmpty || goal.isStill || !goal.waiting.isEmpty }
 
 	var body: some View {
 		let halted = link.known.halted(goal.chief), needs = link.state != .lost && goal.needsYou(halted: halted), chief = link.known.bot(goal.chief)
@@ -41,7 +41,7 @@ private struct GoalSheet: View {
 		ScrollView {
 			VStack(alignment: .leading, spacing: 14) {
 				HStack(alignment: .top, spacing: 12) {
-					if let chief = link.known.bot(goal.chief) { Avatar(colour: chief.colour, state: goal.rests ? .ask : .idle, size: 40) }
+					if let chief = link.known.bot(goal.chief) { Avatar(colour: chief.colour, state: goal.calls ? .ask : .idle, size: 40) }
 					VStack(alignment: .leading, spacing: 3) { Text(goal.title).font(.of(20, weight: .bold)); Text(goal.standing(halted: link.known.halted(goal.chief))).font(.of(15)).foregroundStyle(Color.mute) }.frame(maxWidth: .infinity, alignment: .leading)
 					RoundButton(icon: "xmark", name: Texts.close) { dismiss() }
 				}.padding(.bottom, 4)
@@ -52,14 +52,14 @@ private struct GoalSheet: View {
 					}.buttonStyle(Press())
 				}
 				ForEach(asked) { q in Asked(question: q, words: { own = q }) { link.answer($0, q) } }
-				if goal.rests || !asked.isEmpty { Text(goal.rests ? goal.next(asked: !asked.isEmpty) : Texts.goOn).font(.of(14)).foregroundStyle(Color.mute).padding(.horizontal, 4) }
-				if goal.rests { Further(goal: goal, strong: asked.isEmpty) }
+				if goal.isStill || !asked.isEmpty { Text(goal.isStill ? goal.next(asked: !asked.isEmpty) : Texts.goOn).font(.of(14)).foregroundStyle(Color.mute).padding(.horizontal, 4) }
+				if goal.isStill { Further(goal: goal, strong: asked.isEmpty); Ends(goal: goal) { Text(Texts.end) }.buttonStyle(Pill(wide: true)) }
 			}.padding(20).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
 		}
 		.background(Color.ground).scrollDismissesKeyboard(.interactively)
 		.answering($own)
 		// Done with all of it. Not while they still type.
-		.onChange(of: asked.isEmpty && !goal.rests && goal.waiting.isEmpty && own == nil) { _, done in if done { dismiss() } }
+		.onChange(of: asked.isEmpty && !goal.isStill && goal.waiting.isEmpty && own == nil) { _, done in if done { dismiss() } }
 		.presentationDetents([tall < 400 ? .height(tall) : .medium, .large]).presentationDragIndicator(.hidden).presentationCornerRadius(32)
 	}
 }
@@ -69,6 +69,20 @@ struct Further: View {
 	let goal: Goal, strong: Bool
 	@Environment(Link.self) private var link
 	var body: some View { Do { () throws(LinkError) in try await link.ask("further", ["goal": goal.id]) } label: { Text(Texts.further) }.buttonStyle(Pill(strong: strong, wide: true)) }
+}
+
+/// What rests is not wanted any more. It cannot be taken back, so they are asked.
+struct Ends<L: View>: View {
+	let goal: Goal
+	@ViewBuilder let label: L
+	@Environment(Link.self) private var link
+	@State private var asks = false
+	@State private var wrong: String?
+	var body: some View {
+		Button { asks = true } label: { label }.disabled(link.state != .open)
+			.confirmationDialog(Texts.endGoal(goal.title), isPresented: $asks, titleVisibility: .visible) { Button(Texts.end, role: .destructive) { Task { do { try await link.ask("callOff", ["goal": goal.id]) } catch { wrong = LinkError.words(error) ?? Texts.gone } } } } message: { Text(Texts.endGoalMore) }
+			.alert(wrong ?? "", isPresented: Binding { wrong != nil } set: { if !$0 { wrong = nil } }) { Button("OK") {} }
+	}
 }
 
 /// Where an answer in own words is written, with its question above. While there is none, what else belongs at the foot.

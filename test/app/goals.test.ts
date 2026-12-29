@@ -83,6 +83,12 @@ test("called off, what is under way ends and the goal says so", async () => {
 	assert.equal((await a.ask("callOff", { goal: 1 })).ok, true); assert.equal((await a.ask("callOff", { goal: 1 })).ok, false); const g = await goal(p, (g) => g.state === "stopped"); assert.equal(g.tasks[0]!.state, "stopped"); await ended(p, tasks[0]!.line!, "stopped"); await a.oohki.bots.quiet(); assert.equal([...p.turns.values()].some((t) => t.back), false); await a.close();
 });
 
+test("held, it stays open and asks for nothing; let go on it does, and called off it has ended", async () => {
+	const a = await connected(does()), p = await a.page(), { id } = await a.ask("say", { text: plan(begin, give(plan(LOOK))) }); await a.ask("answer", { card: (await cardOf(p, id)).card!, yes: true }); await goal(p, (g) => g.tasks[0]?.state === "waiting" && !g.aside);
+	assert.equal((await a.ask("hold", { goal: 1 })).ok, true); assert.equal((await a.ask("hold", { goal: 9 })).ok, false); const g = await goal(p, (g) => g.aside); assert.deepEqual([g.state, g.rests, g.tasks[0]!.state], ["open", true, "stopped"]); await a.oohki.bots.quiet(); assert.equal([...p.turns.values()].some((t) => t.back), false);
+	assert.equal((await a.ask("further", { goal: 1 })).ok, true); await goal(p, (g) => !g.aside); assert.equal((await a.ask("callOff", { goal: 1 })).ok, true); await goal(p, (g) => g.state === "stopped" && !g.rests && !g.aside); await a.close();
+});
+
 test("work that a Bot hands to a program for its task is a part of the task", async () => {
 	const { stand, todo } = await import("../harness/stand.ts"), s = stand(), a = await connected(does(), { harnesses: [s.harness] }), p = await a.page(), folder = path.join(fs.realpathSync(a.home), "oohki/goals/1");
 	const { id } = await a.ask("say", { text: plan(begin, give(plan({ tool: "hand_over", input: { to: "claude", title: "Write it", task: todo({ write: "page.html" }, { says: "Written." }), folder } }))) }); await a.ask("answer", { card: (await cardOf(p, id)).card!, yes: true });

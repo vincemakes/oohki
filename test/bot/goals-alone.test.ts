@@ -34,9 +34,9 @@ test("its own pieces count, and when they are used up it waits until the person 
 test("stopped, by hand or by a word, it is not taken up again by itself", async () => {
 	const c: Crew = crew({ next: () => WAIT }); c.bots.say("chief", plan([ALONE])); await c.yes(); const at = async (n: number): Promise<number> => (await until(() => c.bots.turns("chief")[n]?.steps[0]?.execution ? c.bots.turns("chief")[n] : undefined)).id;
 	await c.bots.stop("chief", await at(1)); await c.bots.quiet(); c.bots.look(); await c.bots.quiet(); assert.equal(news(c).length, 2); assert.equal(c.bots.team!.rests(c.goal()), true);
-	await c.say("chief", plan([piece(c, 1), { tool: "stop_task", input: { what: ["all"] } }], "All stopped.")); assert.equal(c.goal().paused, true); assert.equal(news(c).length, 3);
+	await c.say("chief", plan([piece(c, 1), { tool: "stop_task", input: { what: ["all"] } }], "All stopped.")); assert.equal(c.goal().paused !== null, true); assert.equal(news(c).length, 3);
 	// They want it after all.
-	c.bots.say("chief", plan([piece(c, 2)])); await at(4); assert.equal(c.goal().paused, false); await c.bots.stop("chief", c.bots.turns("chief")[4]!.id); await c.bots.quiet(); await c.bots.close();
+	c.clock.now += 1_000; c.bots.say("chief", plan([piece(c, 2)])); await at(4); assert.equal(c.goal().paused !== null, false); await c.bots.stop("chief", c.bots.turns("chief")[4]!.id); await c.bots.quiet(); await c.bots.close();
 });
 
 test("with a time it goes on as any other until that is over; and whoever it gives a part to is in on it", async () => {
