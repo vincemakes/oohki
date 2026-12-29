@@ -15,8 +15,7 @@ struct Settled: Codable, Hashable, Identifiable { var id: Int; var ask: String; 
 struct Step: Codable, Hashable, Identifiable {
 	struct Plan: Codable, Hashable {
 		struct Member: Codable, Hashable { var name: String; var does: String; var colour: Colour; var fresh: Bool }
-		struct Repo: Codable, Hashable { var name: String; var isPrivate: Bool? }
-		var title: String; var what: String; var doneWhen: [String]; var hours: Double?; var most: Int; var sites: [String]; var repos: [Repo]; var folders: [String]; var team: [Member]
+		var title: String; var what: String; var doneWhen: [String]; var hours: Double?; var most: Int; var sites: [String]; var folders: [String]; var team: [Member]
 	}
 	struct Sets: Codable, Hashable { var title: String; var task: String; var time: String; var days: [String]; var date: String? }
 	struct Parcel: Codable, Hashable { var title: String; var task: String; var goal: String?; var files: [String]; var to: Hand }
@@ -37,7 +36,6 @@ struct Step: Codable, Hashable, Identifiable {
 	var plan: Plan?
 	var sets: Sets?
 	var hands: Parcel?
-	var repo: Plan.Repo?
 }
 
 struct Meanwhile: Codable, Hashable { var line: Int; var said: String; var steps: Int; var pictures: [String]?; var question: String?; var settled: [Settled]? }

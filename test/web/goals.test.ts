@@ -6,7 +6,7 @@ import path from "node:path";
 import { newHome, until } from "../bot/scripted.ts";
 import { lastSaid, standsFor } from "../app/page.ts";
 import { talker, todo } from "../harness/stand.ts";
-import { choose, KEY, set } from "./browser.ts";
+import { choose, KEY, runOn, set } from "./browser.ts";
 
 type Said = { role: string; content: unknown }[];
 const done = (m: Said): number => m.slice(m.findLastIndex((x) => x.role === "user")).filter((x) => x.role === "tool").length;
@@ -37,7 +37,7 @@ test("on the card each of them has its colour, and a button for what it runs on;
 	const s = talker(), { page, a, say, end } = await set(() => "ok", { app: { claude: s.claude } }), card = page.locator(".card.aim"), button = (name: string) => card.getByRole("button", { name: `What ${name} runs on` }), pop = (name: string) => page.getByRole("dialog", { name: `What ${name} runs on` }), bots = page.getByRole("complementary", { name: "Bots" }), says = async () => [(await button("Builder").innerText()).trim(), (await button("Player").innerText()).trim()];
 	await a.ask("connect", { source: "claude", model: "opus", effort: "high" }); await a.ask("hire", { name: "Player", does: "Plays.", colour: "blue" }); await say(todo({ ours: "begin_goal", input: GOAL }, { says: "On it." })); await card.waitFor(); await until(async () => (await says()).every((x) => x === "Opus 5.5 \u00b7 High"));
 	const drawn = () => page.evaluate(() => [...document.querySelectorAll(".crew oohki-avatar")].map((e) => getComputedStyle(e).getPropertyValue("--pc"))), colours = await drawn(); assert.equal(new Set([...colours, await page.evaluate(() => getComputedStyle(document.body).getPropertyValue("--pc"))]).size, 3, "one can tell them apart, and from the chief");
-	await button("Builder").click(); await pop("Builder").getByText("For Builder only").waitFor(); await choose(pop("Builder"), "Model", "Sonnet 5.5"); await until(async () => (await says())[0] === "Sonnet 5.5 \u00b7 High"); await page.keyboard.press("Escape"); await button("Player").click(); await choose(pop("Player"), "Effort", "Max"); await until(async () => (await says())[1] === "Opus 5.5 \u00b7 Max"); await page.keyboard.press("Escape"); assert.equal(a.oohki.who("player").model, null, "not before the yes");
+	await runOn(card, "Builder", "Sonnet 5.5"); await until(async () => (await says())[0] === "Sonnet 5.5 \u00b7 High"); await button("Player").click(); await choose(pop("Player"), "Effort", "Max"); await until(async () => (await says())[1] === "Opus 5.5 \u00b7 Max"); await page.keyboard.press("Escape"); assert.equal(a.oohki.who("player").model, null, "not before the yes");
 	await bots.getByRole("button", { name: /^Player/ }).click(); await until(async () => await card.count() === 0); await page.reload(); await bots.getByRole("button", { name: /^Oohki/ }).click(); await card.waitFor(); assert.deepEqual(await says(), ["Sonnet 5.5 \u00b7 High", "Opus 5.5 \u00b7 Max"]);
 	await page.setViewportSize({ width: 360, height: 640 }); await until(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".crew .runs")].every((e) => e.getBoundingClientRect().right <= innerWidth)));
 	await card.getByRole("button", { name: "Yes", exact: true }).click(); await until(() => a.oohki.faces().length === 3); assert.deepEqual([a.oohki.who("builder").model, a.oohki.who("player").model, a.oohki.model], [{ source: "claude", model: "sonnet", effort: "high" }, { source: "claude", model: "opus", effort: "max" }, { source: "claude", model: "opus", effort: "high" }]); await end();

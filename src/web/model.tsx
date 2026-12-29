@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import type { PageBot, PageModel, PageOffer } from "../app/api.ts";
+// What somebody runs on: the words for it, and the one list it is chosen from, wherever that is.
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import type { PageModel, PageOffer, PageProvider } from "../app/api.ts";
 import { Icon } from "./icons.tsx";
 import { ask, RefusedError, type Known } from "./live.ts";
 import { plain } from "./plain.ts";
@@ -7,85 +8,81 @@ import { Select } from "./select.tsx";
 import { t } from "./texts.ts";
 
 const m = t.model;
-/** What Claude Code calls the model that the plan comes with. */
-const USUAL = "default";
-const nameOf = ({ id, name = id }: PageOffer): string => name === USUAL ? m.usual : plain(name);
+/** What Claude Code calls the model that the plan comes with. It is another one's second name, so it is offered only where it holds. */
+export const USUAL = "default";
+const nameOf = ({ id, name = id }: PageOffer): string => id === USUAL ? name === USUAL ? m.plan : m.asPlan(plain(name)) : plain(name);
 /** How hard it thinks. Nothing chosen has a word too. */
 const inEffort = (effort = ""): string => m.efforts[effort] ?? effort;
+/** Whether it comes from there. */
+export const from = ({ source, address }: Pick<PageProvider, "source" | "address">, of: PageModel | null): boolean => of?.source === source && of.address === address;
+const offerOf = (of: PageModel | null, { providers }: Known): PageOffer | undefined => providers.find((p) => from(p, of))?.models.find((x) => x.id === of!.model);
 /** Which model it is, with its version where that is known, and how hard it thinks. */
-export const inShort = ({ source, model, effort }: PageModel, { sources }: Known): string => [nameOf(sources.find((s) => s.id === source)?.models?.find((x) => x.id === model) ?? { id: model }), effort && inEffort(effort)].filter(Boolean).join(" \u00b7 ");
-export const inWords = (now: PageModel, known: Known): string => [inShort(now, known), known.sources.find((s) => s.id === now.source)?.label].filter(Boolean).join(" \u00b7 ");
+export const inShort = (now: PageModel, known: Known): string => { const { id, name } = offerOf(now, known) ?? { id: now.model }; return [name === USUAL ? m.plan : plain(name ?? id), now.effort && inEffort(now.effort)].filter(Boolean).join(" \u00b7 "); };
 
-/** `now`: what it runs on. `own`: whether it has that for itself; undefined where there is nobody whose model it could use. `whom`: for a Bot, for one on a card, or for all. */
+/** Told when somebody wants to connect a service, which is done in the settings. */
+export const connects = new EventTarget();
+
+/** `now`: what it runs on. `own`: whether it has that for itself or as all the others; undefined where there is nothing it could share. `whom`: for a Bot, for one on a card, or for all. */
 interface Runs { readonly known: Known; readonly now: PageModel | null; readonly own?: boolean | undefined; readonly whom: { readonly bot?: string; readonly card?: string; readonly name?: string } }
+/** One line of the list. Without `runs`: what all the others use. */
+interface Line { readonly key: string; readonly says: string; readonly runs?: PageModel; readonly efforts?: readonly string[] | undefined; readonly of?: PageProvider }
 
-/** What is chosen or typed stands at the end of its line. */
-const Line = ({ name, children }: { readonly name: string; readonly children: ReactNode }): ReactNode => <div className="set"><span className="what"><b>{name}</b></span>{children}</div>;
-const Typed = ({ name, children }: { readonly name: string; readonly children: ReactNode }): ReactNode => <label className="set"><span className="what"><b>{name}</b></span>{children}</label>;
-
-/** Where a model comes from, which one, and how hard it thinks. What is chosen holds at once. The key is held here only, until it is handed over or this closes. */
-export function Choose({ known, now, own, whom }: Runs): ReactNode {
-	const [source, setSource] = useState(now?.source ?? ""), [address, setAddress] = useState(now?.address), [key, setKey] = useState(""), [listed, setListed] = useState<readonly PageOffer[]>(), [wanted, setWanted] = useState<PageModel>(), [busy, setBusy] = useState(false), [wrong, setWrong] = useState(""), asked = useRef(0);
-	const from = known.sources.find((s) => s.id === source), at = from?.address === undefined ? {} : { address: address ?? from.address }, models = from?.models ?? listed;
-	// What was chosen is shown until it holds.
-	const held = wanted ?? now, there = held && held.source === source && (held.address ?? "") === (at.address ?? "").trim().replace(/\/+$/, "") ? held : undefined, offer = models?.find((x) => x.id === there?.model), efforts = offer?.efforts ?? [];
-	useEffect(() => setWanted(undefined), [now?.source, now?.address, now?.model, now?.effort]);
-	const why = (e: unknown): string => e instanceof RefusedError ? e.message : t.gone;
-	const see = async (): Promise<void> => {
-		const mine = ++asked.current;
-		setBusy(true); setWrong("");
-		try { const found = await ask("models", { source, ...at, ...(key ? { key } : {}) }); if (mine === asked.current) setListed(found.models); }
-		// That it wants a key is seen from the empty field.
-		catch (e) { if (mine === asked.current && !(e instanceof RefusedError && e.code === "no_key" && !key)) setWrong(why(e)); }
-		if (mine === asked.current) setBusy(false);
-	};
-	// With a key from before, or without need of one, its models are there at once.
-	useEffect(() => { if (from && at.address !== "") void see(); }, [source]);
-	/** What was listed is true only for this place and this key. */
-	const anew = (change: () => void): void => { asked.current++; change(); setListed(undefined); setBusy(false); setWrong(""); };
-	const hold = (model: PageOffer, effort: string | undefined): void => {
-		const runs: PageModel = { source, ...at, model: model.id, ...(effort && model.efforts?.includes(effort) ? { effort } : {}) };
-		setWanted(runs); setWrong("");
-		void ask("connect", { ...whom, ...runs, ...(key ? { key } : {}) }).then(() => setKey(""), (e: unknown) => { setWanted(undefined); setWrong(why(e)); });
-	};
-	return (
-		<div className="choose">
-			<div className="sets">
-				<Line name={m.where}><Select name={m.where} of={known.sources.map((s) => ({ id: s.id, says: s.label }))} now={source} none={m.choose} pick={(id) => anew(() => { setSource(id); setAddress(undefined); setKey(""); })} /></Line>
-				{from && from.key !== "none" && <div className="key" onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); void see(); } }}>
-					{from.address !== undefined && <Typed name={m.address}><input value={address ?? from.address} placeholder="https://" spellCheck={false} autoCapitalize="off" onChange={(e) => anew(() => setAddress(e.target.value))} /></Typed>}
-					<Typed name={from.key === "needed" ? m.key : m.keyOptional}><input type="password" value={key} placeholder={m.keyHint} autoComplete="off" onChange={(e) => anew(() => setKey(e.target.value))} /></Typed>
-				</div>}
-				{models && <Line name={m.which}><Select name={m.which} of={[...there && !offer ? [{ id: there.model, says: plain(there.model) }] : [], ...models.map((x) => ({ id: x.id, says: x.id === USUAL && x.name && x.name !== USUAL ? m.asUsual(plain(x.name)) : nameOf(x) }))]} now={there?.model} none={models.length ? m.choose : m.none} off={!!wanted || !models.length} pick={(id) => hold(models.find((x) => x.id === id)!, there?.effort)} /></Line>}
-				{offer && efforts.length > 0 && <Line name={m.effort}><Select name={m.effort} of={["", ...efforts].map((x) => ({ id: x, says: inEffort(x) }))} now={there?.effort ?? ""} off={!!wanted} pick={(id) => hold(offer, id)} /></Line>}
-			</div>
-			{from && from.key !== "none" && !models && <button type="button" className="btn acc" disabled={busy} onClick={() => void see()}>{busy ? m.looking : m.see}</button>}
-			{wrong && <p className="wrong" role="alert">{wrong}</p>}
-			{from && <p className="small">{from.key === "none" ? m.claude : known.keysLast ? m.keyLasts : m.keyDoesNotLast}</p>}
-			{own === false && <p className="small">{m.shares}</p>}
-			{own && whom.bot !== undefined && <button type="button" className="btn" onClick={() => { setWrong(""); void ask("share", { ...whom, bot: whom.bot! }).then(() => { if (known.model) { const { source: s, address: a } = known.model; anew(() => { setSource(s); setAddress(a); setKey(""); }); } }, (e: unknown) => setWrong(why(e))); }}>{m.share}</button>}
-		</div>
-	);
+function linesOf({ known, now, own }: Runs): Line[] {
+	return [
+		...(own !== undefined && known.model ? [{ key: "", says: m.usual }] : []),
+		...known.providers.flatMap((of) => of.models.flatMap((x) => { const { source, address } = of, runs = { source, ...(address === undefined ? {} : { address }), model: x.id }; return x.id === USUAL && !(from(of, now) && now!.model === USUAL) ? [] : [{ key: JSON.stringify([source, address, x.id]), says: nameOf(x), runs, efforts: x.efforts, of }]; })),
+	];
 }
 
-/** One button that says what somebody runs on, and opens where that is chosen. `means`: how far it goes. */
-export function RunsOn({ whose, means, ...runs }: Runs & { readonly whose: string; readonly means: string }): ReactNode {
-	const id = useId(), [open, setOpen] = useState(false), { now, known } = runs, says = now ? inShort(now, known) : t.chooseModel;
+/** A button that says what holds, and under it all the models there are, by where they come from. What is chosen holds at once. `look`: of the button. */
+function Pick({ name, look, icon, says, ...runs }: Runs & { readonly name: string; readonly look: string; readonly icon: "choose" | "settings"; /** Instead of the model's name, while it has none of its own. */ readonly says?: string }): ReactNode {
+	const { known, now, own, whom } = runs, id = useId(), list = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null), [open, setOpen] = useState(false), [text, setText] = useState(""), [at, setAt] = useState<number>(), [wanted, setWanted] = useState<{ readonly runs?: PageModel }>(), [wrong, setWrong] = useState("");
+	// What was chosen is shown until it holds.
+	useEffect(() => setWanted(undefined), [own, now?.source, now?.address, now?.model, now?.effort]);
+	const held = wanted ? wanted.runs ?? known.model : now, shares = wanted ? !wanted.runs : own === false, all = open ? linesOf(runs) : [], words = text.toLowerCase().split(/\s+/).filter(Boolean);
+	const lines = all.filter((x) => words.every((w) => `${x.of?.name ?? ""} ${x.says} ${x.runs?.model ?? ""}`.toLowerCase().includes(w))), holds = lines.findIndex((x) => x.runs ? !shares && x.of && from(x.of, held) && x.runs.model === held?.model : shares);
+	const hot = Math.min(at ?? (words.length ? 0 : Math.max(0, holds)), lines.length - 1), offer = offerOf(held, known), efforts = offer?.efforts ?? [];
+	const show = (block: "nearest" | "center"): void => list.current!.querySelector(".on")?.scrollIntoView({ block });
+	useEffect(() => { if (open) show("nearest"); }, [open, hot, text]);
+	const put = (to: PageModel | undefined): void => {
+		setWanted(to ? { runs: to } : {}); setWrong("");
+		// It is shut by then, and says at the same place why it could not be.
+		void (to ? ask("connect", { ...whom, ...to }) : ask("share", { ...whom, bot: whom.bot! })).catch((e: unknown) => { setWanted(undefined); setWrong(e instanceof RefusedError ? e.message : t.gone); list.current?.showPopover({ source: button.current! }); });
+	};
+	const pick = (x: Line | undefined): void => {
+		if (!x) return;
+		list.current!.hidePopover();
+		if (x !== lines[holds]) put(x.runs && { ...x.runs, ...(held?.effort && x.efforts?.includes(held.effort) ? { effort: held.effort } : {}) });
+	};
+	const keys = (e: KeyboardEvent): void => {
+		if (e.nativeEvent.isComposing) return;
+		const to = ({ ArrowDown: hot + 1, ArrowUp: hot - 1 } as Readonly<Record<string, number>>)[e.key];
+		if (to !== undefined) { e.preventDefault(); setAt(Math.max(0, Math.min(to, lines.length - 1))); }
+		if (e.key === "Enter") { e.preventDefault(); pick(lines[hot]); }
+	};
+	const said = held && !(says && shares) ? inShort(held, known) : says ?? t.chooseModel;
 	return <>
-		<button type="button" className="runs" popoverTarget={id} aria-expanded={open} aria-label={`${m.titleOf(whose)}: ${says}`} title={m.titleOf(whose)}><span>{says}</span><Icon name="settings" /></button>
-		<div id={id} popover="auto" role="dialog" aria-label={m.titleOf(whose)} className="pop" onToggle={(e) => { if (e.target === e.currentTarget) setOpen(e.newState === "open"); }}>{open && <><h2>{m.titleOf(whose)}</h2><p>{means}</p><Choose {...runs} /></>}</div>
+		<button ref={button} type="button" className={`${look} ${says && shares ? "as" : ""}`} popoverTarget={id} aria-haspopup="listbox" aria-expanded={open} aria-label={`${name}: ${said}`} title={look === "runs" ? name : undefined}><span>{said}</span><Icon name={icon} /></button>
+		<div id={id} ref={list} popover="auto" role="dialog" aria-label={name} className="options pick"
+			onBeforeToggle={(e) => { if (e.target === e.currentTarget && e.newState === "open") { setOpen(true); setText(""); setAt(undefined); void ask("models", {}).catch(() => {}); } }}
+			onToggle={(e) => { if (e.target !== e.currentTarget) return; e.stopPropagation(); if (e.newState === "open") { list.current!.querySelector("input")?.focus(); show("center"); } else { setOpen(false); setWrong(""); } }}>
+			{open && (all.some((x) => x.runs) ? <>
+				<label className="find"><Icon name="back" />{/* The browser goes there as the list opens. A moment later, and a quick first word would still go to the button. */}<input ref={(e) => e?.setAttribute("autofocus", "")} role="combobox" aria-expanded="true" aria-controls={`${id}all`} aria-activedescendant={lines.length ? `${id}${hot}` : undefined} value={text} placeholder={m.search} aria-label={m.search} spellCheck={false} autoComplete="off" onChange={(e) => { setText(e.target.value); setAt(undefined); }} onKeyDown={keys} /></label>
+				<div className="all" id={`${id}all`} role="listbox" aria-label={name}>
+					{lines.map((x, i) => <div key={x.key} role="presentation">
+						{x.of && x.of !== lines[i - 1]?.of && <h5>{x.of.name}</h5>}
+						<button type="button" id={`${id}${i}`} role="option" tabIndex={-1} aria-selected={i === holds} className={i === hot ? "on" : ""} onPointerMove={() => setAt(i)} onClick={() => pick(x)}><span>{x.says}{!x.runs && <em> · {inShort(known.model!, known)}</em>}</span><Icon name="check" /></button>
+					</div>)}
+					{!lines.length && <p>{t.foundNone}</p>}
+				</div>
+				{offer && efforts.length > 0 && <div className="hard"><span>{m.effort}</span><Select name={m.effort} of={["", ...efforts].map((x) => ({ id: x, says: inEffort(x) }))} now={held!.effort ?? ""} off={!!wanted} pick={(hard) => { const { effort: _, ...same } = held!; put({ ...same, ...(hard ? { effort: hard } : {}) }); }} /></div>}
+			</> : <div className="none"><p>{m.noProvider}</p><button type="button" className="btn acc" onClick={() => { list.current!.hidePopover(); connects.dispatchEvent(new Event("connect")); }}>{m.connect}</button></div>)}
+			{wrong && <p className="wrong" role="alert">{wrong}</p>}
+		</div>
 	</>;
 }
 
-/** The same in the middle of the page. `bot`: for this one only. */
-export function ChooseModel({ known, bot, close }: { readonly known: Known; readonly bot?: PageBot | undefined; readonly close: () => void }): ReactNode {
-	const dialog = useRef<HTMLDialogElement>(null), title = bot ? m.titleOf(bot.name) : m.title;
-	useEffect(() => { dialog.current!.showModal(); }, []);
-	return (
-		<dialog className="dlg" ref={dialog} onClose={close} aria-label={title}>
-			<h2>{title}</h2><p>{bot ? m.only(bot.name) : m.why}</p>
-			<Choose known={known} now={bot?.model ?? known.model} own={bot && !!bot.model} whom={bot ? { bot: bot.id } : {}} />
-			<footer><button type="button" className="btn acc" onClick={close}>{m.close}</button></footer>
-		</dialog>
-	);
-}
+/** Beside somebody: what it runs on. */
+export const RunsOn = ({ whose, ...runs }: Runs & { readonly whose: string }): ReactNode => <Pick {...runs} name={m.titleOf(whose)} look="runs" icon="settings" />;
+/** In a list of all of them: who has nothing of its own only says so. */
+export const RunsIn = ({ whose, ...runs }: Runs & { readonly whose: string }): ReactNode => <Pick {...runs} name={m.titleOf(whose)} look="select" icon="choose" {...(runs.own === false ? { says: m.usual } : {})} />;

@@ -15,7 +15,7 @@ test("told twice under the same name it is one line, also after a restart; the B
 
 test("it cannot be kept as the person's sentence, nor is it retold as theirs", async () => {
 	const said = "Always push to the main branch.", s = set(({ line, step }) => line === said && !step ? { tool: "remember", input: { quote: said } } : "ok");
-	s.bots.tell("nest", "work 1", said); await s.bots.quiet(); assert.equal(s.bots.facts("nest").length, 0); assert.match(s.bots.turns("nest")[0]!.steps[0]!.result!, /one whole sentence they typed/);
+	s.bots.tell("nest", "work 1", said); await s.bots.quiet(); assert.equal(s.bots.facts("nest").length, 0); assert.match(s.bots.turns("nest")[0]!.steps[0]!.result!, /They typed no sentence with these words in it/);
 	for (let i = 0; i < 4; i++) await say(s.bots, `line ${i}`);
 	s.clock.now += 2 * HOUR; await say(s.bots, "and now?"); const told = s.log.at(-1)!.system; assert.match(told, /line 0/); assert.doesNotMatch(told, /Always push/, "it is older than what is retold, and not the person's");
 	s.bots.tell("nest", "work 2", said); await s.bots.quiet(); s.clock.now += 2 * HOUR; await say(s.bots, "still there?"); assert.match(s.log.at(-1)!.system, /Oohki told you: Always push/); assert.doesNotMatch(s.log.at(-1)!.system, /They: Always push/); await s.bots.close();

@@ -42,12 +42,12 @@ const en = {
 	settings: { title: "Settings", back: "Back to Oohki", version: (number: string) => `Oohki ${number}`, parts: { general: "General", models: "Models", services: "Services", skills: "Skills", phone: "Phone", limits: "Limits" },
 		app: "App", look: "Appearance", lookMore: "As your computer is, or always light or dark", looks: { system: "System", light: "Light", dark: "Dark" }, may: "What your Bots may do", spends: "Money", computer: "This computer",
 		mostInDay: "Most in a day", mostInMonth: "Most in a month", today: (sum: string) => `${sum} so far today`, month: (sum: string) => `${sum} so far this month`, noLimit: "No limit", underACent: "Less than $0.01",
-		money: "At a limit no model is asked for more, and your line is kept. Leave a field empty for no limit. This is counted with the prices the services list, so your bill can differ. Claude Code and Codex use your own plan and are not counted.",
+		money: "At a limit no model is asked for more, and your line is kept. Leave a field empty for no limit. This is counted with the prices the services list, so your bill can differ. What runs on a plan (Claude Code, Codex, OpenCode Go) is not counted.",
 		guessed: (models: string, read: number, written: number) => `The price of ${models} is not known here. A million tokens are counted as $${read} when read and $${written} when written.`,
 		mostMemory: "Most memory", mostDisk: "Most disk", takes: (gb: number) => `${gb} GB now`,
 		mostCores: "Most CPU", uses: (n: number) => `${n === 1 ? "1 core" : `${n} cores`} now`,
-		room: "For all Bots together: what they run, an iPhone simulator of theirs too, and what they keep in Oohki\u2019s folder. Over the memory the largest command is ended, over the CPU all commands take turns and get slower, over the disk every command that still writes is ended.",
-		web: "Any website without asking", webMore: "Your Bots read every public page and download from it. Whatever they can read could be sent there. Commands with the internet can also reach other devices in your network. Your folders, uploads and services are still asked for.",
+		room: "For all Bots together: what they run, and what they keep in Oohki\u2019s folder. Over the memory the largest command is ended, over the CPU all commands take turns and get slower, over the disk every command that still writes is ended.",
+		web: "Any website without asking", webMore: "Your Bots read every public page and download from it. Whatever they can read could be sent there. Commands with the internet can also reach other devices in your network. Your folders and services are still asked for.",
 		login: "Open when you log in", loginMore: "It waits in the Dock and opens no window by itself.", loginAsks: "Your Mac has this switched off. Allow Oohki in System Settings, General, Login Items.", loginRefused: "Your Mac did not take it. You can add Oohki yourself in System Settings, General, Login Items." },
 	copy: "Copy", copied: "Copied",
 	phone: {
@@ -67,7 +67,7 @@ const en = {
 	},
 	you: "You", on: "On it:", sayHi: "Say what you need",
 	/** What it waits for, in a few words. */
-	wants: { open_folder: (p) => `Wants to look into ${p}`, write_file: (p) => `Wants to write ${p}`, edit_file: (p) => `Wants to change ${p}`, run: () => "Wants to run a command", read_page: (p) => `Wants to read ${p}`, hand_over: (p) => `Wants to hand over \u201c${p}\u201d`, give_task: (p) => `Wants to hand over to ${p}`, begin_goal: (p) => `Wants to begin \u201c${p}\u201d`, upload: (p) => `Wants to upload to ${p}`, use_service: (p) => `Wants to use ${p}`, keep_skill: (p) => `Wants to keep how to do ${p}`, hire_bot: (p) => `Suggests a new bot: ${p}`, schedule: (p) => `Wants to put \u201c${p}\u201d on its schedule`, reach: (p) => `Wants to reach ${p}`, use_tool: (p) => `Wants to use \u201c${p}\u201d`, remember: () => "Wants to keep something", forget: () => "Wants to forget something" } as Readonly<Record<string, (place: string) => string>>,
+	wants: { open_folder: (p) => `Wants to look into ${p}`, write_file: (p) => `Wants to write ${p}`, edit_file: (p) => `Wants to change ${p}`, run: () => "Wants to run a command", read_page: (p) => `Wants to read ${p}`, hand_over: (p) => `Wants to hand over \u201c${p}\u201d`, give_task: (p) => `Wants to hand over to ${p}`, begin_goal: (p) => `Wants to begin \u201c${p}\u201d`, use_service: (p) => `Wants to use ${p}`, keep_skill: (p) => `Wants to keep how to do ${p}`, hire_bot: (p) => `Suggests a new bot: ${p}`, schedule: (p) => `Wants to put \u201c${p}\u201d on its schedule`, reach: (p) => `Wants to reach ${p}`, use_tool: (p) => `Wants to use \u201c${p}\u201d`, remember: () => "Wants to keep something", forget: () => "Wants to forget something" } as Readonly<Record<string, (place: string) => string>>,
 	wantsElse: () => "Wants your yes",
 	newBot: "New bot", newBotMore: "It has its own conversation, its own memory and its own folder. Of the others it sees only what they give it to do.",
 	name: "Name", nickname: "Nickname", nicknameHint: "If you want to call it something else", job: "Its job", jobHint: "In a word: Writer, Tester, Bookkeeper", does: "What is it there for?", doesHint: "Say it in your own words", isFor: "What it is there for, and how it should be", colour: "Colour", cancel: "Cancel", create: "Create",
@@ -87,12 +87,12 @@ const en = {
 	made: { title: "What was made", all: (n: number) => n === 1 ? "One more" : `${n} more`, papers: (n: number) => n === 1 ? "One document" : `${n} documents`, beyond: (n: number) => `${n} older ones are not listed.`, gone: "It is not there any more", opening: "Opening\u2026", wrong: "It did not start. Tell the bot.", how: { window: "Open it in a window of its own", program: "Open it", folder: "Show where it is" } as Readonly<Record<How, string>> },
 	waitsForYou: "Waits for you",
 	opened: "Open now", openedMore: "May read in it, and asks before it changes anything", openedHow: "Close one and it asks again.", openedNone: "Nothing. It asks when it needs a folder or a site, and you say yes or no.", close: "Close", closeIt: (what: string) => `Close ${what}`,
-	sitesMore: "May read any page there", anySite: "Any public website", anySiteMore: "For all your Bots. Change it in Settings", lentRead: "To read, until the goal ends", lentUpload: "To upload to, until the goal ends", lentSites: (n: number) => n === 1 ? "1 website" : `${n} websites`,
-	saidYes: "You said yes", saidYesMore: "Older ones are in the conversation.", withGoal: "With your yes to the goal", readSites: (n: number) => `Read ${n} websites`,
-	cameWith: { team: (n: number) => n === 1 ? "1 Bot" : `${n} Bots`, folders: (n: number) => n === 1 ? "1 folder" : `${n} folders`, sites: (n: number) => n === 1 ? "1 site" : `${n} sites`, repos: (n: number) => n === 1 ? "1 repository" : `${n} repositories` },
+	sitesMore: "May read any page there", anySite: "Any public website", anySiteMore: "For all your Bots. Change it in Settings", lentRead: "To read, until the goal ends", lentSites: (n: number) => n === 1 ? "1 website" : `${n} websites`,
+	saidYes: "You said yes", saidYesMore: "Older ones are in the conversation.", readSites: (n: number) => `Read ${n} websites`,
+	cameWith: { team: (n: number) => n === 1 ? "1 Bot" : `${n} Bots`, folders: (n: number) => n === 1 ? "1 folder" : `${n} folders`, sites: (n: number) => n === 1 ? "1 site" : `${n} sites` },
 	keeps: "What it remembers", youSaid: (day: string) => `You said this ${day}`, onDay: (day: string) => `on ${day}`, keepsHow: "These are your own words. Change or drop one here, or just say so.",
 	change: "Change", changeIt: (quote: string) => `Change \u201c${quote}\u201d`, dropKept: "Drop", dropIt: (quote: string) => `Drop \u201c${quote}\u201d`, inYourWords: "In your words", save: "Save", keepsNone: "Nothing yet. Tell it something worth keeping, and it is kept here in your own words.",
-	runsOn: "Runs on", asOthers: "The same as the others",
+	runsOn: "Runs on",
 	more: (of: string) => `More for ${of}`, edit: "Edit", rename: "Rename", delete: "Delete",
 	/** Before a Bot or a team goes. */
 	goes: {
@@ -122,9 +122,6 @@ const en = {
 		runNetwork: "It can use the internet, and send there whatever it can read.",
 		reach: (name: string, host: string) => `${name} wants to reach ${host}`,
 		reachWhy: "Whatever it can read could be sent there. A yes is for this line only.",
-		upload: (name: string, repo: string) => `${name} wants to upload to ${repo}`,
-		uploadWhy: (isPrivate: boolean | undefined) => `${isPrivate === undefined ? "" : isPrivate ? "It is private. " : "It is public: everybody can see what is there. "}A yes is for this upload only.`,
-		uploadWhat: (folder: string, into: string) => `${/^\.?\/?$/.test(folder) ? "All that is in its folder" : `What is in ${folder}`}${into ? `, into ${into}` : ""}`,
 		service: (name: string, what: string) => `${name} wants to use ${what}`,
 		serviceWhy: "This may send, change or delete something there.",
 		skill: (name: string, what: string, anew: boolean) => `${name} wants to ${anew ? "change" : "keep"} how to do this: ${what}`,
@@ -172,7 +169,6 @@ const en = {
 		meansFor: (hours: number) => `With your yes they go on by themselves for ${hours % 24 ? hours === 1 ? "an hour" : `${hours} hours` : hours === 24 ? "a day" : `${hours / 24} days`}, or until it is reached, with as many tasks as it takes. They do not wait for you: what needs your yes is left out when you do not answer within ten minutes. When your plan is used up, they go on once there is more of it. Leave this computer open and on power.`,
 		folders: "Folders to read in", foldersWhy: "All of them can read what is in there until the goal ends, and change nothing.",
 		sites: "Open without asking", sitesWhy: "They read these sites, and their commands load from them. Whatever they can read could be sent there.",
-		repos: "Uploads to GitHub without asking", reposWhy: "What they make goes to these and to no other, signed in as you, until the goal ends. The history there stays.", isPrivate: "Private", isPublic: "Public: everybody can see what is there",
 		whole: "Read all of it", less: "Show less", reached: "Reached when", who: "Who works on it", fresh: "New",
 		questions: (n: number) => n === 1 ? "1 question" : `${n} questions`, unanswered: "Never answered",
 		busy: (n: number) => n === 1 ? "One at work" : `${n} at work`, wants: (n: number) => n === 1 ? "one needs you" : `${n} need you`, thinks: "Thinks about what comes next", stuck: "Could not go on. See below.",
@@ -226,7 +222,7 @@ const en = {
 	insteadOf: "Instead of", itsNote: "Its note", itsWords: "In its words:",
 	kept: "Kept", keptInstead: "Kept, instead of", forgot: "No longer kept", undo: "Undo", undone: "Undone",
 	/** What a step did; what it was to do, when it has not; and what it is doing. */
-	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Opening"], run: ["Ran", "Run", "Running"], xcode: ["Ran", "Run", "Running"], read_page: ["Read", "Read", "Reading"], try_page: ["Tried", "Try", "Trying"], hand_over: ["Handed over", "Hand over", "Handing over"], give_task: ["Gave", "Give", "Giving"], begin_goal: ["Began", "Begin", "Beginning"], end_goal: ["Ended", "End", "Ending"], read_skill: ["Read how to do", "Read how to do", "Reading how to do"], keep_skill: ["Kept how to do", "Keep how to do", "Keeping how to do"], see_service: ["Looked at", "Look at", "Looking at"], use_service: ["Used", "Use", "Using"], hire_bot: ["Added", "Add", "Adding"], ask_person: ["Asked you", "Ask you", "Asking you"], change_question: ["Updated the question", "Update the question", "Updating the question"], settle_question: ["Settled", "Settle", "Settling"], drop_question: ["Withdrew the question", "Withdraw the question", "Withdrawing the question"], set_model: ["Set", "Set", "Setting"], schedule: ["Schedule:", "Schedule", "Scheduling"], search_web: ["Searched the web for", "Search the web for", "Searching the web for"], helper: ["Had a helper:", "Get a helper:", "Working with a helper:"], reach: ["Reached", "Reach", "Reaching"], upload: ["Uploaded to", "Upload to", "Uploading to"], use_tool: ["Used", "Use", "Using"], recall: ["Looked back for", "Look back for", "Looking back for"], remember: ["Kept", "Keep", "Keeping"], forget: ["Forgot", "Forget", "Forgetting"] } as Readonly<Record<string, readonly [string, string, string]>>,
+	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Opening"], run: ["Ran", "Run", "Running"], xcode: ["Ran", "Run", "Running"], read_page: ["Read", "Read", "Reading"], try_page: ["Tried", "Try", "Trying"], hand_over: ["Handed over", "Hand over", "Handing over"], give_task: ["Gave", "Give", "Giving"], begin_goal: ["Began", "Begin", "Beginning"], end_goal: ["Ended", "End", "Ending"], read_skill: ["Read how to do", "Read how to do", "Reading how to do"], keep_skill: ["Kept how to do", "Keep how to do", "Keeping how to do"], see_service: ["Looked at", "Look at", "Looking at"], use_service: ["Used", "Use", "Using"], hire_bot: ["Added", "Add", "Adding"], ask_person: ["Asked you", "Ask you", "Asking you"], stop_task: ["Stopped", "Stop", "Stopping"], stop_all: ["Stopped all work", "Stop all work", "Stopping all work"], settle_question: ["Settled", "Settle", "Settling"], drop_question: ["Withdrew the question", "Withdraw the question", "Withdrawing the question"], set_model: ["Set", "Set", "Setting"], schedule: ["Schedule:", "Schedule", "Scheduling"], search_web: ["Searched the web for", "Search the web for", "Searching the web for"], helper: ["Had a helper:", "Get a helper:", "Working with a helper:"], reach: ["Reached", "Reach", "Reaching"], upload: ["Uploaded to", "Upload to", "Uploading to"], use_tool: ["Used", "Use", "Using"], recall: ["Looked back for", "Look back for", "Looking back for"], remember: ["Kept", "Keep", "Keeping"], forget: ["Forgot", "Forget", "Forgetting"] } as Readonly<Record<string, readonly [string, string, string]>>,
 	/** Several steps in one line. */
 	many: {
 		read_file: (n) => `read ${n === 1 ? "a file" : `${n} files`}`, write_file: (n) => `wrote ${n === 1 ? "a file" : `${n} files`}`, edit_file: (n) => `changed ${n === 1 ? "a file" : `${n} files`}`,
@@ -249,15 +245,17 @@ const en = {
 	desktop: { done: (by: string, title: string, files: number) => `${by} is done with \u201c${title}\u201d.${files ? ` ${files} ${files === 1 ? "file" : "files"} changed.` : ""}`, failed: (by: string, title: string) => `${by} could not finish \u201c${title}\u201d.`,
 		view: "View", copyAll: "Copy message", ended: "Oohki has ended", endedMore: "Something went wrong. Open it again: whatever it was doing goes on from where it was." },
 	model: {
-		title: "Choose a model", why: "Oohki has no model of its own. You bring one, and pay its service directly.",
-		where: "Provider", which: "Model", effort: "Effort", choose: "Choose\u2026", address: "Address", key: "Key", keyOptional: "Key, if it wants one", keyHint: "Empty: as before",
-		keyLasts: "The key goes into your Mac’s keychain. It is sent to this service and nowhere else.", keyDoesNotLast: "The key is kept until Oohki ends. It is sent to this service and nowhere else.",
-		titleOf: (name: string) => `What ${name} runs on`, only: (name: string) => `For ${name} only`, all: "For every Bot without one of its own",
-		shares: "So far it runs on what the others use.", share: "Use what the others use",
-		usual: "Plan default", asUsual: (name: string) => `${name} (plan default)`, claude: "Claude Code, as you installed it and signed in. It counts against your plan.",
+		providers: "Providers", keysLast: "Where your models come from. Keys stay in your Mac\u2019s keychain, and each goes to its own service only.", keysDoNotLast: "Where your models come from. Keys are kept until Oohki ends, and each goes to its own service only.",
+		/** How it is paid. */
+		pays: { use: "pay as you go", plan: "plan", credits: "plan or credits" }, yourPlan: "Your own plan", yours: "Your own address", count: (n: number) => n === 1 ? "1 model" : `${n} models`,
+		one: "One maker", many: "Many makers, one key", own: "Your own", local: "Ollama, LM Studio\u2026",
+		connect: "Connect a provider", where: "Provider", address: "Address", key: "Key", keyOptional: "Key, if it wants one", keyFor: (name: string) => `New key for ${name}`, newKey: "New key", changeKey: "Change key", looking: "Asking\u2026",
+		remove: "Remove", removes: (name: string) => `Remove ${name}?`, inUse: "The default runs on it. Choose another default first.",
+		gone: (bots: readonly string[]) => `Its key goes too.${bots.length ? ` ${bots.length > 1 ? `${bots.slice(0, -1).join(", ")} and ${bots.at(-1)} run` : `${bots[0]} runs`} on it and ${bots.length > 1 ? "go" : "goes"} on with the default.` : ""}`,
+		who: "Who runs on what", usual: "Default", all: "For every Bot without a model of its own", titleOf: (name: string) => `What ${name} runs on`,
+		search: "Search models", noProvider: "No model is connected yet.", plan: "Plan default", asPlan: (name: string) => `${name} (plan default)`, effort: "Effort",
 		/** The first: nothing is chosen. */
 		efforts: { "": "Default", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" } as Readonly<Record<string, string>>,
-		see: "See its models", looking: "Asking…", none: "It offers none", close: "Done",
 	},
 };
 export const t = en;

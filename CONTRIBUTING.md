@@ -27,6 +27,11 @@ Types: `feat`, `fix`, `refactor` (state why behaviour is unchanged), `test`, `do
 - The new number is the last commit on a round's branch, `chore: release 0.1.0`. When its pull request is merged, the merge
   commit on `main` gets the tag `v0.1.0`, and a release on GitHub that says what is new, what was mended, and what is
   known not to work. There is no changelog beside that. Other pull requests leave the number alone.
+- `npm run release`, on that tag and on a Mac, makes `dist/Oohki-0.1.0.dmg`, the file for the release on GitHub. It takes two
+  things, once: a certificate "Developer ID Application" (Xcode, Settings, Accounts, Manage Certificates), and a sign-in for
+  Apple's check: `xcrun notarytool store-credentials oohki`, which asks for the Apple account, the team, and a password made
+  for this at account.apple.com. Both stay in your keychain. On a commit without the tag it makes one to try, with the commit
+  in its name.
 
 ## Code
 

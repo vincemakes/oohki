@@ -2,6 +2,7 @@
 
 - Status: **Proposed** (only the owner marks an ADR accepted)
 - Date: 2026-12-23
+- Changed: it is given few tools from the start and fetches the rest (0034)
 
 ## Context
 

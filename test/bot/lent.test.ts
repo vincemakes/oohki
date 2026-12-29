@@ -35,3 +35,9 @@ test("they stay open over a restart; a goal from before there were any has none"
 	const later = crew({ home, person: at }); assert.ok(later.bots.reaches("builder", path.join(at, "Docs"))); await later.bots.close(); const db = new DatabaseSync(path.join(home, "oohki.sqlite")); db.exec("ALTER TABLE goal DROP COLUMN folders"); db.close();
 	const old = crew({ home, person: at }); assert.deepEqual(old.goal().folders, []); assert.equal(old.bots.reaches("builder", path.join(at, "Docs")), undefined); await old.bots.close();
 });
+
+test("a goal from when one could have repositories is still read, and another is begun beside it", async () => {
+	const home = newHome(), c = crew({ home }); c.bots.say("chief", plan([begin()])); await c.yes(); await c.bots.quiet(); await c.bots.close();
+	const db = new DatabaseSync(path.join(home, "oohki.sqlite")); db.exec("ALTER TABLE goal ADD COLUMN repos TEXT NOT NULL DEFAULT '[]'; UPDATE goal SET repos = '[\"me/site\"]'"); db.close();
+	const later = crew({ home }); assert.equal(later.goal().title, "Games"); later.bots.say("chief", plan([begin({ title: "Another" })])); await later.yes(); await later.bots.quiet(); assert.deepEqual(later.bots.team!.goals().map((g) => g.title), ["Games", "Another"]); await later.bots.close();
+});

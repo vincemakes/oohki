@@ -20,6 +20,12 @@ test("the person's own sentence is kept at once, in a file they can read, and to
 	await s.bots.close();
 });
 
+test("a part of what they said keeps the whole sentence, and it is said which; before a yes to more, all of it is seen", async () => {
+	const s = set(doing({ "Hi! Do not book it, I like trains. Bye": [remember({ quote: "book it" })], "Good.": [remember({ quote: "I like trains", note: "never by plane" })] })), { steps: [step] } = await say(s.bots, "Hi! Do not book it, I like trains. Bye");
+	assert.equal(step!.result, 'Kept as [1]: "Do not book it, I like trains."'); assert.deepEqual(facts(s), [[1, "Do not book it, I like trains."]]); s.bots.say("nest", "Good."); const card = await cardOf(s.bots); assert.equal(s.bots.sentence("nest", "I like trains"), "Do not book it, I like trains.");
+	await s.bots.answer("nest", card, true); await s.bots.quiet(); assert.deepEqual(facts(s).at(-1), [2, "Do not book it, I like trains.", "never by plane"]); await s.bots.close();
+});
+
 test("the Bot's own words for what they said just now are kept at once, seen, and can be undone", async () => {
 	const s = set(doing({ "Fine, both.": [remember({ quote: "Fine, both.", note: "window seats and no night trains" })] })), { steps: [step] } = await say(s.bots, "Fine, both."); assert.equal(step!.agreed, undefined); assert.deepEqual(facts(s), [[1, "Fine, both.", "window seats and no night trains"]]);
 	assert.equal(s.bots.memoryChange(step!.execution!)!.undoable, true); assert.equal(s.bots.undoMemory(step!.execution!), true); assert.deepEqual(facts(s), []); await s.bots.close();

@@ -5,15 +5,15 @@ import http from "node:http";
 import { KeysUntilExit } from "../../src/app/keys.ts";
 import { newHome, until } from "../bot/scripted.ts";
 import { app, lastIsResult, lastSaid, service } from "../app/page.ts";
-import { choose, assets, browser, KEY, set, talksSlowly } from "./browser.ts";
+import { choose, assets, browser, KEY, runOn, set, talksSlowly } from "./browser.ts";
 
 test("from nothing to an answer: the line waits, a wrong key is refused, the right one lets it go on", async () => {
 	const { page, a, s, say, end } = await set((m) => `I heard: ${lastSaid(m)}`, { connect: false });
 	assert.ok(!page.url().includes(a.oohki.token), "the token is out of the address"); await say("Good morning"); await page.getByText("Your line is kept").waitFor();
-	await page.locator(".card").getByRole("button", { name: "Choose a model" }).click(); const dialog = page.getByRole("dialog"); assert.equal(await dialog.getByRole("combobox", { name: "Provider" }).innerText(), "Choose\u2026", "none is chosen for the person");
-	await choose(dialog, "Provider", "Another service that speaks OpenAI's API"); await dialog.getByLabel("Address").fill(s.at); const key = dialog.getByLabel("Key, if it wants one"); assert.equal(await key.getAttribute("type"), "password");
-	await key.fill("sk-wrong-00000"); await key.press("Enter"); await dialog.getByText("This key was refused.").waitFor(); await key.fill(KEY); await key.press("Enter");
-	await choose(dialog, "Model", "small"); await page.getByText("I heard: Good morning").waitFor(); await until(async () => await key.inputValue() === ""); await dialog.getByRole("button", { name: "Done" }).click(); assert.equal(await dialog.count(), 0);
+	await page.locator(".card").getByRole("button", { name: "Choose a model" }).click(); const it = page.getByRole("dialog", { name: "Settings" }), mine = it.getByRole("button", { name: /^What Default runs on/ }); assert.equal(await mine.innerText(), "Choose a model", "none is chosen for the person");
+	await mine.click(); await it.getByText("No model is connected yet.").waitFor(); await page.keyboard.press("Escape"); await choose(it, "Connect a provider", "Another address"); await it.getByLabel("Address").fill(s.at); const key = it.getByLabel("Key, if it wants one"); assert.equal(await key.getAttribute("type"), "password");
+	await key.fill("sk-wrong-00000"); await key.press("Enter"); await it.getByText("This key was refused.").waitFor(); await key.fill(KEY); await key.press("Enter"); await key.waitFor({ state: "detached" }); await it.getByText("Your own address \u00b7 2 models").waitFor(); assert.equal(a.oohki.model, null);
+	await runOn(it, "Default", "small"); await until(() => a.oohki.model?.model === "small"); await it.getByRole("button", { name: "Back to Oohki" }).click(); await page.getByText("I heard: Good morning").waitFor();
 	assert.ok(!(await page.content()).includes(KEY) && !(await page.evaluate(() => JSON.stringify({ ...localStorage }))).includes(KEY)); await end();
 });
 
@@ -69,7 +69,7 @@ test("Escape stops it as Stop does, and is seen to; it is not taken from what el
 	const slow = talksSlowly([{ says: "One." }, { says: "Two." }]), at = await slow.listen(), { page, a, say, end } = await set(() => "ok", { connect: false }); await a.ask("connect", { source: "other", address: at, key: KEY, model: "small" });
 	const state = () => a.oohki.bots.turns("oohki").map((t) => t.state).join(), halt = page.getByRole("button", { name: "Stop" }), box = page.getByRole("textbox", { name: "Message Oohki" }); await say("Build it."); await halt.waitFor(); await until(() => state() === "working");
 	await page.getByRole("button", { name: "Settings" }).click(); await page.getByRole("dialog", { name: "Settings" }).waitFor(); await page.keyboard.press("Escape"); await page.getByRole("dialog", { name: "Settings" }).waitFor({ state: "detached" });
-	await page.getByRole("button", { name: /^What Oohki runs on/ }).click(); const pop = page.getByRole("dialog", { name: "What Oohki runs on" }); await pop.getByRole("combobox").first().click(); await pop.getByRole("option").first().waitFor(); await page.keyboard.press("Escape"); await pop.getByRole("option").first().waitFor({ state: "detached" }); assert.ok(await pop.isVisible()); await page.keyboard.press("Escape"); await pop.waitFor({ state: "hidden" });
+	await page.getByRole("button", { name: /^What Oohki runs on/ }).click(); const pop = page.getByRole("dialog", { name: "What Oohki runs on" }); await pop.getByRole("option").first().waitFor(); await page.keyboard.press("Escape"); await pop.waitFor({ state: "hidden" });
 	await box.dispatchEvent("keydown", { key: "Escape", isComposing: true }); await page.setViewportSize({ width: 420, height: 700 }); await page.getByRole("button", { name: "Details" }).click(); await page.keyboard.press("Escape"); await page.getByRole("complementary", { name: "Details" }).waitFor({ state: "detached" }); await page.setViewportSize({ width: 1000, height: 700 });
 	assert.equal(state(), "working"); await page.route("**/api/stop", async (r) => { await new Promise((done) => setTimeout(done, 300)); await r.continue(); }); await box.focus(); await page.keyboard.press("Escape"); await until(async () => await halt.isDisabled()); await page.getByText("You stopped this.").waitFor(); assert.equal(state(), "stopped"); assert.equal(await halt.count(), 0);
 	await say("Again."); await until(async () => await halt.isEnabled()); await box.fill("typed meanwhile"); await box.press("Escape"); await until(() => state() === "stopped,stopped"); assert.equal(await box.inputValue(), "typed meanwhile"); slow.close(); await end();

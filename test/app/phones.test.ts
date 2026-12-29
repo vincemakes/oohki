@@ -67,13 +67,13 @@ test("a phone may answer, give a task, look and stop: all else is refused here, 
 });
 
 test("a phone is sent little: the latest lines without what was done for them, words for what goes on, and nothing about keys or limits", async () => {
-	const big = "x".repeat(200_000), a = await reachable({}, (o) => connected((m) => lastIsResult(m) ? `Read it. ${lastSaid(m)}` : lastSaid(m).startsWith("write") ? { tool: "write_file", input: { path: "big.txt", content: big } } : lastSaid(m) === "keep" ? { tool: "remember", input: { quote: "something never said", note: "n" } } : "ok", o));
+	const big = "x".repeat(200_000), a = await reachable({}, (o) => connected((m) => lastIsResult(m) ? `Read it. ${lastSaid(m)}` : lastSaid(m).startsWith("write") ? { tool: "write_file", input: { path: "big.txt", content: big } } : lastSaid(m) === "keep" ? { tool: "remember", input: { quote: "line 7", note: "n" } } : "ok", o));
 	await a.ask("phones", { on: true }); const phone = await paired(a.door.at, codeIn(await a.link())), done = async (n: number) => until(() => a.oohki.bots.turns("oohki").filter((t) => t.state === "done").length === n);
 	for (let i = 0; i < 15; i++) { await a.ask("say", { text: i === 14 ? "write it" : `line ${i}` }); await done(i + 1); }
 	const live = await phone.hears(), first = live.events[0]!; assert.ok(first.type === "state"); const [chief] = first.bots; assert.equal(chief!.turns.length, 12); assert.equal(chief!.more, true); assert.ok(live.size() < 20_000, `${live.size()}`);
 	for (const no of ["money", "room", "services", "skills", "sources", "keysLast", "phones", "holds"]) assert.ok(!(no in first) && !(no in chief!), no);
 	const before = await phone.ask("older", { before: chief!.turns[0]!.id }) as unknown as { turns: { said: string }[] }; assert.deepEqual(before.turns.map((t) => t.said), ["line 0", "line 1", "line 2"]); assert.ok(!JSON.stringify(await phone.ask("older", { before: 1e9 })).includes("xxxx"));
-	await a.ask("say", { text: "keep" }); const card = await until(() => live.events.flatMap((e) => e.type === "turn" ? e.turn.steps : []).find((s) => s.card)); assert.equal(card.words, "Wants to keep something"); assert.equal(card.input!["quote"], "something never said", "of what waits for a yes all is seen");
+	await a.ask("say", { text: "keep" }); const card = await until(() => live.events.flatMap((e) => e.type === "turn" ? e.turn.steps : []).find((s) => s.card)); assert.equal(card.words, "Wants to keep something"); assert.equal(card.input!["quote"], "line 7", "of what waits for a yes all is seen");
 	assert.equal((await phone.ask("answer", { card: card.card, yes: false })).ok, true); await until(() => live.events.some((e) => e.type === "turn" && e.turn.said === "keep" && e.turn.state === "done"));
 	live.close(); await a.close();
 });

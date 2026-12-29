@@ -144,7 +144,6 @@ export const Told = memo(function Told({ step, line, bot, name, canReveal, go }:
 			: tool === "read_page" ? [t.asks.read(name, step.site ?? place), t.asks.readWhy]
 			: tool === "run" ? [t.asks.run(name), [step.changes ? t.asks.runChanges(plain(step.changes.join(", "))) : "", input["network"] === true ? t.asks.runNetwork : ""].filter(Boolean).join(" ")]
 			: tool === "reach" ? [t.asks.reach(name, place), t.asks.reachWhy]
-			: tool === "upload" ? [t.asks.upload(name, place), t.asks.uploadWhy(step.repo?.isPrivate)]
 			: tool === "keep_skill" ? [t.asks.skill(name, place, !!step.replaces), t.asks.skillWhy(!!step.replaces)]
 			: tool === "use_service" ? [t.asks.service(name, place), t.asks.serviceWhy]
 			: tool === "hire_bot" ? [t.asks.hire(name, place), t.asks.hireWhy]

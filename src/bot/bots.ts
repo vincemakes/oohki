@@ -11,7 +11,7 @@ import { writeWhole } from "./files.ts";
 import type { KeptList } from "./files.ts";
 import { handTools, Reach } from "./hands.ts";
 import { Lines, type Handed, type Line, type Page, type Post, type Problem, type Stretch } from "./lines.ts";
-import { Memory, showFact, type Fact } from "./memory.ts";
+import { Memory, sentenceIn, showFact, type Fact } from "./memory.ts";
 import { named } from "./named.ts";
 import { Pictures } from "./pictures.ts";
 import { clock, day, LAST_TURNS, writePrompt } from "./prompt.ts";
@@ -88,8 +88,10 @@ export interface BotsOptions {
 	readonly tools?: (bot: Bot) => readonly BotTool[];
 	/** How they work together, and who is the first chief. Without it each works for the person only. */
 	readonly team?: TeamOptions;
-	/** What they are told of how much of the computer they may take. */
-	readonly limits?: () => string | undefined;
+	/** Folders of the person's own node, for commands: the window's program is none. */
+	readonly programs?: () => Promise<readonly string[]>;
+	/** What else a Bot is told of how things stand, when a new stretch begins. */
+	readonly there?: (bot: string) => readonly string[];
 	/** Whether so much is taken that no further Bot should begin while another is at work. */
 	readonly full?: () => boolean;
 	readonly now?: () => number;
@@ -273,7 +275,7 @@ export class Bots {
 		this.#reach.set(bot.id, reach);
 		const web = webTools({ dir, said: () => [...this.#lines.of(bot.id).map((l) => theirs(l).text), ...this.times.of(bot.id).map((s) => s.task)], open: () => this.#lentSites(bot.id), all: () => this.#web, hosts: this.#options.hosts });
 		this.#sites.set(bot.id, web.sites);
-		this.#hands.set(bot.id, [...handTools(reach, this.#scratch(bot.id), (session, call) => this.agreed(session, call), () => this.#web), ...web.tools]);
+		this.#hands.set(bot.id, [...handTools(reach, this.#scratch(bot.id), (session, call) => this.agreed(session, call), () => this.#web, this.#options.programs), ...web.tools]);
 		return bot;
 	}
 
@@ -645,7 +647,7 @@ export class Bots {
 	/** A command of the Bot's that serves a page on this computer, in the Bot's box, until the signal. */
 	serve(botId: string, command: string, { port, signal, heard }: { readonly port: number; readonly signal: AbortSignal; readonly heard: (text: string) => void }): Promise<Ran> {
 		const r = this.#reachOf(botId);
-		return runBoxed(command, { own: r.mine(), look: r.look(), change: [], shut: r.shut, network: false, port, person: r.person, scratch: this.#scratch(botId), seconds: 86_400, signal, heard });
+		return runBoxed(command, { own: r.mine(), look: r.look(), change: [], shut: r.shut, network: false, port, person: r.person, scratch: this.#scratch(botId), programs: this.#options.programs, seconds: 86_400, signal, heard });
 	}
 	/** A path as the Bot gave it, and as the person would write it; and the folder it is in, or is. */
 	place(botId: string, given: string): { readonly full: string; readonly shown: string; readonly folder: string } { const r = this.#reachOf(botId); return { full: r.full(given), shown: r.shown(given), folder: r.shown(r.folder(given)) }; }
@@ -722,8 +724,6 @@ export class Bots {
 		// What names its own time may be a little early.
 		return { ...problem, tries, again: again !== undefined && again > at ? again + 60_000 : at + waits[Math.min(tries, waits.length) - 1]! };
 	}
-	/** The repositories that are open to a Bot. */
-	repos(botId: string): readonly string[] { return this.teamOf(this.#bot(botId).id)?.repos(botId) ?? []; }
 	#lentSites(bot: string): readonly string[] { return this.teamOf(bot)?.sites(bot) ?? []; }
 
 	/** Bring one line to its end, from wherever it stands. The log says where that is. Returns what stopped it, if something did. */
@@ -840,7 +840,7 @@ export class Bots {
 		return writePrompt({
 			name: bot.name, role: bot.role, facts, takenBack, files: this.filesOf(bot.id), opened: this.opened(bot.id).map((d) => this.place(bot.id, d).shown),
 			last: this.turns(bot.id, { before: line.id, limit: LAST_TURNS }).map((t) => this.times.short(t)).map((t) => ({ ...t, said: this.#inFull(t.said, t.pictures, t.question) })), lines: this.#lines.of(bot.id, { before: line.id }).map(theirs).map((l) => ({ ...l, text: this.#inFull(l.text, [], l.question) })),
-			team: this.teamOf(bot.id)?.told(bot.id), times: this.times.told(bot.id), limits: this.#options.limits?.(), now: this.#now(), timeZone: this.#zone,
+			place: this.teamOf(bot.id)?.placeOf(bot.id), team: this.teamOf(bot.id)?.told(bot.id), there: this.#options.there?.(bot.id) ?? [], times: this.times.told(bot.id), now: this.#now(), timeZone: this.#zone,
 		});
 	}
 
@@ -891,10 +891,15 @@ export class Bots {
 		});
 	}
 
+	/** What the person has said to it so far. */
+	#saidTo(botId: string): { readonly id: number; readonly at: number; readonly text: string; readonly now: boolean }[] { const now = this.#lines.next(botId)?.id ?? 0; return this.#lines.of(botId).filter((l) => l.id <= now || l.readIn !== null).map((l) => ({ ...theirs(l), now: l.id === now || l.readIn === now })); }
+	/** The whole sentence of theirs that these words are in: what would be kept. */
+	sentence(botId: string, words: string): string | undefined { return sentenceIn(this.#saidTo(this.#bot(botId).id), words)?.whole; }
+
 	#toolsOf(bot: Bot): BotTool[] {
 		return [...standardTools({
 			memory: this.#memoryOf(bot.id),
-			lines: () => { const now = this.#lines.next(bot.id)?.id ?? 0; return this.#lines.of(bot.id).filter((l) => l.id <= now || l.readIn !== null).map((l) => ({ ...theirs(l), now: l.id === now || l.readIn === now })); },
+			lines: () => this.#saidTo(bot.id),
 			passages: () => this.#passages(bot.id),
 			today: () => day(this.#now(), this.#zone),
 			nextFact: () => this.#lines.number(`fact of ${bot.id}`),

@@ -35,7 +35,7 @@ export function Grows({ first, said = 0, parts, more, older, find, reach, now, c
 	useLayoutEffect(() => {
 		const v = view.current!, was = before.current;
 		if (first !== undefined && was.first !== undefined && first < was.first) v.scrollTop += v.scrollHeight - was.height;
-		else if (atEnd.current || said > was.said) toEnd();
+		else { atEnd.current ||= said > was.said; if (atEnd.current) toEnd(); }
 		before.current = { first, said, height: v.scrollHeight }; look();
 	}, parts);
 	// Also when the window or the box below changes its size. What scrolls because of that was not scrolled by the person. It ends in

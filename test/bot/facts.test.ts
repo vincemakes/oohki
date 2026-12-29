@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { saysWhole } from "../../src/bot/memory.ts";
+import { wholeIn } from "../../src/bot/memory.ts";
 
 // Chinese, as escapes. No space follows its full stop.
 const DOT = "\u3002", ZH = {
@@ -9,11 +9,14 @@ const DOT = "\u3002", ZH = {
 	notBook: "\u4e0d\u8981\u8ba2\u90a3\u5bb6", book: "\u8ba2\u90a3\u5bb6", // Do not book that one / Book that one
 };
 
-for (const [line, quote, whole] of [
-	["I always fly in the morning.", "I always fly in the morning.", true],
-	["Hi! I always fly in the morning. Thanks", "I always fly in the morning.", true],
-	[ZH.vegetarian + DOT, ZH.vegetarian + DOT, true], [ZH.fine + DOT + ZH.vegetarian + DOT + ZH.thanks, ZH.vegetarian + DOT, true], [ZH.vegetarian, ZH.vegetarian, true], ["one thing\nI like trains\nbye", "I like trains", true],
-	["Do not book it.", "book it.", false], ["I never said I like trains.", "I like trains.", false], [ZH.notBook + DOT, ZH.book + DOT, false], ["It costs 3.5 dollars.", "5 dollars.", false],
-	["I like trains, not planes.", "I like trains", false], ["If it rains, cancel. Otherwise go.", "cancel.", false], ["anything", "", false],
-	["Do not book it. book it.", "book it.", true], [`${"pasted page ".repeat(60)}. Always pay at once.`, "Always pay at once.", false],
-] as const) test(`${whole ? "a whole sentence" : "not a whole sentence"}: "${quote}" of "${line.slice(0, 40)}"`, () => assert.equal(saysWhole(line, quote), whole));
+for (const [line, words, whole] of [
+	["I always fly in the morning.", "I always fly in the morning.", "I always fly in the morning."],
+	["Hi! I always fly in the morning. Thanks", "I always fly in the morning.", "I always fly in the morning."],
+	[ZH.vegetarian + DOT, ZH.vegetarian + DOT, ZH.vegetarian + DOT], [ZH.fine + DOT + ZH.vegetarian + DOT + ZH.thanks, ZH.vegetarian, ZH.vegetarian + DOT], [ZH.vegetarian, ZH.vegetarian, ZH.vegetarian], ["one thing\nI like trains\nbye", "like trains", "I like trains"],
+	// Some end a sentence with a space or a comma: then it is the whole of what they typed.
+	[`${ZH.vegetarian}  ${ZH.fine}`, ZH.vegetarian, `${ZH.vegetarian}  ${ZH.fine}`], ["I like trains, not planes.", "I like trains", "I like trains, not planes."],
+	// Never half of it, for that may say the opposite.
+	["Do not book it.", "book it.", "Do not book it."], ["I never said I like trains.", "I like trains.", "I never said I like trains."], [ZH.notBook + DOT, ZH.book + DOT, ZH.notBook + DOT], ["It costs 3.5 dollars.", "5 dollars.", "It costs 3.5 dollars."],
+	["If it rains, cancel. Otherwise go.", "cancel.", "If it rains, cancel."], ["Go by train. In Rome", "Go by train. In", "Go by train. In Rome"],
+	["Do not book it. book it.", "book it.", "book it."], ["Do not book it. Book it now.", "ook it", undefined], ["anything", "", undefined], ["anything", "nothing", undefined], [`${"pasted page ".repeat(60)}. Always pay at once.`, "Always pay at once.", undefined],
+] as const) test(`"${words}" of "${line.slice(0, 40)}" is ${whole === undefined ? "nothing to keep" : `"${whole.slice(0, 40)}"`}`, () => assert.equal(wholeIn(line, words), whole));

@@ -10,7 +10,7 @@ const CLAUDE = { source: "claude", model: "default" };
 
 test("one Bot runs on Claude Code, the others on the model of all; it stays so, and can be taken back", async () => {
 	const s = talker(), a = await connected((m) => `the model heard: ${lastSaid(m)}`, { claude: s.claude }), p = await a.page(), { id: bot } = await a.ask("hire", { name: "Builder", does: "Builds.", colour: "blue" });
-	const { models } = await a.ask("models", { source: "claude" }), { models: _, ...claude } = p.state().sources.at(-1)!; assert.deepEqual(claude, { id: "claude", label: "Claude Code, on your own plan", key: "none" });
+	await a.ask("models", {}); const { models, ...claude } = a.oohki.providers[0]!; assert.deepEqual(claude, { source: "claude", name: "Claude Code" });
 	assert.deepEqual(models.map((x) => [x.id, x.name, x.efforts!.length]), [["default", "Opus 5.5", 5], ["opus", "Opus 5.5", 5], ["sonnet", "Sonnet 5.5", 5], ["fable", "Fable 5.1", 5], ["claude-haiku-4-5", "Haiku 4.5", 0]]);
 	const say = async (text: string, to?: string) => (await ended(p, (await a.ask("say", { ...(to ? { bot: to } : {}), text })).id)).reply; assert.equal(await say("My name is Ada.", bot), "the model heard: My name is Ada.");
 	assert.equal((await a.ask("connect", { bot, ...CLAUDE, model: "sonnet" })).ok, true); await until(() => p.events.some((e) => e.type === "bot" && e.bot.model?.model === "sonnet")); assert.equal(a.oohki.model!.source, "other"); assert.equal(await say("Who am I?", bot), "I heard: Who am I?"); assert.equal(await say("And you?"), "the model heard: And you?");
@@ -19,27 +19,33 @@ test("one Bot runs on Claude Code, the others on the model of all; it stays so, 
 	assert.equal((await again.ask("share", { bot })).ok, true); await until(() => q.events.some((e) => e.type === "bot" && e.bot.id === bot && e.bot.model === null)); assert.equal(again.oohki.who(bot).model, null); await again.close();
 });
 
+test("a new Bot that they named a model for has it from its first line; one that is not there is said before they are asked", async () => {
+	const s = talker(), hire = (model: string) => ({ tool: "hire_bot", input: { name: "Painter", does: "Draws.", model, effort: "high" } }), a = await connected((m) => { const n = m.slice(m.findLastIndex((x) => x.role === "user")).filter((x) => x.role === "tool").length; return [hire("Opus 9"), hire("Fable 5.1")][n] ?? "ok"; }, { claude: s.claude }), p = await a.page(); await a.ask("models", {});
+	const { id } = await a.ask("say", { text: "Go." }), card = await until(() => p.turns.get(id)?.steps.find((x) => x.card)); await a.ask("answer", { card: card.card!, yes: true }); const { steps } = await ended(p, id); assert.deepEqual(steps.map((x) => x.state), ["failed", "done"]);
+	assert.deepEqual(a.oohki.who("painter").model, { source: "claude", model: "fable", effort: "high" }); await a.close();
+});
+
 test("what Claude Code offers is as it says itself: after an update the page has the new versions, and what was chosen by a short name is the newest", async () => {
-	const s = talker(), a = await app({ claude: s.claude }), p = await a.page(), sources = () => p.events.flatMap((e) => e.type === "sources" ? [e.sources.at(-1)!.models!.map((x) => x.name)] : []), hard = { supportedEffortLevels: ["low", "high"] };
-	await a.ask("models", { source: "claude" }); assert.ok((await a.ask("connect", { ...CLAUDE, model: "opus", effort: "max" })).ok); const before = sources().length;
+	const s = talker(), a = await app({ claude: s.claude }), p = await a.page(), said = () => p.events.flatMap((e) => e.type === "providers" ? [e.providers[0]!.models.map((x) => x.name)] : []), hard = { supportedEffortLevels: ["low", "high"] };
+	await a.ask("models", {}); assert.ok((await a.ask("connect", { ...CLAUDE, model: "opus", effort: "max" })).ok); const before = said().length;
 	fs.writeFileSync(s.at("models.json"), JSON.stringify([{ value: "default", resolvedModel: "claude-opus-5-6", displayName: "Default (recommended)", ...hard }, { value: "opus", resolvedModel: "claude-opus-5-6", displayName: "Opus 5.6", ...hard }, { value: 7 }, "x"]));
-	await a.ask("models", { source: "claude" }); await until(() => sources().length === before + 1); assert.deepEqual(sources().at(-1), ["Opus 5.6", "Opus 5.6"]); await a.ask("models", { source: "claude" }); assert.equal(sources().length, before + 1, "nothing is said when nothing is new"); assert.equal(a.oohki.model!.model, "opus");
+	await a.ask("models", {}); await until(() => said().length === before + 1); assert.deepEqual(said().at(-1), ["Opus 5.6", "Opus 5.6"]); await a.ask("models", {}); assert.equal(said().length, before + 1, "nothing is said when nothing is new"); assert.equal(a.oohki.model!.model, "opus");
 	assert.equal((await a.ask("connect", { ...CLAUDE, model: "sonnet" })).error!.code, "no_model"); assert.equal((await a.ask("connect", { ...CLAUDE, model: "opus", effort: "max" })).error!.code, "no_effort");
-	fs.writeFileSync(s.at("models.json"), "[]"); await a.ask("models", { source: "claude" }); assert.deepEqual(a.oohki.sources.at(-1)!.models!.map((x) => x.name), ["Opus 5.6", "Opus 5.6"], "it said nothing, so what is known stays"); assert.equal(s.calls().length, 0, "no conversation began for any of this"); await a.close();
+	fs.writeFileSync(s.at("models.json"), "[]"); await a.ask("models", {}); assert.deepEqual(a.oohki.providers[0]!.models.map((x) => x.name), ["Opus 5.6", "Opus 5.6"], "it said nothing, so what is known stays"); assert.equal(s.calls().length, 0, "no conversation began for any of this"); await a.close();
 });
 
 test("the person says it and the chief puts a Bot on it, itself too; what there is not it is told", async () => {
 	const s = talker(), said: string[] = [], calls = [{ bot: "Builder", model: "Claude Fable 5.1", effort: "high" }, { bot: "builder", effort: "max" }, { bot: "Builder", model: "opus 5.6" }, { bot: "Nobody", model: "opus" }, { bot: "Oohki", model: "Sonnet 5.5" }, { bot: "Builder", model: "haiku 4.5", effort: "low" }, { bot: "Builder" }];
 	const a = await connected((m) => { const back = m.slice(m.findLastIndex((x) => x.role === "user")).filter((x) => x.role === "tool"); said.splice(0, said.length, ...back.map((x) => String(x.content))); return lastSaid(m) === "Go." && calls[back.length] ? { tool: "set_model", input: calls[back.length]! } : "ok"; }, { claude: s.claude }), p = await a.page();
-	await a.ask("models", { source: "claude" }); await a.ask("hire", { name: "Builder", does: "Builds.", colour: "blue" }); const { steps } = await ended(p, (await a.ask("say", { text: "Go." })).id); assert.deepEqual(steps.map((x) => x.state), ["done", "done", "failed", "failed", "done", "failed", "failed"]);
-	assert.deepEqual(steps.slice(0, 2).map((x) => x.place), ["Builder: Claude Fable 5.1 high", "builder: max"]); assert.match(said[0]!, /^Builder runs on Fable 5\.1, effort high, from its next line on\./); assert.match(said[2]!, /There is no model "opus 5\.6" here\. There are: Opus 5\.5, Sonnet 5\.5, Fable 5\.1, Haiku 4\.5, small\./); assert.match(said[5]!, /How hard Haiku 4\.5 thinks cannot be chosen/);
+	await a.ask("models", {}); await a.ask("hire", { name: "Builder", does: "Builds.", colour: "blue" }); const { steps } = await ended(p, (await a.ask("say", { text: "Go." })).id); assert.deepEqual(steps.map((x) => x.state), ["done", "done", "failed", "failed", "done", "failed", "failed"]);
+	assert.deepEqual(steps.slice(0, 2).map((x) => x.place), ["Builder: Claude Fable 5.1 high", "builder: max"]); assert.match(said[0]!, /^Builder runs on Fable 5\.1, effort high, from its next line on\./); assert.match(said[2]!, /There is no model "opus 5\.6" here\. There are: Opus 5\.5, Sonnet 5\.5, Fable 5\.1, Haiku 4\.5, small, large\./); assert.match(said[5]!, /How hard Haiku 4\.5 thinks cannot be chosen/);
 	assert.deepEqual([a.oohki.who("builder").model, a.oohki.who("oohki").model, a.oohki.model!.model], [{ source: "claude", model: "fable", effort: "max" }, { source: "claude", model: "sonnet" }, "small"]); await until(() => p.events.some((e) => e.type === "bot" && e.bot.model?.effort === "max")); await a.close();
 });
 
 test("the chief too, and every Bot that has nothing of its own; a line that waited for a model goes on with it", async () => {
-	const s = talker(), a = await app({ claude: s.claude }), p = await a.page(); await a.ask("web", { on: false }); const { id } = await a.ask("say", { text: `Look.\n${todo({ write: "a.txt" }, { search: "trains" }, { helper: [] }, { run: "get", net: "example.com" }, { tool: "Skill", input: { skill: "x" } }, { says: "Done." })}` }); await until(() => p.turns.get(id)?.state === "failed");
+	const s = talker(), a = await app({ claude: s.claude }), p = await a.page(); await a.ask("web", { on: false }); const { id } = await a.ask("say", { text: `Look.\n${todo({ write: "a.txt" }, { search: "trains" }, { helper: [] }, { run: "get", net: "example.com" }, { tool: "LSP", input: { skill: "x" } }, { says: "Done." })}` }); await until(() => p.turns.get(id)?.state === "failed");
 	assert.equal((await a.ask("connect", CLAUDE)).ok, true); const card = await until(() => p.turns.get(id)?.steps.find((x) => x.card)); assert.deepEqual([card.tool, card.place], ["reach", "example.com"]); await a.ask("answer", { card: card.card!, yes: true });
-	const done = await ended(p, id); assert.equal(done.reply, "Done."); assert.deepEqual(done.steps.map((x) => [x.tool, x.place]), [["write_file", "a.txt"], ["search_web", "trains"], ["helper", "help"], ["run", undefined], ["reach", "example.com"], ["use_tool", "Skill"]]); assert.ok(!s.calls()[0]!.args.includes("--model")); await a.close();
+	const done = await ended(p, id); assert.equal(done.reply, "Done."); assert.deepEqual(done.steps.map((x) => [x.tool, x.place]), [["write_file", "a.txt"], ["search_web", "trains"], ["helper", "help"], ["run", undefined], ["reach", "example.com"], ["use_tool", "LSP"]]); assert.ok(!s.calls()[0]!.args.includes("--model")); await a.close();
 });
 
 test("how hard it thinks is chosen with the model: for all, for one Bot, and taken back; what the program does not know is not handed to it", async () => {
@@ -55,5 +61,5 @@ test("how hard it thinks is chosen with the model: for all, for one Bot, and tak
 test("signed out, not there, or not wanted: it is not connected, and it says why", async () => {
 	const s = talker(), a = await app({ claude: s.claude }); fs.writeFileSync(s.at("signed-out"), ""); const out = await a.ask("connect", CLAUDE); assert.equal(out.error!.code, "signed_out"); assert.equal(a.oohki.model, null); fs.rmSync(s.at("signed-out"));
 	assert.equal((await a.ask("connect", { ...CLAUDE, model: "--dangerously-skip-permissions" })).error!.code, "no_model"); assert.equal((await a.ask("connect", { ...CLAUDE, bot: "nobody" })).status, 404); await a.close();
-	const none = await app(); assert.ok(!(await none.page()).state().sources.some((x) => x.id === "claude")); assert.equal((await none.ask("connect", CLAUDE)).error!.code, "no_source"); await none.close();
+	const none = await app(); assert.deepEqual((await none.page()).state().providers, []); assert.equal((await none.ask("connect", CLAUDE)).error!.code, "no_source"); await none.close();
 });

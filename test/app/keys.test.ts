@@ -15,7 +15,7 @@ const KEY = `sk-${randomBytes(12).toString("hex")}`, files = (dir: string): stri
 test("the key is nowhere but in the keychain: not in a file, an answer, or what Oohki prints", async (t) => {
 	const printed: string[] = []; for (const way of ["log", "error", "warn"] as const) t.mock.method(console, way, (...a: unknown[]) => { printed.push(a.map(String).join(" ")); });
 	const s = await service(KEY, (m) => `about ${lastSaid(m)}`), a = await app(), p = await a.page(), answers: unknown[] = [];
-	answers.push(await a.ask("models", { source: "other", address: s.at, key: `"${KEY}"\n` }), await a.ask("connect", { source: "other", address: s.at, key: ` ${KEY} `, model: "small" }));
+	answers.push(await a.ask("provide", { source: "other", address: s.at, key: `"${KEY}"\n` }), await a.ask("connect", { source: "other", address: s.at, key: ` ${KEY} `, model: "small" }));
 	const { id } = await a.ask("say", { text: "keys" }); await until(() => p.turns.get(id)?.state === "done");
 	s.refuse(); answers.push(await a.ask("connect", { source: "other", address: s.at, key: KEY, model: "small" }), await a.ask("say", { text: "and now it is refused" })); await until(() => [...p.turns.values()].at(-1)!.state === "failed"); s.close();
 	const everything = [JSON.stringify(answers), JSON.stringify(p.events), printed.join("\n"), ...files(a.home).map((f) => fs.readFileSync(f, "latin1"))];
@@ -33,9 +33,9 @@ test("a refused key changes nothing: the good connection stays", async () => {
 
 test("a key is for one place: another address is never sent it, not even by a redirect", async () => {
 	const s = await service(KEY, () => ""), other = await service("something else", () => ""), a = await app(); await a.ask("connect", { source: "other", address: s.at, key: KEY, model: "small" });
-	assert.equal((await a.ask("models", { source: "other", address: other.at })).status, 422); assert.deepEqual(other.heard.map((h) => h.key), [undefined]);
+	assert.equal((await a.ask("provide", { source: "other", address: other.at })).status, 422); assert.deepEqual(other.heard.map((h) => h.key), [undefined]);
 	const http = await import("node:http"), away = http.createServer((_, res) => { res.writeHead(302, { location: `${other.at}/models` }).end(); }); await new Promise<void>((r) => away.listen(0, "127.0.0.1", r));
-	assert.equal((await a.ask("models", { source: "other", address: `http://127.0.0.1:${(away.address() as { port: number }).port}`, key: KEY })).error!.code, "unreachable"); assert.equal(other.heard.length, 1); away.close(); await a.close(); s.close(); other.close();
+	assert.equal((await a.ask("provide", { source: "other", address: `http://127.0.0.1:${(away.address() as { port: number }).port}`, key: KEY })).error!.code, "unreachable"); assert.equal(other.heard.length, 1); away.close(); await a.close(); s.close(); other.close();
 });
 
 test("a service that wants to know which requests are one conversation is told so, by a name that says nothing; no other is", async (t) => {
@@ -46,10 +46,10 @@ test("a service that wants to know which requests are one conversation is told s
 		return real(url.replace(/^https:\/\/api\.commandcode\.ai\/provider\/v1/, s.at), how);
 	}) as typeof fetch);
 	const say = async (a: Awaited<ReturnType<typeof app>>, bot: string, text: string): Promise<string | null> => { const p = await a.page(), { id } = await a.ask("say", { bot, text }); await until(() => p.turns.get(id)?.state === "done"); p.close(); return asked.at(-1)!.name; };
-	let a = await app(); const { home } = a; assert.ok((await a.ask("connect", { source: "other", address: "https://api.commandcode.ai/provider/v1", model: "small" })).ok);
+	let a = await app(); const { home, keys } = a; assert.ok((await a.ask("connect", { source: "other", address: "https://api.commandcode.ai/provider/v1", key: KEY, model: "small" })).ok);
 	const { id: other } = await a.ask("hire", { name: "Tax papers", does: "", colour: "blue" }) as { id: string }, first = await say(a, "oohki", "one");
 	assert.match(first!, /^[0-9a-f]{32}$/); assert.equal(await say(a, "oohki", "two"), first); const theirs = await say(a, other, "one"); assert.match(theirs!, /^[0-9a-f]{32}$/); assert.notEqual(theirs, first);
-	await a.close(); a = await app({ home }); assert.equal(await say(a, "oohki", "after a restart"), first);
+	await a.close(); a = await app({ home, keys }); assert.equal(await say(a, "oohki", "after a restart"), first);
 	assert.ok((await a.ask("connect", { source: "other", address: s.at, model: "small" })).ok); assert.equal(await say(a, "oohki", "elsewhere"), null); assert.equal(asked.at(-1)!.host, "127.0.0.1"); await a.close(); s.close();
 });
 
