@@ -116,7 +116,7 @@ export class Oohki {
 		this.services = new Services({ keys, kept: this.#settings.services ?? [], keep: (services) => this.#keep({ ...this.#settings, services }), changed: () => this.bots.reconnected(), agreed: (session, call) => this.bots.agreed(session, call), filesOf: (bot) => this.bots.filesOf(bot), patience });
 		this.skills = new Skills(home, () => this.bots.reconnected());
 		this.bots = new Bots({
-			home, ...rest, team: { chief: CHIEF.id, hire: (who, chief) => this.#cast(who, chief), does: (bot) => this.who(bot).does, job: (bot) => this.who(bot).job, named: (chief) => this.teams.find((x) => x.id === chief)?.name ?? "", runs: (bot, words) => { const m = this.#meant(bot, words); return typeof m === "string" ? m : undefined; }, awaits: (line) => this.works.awaits(line), asks: (line) => this.works.asks(line), halt: (line) => this.works.halt(line), note: () => this.room.tight },
+			home, ...rest, team: { chief: CHIEF.id, hire: (who, chief) => this.#cast(who, chief), does: (bot) => this.who(bot).does, job: (bot) => this.who(bot).job, named: (chief) => this.teams.find((x) => x.id === chief)?.name ?? "", runs: (bot, words) => { const m = this.#meant(bot, words); return typeof m === "string" ? m : undefined; }, awaits: (line) => this.works.awaits(line), asks: (line) => this.works.asks(line), halt: (line) => this.works.halt(line), works: (bot) => this.works.of(bot).filter((w) => !w.halted).map(({ id, title, line }) => ({ id, title, line, stop: () => { this.works.stop(bot, id, true); } })), note: () => this.room.tight },
 			limits: () => this.room.told, full: () => this.room.full, web: () => this.web,
 			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => [...(this.#leads(bot.id) ? [this.#puts(bot.id)] : []), ...(harnesses.length ? [this.works.tool(bot.id)] : []), ...(stage ? [tryPage({ bot: bot.id, reach: (given) => this.bots.reaches(bot.id, given)?.full, looks: path.join(this.bots.placeOf(bot.id).own, ".looks"), stage, ...(canBox ? { serving: this.#serving, opened: (...how) => this.#tried(bot.id, ...how) } : {}) })] : []), ...this.services.tools(bot.id), ...this.skills.tools()],
 		});
@@ -648,7 +648,10 @@ export class Oohki {
 		if (tool === "see_service") return { place: String(input["service"] ?? "") };
 		if (tool === "use_service") return { place: `${String(input["service"] ?? "")}: ${String(input["tool"] ?? "")}` };
 		if (tool === "read_skill" || tool === "keep_skill") { const name = String(input["name"] ?? ""); return { place: name, ...(tool === "keep_skill" && state === "waiting" && this.skills.has(name) ? { replaces: true } : {}) }; }
-		if (tool === "ask_person") return { place: String(input["question"] ?? this.bots.question(Number(input["number"])) ?? "") };
+		if (tool === "ask_person") return { place: String(input["question"] ?? "") };
+		if (tool === "close_question") return { place: this.bots.question(Number(input["question"])) ?? "" };
+		// By their names: the person has never seen the numbers.
+		if (tool === "stop_task" && Array.isArray(input["what"]) && input["what"].length) return { place: input["what"].map((w) => { const [, kind, id] = /^(task|work) (\d+)$/i.exec(String(w).trim()) ?? []; return (kind?.toLowerCase() === "task" ? this.#team.task(Number(id))?.title : this.works.get(Number(id))?.title) ?? String(w); }).join(", ") };
 		if (tool === "hire_bot") return { place: String(input["name"] ?? "") };
 		if (tool === "end_goal") return { place: this.#team.goal(Number(input["goal"]))?.title ?? "" };
 		// What Claude Code does beside files and commands.
