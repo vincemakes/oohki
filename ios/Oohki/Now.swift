@@ -63,7 +63,8 @@ private struct ForYou: View {
 			VStack(alignment: .leading, spacing: 18) {
 				let away = link.state == .lost, clear = n == 0 && own == nil
 				HStack(alignment: .top) {
-					if !clear { VStack(alignment: .leading, spacing: 3) { Text(wants.isEmpty ? Texts.questions(n) : Texts.forYou(n)).font(.of(24, weight: .bold)).tracking(-0.5).accessibilityAddTraits(.isHeader); if wants.isEmpty, !away { Text(Texts.goOn).font(.of(14)).foregroundStyle(Color.mute) } }.padding(.top, 5) }
+					// What stops the work and what does not are told apart. When there is only one of them, the title says which.
+					if !clear { VStack(alignment: .leading, spacing: 3) { Text(wants.isEmpty ? Texts.questions(n) : asked.isEmpty ? Texts.needYou(n) : Texts.forYou(n)).font(.of(24, weight: .bold)).tracking(-0.5).accessibilityAddTraits(.isHeader); if !away, wants.isEmpty || asked.isEmpty { Text(wants.isEmpty ? Texts.goOn : Texts.standsStill).font(.of(14)).foregroundStyle(Color.mute) } }.padding(.top, 5) }
 					Spacer(); RoundButton(icon: "xmark", name: Texts.close) { dismiss() }
 				}
 				// What waits is not known while the computer is away.
@@ -74,8 +75,9 @@ private struct ForYou: View {
 					}.frame(maxWidth: .infinity)
 				}
 				if away { Away() }
+				if !asked.isEmpty, !wants.isEmpty { group(Texts.needYou(wants.count), Texts.standsStill) }
 				ForEach(wants) { WantView(want: $0, go: go) { own = $0 } }
-				if !asked.isEmpty, !wants.isEmpty { VStack(alignment: .leading, spacing: 3) { Text(Texts.questions(asked.count)).font(.of(17, weight: .semibold)).accessibilityAddTraits(.isHeader); Text(Texts.goOn).font(.of(14)).foregroundStyle(Color.mute) }.padding(.top, 10) }
+				if !asked.isEmpty, !wants.isEmpty { group(Texts.questions(asked.count), Texts.goOn).padding(.top, 10) }
 				ForEach(asked) { q in Asked(question: q, words: { own = q }) { link.answer($0, q) } }
 			}.padding(20).animation(.snappy, value: n)
 		}
@@ -84,6 +86,7 @@ private struct ForYou: View {
 		.onChange(of: n, initial: true) { if n > 0 { had = true } }
 		.presentationDetents(had ? [.large] : [.medium, .large]).presentationDragIndicator(.hidden).presentationCornerRadius(32)
 	}
+	private func group(_ name: String, _ more: String) -> some View { VStack(alignment: .leading, spacing: 3) { Text(name).font(.of(17, weight: .semibold)).accessibilityAddTraits(.isHeader); Text(more).font(.of(14)).foregroundStyle(Color.mute) } }
 }
 
 /// One thing that stands still, with who wants it, and the way to its conversation.

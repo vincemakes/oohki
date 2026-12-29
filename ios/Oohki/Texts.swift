@@ -45,7 +45,8 @@ enum Texts {
 		let h = m / 60, d = h / 24
 		return "\(d > 0 ? some(d, "day") + (h % 24 > 0 ? " " + some(h % 24, "hour") : "") : h > 0 ? some(h, "hour") : some(m, "minute")) left"
 	}
-	static let goOn = "The work goes on without your answer.", reply = "Reply", ownWords = "In your own words", settled = "Settled:", undo = "Undo", unanswered = "Never answered"
+	static func needYou(_ n: Int) -> String { n == 1 ? "1 needs you" : "\(n) need you" }
+	static let standsStill = "The work stands still until you answer.", goOn = "The work goes on without your answer.", reply = "Reply", ownWords = "In your own words", settled = "Settled:", undo = "Undo", unanswered = "Never answered"
 	static func replyTo(_ question: String) -> String { "Reply to: \(question)" }
 	static let picture = "A picture", photos = "Add photos", leaveOut = "Leave it out", noPicture = "This picture could not be opened.", noFilm = "This video cannot be shown here.", noWords = "(a picture)"
 	static let faceID = "To approve this", noPasscode = "Set a passcode on this iPhone first. Without one, anybody who holds it could approve this."
