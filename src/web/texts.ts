@@ -1,6 +1,7 @@
 // Everything the page says. Another language is another object of this shape.
 import type { Colour, How, PageGoal, PageRunning } from "../app/api.ts";
 
+const many = (n: number): string => n.toLocaleString("en");
 /** Who does, after a yes: the chief `alone`, or it and others. */
 const goOn = (alone?: string): string => alone === undefined ? "they go on by themselves" : `${alone} goes on by itself`;
 
@@ -96,7 +97,7 @@ const en = {
 	made: { title: "What was made", all: (n: number) => n === 1 ? "One more" : `${n} more`, papers: (n: number) => n === 1 ? "One document" : `${n} documents`, beyond: (n: number) => `${n} older ones are not listed.`, gone: "It is not there any more", opening: "Opening\u2026", wrong: "It did not start. Tell the bot.", how: { window: "Open it in a window of its own", program: "Open it", folder: "Show where it is" } as Readonly<Record<How, string>> },
 	waitsForYou: "Waits for you",
 	opened: "Open now", openedMore: "May read in it, and asks before it changes anything", openedHow: "Close one and it asks again.", openedNone: "Nothing. It asks when it needs a folder or a site, and you say yes or no.", close: "Close", closeIt: (what: string) => `Close ${what}`,
-	sitesMore: "May read any page there", uploadsMore: "The whole team may upload there", servicesMore: "May read there, and asks before it changes anything", anySite: "Any public website", anySiteMore: "For all your Bots. Change it in Settings", lentRead: "To read, until the goal ends", lentSites: (n: number) => n === 1 ? "1 website" : `${n} websites`,
+	sitesMore: "May read any page there", uploadsMore: "The whole team may upload there", servicesMore: "May read what is there", anySite: "Any public website", anySiteMore: "For all your Bots. Change it in Settings", lentRead: "To read, until the goal ends", lentSites: (n: number) => n === 1 ? "1 website" : `${n} websites`,
 	saidYes: "You said yes", saidYesMore: "Older ones are in the conversation.", readSites: (n: number) => `Read ${n} websites`,
 	cameWith: { team: (n: number) => n === 1 ? "1 Bot" : `${n} Bots`, folders: (n: number) => n === 1 ? "1 folder" : `${n} folders`, sites: (n: number) => n === 1 ? "1 site" : `${n} sites` },
 	keeps: "What it remembers", youSaid: (day: string) => `You said this ${day}`, onDay: (day: string) => `on ${day}`, keepsHow: "These are your own words. Change or drop one here, or just say so.",
@@ -181,17 +182,17 @@ const en = {
 	/** What several Bots do together. */
 	goal: {
 		title: "Goals", asks: (name: string) => `${name} puts a goal to you`,
-		means: (most: number, alone?: string) => `With your yes ${goOn(alone)} until it is reached, for up to ${most} tasks. It uses your model or your plan. What needs your yes otherwise still does.`,
-		meansFor: (hours: number, most: number, alone?: string) => `With your yes ${goOn(alone)} for ${hours === 1 ? "an hour" : hours < 2 ? `${Math.round(hours * 60)} minutes` : hours % 24 ? `${Math.round(hours * 10) / 10} hours` : hours === 24 ? "a day" : `${hours / 24} days`}, or until it is reached, for up to ${most} tasks. You are not waited for: what needs your yes is left out when you do not answer within ten minutes. When your plan is used up, it goes on once there is more of it. Leave this computer open and on power.`,
+		means: (most: number, alone?: string) => `With your yes ${goOn(alone)} until it is reached, for up to ${many(most)} tasks. It uses your model or your plan. What needs your yes otherwise still does.`,
+		meansFor: (hours: number, most: number, alone?: string) => `With your yes ${goOn(alone)} for ${hours === 1 ? "an hour" : hours < 2 ? `${Math.round(hours * 60)} minutes` : hours % 24 ? `${Math.round(hours * 10) / 10} hours` : hours === 24 ? "a day" : `${hours / 24} days`}, or until it is reached, for up to ${many(most)} tasks. You are not waited for: what needs your yes is left out when you do not answer within ten minutes. When your plan is used up, it goes on once there is more of it. Leave this computer open and on power.`,
 		folders: "Folders to read in", foldersWhy: "All of them can read what is in there until the goal ends, and change nothing.",
 		sites: "Open without asking", sitesWhy: "They read these sites, and their commands load from them. Whatever they can read could be sent there.",
 		others: "Your other goals", ends: "Ends with your yes, for this one takes its place. What was made for it stays.", stays: "Stays open",
 		whole: "Read all of it", less: "Show less", reached: "Reached when", who: "Who works on it", fresh: "New",
 		questions: (n: number) => n === 1 ? "1 question" : `${n} questions`, unanswered: "Never answered",
 		busy: (n: number) => n === 1 ? "One at work" : `${n} at work`, wants: (n: number) => n === 1 ? "one needs you" : `${n} need you`, thinks: "Thinks about what comes next", onIt: "At work", stuck: "Could not go on. See below.",
-		rests: "Waits for you. Answer here, or let it go on.", usedUp: (most: number) => `Has used its ${most} tasks. Let it go on for more.`, isOver: "Its time is over. Let it go on for a day more.", further: "Let it go on", atLimit: "At your limit",
+		rests: "Waits for you. Answer here, or let it go on.", usedUp: (most: number) => `Has used its ${many(most)} tasks. Let it go on for more.`, isOver: "Its time is over. Let it go on for a day more.", further: "Let it go on", atLimit: "At your limit",
 		states: { open: "Under way", done: "Reached", missed: "Ended, not reached", stopped: "You stopped it", replaced: "Another took its place" } as Readonly<Record<PageGoal["state"], string>>,
-		more: (used: number, most: number) => `What it is about \u00b7 ${used} of ${most} tasks used`, moreUntil: (used: number, most: number, at: string) => `What it is about \u00b7 ${used} of ${most} tasks used \u00b7 until ${at}`, notMet: "Not met:",
+		more: (used: number, most: number) => `What it is about \u00b7 ${many(used)} of ${many(most)} tasks used`, moreUntil: (used: number, most: number, at: string) => `What it is about \u00b7 ${many(used)} of ${many(most)} tasks used \u00b7 until ${at}`, notMet: "Not met:",
 		from: (name: string, goal: string | undefined) => `From ${name}${goal ? ` \u00b7 for \u201c${goal}\u201d` : ""}`, all: "The whole task", says: (name: string) => `What ${name} says`, goes: (title: string) => `You let \u201c${title}\u201d go on.`, instead: (by: string, name: string) => `${by} gave this to ${name} instead.`, alone: (title: string) => `\u201c${title}\u201d goes on by itself.`, over: (title: string) => `The time for \u201c${title}\u201d is over.`,
 	},
 	/** Work that goes over to another team. */
