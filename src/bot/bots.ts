@@ -116,7 +116,8 @@ export class NoModelError extends Error {
 /** What is said to the model, not by the person, when a run that broke off is taken up again. */
 /** After these a step is under way. */
 const STEPS = new Set<Event["type"]>(["tool_call_end", "permission_requested", "tool_execution_started"]);
-const GO_ON = "(From Oohki, not from the person: the connection broke before you had finished. Go on with their last line. What the steps above show as done is done.)";
+/** Said when a line is tried again that had failed. The line itself stands before it. */
+export const GO_ON = "(From Oohki, not from the person: the connection broke before you had finished. Go on with their last line. What the steps above show as done is done.)";
 const NOT_KNOWN = "Oohki went down during this step. It is not known whether it happened. Find out before you do it again; if you cannot find out, ask the person.";
 const SWITCHED: Problem = { code: "switched", message: "Another model was chosen while this one did not answer." };
 /** Requests to a model on a key for one line. Reached, the line ends as "limit" and the person decides. */
