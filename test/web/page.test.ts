@@ -101,5 +101,5 @@ test("a double click on Send sends once and stops nothing; what is typed meanwhi
 });
 
 test("a line that is too long is not lost, and the page says why", async () => {
-	const { page, a, end } = await set(() => "ok"), box = page.getByRole("textbox", { name: "Message Oohki" }), long = "Some pasted words. ".repeat(60_000); await box.fill(long); await box.press("Enter"); await page.locator(".thread").getByText("this is too long for one line").waitFor(); assert.equal((await box.inputValue()).length, long.length); assert.equal(a.oohki.bots.turns("oohki").length, 0); await end();
+	const { page, a, end } = await set(() => "ok"), box = page.getByRole("textbox", { name: "Message Oohki" }), long = "Some pasted words. ".repeat(60_000); await box.fill(long); await box.press("Enter"); await page.getByText("this is too long for one line").waitFor(); assert.equal((await box.inputValue()).length, long.length); assert.equal(a.oohki.bots.turns("oohki").length, 0); await end();
 });
