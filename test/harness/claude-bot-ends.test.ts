@@ -17,6 +17,12 @@ test("stopped: it ends at once, and the next line goes on in the same session", 
 	assert.match((await b.say("Go on.")).reply, /this came before and was broken off[^]*\n\nGo on\.$/); assert.throws(() => process.kill(pid, 0)); assert.ok(b.stand.calls()[1]!.args.includes("--resume")); await b.close();
 });
 
+test("stopped in the middle, it hears with the next line that its commands have ended too, and no more after that", async () => {
+	const b = brain(), ended = /All that you had started then has ended with it/, stop = async (id: number, when: () => unknown) => { await until(when); await b.bots.stop("nest", id); await b.bots.quiet(); };
+	const id = b.bots.say("nest", line({ run: "long", takes: "/never" })); await stop(id, () => b.stand.text("ran") && b.bots.turn(id)!.steps[0]?.execution); const next = await b.say("Go on."); assert.match(next.reply, /^I heard: \(From Oohki: what you did before this was broken off\. All that [^)]+\)\n\nGo on\.$/); assert.equal(next.said, "Go on."); assert.equal((await b.say("Thanks.")).reply, "I heard: Thanks.");
+	const says = b.bots.say("nest", line({ says: "I speak and speak.", slowly: 400 })); await stop(says, () => b.bots.turn(says)!.reply); assert.match((await b.say("And now?")).reply, ended); await b.close();
+});
+
 test("what stops it is said in words, the line is kept, and tried again it goes on", async () => {
 	const b = brain(), limit = await b.say(line({ text: "I begin." }, { limit: "You've hit your limit \u00b7 resets 3pm" })); assert.equal(limit.state, "failed"); assert.equal(limit.problem!.code, "limit"); assert.match(limit.problem!.message, /resets 3pm/);
 	b.bots.retry("nest"); await b.bots.quiet(); assert.equal(b.bots.turn(limit.id)!.state, "done"); assert.match(b.stand.all("heard")[1].line, /Go on with their last line/); assert.equal(b.stand.all("heard")[1].id, b.stand.all("heard")[0].id);
