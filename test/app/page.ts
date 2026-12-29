@@ -11,7 +11,7 @@ import { gathered, whole } from "../../src/web/heard.ts";
 import { newHome, until } from "../bot/scripted.ts";
 
 /** A model service that speaks OpenAI's API and wants one key, or null: none. Everything it hears is kept. */
-export async function service(key: string | null, answer: (messages: { role: string; content: unknown }[], tools: string) => string | { tool: string; input: object }) {
+export async function service(key: string | null, answer: (messages: { role: string; content: unknown }[], tools: string) => string | { tool: string; input: object } | { tool: string; input: object }[]) {
 	let refused = false; const says: { lists: object[]; used?: object; /** It takes no pictures. */ blind?: boolean; /** Anybody may see its models. */ open?: boolean } = { lists: [{ id: "small" }, { id: "large", context_length: 50_000 }] }, heard: { url: string; key: string | undefined; headers: http.IncomingHttpHeaders; body: string }[] = [];
 	const server = http.createServer(async (req, res) => {
 		const one = { url: req.url!, key: req.headers.authorization, headers: req.headers, body: "" }; heard.push(one);
@@ -31,7 +31,7 @@ export async function service(key: string | null, answer: (messages: { role: str
 		const given = JSON.parse(body), does = answer(given.messages, JSON.stringify(given.tools ?? [])), send = (delta: object, finish: string | null = null) => res.write(`data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", model: "small", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`);
 		res.writeHead(200, { "content-type": "text/event-stream" });
 		if (typeof does === "string") { send({ role: "assistant", content: does }); send({}, "stop"); }
-		else { send({ role: "assistant", tool_calls: [{ index: 0, id: `c${heard.length}`, type: "function", function: { name: does.tool, arguments: JSON.stringify(does.input) } }] }); send({}, "tool_calls"); }
+		else { send({ role: "assistant", tool_calls: [does].flat().map(({ tool, input }, index) => ({ index, id: `c${heard.length}${index ? `-${index}` : ""}`, type: "function", function: { name: tool, arguments: JSON.stringify(input) } })) }); send({}, "tool_calls"); }
 		if (says.used) res.write(`data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", model: "small", choices: [], usage: says.used })}\n\n`);
 		res.end("data: [DONE]\n\n");
 	});
@@ -71,11 +71,13 @@ export async function open(url: string, token: string): Promise<Page> {
 }
 
 export interface App { oohki: Oohki; served: Served; home: string; keys: Keys; ask: <K extends keyof Requests>(name: K, body: Requests[K]) => Promise<Answers[K] & { status: number; error?: { code: string; message: string } }>; page: () => Promise<Page>; close: () => Promise<void> }
+/** No gh, so nobody is signed in to GitHub: the one on this computer is the owner's. */
+const NOBODY = { env: { PATH: "/nowhere", SHELL: "/usr/bin/false" } };
 /** No program to hand work to or to run on, unless a test brings a stand-in: the one on this computer is the owner's.
  *  `assets`: a built page, for a real browser. Without it the files hold only their names. */
-export async function app({ home = newHome(), keys = new KeysUntilExit(), assets = "", port = 0, ...more }: { home?: string; keys?: Keys; assets?: string; port?: number } & Pick<ConstructorParameters<typeof Oohki>[0], "person" | "reveal" | "hosts" | "harnesses" | "runners" | "now" | "stage" | "openers" | "patience" | "way"> = {}): Promise<App> {
+export async function app({ home = newHome(), keys = new KeysUntilExit(), assets = "", port = 0, ...more }: { home?: string; keys?: Keys; assets?: string; port?: number } & Pick<ConstructorParameters<typeof Oohki>[0], "person" | "reveal" | "hosts" | "harnesses" | "runners" | "now" | "stage" | "github" | "openers" | "patience" | "way"> = {}): Promise<App> {
 	if (!assets) { assets = path.join(home, "assets"); fs.mkdirSync(assets, { recursive: true }); for (const f of ["index.html", "app.js", "app.css"]) fs.writeFileSync(path.join(assets, f), `the ${f}`); }
-	const oohki = new Oohki({ home: path.join(home, "oohki"), keys, harnesses: [], runners: [], ...more }), served = await serve({ oohki, assets, port });
+	const oohki = new Oohki({ home: path.join(home, "oohki"), keys, harnesses: [], runners: [], github: NOBODY, ...more }), served = await serve({ oohki, assets, port });
 	oohki.start();
 	const ask: App["ask"] = async (name, body) => {
 		const res = await fetch(`${served.url}api/${name}`, { method: "POST", headers: { authorization: `Bearer ${oohki.token}`, "content-type": "application/json" }, body: JSON.stringify(body) });

@@ -9,7 +9,7 @@ export const bare = (text: string): string => plain(text.slice(0, 400).replace(/
 /** What its card asks for. */
 export const wants = (turn: PageTurn): string => {
 	const card = turn.steps.find((s) => s.card), place = plain(card?.site ?? card?.folder ?? card?.place ?? "");
-	return card ? (t.wants[card.folder ? "open_folder" : card.tool] ?? t.wantsElse)(place) : "";
+	return card ? (t.wants[card.folder ? "open_folder" : card.tool] ?? t.wantsElse)(card.isPublic ? t.isPublic(place) : place) : "";
 };
 
 /** The card in this conversation, when there is just one. `chat`: in the team chat. */

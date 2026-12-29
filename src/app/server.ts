@@ -82,6 +82,9 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 
 	const remembers = (who: string, change: (who: string) => boolean): { readonly ok: boolean } => { const ok = change(who); if (ok) for (const l of live) l.remembers(who); return { ok }; };
 
+	/** What is open to a team is open to each of its Bots. */
+	const opens = (ok: boolean): { readonly ok: boolean } => { for (const l of live) for (const { id } of bots.list()) l.holds(id); return { ok }; };
+
 	/** Something runs on something else now, or would after a yes to the card in this line. */
 	const runs = ({ bot }: For, line: number | undefined): { readonly ok: boolean } => {
 		for (const l of live) if (line !== undefined) l.changed(line); else { l.send(bot === undefined ? { type: "model", model: oohki.model! } : { type: "bot", bot: oohki.who(bot) }); l.spent(); }
@@ -104,6 +107,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		post: async ({ team: of, goal, card, ...given }) => { const who = team(of), about = goal === undefined ? undefined : number(goal), [words, pictures] = sent(given), line = await pressed(card, words, pictures, { team: who }); return { ids: line === undefined ? bots.post(words, about, who, pictures) : [line] }; },
 		posts: ({ team: of, before }) => oohki.chat(PAGE, number(before), team(of)),
 		answer: async ({ bot, card, yes }) => ({ ok: await answered(to(bot), text(card), sure(yes)) }),
+		always: async ({ bot, card }) => opens(await oohki.always(to(bot), text(card))),
 		stop: async ({ bot, line }) => ({ ok: await bots.stop(to(bot), number(line)) }),
 		drop: ({ line }) => ({ ok: bots.drop(number(line)) }),
 		retry: ({ bot }) => { bots.retry(to(bot)); return { ok: true }; },
@@ -114,7 +118,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		correct: ({ bot, fact, quote, note }) => { const words = text(quote), more = maybe(note); if (!words.trim() || words.length > LONGEST || (more?.length ?? 0) > LONGEST) throw new Refused(400, "bad_request", "nothing in it, or too much"); return remembers(to(bot), (who) => bots.correct(who, number(fact), { quote: words, note: more })); },
 		forget: ({ bot, fact }) => remembers(to(bot), (who) => bots.forget(who, number(fact))),
 		restore: ({ bot, fact }) => remembers(to(bot), (who) => bots.restore(who, number(fact))),
-		close: ({ bot, line, folder, site }) => { const who = to(bot), ok = site === undefined ? bots.closeFolder(who, text(folder)) : bots.closeSite(who, text(site)); for (const l of live) { if (line !== undefined) l.changed(number(line)); l.holds(who); } return { ok }; },
+		close: ({ bot, line, folder, site, upload }) => { if (upload !== undefined) return opens(oohki.uploads.turn(to(bot), text(upload), false)); const who = to(bot), ok = site === undefined ? bots.closeFolder(who, text(folder)) : bots.closeSite(who, text(site)); for (const l of live) { if (line !== undefined) l.changed(number(line)); l.holds(who); } return { ok }; },
 		time: ({ bot, id, what }) => { const does = text(what); if (does !== "run" && does !== "on" && does !== "pause" && does !== "remove") throw new Refused(400, "bad_request", "no such thing to do"); return remembers(to(bot), (who) => bots.times.do(who, number(id), does)); },
 		files: ({ bot }) => { oohki.reveal?.(bots.filesOf(to(bot))); return { ok: oohki.reveal !== undefined }; },
 		provide: async ({ source, address, key }) => { await oohki.provide(text(source), maybe(address), maybe(key)); return { ok: true }; },
