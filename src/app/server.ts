@@ -91,15 +91,22 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		return { ok: true };
 	};
 
+	const answered = async (bot: string, card: string, yes: boolean): Promise<boolean> => {
+		const changed = await oohki.answer(bot, card, yes);
+		for (const who of changed ?? []) for (const l of live) l.send({ type: "bot", bot: oohki.who(who) });
+		return changed !== undefined;
+	};
+	/** The line whose card was answered with this. Undefined: it is a line of its own, also when the answer came too late. */
+	const pressed = async (given: unknown, words: string, pictures: readonly Buffer[], where: Parameters<Oohki["pressed"]>[2]): Promise<number | undefined> => {
+		const card = maybe(given), its = pictures.length ? undefined : oohki.pressed(words, card, where);
+		return its && await answered(its.bot, card!, its.yes) ? its.line : undefined;
+	};
+
 	const handlers: Handlers = {
-		say: ({ bot, ...given }) => { const [words, pictures] = sent(given); return { id: bots.say(to(bot), words, pictures) }; },
-		post: ({ team: of, goal, ...given }) => { const [words, pictures] = sent(given); return { ids: bots.post(words, goal === undefined ? undefined : number(goal), team(of), pictures) }; },
+		say: async ({ bot, card, ...given }) => { const who = to(bot), [words, pictures] = sent(given); return { id: await pressed(card, words, pictures, { bot: who }) ?? bots.say(who, words, pictures) }; },
+		post: async ({ team: of, goal, card, ...given }) => { const who = team(of), about = goal === undefined ? undefined : number(goal), [words, pictures] = sent(given), line = await pressed(card, words, pictures, { team: who }); return { ids: line === undefined ? bots.post(words, about, who, pictures) : [line] }; },
 		posts: ({ team: of, before }) => oohki.chat(PAGE, number(before), team(of)),
-		answer: async ({ bot, card, yes }) => {
-			const changed = await oohki.answer(to(bot), text(card), sure(yes));
-			for (const who of changed ?? []) for (const l of live) l.send({ type: "bot", bot: oohki.who(who) });
-			return { ok: changed !== undefined };
-		},
+		answer: async ({ bot, card, yes }) => ({ ok: await answered(to(bot), text(card), sure(yes)) }),
 		always: async ({ bot, card }) => opens(await oohki.always(to(bot), text(card))),
 		stop: async ({ bot, line }) => ({ ok: await bots.stop(to(bot), number(line)) }),
 		drop: ({ line }) => ({ ok: bots.drop(number(line)) }),

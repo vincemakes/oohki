@@ -12,14 +12,14 @@ import type { KeptList } from "./files.ts";
 import { handTools, Reach } from "./hands.ts";
 import { Lines, type Handed, type Line, type Page, type Post, type Problem, type Stretch } from "./lines.ts";
 import { Memory, sentenceIn, showFact, type Fact } from "./memory.ts";
-import { named } from "./named.ts";
+import { named, unnamed } from "./named.ts";
 import { Pictures } from "./pictures.ts";
 import { clock, day, LAST_TURNS, writePrompt } from "./prompt.ts";
 import type { Passage } from "./recall.ts";
 import { isNothing, Schedules } from "./schedule.ts";
 import { Team, type TeamOptions } from "./team.ts";
 import { standardTools, type BotTool } from "./tools.ts";
-import { apart, bring, brought, CUT_OFF, GONE, inStretch, NO_WORDS, NOT_THERE, orCut, outcomeOf, readTurn, textIn, type Shown, type Turn } from "./turns.ts";
+import { apart, bring, brought, CUT_OFF, GONE, inStretch, INSTEAD, NO_WORDS, NOT_THERE, orCut, outcomeOf, readTurn, textIn, type Shown, type Turn } from "./turns.ts";
 import { siteOf, webTools, type FetchOptions } from "./web.ts";
 
 export interface Bot {
@@ -51,6 +51,8 @@ export interface Program {
 export interface Word {
 	/** Then it is too late to take it back. */
 	readonly isRead: () => boolean;
+	/** It was given this and has not read it. */
+	readonly waits: () => boolean;
 	readonly takeBack: () => void;
 }
 
@@ -333,7 +335,7 @@ export class Bots {
 		if (!team) throw new Error("These Bots have no team chat.");
 		if (this.#closing) throw new Error("Oohki is closing.");
 		const line = wordsOf(text, pictures), to = named(line, this.#of(chief).sort((a, b) => Number(b.id === chief) - Number(a.id === chief)));
-		const title = to.reduce((s, b) => s.replaceAll(new RegExp(`@${b.name.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}[\\s,:]*`, "gi"), ""), line).replace(/\s+/g, " ").trim() || line.trim();
+		const title = unnamed(line, to).replace(/\s+/g, " ").trim() || line.trim();
 		const lines = this.#lines.say(to.length ? to.map((b) => b.id) : [chief], line, this.#now(), goal !== undefined && team.goals().some((g) => g.id === goal && g.state === "open") ? { id: goal, chief, title: title.length > 80 ? `${title.slice(0, 79)}\u2026` : title } : undefined, this.#pictures.keep(chief, pictures));
 		for (const l of lines) { this.#changed(l.id); this.#bring(l.bot); this.#wake(l.bot); }
 		return lines.map((l) => l.id);
@@ -497,22 +499,38 @@ export class Bots {
 	/** The lines that the runs under way are to read, by their numbers: kiso's name for each, and the same word at the program that
 	 *  does the work, if one does. They are still queued: only the log says that one was read. */
 	readonly #brought = new Map<number, { readonly name: string; readonly word?: Word | undefined }>();
+	/** Of these, what the person wrote to it: no card stands before that is read. A program reads later than the log has it. */
+	readonly #ahead = new Map<number, { readonly bot: string; readonly waits: () => boolean }>();
 	/** What the person says while a step is done is read right after it, and the Bot goes on with both. Only while there is one: a
 	 *  Bot that is about to answer does so, and what they said is the next line, with an answer of its own. */
 	#bring(bot: string): void {
 		const line = this.#lines.next(bot);
 		if (!line?.session || this.#closing || !this.#busy.has(bot) || this.#stops.has(line.id)) return;
 		const all = this.#lines.unread(bot), more = all.filter((l) => !this.#brought.has(l.id) && this.#belongs(l, line));
-		if (!more.length || !this.#turn(line).steps.some((s) => s.state === "running" || s.state === "waiting")) return;
+		const { steps, meanwhile } = this.#turn(line);
+		// Put down for something they wrote, and Oohki went down before that was read: the Bot has only been told to read it.
+		if (!more.length || !steps.some((s) => s.state === "running" || s.state === "waiting") && !(steps.at(-1)?.instead && !meanwhile?.some((m) => m.steps === steps.length))) return;
 		let heard = Math.max(line.heard ?? this.#lines.heardBy(bot, line.id), ...this.#lines.readIn(line.id).map((l) => l.heard ?? 0), ...all.map((l) => this.#brought.has(l.id) ? l.post ?? 0 : 0));
 		for (const l of more) {
 			const where = l.post !== null ? `in the team chat${this.#toOthers(l)}, ` : this.#lines.isAnswer(line) ? "" : "to you alone, ", news = [this.#about(l), this.#pictures.told(l.pictures), l.post === null ? "" : this.#unheard(bot, heard, l.post - 1)].filter(Boolean).join("\n");
 			// There is no run, or it has just ended: then it waits like any other.
 			const words = bring(l, clock(l.at, this.#zone), where, news), pictures = this.#pictures.given(l.pictures);
-			try { this.#brought.set(l.id, { name: this.#service.steer(line.session, [...pictures, ...words]).line, word: this.#programs.get(line.session)?.hear(textIn(words), pictures) }); } catch { return; }
+			let word: Word | undefined;
+			try { const name = this.#service.steer(line.session, [...pictures, ...words]).line; word = this.#programs.get(line.session)?.hear(textIn(words), pictures); this.#brought.set(l.id, { name, word }); } catch { return; }
+			// What answers a question of the chief's is not said instead of a yes.
+			if (l.question === null) this.#ahead.set(l.id, { bot, waits: () => this.#brought.has(l.id) || !!word?.waits() });
 			heard = l.post ?? heard;
 			this.#changed(l.id);
 		}
+		void this.#putDown(line).catch(() => { /* the card stays */ });
+	}
+	/** Whoever writes is not kept waiting by a card: it goes, nothing is done, and the Bot reads both together. The words are brought
+	 *  first, so wherever Oohki goes down, the card still stands or the words are still to be read. */
+	async #putDown({ bot, session }: Line): Promise<void> {
+		if (![...this.#ahead.values()].some((w) => w.bot === bot && w.waits())) return;
+		// What is gone cannot be asked for again: that is no card put down for what they wrote.
+		await this.#settleGone(session!);
+		for (const c of await this.#service.pendingApprovals(session!)) { await this.#covered(bot, session!, c); await this.#decide(bot, inStretch(session!, c.decisionId), false, INSTEAD); }
 	}
 	/** What is asked in one place is not answered in the other, and what is for one goal is not done in another. In a task they may
 	 *  put in a word from anywhere. What is done at a set time is no conversation: its answer may be that there is nothing to tell. */
@@ -741,21 +759,22 @@ export class Bots {
 		if (!outcome || outcome.kind === "error" || (outcome.kind === "aborted" && stored.problem?.code === SWITCHED.code)) {
 			const unfinished = this.#service.openRun(session) !== null;
 			if (unfinished) await this.#settleUnknown(session, line.bot);
-			const unfollow = await this.#service.subscribe(session, mine().at(-1)?.seq ?? after, (e) => { this.#trying.delete(session); if (e.type === "user_input") this.#noteRead(line); if (e.type === "tool_call_end") this.#noteAnswers(line); this.#changed(line.id); if (STEPS.has(e.type)) this.#bring(line.bot); if (this.#held.size && (e.type === "permission_requested" || e.type === "tool_result")) this.goOn(); if (e.type === "permission_requested") void this.#covered(line.bot, session, e).catch(() => { /* the card stays */ }); });
+			const unfollow = await this.#service.subscribe(session, mine().at(-1)?.seq ?? after, (e) => { this.#trying.delete(session); if (e.type === "user_input") this.#noteRead(line); if (e.type === "tool_call_end") this.#noteAnswers(line); this.#changed(line.id); if (STEPS.has(e.type)) this.#bring(line.bot); if (this.#held.size && (e.type === "permission_requested" || e.type === "tool_result")) this.goOn(); if (e.type === "permission_requested") void this.#covered(line.bot, session, e).then(() => this.#putDown(line)).catch(() => { /* the card stays */ }); });
 			try {
 				const run = unfinished ? await this.#service.resume(session)
 					: outcome ? await this.#service.run(session, this.#timed(session, GO_ON), { source: "system" })
 					: await this.#service.run(session, this.#timed(session, line.text, [this.#fromChat(line), ...[this.#about(line), this.#pictures.told(line.pictures)].map((x) => x && `(From Oohki: ${x})`)], this.#pictures.given(line.pictures)), line.news === null ? {} : { source: "system" });
+				// It may have come while nobody was at it, and a card has waited since. At once: what is told first may speak of it.
+				this.#bring(line.bot);
 				if (unfinished) await this.#settleGone(session);
 				this.#changed(line.id);
-				// It may have come while nobody was at it, and a card has waited since.
-				this.#bring(line.bot);
 				if (this.#stops.has(line.id)) await this.#service.abort(session, { force: true });
 				await run.done;
 			} finally {
 				unfollow(); this.#trying.delete(session); this.#noteRead(line);
 				// What it did not come to read waits like any other.
 				for (const l of this.#lines.unread(line.bot)) if (this.#brought.delete(l.id)) this.#changed(l.id);
+				for (const [id, w] of this.#ahead) if (w.bot === line.bot) this.#ahead.delete(id);
 				void this.#programs.get(session)?.over(this.#closing);
 			}
 			outcome = outcomeOf(mine());

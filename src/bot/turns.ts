@@ -19,6 +19,8 @@ export interface Step {
 	readonly agreed?: true;
 	/** `refused` because they did not answer. */
 	readonly unanswered?: true;
+	/** `refused` because they wrote something instead of answering. */
+	readonly instead?: true;
 	/** What the Bot said on its way to this step. */
 	readonly before?: string;
 	/** Asked for in the same answer as the step before it. */
@@ -86,6 +88,10 @@ export const textIn = (content: unknown): string => typeof content === "string" 
 /** The answer to a card when nobody gives one. */
 export const NOT_THERE = "The person did not answer. Go on without it or another way, and say at the end what you need from them.";
 export const GONE = "Oohki has no such tool any more, so nothing was done. Go on another way, or tell the person what is missing.";
+/** And when they write something instead, which comes right behind it. */
+export const INSTEAD = "This was not done. They wrote instead of pressing a button: read that first, and answer it. What they decided in it holds. Ask for this again only if it is still needed.";
+/** What a card that closed without a no of theirs leaves of its step, by the reason. */
+export const CLOSED: Readonly<Record<string, Partial<Step>>> = { [NOT_THERE]: { unanswered: true }, [GONE]: { state: "failed" }, [INSTEAD]: { instead: true } };
 
 /** What a tool answers with when it is cut off by a stop. */
 export const CUT_OFF = "Stopped.";
@@ -138,7 +144,7 @@ export function readTurn(line: Line, events: readonly Event[]): Turn {
 				break;
 			}
 			case "permission_requested": { const s = steps.get(e.callId); if (s) { s.state = "waiting"; s.card = full(e.decisionId); } break; }
-			case "permission_decided": { const s = list.find((x) => x.card === full(e.decisionId)); if (s) { s.state = e.decision === "approved" ? "running" : e.reason === GONE ? "failed" : "refused"; if (e.decision === "approved") s.agreed = true; else if (e.reason === NOT_THERE) s.unanswered = true; delete s.card; } break; }
+			case "permission_decided": { const s = list.find((x) => x.card === full(e.decisionId)); if (s) { Object.assign(s, e.decision === "approved" ? { state: "running", agreed: true } : { state: "refused", ...CLOSED[e.reason ?? ""] }); delete s.card; } break; }
 			case "permission_expired": { const s = list.find((x) => x.card === full(e.decisionId)); if (s) { s.state = "stopped"; delete s.card; } break; }
 			case "tool_execution_started": { const s = steps.get(e.callId); if (s) s.execution = full(e.executionId); break; }
 			case "tool_execution_resolved": { const s = steps.get(e.callId); if (s) s.state = e.resolution === "abandoned" ? "unknown" : "done"; break; }

@@ -199,8 +199,9 @@ export type PhoneEvent =
 interface To { readonly bot?: string }
 /** On a goal's card that waits, the one of this name. It holds with the yes. */
 interface OnCard { readonly card?: string; readonly name?: string }
-/** `pictures`: as they are in a file, in base64. With one there need be no words. */
-interface Sent { readonly text: string; readonly pictures?: readonly string[] }
+/** `pictures`: as they are in a file, in base64. With one there need be no words. `card`: the only one that asked something when they
+ *  began to write, if it was in view: a mere yes or no is the answer to it. Without it that is a line like any other. */
+interface Sent { readonly text: string; readonly pictures?: readonly string[]; readonly card?: string }
 /** So many go with one line, each of so many bytes at most. Every model that looks at pictures takes one of this size. */
 export const MOST_PICTURES = 8, MOST_BYTES = 3_500_000;
 export interface Requests {
@@ -307,6 +308,7 @@ export interface Requests {
 	"open": To & { readonly goal?: number; readonly path: string };
 }
 export interface Answers {
+	/** Or the line whose card was answered with it. */
 	"say": { readonly id: number };
 	"post": { readonly ids: readonly number[] };
 	/** An address that has all of it. */

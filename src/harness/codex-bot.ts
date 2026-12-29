@@ -292,7 +292,7 @@ class CodexTalk extends Talk {
 	// ---- what it asks -------------------------------------------------------------
 
 	#asks(request: unknown, method: string, p: Message): void {
-		const reply = (result: object): void => this.#line?.to.send({ id: request, result }), id = String(request), item = text(p["itemId"]), decide = (decision: "accept" | "decline") => (): void => reply({ decision }), allow = decide("accept"), deny = (why = SAID_NO): void => { decide("decline")(); if (why !== SAID_NO) this.#tellsBesides(why); }, wish: Wish = { id, allow, deny };
+		const reply = (result: object): void => this.#line?.to.send({ id: request, result }), id = String(request), item = text(p["itemId"]), decide = (decision: "accept" | "decline") => (): void => reply({ decision }), allow = decide("accept"), deny = (why = SAID_NO): void => { /* First: with the end of the step it goes on at once. */ if (why !== SAID_NO) this.#tellsBesides(why); decide("decline")(); }, wish: Wish = { id, allow, deny };
 		const refuse = (why = OUTSIDE): void => { this.#refused.set(item, why); deny(why); };
 		switch (method) {
 			case "item/tool/call": {

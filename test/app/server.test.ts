@@ -70,8 +70,8 @@ test("of a line with steps only what is another now is sent again, and every pag
 test("stop, take back, and undo of what was kept, all seen on the page", async () => {
 	const said = "I never fly at night.";
 	const a = await connected((m) => lastSaid(m) === said ? lastIsResult(m) ? "ok" : { tool: "remember", input: { quote: said } } : lastSaid(m) === "wait" ? { tool: "schedule", input: { title: "Wait", task: "Wait.", time: "09:00" } } : "ok"), p = await a.page();
-	const long = await a.ask("say", { text: "wait" }), behind = await a.ask("say", { text: "not this one" }); await until(() => p.turns.get(long.id)?.state === "waiting" && p.turns.get(behind.id)?.state === "queued");
-	assert.equal((await a.ask("drop", { line: behind.id })).ok, true); await until(() => !p.turns.has(behind.id));
+	const long = await a.ask("say", { text: "wait" }), behind = (await a.ask("post", { text: "not this one" })).ids[0]!; await until(() => p.turns.get(long.id)?.state === "waiting" && p.turns.get(behind)?.state === "queued");
+	assert.equal((await a.ask("drop", { line: behind })).ok, true); await until(() => !p.turns.has(behind));
 	assert.equal((await a.ask("stop", { line: long.id })).ok, true); await until(() => p.turns.get(long.id)?.state === "stopped"); assert.equal(p.turns.get(long.id)!.steps[0]!.card, undefined);
 	const { id } = await a.ask("say", { text: said }), kept = (await ended(p, id)).steps[0]!; assert.deepEqual(kept.memory, { undone: false, undoable: true, added: said });
 	assert.equal((await a.ask("undo", { line: id, execution: kept.execution! })).ok, true); await until(() => p.turns.get(id)?.steps[0]?.memory?.undone); assert.equal(a.oohki.bots.facts("oohki").length, 0);

@@ -12,7 +12,7 @@ import { ask, olderPosts, type Known, type OfTeam } from "./live.ts";
 import { when } from "./mood.ts";
 import { Mine } from "./pictures.tsx";
 import { plain } from "./plain.ts";
-import { bare, doing, isAnswer, staysBefore } from "./said.ts";
+import { bare, doing, isAnswer, onlyCard, staysBefore } from "./said.ts";
 import { t } from "./texts.ts";
 import { Due } from "./times.tsx";
 import { UnderWay } from "./work.tsx";
@@ -51,15 +51,12 @@ const By = ({ hand, chief, line, state = "idle", go, children }: { readonly hand
 );
 
 /** Whether what was said has been read. Of what is at its end nothing is told: the answer does. */
-type Read = "waits" | "soon" | "afterCard" | "read";
+type Read = "waits" | "soon" | "read";
 function readBy(bots: readonly PageBot[]): ReadonlyMap<number, Read> {
 	const how = new Map<number, Read>();
-	for (const { turns } of bots) {
-		const asks = turns.some((x) => x.state === "waiting");
-		for (const { id, state, soon, meanwhile } of turns) {
-			if (state === "queued") how.set(id, !soon ? "waits" : asks ? "afterCard" : "soon");
-			if (state === "working" || state === "waiting") for (const m of meanwhile ?? []) how.set(m.line, "read");
-		}
+	for (const { turns } of bots) for (const { id, state, soon, meanwhile } of turns) {
+		if (state === "queued") how.set(id, soon ? "soon" : "waits");
+		if (state === "working" || state === "waiting") for (const m of meanwhile ?? []) how.set(m.line, "read");
 	}
 	return how;
 }
@@ -109,7 +106,7 @@ export function TeamChat({ known, choose, settings, go }: { readonly known: OfTe
 				return (
 					<Fragment key={turn.id}>{turn.timed && <div className="sys"><Due timed={turn.timed} /></div>}<By hand={{ ...bot, bot: bot.id }} chief={bot === chief} line={turn.id} state={state === "working" ? "working" : "ask"} go={go}>
 						{state === "working" && <div className="sys busy" role="status"><i className="dots"><b /><b /><b /></i><span>{doing(turn)}</span><Do what={() => ask("stop", { bot: bot.id, line: turn.id })}>{t.stop}</Do></div>}
-						{steps.filter((s) => s.card).map((s) => <Fragment key={s.id}>{staysBefore(s) && !isAnswer(turn, s) && <Said names={turn.names} shows={turn.shows}>{s.before!}</Said>}<Told step={s} line={turn.id} bot={bot.id} name={bot.name} canReveal={canReveal} go={go} /></Fragment>)}
+						{steps.filter((s) => s.card || s.instead).map((s) => <Fragment key={s.id}>{staysBefore(s) && !isAnswer(turn, s) && <Said names={turn.names} shows={turn.shows}>{s.before!}</Said>}<Told step={s} line={turn.id} bot={bot.id} name={bot.name} canReveal={canReveal} go={go} /></Fragment>)}
 						{problem && <Trouble problem={problem} bot={bot.id} line={turn.id} own={turn.news === undefined || !!turn.given || !!turn.timed} choose={() => choose(bot)} settings={settings} />}
 					</By></Fragment>
 				);
@@ -133,7 +130,7 @@ export function ToTeam({ known }: { readonly known: OfTeam }): ReactNode {
 	const goalOf = (text: string): number | undefined => { const some = fits(text); return picked === undefined ? some.length === 1 ? some[0]!.id : undefined : some.find((x) => x.id === picked)?.id; };
 	return (
 		<Composer id={place} known={known} label={known.teams.length > 1 ? t.placeholder(nameOf(known)) : g.placeholder} colours={known.bots.map((b) => b.colour)}
-			send={async (text, pictures) => { const goal = goalOf(text); await ask("post", { team: team.id, text, pictures, ...(goal === undefined ? {} : { goal }) }); pick(undefined); }}
+			card={onlyCard(bots, true)} send={async (said) => { const goal = goalOf(said.text); await ask("post", { team: team.id, ...said, ...(goal === undefined ? {} : { goal }) }); pick(undefined); }}
 			hint={(text) => { const who = asked(text); return who.length ? g.goes(who.map((b) => plain(b.name))) : g.toChief(plain(bots[0]!.name)); }}
 			above={(text, put) => {
 				const who = asked(text), goal = goalOf(text);

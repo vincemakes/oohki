@@ -19,7 +19,7 @@ test("lines said while it works wait, are seen, and are done once each, in order
 	await bots.close();
 });
 
-test("a line said while a card waits is kept, and the card stays; after a no nothing was done", async () => {
+test("a no in the same moment as a line: the button counts, nothing was done, and the line is read after it", async () => {
 	const { bots } = set(({ line, step }) => line.startsWith("Look") && !step ? look : `about ${line}`);
 	bots.say("nest", "Look there."); const card = await cardOf(bots);
 	bots.say("nest", "what time is it?");
@@ -28,7 +28,7 @@ test("a line said while a card waits is kept, and the card stays; after a no not
 	await bots.quiet();
 	assert.equal(opened(bots), false);
 	assert.equal(bots.turns("nest")[0]!.steps[0]!.state, "refused");
-	assert.equal(bots.turns("nest").length, 1); assert.equal(bots.turns("nest")[0]!.reply, "about what time is it?", "read after the card, by the run that put it");
+	assert.equal(bots.turns("nest").length, 1); assert.equal(bots.turns("nest")[0]!.reply, "about what time is it?", "read by the run that put the card");
 	assert.equal(await bots.answer("nest", card, true), false, "a card is answered once");
 	await bots.close();
 });

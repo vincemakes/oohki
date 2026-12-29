@@ -33,15 +33,14 @@ export function Thread({ bot, goals, line, canReveal, choose, settings, go }: { 
 		<Grows first={turns[0]?.id} said={turns.findLast((x) => x.news === undefined)?.id} now={asks || works.some((w) => w.asks.length) ? "needsYou" : works.length || turns.some((x) => x.state === "working") ? "working" : undefined} parts={[turns, works]} more={bot.more} older={(before) => older(id, before)} find={line === undefined ? undefined : `line-${line}`} reach={() => reach(id, line!)}>
 			{turns.map((turn, i) => {
 				const last = turns[i - 1];
-				return <Fragment key={turn.id}>{(!last || turn.at - last.at > HOUR) && <div className="when">{when(turn.at)}</div>}<OneTurn turn={turn} asks={!!turn.soon && asks} found={turn.id === line} bot={id} name={bot.name} canReveal={canReveal} choose={choose} settings={settings} go={go} /></Fragment>;
+				return <Fragment key={turn.id}>{(!last || turn.at - last.at > HOUR) && <div className="when">{when(turn.at)}</div>}<OneTurn turn={turn} found={turn.id === line} bot={id} name={bot.name} canReveal={canReveal} choose={choose} settings={settings} go={go} /></Fragment>;
 			})}
 			{works.map((w) => <UnderWay key={`work ${w.id}`} bot={bot} work={w} />)}
 		</Grows>
 	</>;
 }
 
-/** `asks`: it is read once a card is answered. */
-const OneTurn = memo(function OneTurn({ turn, asks, found, bot, name, canReveal, choose, settings, go }: { readonly go: Go; readonly turn: PageTurn; readonly asks: boolean; readonly found: boolean; readonly bot: string; readonly name: string; readonly canReveal: boolean; readonly choose: () => void; readonly settings: () => void }): ReactNode {
+const OneTurn = memo(function OneTurn({ turn, found, bot, name, canReveal, choose, settings, go }: { readonly go: Go; readonly turn: PageTurn; readonly found: boolean; readonly bot: string; readonly name: string; readonly canReveal: boolean; readonly choose: () => void; readonly settings: () => void }): ReactNode {
 	const { state, steps, reply, problem } = turn, line = turn.id, busy = state === "working" || state === "waiting";
 	// The way to the answer is beside the conversation, not in it. Where no answer came, the last that was said stands for it.
 	const last = busy || reply ? undefined : steps.findLast((s) => s.before), isSaid = (s: PageStep): boolean => staysBefore(s) || s === last || isAnswer(turn, s), isHere = (s: PageStep): boolean => isTold(s) || isSaid(s);
@@ -59,7 +58,7 @@ const OneTurn = memo(function OneTurn({ turn, asks, found, bot, name, canReveal,
 				: turn.goes !== undefined ? <div id={`line-${line}`} className="sys">{t.goal[turn.byItself ?? "goes"](plain(turn.goes))}</div> : <Mine id={`line-${line}`} found={found} pictures={turn.pictures} question={turn.question}>{turn.said}</Mine>}
 			{turn.chat && turn.news === undefined && <div className="sys mine">{t.team.here}</div>}
 			<Settled of={turn.settled} />
-			{state === "queued" && (turn.news === undefined || turn.given || turn.timed) && <div className="sys mine">{!turn.soon ? t.queued : asks ? t.afterCard : t.soon}<Do what={() => ask("drop", { line })}>{t.takeBack}</Do></div>}
+			{state === "queued" && (turn.news === undefined || turn.given || turn.timed) && <div className="sys mine">{turn.soon ? t.soon : t.queued}<Do what={() => ask("drop", { line })}>{t.takeBack}</Do></div>}
 			{state === "queued" && turn.handed && <div className="sys">{t.queued}</div>}
 			{cuts.map((cut, i) => {
 				const before = steps.slice(cuts[i - 1] ?? 0, cut).filter(isHere);

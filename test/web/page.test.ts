@@ -1,10 +1,12 @@
 // The conversation in a real browser: what is said arrives once, and nobody else gets in.
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import http from "node:http";
 import { KeysUntilExit } from "../../src/app/keys.ts";
 import { newHome, until } from "../bot/scripted.ts";
 import { app, lastIsResult, lastSaid, service } from "../app/page.ts";
+import { talker, todo } from "../harness/stand.ts";
 import { choose, assets, browser, KEY, runOn, set, talksSlowly } from "./browser.ts";
 
 test("from nothing to an answer: the line waits, a wrong key is refused, the right one lets it go on", async () => {
@@ -52,16 +54,15 @@ test("Enter at the moment a line has arrived does not send it again", async () =
 });
 
 test("what is said while it works says when it is read, and then stands where it was read", async () => {
-	const slow = talksSlowly([{ calls: [["read_file", { path: newHome() }]] }, { says: "Blue it is." }]), at = await slow.listen(), { page, a, say, end } = await set(() => "ok", { connect: false }); await a.ask("connect", { source: "other", address: at, key: KEY, model: "small" }); const thread = page.locator(".thread");
-	await say("Build it."); await say("Too early."); await thread.getByText("Waits for the lines before it").waitFor(); slow.next(); await thread.getByText("Read when you have answered the card").waitFor(); assert.equal(await thread.getByText("Waits for the lines before it").count(), 0); await say("Make it blue.");
-	await thread.getByRole("button", { name: "Take back" }).first().click(); await thread.getByText("Too early.").waitFor({ state: "detached" }); await page.getByRole("button", { name: "No", exact: true }).click(); await until(async () => await thread.getByRole("button", { name: "Take back" }).count() === 0); assert.deepEqual(await thread.locator(".me").allInnerTexts(), ["Build it.", "Make it blue."]); await thread.getByRole("img", { name: "Working", exact: true }).waitFor();
-	slow.next(); await thread.getByText("Blue it is.").waitFor(); const all = await thread.innerText(), order = ["Build it.", "Make it blue.", "Blue it is."].map((x) => all.indexOf(x)); assert.ok(order.every((n, i) => n > (order[i - 1] ?? -1)), all);
-	await page.reload(); await thread.getByText("Make it blue.").waitFor(); assert.deepEqual(await thread.locator(".me").allInnerTexts(), ["Build it.", "Make it blue."]); await end(); slow.close();
+	const s = talker(), go = `${newHome()}/go`, { page, a, say, end } = await set(() => "ok", { connect: false, app: { runners: [s.runner] } }); await a.ask("connect", { source: "claude", model: "default" }); const thread = page.locator(".thread");
+	await say(todo({ run: "ls", takes: go }, { run: "pwd" }, { says: "Blue it is." })); await until(() => s.text("ran")); await say("Never mind."); await say("Make it blue."); await until(async () => await thread.getByText("Read as soon as this step is done").count() === 2);
+	await thread.getByRole("button", { name: "Take back" }).first().click(); await thread.getByText("Never mind.").waitFor({ state: "detached" }); fs.writeFileSync(go, ""); await thread.getByText("Blue it is.", { exact: true }).waitFor(); await until(async () => await thread.getByRole("button", { name: "Take back" }).count() === 0);
+	for (let i = 0; i < 2; i++) { assert.deepEqual((await thread.locator(".me").allInnerTexts()).map((x) => x.split("\n")[0]), ["Please.", "Make it blue."]); const all = await thread.innerText(); assert.ok(all.lastIndexOf("Blue it is.") > all.indexOf("Yes: Make it blue."), all); await page.reload(); await thread.getByText("Make it blue.", { exact: true }).waitFor(); }
+	await end();
 });
 
-test("lines behind a card can be taken back, and Stop stops what is under way", async () => {
-	const { page, a, say, end } = await set((m) => lastIsResult(m) ? "ok" : { tool: "schedule", input: { title: "First", task: "Look.", time: "09:00" } }); await say("first"); await page.getByRole("button", { name: "Yes" }).waitFor(); await say("second");
-	await page.getByRole("button", { name: "Take back" }).click(); await page.getByText("second").waitFor({ state: "detached" }); await page.getByRole("button", { name: "Stop" }).click(); await page.getByText("You stopped this.").waitFor();
+test("Stop stops what waits for a yes", async () => {
+	const { page, a, say, end } = await set((m) => lastIsResult(m) ? "ok" : { tool: "schedule", input: { title: "First", task: "Look.", time: "09:00" } }); await say("first"); await page.getByRole("button", { name: "Yes" }).waitFor(); await page.getByRole("button", { name: "Stop" }).click(); await page.getByText("You stopped this.").waitFor();
 	assert.equal(await page.getByRole("button", { name: "Yes" }).count(), 0); assert.deepEqual(a.oohki.bots.turns("oohki").map((t) => t.state), ["stopped"]); await end();
 });
 
