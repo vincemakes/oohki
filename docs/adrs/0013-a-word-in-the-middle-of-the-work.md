@@ -3,6 +3,7 @@
 - Status: **Proposed** (only the owner marks an ADR accepted)
 - Date: 2026-12-24
 - Amends: 0001, point 2 (lines are done in order, one at a time)
+- Changed: a card that is open is put down for what they write, or answered by it (0038)
 
 ## Context
 
@@ -22,8 +23,8 @@ know of it any more.
 4. **What was read is a part of the work it was read in.** It ends with that line and as that line does, is stopped with
    it and taken back with it. What was not read when the work ends or is stopped is the next line.
 5. **Only a step under way takes it in.** A Bot that is thinking or about to answer goes on, and brings it in with its
-   next step, or does it next. A step runs to its end, also a long one: who cannot wait has Stop. While a card waits, the
-   card comes first.
+   next step, or does it next. A step runs to its end, also a long one: who cannot wait has Stop. An open card
+   does not hold it up: the card is put down (0038).
 6. **A word goes only where its answer belongs.** While a Bot answers the person alone, what is said in the team chat
    waits, and the other way round. In a task for another Bot it may come from both. A word for one goal does not go into
    work for another. What is done at a set time (0010) takes none, for its answer may be that there is nothing to tell.
@@ -39,8 +40,8 @@ know of it any more.
    too. Should it have ended a moment before, it answers it as the next thing, and the line ends after that. What it has
    not read is taken from it again when the person takes the word back or stops the work; it would go on with it by itself.
 
-The page says of each line that waits when it will be read: after the lines before it, after this step, or once the card is
-answered. Until then it can be taken back. What was read stands at the place where it was read, and in the team chat
+The page says of each line that waits when it will be read: after the lines before it, or after this step.
+Until then it can be taken back. What was read stands at the place where it was read, and in the team chat
 it is said who has read it.
 
 ## Consequences
