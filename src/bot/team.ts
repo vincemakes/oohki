@@ -319,7 +319,7 @@ export class Team {
 	/** What does not change while it is one of them. */
 	placeOf(bot: string): string {
 		const chat = this.#hub.bots().length > 1 ? ` ${CHAT}` : "";
-		if (bot !== this.#with.chief) return `You work beside the person's other Bots. If a part of your work is better done by one of them, or you want their view of it, use give_task.${chat}`;
+		if (bot !== this.#with.chief) return `You work beside the person's other Bots. What the person says to one of them alone you do not see, and recall does not find it. If a part of your work is better done by one of them, or you want their view of it, use give_task.${chat}`;
 		return `${this.#chiefs().length ? SEVERAL : "You are the chief of the person's Bots."} What is small you do yourself. A piece of work for one of them, or a question to one: give_task. What has to go on until something is reached, by you alone or with them, you put to the person as a goal: begin_goal.${chat}`;
 	}
 
