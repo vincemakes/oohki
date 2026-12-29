@@ -180,3 +180,24 @@ struct MadeTests {
 	@Test func aFileOfValuesIsATable() { #expect(Rows.read("a,b\r\n\"x, y\",\"say \"\"hi\"\"\"\n\n1,\n", by: ",") == [["a", "b"], ["x, y", "say \"hi\""], ["1", ""]]) }
 	@Test func onlyWhatOpensHereIsOffered() { #expect([Named(said: "a", path: "a", how: "window"), Named(said: "b", path: "b", how: "folder"), Named(said: "c", path: "c")].map(\.opens) == [true, false, false]) }
 }
+struct AboutTests {
+	private func about() throws -> About { try JSONDecoder().decode(About.self, from: Data(#"{"kept":[{"n":2,"quote":"Short words.","said":"2026-12-24"}],"times":[],"providers":[{"source":"claude","name":"Claude Code","models":[{"id":"default","name":"Opus 5.5","efforts":["low","high"]},{"id":"sonnet","name":"Sonnet 5.5","efforts":["low"]}]},{"source":"other","address":"http://a/v1","name":"a","models":[{"id":"small"}]}]}"#.utf8)) }
+	private func time(_ days: [String], date: String? = nil, next: Double? = 1, paused: Bool = false) -> About.Time { About.Time(id: 1, title: "t", time: "09:00", days: days, date: date, next: next, paused: paused) }
+	@Test func aModelIsFoundWhereItComesFrom() throws {
+		let a = try about(); #expect(a.offer(of: Runs(source: "other", address: "http://a/v1", model: "small"))?.title == "small"); #expect(a.offer(of: Runs(source: "other", address: "http://b/v1", model: "small")) == nil)
+		#expect(a.name(of: Runs(source: "claude", model: "default")) == "Opus 5.5"); #expect(a.name(of: Runs(source: "gone", model: "x")) == "x")
+	}
+	@Test func thePlansOwnModelIsOfferedOnlyWhileItHolds() throws {
+		let a = try about(), all = { (now: Runs?, text: String) in a.choices(for: text, now: now).flatMap { $0.models.map(\.id) } }
+		#expect(all(nil, "") == ["sonnet", "small"]); #expect(all(Runs(source: "claude", model: "default"), "") == ["default", "sonnet", "small"]); #expect(all(nil, "claude SON") == ["sonnet"]); #expect(all(nil, "nothing") == [])
+	}
+	@Test func anotherModelThinksAsHardWhereItCan() throws {
+		let p = try about().providers[0]; #expect(About.runs(p, p.models[1], as: Runs(source: "claude", model: "default", effort: "low")).effort == "low"); #expect(About.runs(p, p.models[1], as: Runs(source: "claude", model: "default", effort: "high")).effort == nil)
+	}
+	@Test func itSaysHowOften() {
+		var c = Calendar(identifier: .gregorian); c.locale = Locale(identifier: "en_US")
+		#expect(time([]).rhythm(c) == "Every day at 09:00"); #expect(time(["mon", "tue", "wed", "thu", "fri"]).rhythm(c) == "Every weekday at 09:00"); #expect(time(["fri", "sun"]).rhythm(c) == "Fri, Sun at 09:00"); #expect(time([], date: "2026-12-31").rhythm(c).hasPrefix("Once, "))
+		#expect(time([], date: "2026-12-01", next: nil, paused: true).isOver); #expect(!time([], paused: true).isOver)
+	}
+	@Test func aNewBotHasAColourOfItsOwn() { #expect(Colour.free(of: [.ink, .blue]) == .coral); #expect(Colour.free(of: Colour.each) == .blue) }
+}

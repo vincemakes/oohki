@@ -7,12 +7,13 @@ struct ChatPage: View {
 	@Environment(Link.self) private var link
 	let go: (Place) -> Void
 	@AppStorage("seen") private var seen = Data()
+	@State private var hires = false
 
 	var body: some View {
 		let known = link.known, alone = known.bots.count < 2
 		ScrollView {
 			LazyVStack(alignment: .leading, spacing: 0) {
-				Text(Texts.chat).font(.of(34, weight: .bold)).tracking(-1).padding(.top, 14).padding(.bottom, 10).accessibilityAddTraits(.isHeader)
+				HStack { Text(Texts.chat).font(.of(34, weight: .bold)).tracking(-1).accessibilityAddTraits(.isHeader); Spacer(); if link.state != .lost, !known.teams.isEmpty { RoundButton(icon: "plus", name: Texts.newBot) { hires = true } } }.padding(.top, 14).padding(.bottom, 10)
 				if link.state == .lost { Away().padding(.vertical, 8) }
 				ForEach(known.teams) { team in
 					let members = known.members(of: team.id), busy = members.count { known.mood($0, open: link.state != .lost) == .working }
@@ -30,6 +31,7 @@ struct ChatPage: View {
 			.padding(.horizontal, 20).padding(.bottom, 40)
 		}
 		.scrollIndicators(.hidden).background(Color.ground).toolbar(.hidden, for: .navigationBar)
+		.sheet(isPresented: $hires) { Hire { hires = false; go(.bot($0)) } }
 	}
 	private func row(_ to: Place, @ViewBuilder _ what: () -> some View) -> some View { NavigationLink(value: to, label: what).buttonStyle(Press()) }
 	private func isFresh(_ bot: Bot) -> Bool { let last = bot.turns.last { $0.state == "done" && !$0.reply.isEmpty }?.id ?? 0; return last > (Seen.all(seen)[bot.id] ?? .max) }

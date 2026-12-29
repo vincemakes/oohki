@@ -11,4 +11,5 @@ xcodebuild test -project ios/Oohki.xcodeproj -scheme Oohki -destination 'platfor
 - `Known.swift` is what the computer says, the shapes of `PhoneEvent` in `src/app/api.ts`; `Link.swift` is the way there, and keeps what was written until it has arrived.
 - `Figure.swift` draws the Bots as `src/web/figure.ts` does. Whoever changes one changes the other.
 - `Made.swift` lists what the Bots made and opens it; `Held.swift` is what a page may do here, by the rules of `src/desktop/held.ts`. Whoever changes one looks at the other.
+- `BotPage.swift` is one Bot, and a new one. What is asked of the computer there is held to ADR 0040 by the server.
 - `127.0.0.1` in a code is gone to without encryption, for the simulator. Every other address is https.

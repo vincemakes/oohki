@@ -79,7 +79,7 @@ struct Turn: Codable, Hashable, Identifiable {
 
 struct Ask: Codable, Hashable { var id: String; var what: String }
 struct Work: Codable, Hashable, Identifiable { var id: Int; var title: String; var by: String; var state: String; var asks: [Ask] }
-struct Runs: Codable, Hashable { var source: String; var model: String; var effort: String? }
+struct Runs: Codable, Hashable { var source: String; var address: String?; var model: String; var effort: String? }
 
 struct Bot: Codable, Hashable, Identifiable {
 	var id: String

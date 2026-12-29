@@ -38,21 +38,25 @@ struct TalkPage: View {
 		VStack(spacing: 10) {
 			ZStack {
 				HStack { RoundButton(icon: "chevron.left", name: Texts.back) { dismiss() }; Spacer() }
-				HStack(spacing: 9) {
-					if let bot { Avatar(colour: bot.colour, state: link.known.mood(bot, open: link.state != .lost).face, size: 28); Text(bot.name) }
-					if let team {
-						let asks = link.state == .lost ? nil : link.known.asking(in: team)
-						if let asks { Avatar(colour: asks.colour, state: .ask, size: 28) } else { HStack(spacing: -9) { ForEach(link.known.members(of: team.id).prefix(4)) { Avatar(colour: $0.colour, size: 22) } } }
-						Text(Texts.everyone); if let asks { NeedsYou(colour: asks.colour).padding(.trailing, -8) }
-					}
-				}
-				.font(.of(17, weight: .semibold)).lineLimit(1).padding(.leading, 12).padding(.trailing, 18).frame(height: 44).lifted().padding(.horizontal, 60).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+				Group { if let bot { NavigationLink(value: BotID(id: bot.id)) { title }.buttonStyle(Press()) } else { title } }.padding(.horizontal, 60)
 			}
 			if link.state == .lost { Away() }
 			ForEach(link.known.goals.filter { $0.chief == bot?.id ?? team?.id }) { GoalLine(goal: $0, here: place, go: go) }
 		}
 		.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 10)
 		.background { VStack(spacing: 0) { Color.ground; LinearGradient(colors: [.ground, .ground.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 28) }.ignoresSafeArea() }
+	}
+
+	private var title: some View {
+		HStack(spacing: 9) {
+			if let bot { Avatar(colour: bot.colour, state: link.known.mood(bot, open: link.state != .lost).face, size: 28); Text(bot.name) }
+			if let team {
+				let asks = link.state == .lost ? nil : link.known.asking(in: team)
+				if let asks { Avatar(colour: asks.colour, state: .ask, size: 28) } else { HStack(spacing: -9) { ForEach(link.known.members(of: team.id).prefix(4)) { Avatar(colour: $0.colour, size: 22) } } }
+				Text(Texts.everyone); if let asks { NeedsYou(colour: asks.colour).padding(.trailing, -8) }
+			}
+		}
+		.font(.of(17, weight: .semibold)).lineLimit(1).padding(.leading, 12).padding(.trailing, 18).frame(height: 44).lifted().accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
 	}
 
 	@ViewBuilder private func lines(of bot: Bot) -> some View {
