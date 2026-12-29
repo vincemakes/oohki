@@ -4,9 +4,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** Every module name a source file mentions. A match inside a comment or a string is reported too: better loud than blind. */
+/** Every module name a source file mentions. A match inside a comment or a string is reported too: better loud than blind.
+ *  Only what the Mac's own script language brings in is no module of ours. */
 function modulesIn(source: string): string[] {
-	const named = [...source.matchAll(/\b(?:from|import|require)\s*\(?\s*(["'`])([^"'`]+)\1/g)].map((m) => m[2]!);
+	const named = [...source.matchAll(/(?<!\bObjC\.)\b(?:from|import|require)\s*\(?\s*(["'`])([^"'`]+)\1/g)].map((m) => m[2]!);
 	const computed = [...source.matchAll(/\b(?:import|require)\s*\(\s*(?!["'`])[^)]/g)].map(() => "(a computed name)");
 	return [...named, ...computed];
 }
