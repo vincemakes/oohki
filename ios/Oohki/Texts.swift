@@ -54,11 +54,25 @@ enum Texts {
 	static func hours(_ n: Double) -> String { n == 1 ? "1 hour" : "\(Int(n)) hours" }
 	/// As in src/web/texts.ts.
 	static let rememberWhy = "You did not say this just now. The Bot puts words of its own to it, or it changes or brings back something from before.", rememberLong = "It stands in a long text that you sent, and may not be your own words."
+	static let tooLate = "This card is gone", tooLateMore = "It was answered or put down before your answer arrived. Nothing was done with your answer."
+	static let isPublic = "It is public: everybody can see what is there.", isPrivate = "It is private.", wholeFolder = "All that is in its folder"
 	static let gone = "It did not reach your computer. Try again."
 	static let made = "Made", open = "Open", share = "Share", onComputer = "Opens on your computer", nothingMade = "Nothing made yet", nothingMadeMore = "Games, pages and papers that the Bots make are here, to be opened.", notFetched = "It could not be fetched from your computer."
 	static func papers(_ n: Int) -> String { n == 1 ? "1 paper" : "\(n) papers" }
 	static func moreRows(_ n: Int) -> String { n == 1 ? "1 more row" : "\(n) more rows" }
 	static func older(_ n: Int) -> String { "\(n) more on your computer" }
+	static let model = "Model", effort = "Effort", usual = "Default", none = "None", plan = "Plan default", search = "Search models", foundNone = "Nothing found.", moreModels = "More can be connected on your computer.", remembers = "Remembers", onItsOwn = "On its own", messageIt = "Message"
+	static func asPlan(_ name: String) -> String { "\(name) (plan default)" }
+	private static let efforts = ["": "Default", "low": "Low", "medium": "Medium", "high": "High", "xhigh": "Extra high", "max": "Max"]
+	static func effort(_ e: String) -> String { efforts[e] ?? e }
+	static func seeAll(_ n: Int) -> String { "See all \(n)" }
+	static func daily(_ time: String) -> String { "Every day at \(time)" }
+	static func weekdays(_ time: String) -> String { "Every weekday at \(time)" }
+	static func onDays(_ days: String, _ time: String) -> String { "\(days) at \(time)" }
+	static func once(_ day: String, _ time: String) -> String { "Once, \(day) at \(time)" }
+	static let newBot = "New bot", newBotMore = "It has its own conversation, its own memory and its own folder.", job = "Its job", jobHint = "In a word: Writer, Tester", does = "What is it there for?", doesHint = "Say it in your own words", colour = "Colour", team = "Team", create = "Create"
+	static let ideas: [(job: String, colour: Colour, does: String)] = [("Writer", .coral, "Drafts and edits what I write. Plain words, short sentences."), ("Builder", .blue, "Works on my code. Small changes, and it runs the tests."), ("Reader", .violet, "Reads long things for me and says what matters in them."), ("Ledger", .green, "Looks after bills, receipts and sums. Never guesses a number.")]
+	static func name(of c: Colour) -> String { c == .ink ? "Black and white" : c.rawValue.capitalized }
 	static let today = "Today", yesterday = "Yesterday"
 }
 

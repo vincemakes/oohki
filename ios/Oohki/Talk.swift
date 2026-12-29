@@ -11,14 +11,19 @@ struct TalkPage: View {
 	@Environment(\.dismiss) private var dismiss
 	@AppStorage("seen") private var seen = Data()
 	@State private var asking = false
+	@State private var at = ScrollPosition(edge: .bottom)
+	@State private var follows = true
 
+	/// How much there is, and how much of it can be seen.
+	private struct Room: Equatable { var content: CGFloat; var seen: CGFloat }
 	private var to: Unsent.To { switch place { case .bot(let id): .bot(id); case .team(let id): .team(id) } }
 	private var bot: Bot? { if case .bot(let id) = place { link.known.bot(id) } else { nil } }
 	private var team: Team? { if case .team(let id) = place { link.known.teams.first { $0.id == id } } else { nil } }
 
 	var body: some View {
 		ScrollView {
-			LazyVStack(spacing: 14) {
+			// Not a lazy one: that only guesses how high it is, and the end is then not where it looks for it.
+			VStack(spacing: 14) {
 				if bot?.more ?? team?.chat.more ?? false { Button(Texts.older) { asking = true; Task { if let bot { await link.older(of: bot) } else if let team { await link.older(of: team) }; asking = false } }.font(.of(14, weight: .medium)).foregroundStyle(Color.mute).padding(8).disabled(asking || link.state != .open) }
 				if let bot { lines(of: bot) }
 				if let team { posts(of: team) }
@@ -26,9 +31,13 @@ struct TalkPage: View {
 			}
 			.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
 		}
+		.scrollPosition($at)
+		// Whoever is at the end stays there: when more is said, and when the keyboard takes half of the room. Only a finger leaves it.
+		.onScrollPhaseChange { _, now, scroll in let g = scroll.geometry; follows = now == .idle ? g.contentSize.height + g.contentInsets.bottom - g.contentOffset.y - g.containerSize.height < 40 : follows && now == .animating }
+		.onScrollGeometryChange(for: Room.self) { Room(content: $0.contentSize.height, seen: $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom) } action: { _, _ in if follows { at.scrollTo(edge: .bottom) } }
 		.defaultScrollAnchor(.bottom).defaultScrollAnchor(.top, for: .alignment).scrollDismissesKeyboard(.interactively).scrollIndicators(.hidden).background(Color.ground)
 		.safeAreaInset(edge: .top, spacing: 0) { head }
-		.safeAreaInset(edge: .bottom, spacing: 0) { Composer(place: place, name: team == nil ? Texts.message(bot?.name ?? "") : Texts.messageAll) { link.say($0, $1, to: to) } }
+		.safeAreaInset(edge: .bottom, spacing: 0) { Composer(place: place, name: team == nil ? Texts.message(bot?.name ?? "") : Texts.messageAll, seeing: { InView.shared.one(bot.map { link.known.answerable([$0]) } ?? team.flatMap { link.known.answerable(link.known.members(of: $0.id), chat: true) }) }) { link.say($0, $1, to: to, card: $2); follows = true; at.scrollTo(edge: .bottom) } }
 		.toolbar(.hidden, for: .navigationBar)
 		.onChange(of: bot?.turns.last?.id, initial: true) { if let bot { Seen.note(link.known.bots, open: bot.id, in: &seen) } }
 		.onChange(of: bot == nil && team == nil) { _, gone in if gone { dismiss() } }
@@ -38,21 +47,25 @@ struct TalkPage: View {
 		VStack(spacing: 10) {
 			ZStack {
 				HStack { RoundButton(icon: "chevron.left", name: Texts.back) { dismiss() }; Spacer() }
-				HStack(spacing: 9) {
-					if let bot { Avatar(colour: bot.colour, state: link.known.mood(bot, open: link.state != .lost).face, size: 28); Text(bot.name) }
-					if let team {
-						let asks = link.state == .lost ? nil : link.known.asking(in: team)
-						if let asks { Avatar(colour: asks.colour, state: .ask, size: 28) } else { HStack(spacing: -9) { ForEach(link.known.members(of: team.id).prefix(4)) { Avatar(colour: $0.colour, size: 22) } } }
-						Text(Texts.everyone); if let asks { NeedsYou(colour: asks.colour).padding(.trailing, -8) }
-					}
-				}
-				.font(.of(17, weight: .semibold)).lineLimit(1).padding(.leading, 12).padding(.trailing, 18).frame(height: 44).lifted().padding(.horizontal, 60).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+				Group { if let bot { NavigationLink(value: BotID(id: bot.id)) { title }.buttonStyle(Press()) } else { title } }.padding(.horizontal, 60)
 			}
 			if link.state == .lost { Away() }
 			ForEach(link.known.goals.filter { $0.chief == bot?.id ?? team?.id }) { GoalLine(goal: $0, here: place, go: go) }
 		}
 		.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 10)
 		.background { VStack(spacing: 0) { Color.ground; LinearGradient(colors: [.ground, .ground.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 28) }.ignoresSafeArea() }
+	}
+
+	private var title: some View {
+		HStack(spacing: 9) {
+			if let bot { Avatar(colour: bot.colour, state: link.known.mood(bot, open: link.state != .lost).face, size: 28); Text(bot.name) }
+			if let team {
+				let asks = link.state == .lost ? nil : link.known.asking(in: team)
+				if let asks { Avatar(colour: asks.colour, state: .ask, size: 28) } else { HStack(spacing: -9) { ForEach(link.known.members(of: team.id).prefix(4)) { Avatar(colour: $0.colour, size: 22) } } }
+				Text(Texts.everyone); if let asks { NeedsYou(colour: asks.colour).padding(.trailing, -8) }
+			}
+		}
+		.font(.of(17, weight: .semibold)).lineLimit(1).padding(.leading, 12).padding(.trailing, 18).frame(height: 44).lifted().accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
 	}
 
 	@ViewBuilder private func lines(of bot: Bot) -> some View {
@@ -73,7 +86,8 @@ struct TalkPage: View {
 		// Who is at something that will be answered here.
 		ForEach(members) { bot in ForEach(bot.turns.filter { $0.chat == true && $0.isBusy }) { turn in
 			Its(hand: bot.hand, named: true, state: turn.state == "waiting" ? .ask : .working) {
-				if let card = turn.card { CardView(bot: bot, step: card) } else { Busy(bot: bot, turn: turn) }
+				ForEach(turn.steps.filter { $0.instead == true }) { StepView(step: $0) }
+				if let card = turn.card { CardView(bot: bot, step: card).seen(card.card) } else { Busy(bot: bot, turn: turn) }
 			}
 		} }
 	}
@@ -208,10 +222,17 @@ private struct OneTurn: View {
 			Its(hand: bot.hand, state: turn.state == "waiting" ? .ask : .idle, faceless: !some.contains { $0.card != nil || $0.before != nil }) {
 				ForEach(some) { s in
 					if let before = s.before { Said(text: before, shows: turn.shows) }
-					if s.card != nil { CardView(bot: bot, step: s) } else if let end = s.ended { EndView(end: end) } else if !s.words.isEmpty { StepView(step: s) }
+					if s.card != nil { CardView(bot: bot, step: s).seen(s.card) } else if let end = s.ended { EndView(end: end) } else if !s.words.isEmpty { StepView(step: s) }
 				}
 			}
 		}
+	}
+}
+private extension View {
+	/// Most of it is there to be read.
+	func seen(_ card: String?) -> some View {
+		func note(_ there: Bool) { if let card { if there { InView.shared.cards.insert(card) } else { InView.shared.cards.remove(card) } } }
+		return onScrollVisibilityChange(threshold: 0.6) { note($0) }.onDisappear { note(false) }
 	}
 }
 /// One thing that was done, in a few words.
@@ -277,8 +298,9 @@ struct Wrong: View {
 struct AskView: View {
 	let bot: Bot, work: Work, ask: Ask
 	@Environment(Link.self) private var link
+	@Environment(\.tooLate) private var late
 	private struct Allow: Encodable { var bot: String; var work: Int; var ask: String; var yes: Bool }
-	var body: some View { Choice(title: ask.what, risky: true) { yes throws(LinkError) in try await link.ask("allow", Allow(bot: bot.id, work: work.id, ask: ask.id, yes: yes)) } details: { EmptyView() } }
+	var body: some View { Choice(title: ask.what, risky: true) { yes throws(LinkError) in if !Counted.said(try await link.ask("allow", Allow(bot: bot.id, work: work.id, ask: ask.id, yes: yes))) { late.wrappedValue = true } } details: { EmptyView() } }
 }
 private struct UnderWay: View {
 	let bot: Bot, work: Work

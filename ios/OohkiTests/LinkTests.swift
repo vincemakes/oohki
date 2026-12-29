@@ -163,6 +163,16 @@ struct KeepTests {
 	private func keeps(_ more: String) throws -> Step { try JSONDecoder().decode(Step.self, from: Data(#"{"id":1,"tool":"remember","state":"running","words":"Wants to keep something","card":"c"\#(more)}"#.utf8)) }
 	@Test func itSaysWhyKeepingSomethingIsAsked() throws { #expect(CardView.reason(try keeps("")) == Texts.rememberWhy); #expect(CardView.reason(try keeps(#","inLong":true"#)) == Texts.rememberLong) }
 }
+struct UploadTests {
+	private func upload(_ more: String) throws -> Step { try JSONDecoder().decode(Step.self, from: Data(#"{"id":1,"tool":"upload","state":"running","words":"Wants to upload to me/site","card":"c"\#(more)}"#.utf8)) }
+	@Test func itSaysWhoCanSeeIt() throws {
+		#expect(CardView.reason(try upload(#","isPublic":true"#)) == Texts.isPublic); #expect(CardView.reason(try upload(#","isPublic":false"#)) == Texts.isPrivate); #expect(CardView.reason(try upload("")) == nil)
+	}
+	@Test func itSaysWhatGoesWhere() throws {
+		let all = { (folder: String) in CardView.details(try upload(#","place":"me/site","input":{"to":"me/site","folder":"\#(folder)","into":"","message":"A page"}"#)).map { "\($0.name)=\($0.text)" } }
+		#expect(try all(".") == ["What=\(Texts.wholeFolder)", "Message=A page"]); #expect(try all("dist") == ["What=dist", "Message=A page"])
+	}
+}
 struct MadeTests {
 	private func thing(_ path: String, _ at: Double, goal: Int? = 1) -> Thing { Thing(bot: nil, goal: goal, path: path, title: path, at: at, kind: .page, by: Hand(bot: "oohki", name: "Oohki", colour: .ink), aim: nil) }
 	@Test func whatWasMadeStandsByItsDayTheNewestFirst() {
@@ -179,4 +189,50 @@ struct MadeTests {
 	@Test func aPageHasNoOtherAddress() { for no in ["https://page/x", "oohki-page://other/x", "file:///etc/hosts"] { #expect(PageFiles.place(of: URL(string: no)!, in: "thing/goal/3/g") == nil) } }
 	@Test func aFileOfValuesIsATable() { #expect(Rows.read("a,b\r\n\"x, y\",\"say \"\"hi\"\"\"\n\n1,\n", by: ",") == [["a", "b"], ["x, y", "say \"hi\""], ["1", ""]]) }
 	@Test func onlyWhatOpensHereIsOffered() { #expect([Named(said: "a", path: "a", how: "window"), Named(said: "b", path: "b", how: "folder"), Named(said: "c", path: "c")].map(\.opens) == [true, false, false]) }
+}
+struct AboutTests {
+	private func about() throws -> About { try JSONDecoder().decode(About.self, from: Data(#"{"kept":[{"n":2,"quote":"Short words.","said":"2026-12-24"}],"times":[],"providers":[{"source":"claude","name":"Claude Code","models":[{"id":"default","name":"Opus 5.5","efforts":["low","high"]},{"id":"sonnet","name":"Sonnet 5.5","efforts":["low"]}]},{"source":"other","address":"http://a/v1","name":"a","models":[{"id":"small"}]}]}"#.utf8)) }
+	private func time(_ days: [String], date: String? = nil, next: Double? = 1, paused: Bool = false) -> About.Time { About.Time(id: 1, title: "t", time: "09:00", days: days, date: date, next: next, paused: paused) }
+	@Test func aModelIsFoundWhereItComesFrom() throws {
+		let a = try about(); #expect(a.offer(of: Runs(source: "other", address: "http://a/v1", model: "small"))?.title == "small"); #expect(a.offer(of: Runs(source: "other", address: "http://b/v1", model: "small")) == nil)
+		#expect(a.name(of: Runs(source: "claude", model: "default")) == "Opus 5.5"); #expect(a.name(of: Runs(source: "gone", model: "x")) == "x")
+	}
+	@Test func thePlansOwnModelIsOfferedOnlyWhileItHolds() throws {
+		let a = try about(), all = { (now: Runs?, text: String) in a.choices(for: text, now: now).flatMap { $0.models.map(\.id) } }
+		#expect(all(nil, "") == ["sonnet", "small"]); #expect(all(Runs(source: "claude", model: "default"), "") == ["default", "sonnet", "small"]); #expect(all(nil, "claude SON") == ["sonnet"]); #expect(all(nil, "nothing") == [])
+	}
+	@Test func anotherModelThinksAsHardWhereItCan() throws {
+		let p = try about().providers[0]; #expect(About.runs(p, p.models[1], as: Runs(source: "claude", model: "default", effort: "low")).effort == "low"); #expect(About.runs(p, p.models[1], as: Runs(source: "claude", model: "default", effort: "high")).effort == nil)
+	}
+	@Test func itSaysHowOften() {
+		var c = Calendar(identifier: .gregorian); c.locale = Locale(identifier: "en_US")
+		#expect(time([]).rhythm(c) == "Every day at 09:00"); #expect(time(["mon", "tue", "wed", "thu", "fri"]).rhythm(c) == "Every weekday at 09:00"); #expect(time(["fri", "sun"]).rhythm(c) == "Fri, Sun at 09:00"); #expect(time([], date: "2026-12-31").rhythm(c).hasPrefix("Once, "))
+		#expect(time([], date: "2026-12-01", next: nil, paused: true).isOver); #expect(!time([], paused: true).isOver)
+	}
+	@Test func aNewBotHasAColourOfItsOwn() { #expect(Colour.free(of: [.ink, .blue]) == .coral); #expect(Colour.free(of: Colour.each) == .blue) }
+}
+struct YesTests {
+	private func asks(_ id: String, _ tool: String, _ card: String, chat: Bool? = nil) -> Bot { var t = turn(1, state: "waiting"); t.chat = chat; t.steps = [Step(id: 1, tool: tool, state: "running", words: "Wants to", card: card)]; return bot(id, [t]) }
+	/// The computer takes a mere yes for the answer to a card that is named to it. So a card that wants a face is never named.
+	@Test func onlyACardThatWantsNoFaceIsAnsweredWithAWord() {
+		for tool in ["remember", "forget", "hire_bot"] { #expect(Known().answerable([asks("a", tool, "c")]) == "c") }
+		for tool in ["upload", "run", "read_page", "begin_goal", "schedule", "something_new"] { #expect(Known().answerable([asks("a", tool, "c")]) == nil, "\(tool)") }
+	}
+	@Test func onlyWhenItIsTheOnlyOneThere() {
+		#expect(Known().answerable([asks("a", "remember", "c"), asks("b", "run", "d")]) == nil); #expect(Known().answerable([bot("a", [turn(1)])]) == nil)
+		// In the team chat only what waits there counts.
+		#expect(Known().answerable([asks("a", "remember", "c", chat: true), asks("b", "run", "d")], chat: true) == "c"); #expect(Known().answerable([asks("a", "remember", "c")], chat: true) == nil)
+		var b = asks("a", "remember", "c"); b.works = [Work(id: 1, title: "t", by: "Codex", state: "running", asks: [Ask(id: "x", what: "run")])]; #expect(Known().answerable([b]) == nil)
+	}
+	@Test func whatWasSeenWhenTheyBeganCounts() {
+		var d = Drafts.Draft(); d.write("y", seeing: "one"); d.write("yes", seeing: "two"); #expect(d.card == "one")
+		d.write(" ", seeing: "two"); d.write("n", seeing: "two"); #expect(d.card == "two"); d.write("", seeing: nil); d.write("n", seeing: nil); #expect(d.card == nil)
+	}
+	@Test func aCardThatIsNotSeenIsNotAnswered() { let v = InView(); #expect(v.one("c") == nil); v.cards = ["c"]; #expect(v.one("c") == "c"); #expect(v.one(nil) == nil) }
+	/// It waits with the words until the computer is back, when another card may be there.
+	@MainActor @Test func aLateYesKeepsItsCard() {
+		let folder = URL.temporaryDirectory.appending(path: UUID().uuidString), nowhere = Paired(address: URL(string: "http://127.0.0.1:9")!, key: "k", computer: "Mac")
+		Link(folder: folder, paired: nowhere).say("yes", [], to: .bot("a"), card: "c"); #expect(Link(folder: folder, paired: nowhere).unsent.first?.card == "c")
+	}
+	@Test func anAnswerThatCameTooLateIsToldApart() { #expect(Counted.said(Data(#"{"ok":true}"#.utf8))); #expect(!Counted.said(Data(#"{"ok":false}"#.utf8))) }
 }

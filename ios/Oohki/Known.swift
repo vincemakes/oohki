@@ -32,9 +32,13 @@ struct Step: Codable, Hashable, Identifiable {
 	var folder: String?
 	var replaces: Bool?
 	var changes: [String]?
+	/// Whether everybody can see what a yes would put there. Nil: that is not known just now.
+	var isPublic: Bool?
 	var concerns: String?
 	/// Of a sentence to keep: it stands in a long text of theirs.
 	var inLong: Bool?
+	/// They wrote something to its card, and so it was not done.
+	var instead: Bool?
 	var plan: Plan?
 	var sets: Sets?
 	var hands: Parcel?
@@ -79,7 +83,7 @@ struct Turn: Codable, Hashable, Identifiable {
 
 struct Ask: Codable, Hashable { var id: String; var what: String }
 struct Work: Codable, Hashable, Identifiable { var id: Int; var title: String; var by: String; var state: String; var asks: [Ask] }
-struct Runs: Codable, Hashable { var source: String; var model: String; var effort: String? }
+struct Runs: Codable, Hashable { var source: String; var address: String?; var model: String; var effort: String? }
 
 struct Bot: Codable, Hashable, Identifiable {
 	var id: String

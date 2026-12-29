@@ -10,6 +10,9 @@ extension Color {
 
 enum Colour: String, Codable, Hashable {
 	case ink, blue, coral, green, violet, orange, pink
+	static let each: [Colour] = [.ink, .blue, .coral, .green, .violet, .orange, .pink]
+	/// One that nobody there has yet. Black is a chief's.
+	static func free(of taken: [Colour]) -> Colour { each.first { $0 != .ink && !taken.contains($0) } ?? .blue }
 	/// One that this app does not know yet is still a Bot.
 	init(from decoder: Decoder) throws { self = Colour(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .blue }
 	private static let all: [Colour: (body: UInt32, eyes: UInt32, on: UInt32)] = [.blue: (0x3d6bff, 0xffffff, 0xffffff), .coral: (0xff6f5e, 0xffffff, 0x2b0803), .green: (0x3fc795, 0x06281b, 0x06281b), .violet: (0x9b7fe0, 0xffffff, 0x170a35), .orange: (0xff9a3d, 0x331a02, 0x331a02), .pink: (0xf583b6, 0x3a0820, 0x3a0820)]

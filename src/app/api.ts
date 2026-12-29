@@ -312,6 +312,8 @@ export interface Requests {
 	"things": { readonly goal?: number };
 	/** and one of these, to be fetched from `thing/goal/3/<path>` or `thing/bot/<id>/<path>`. */
 	"thing": To & { readonly goal?: number; readonly path: string };
+	/** What a Bot keeps and does on its own, and what it could run on. */
+	"about": To;
 }
 export interface Answers {
 	/** Or the line whose card was answered with it. */
@@ -376,6 +378,7 @@ export interface Answers {
 	"things": { readonly made: readonly PhoneMade[]; readonly papers: readonly PhoneMade[]; readonly more: Answers["made"]["more"] };
 	/** `path`: of the file itself. A page may have what lies beside it or below. */
 	"thing": { readonly kind: "page" | "file"; readonly path: string };
+	"about": Pick<PageHolds, "kept" | "times"> & { readonly providers: readonly Omit<PageProvider, "problem">[] };
 }
 export type { Problem };
 export interface Refusal { readonly error: Problem }

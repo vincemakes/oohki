@@ -57,8 +57,8 @@ test("the page's token opens nothing from outside, a phone's key nothing on this
 
 test("a phone may answer, give a task, look and stop: all else is refused here, also what comes later", async () => {
 	const a = await reachable(); await a.ask("phones", { on: true }); const phone = await paired(a.door.at, codeIn(await a.link()));
-	assert.deepEqual([...PHONE_MAY].sort(), ["allow", "answer", "callOff", "drop", "find", "further", "halt", "older", "pieces", "post", "posts", "reopen", "reply", "retry", "say", "stop", "thing", "things"]);
-	for (const no of ["always", "connect", "models", "share", "limit", "room", "web", "addService", "signIn", "turnService", "removeService", "checkServices", "skills", "skill", "removeSkill", "showSkills", "files", "show", "showGoal", "made", "open", "close", "dismiss", "phones", "lookPhones", "pairPhone", "removePhone"])
+	assert.deepEqual([...PHONE_MAY].sort(), ["about", "allow", "answer", "callOff", "connect", "drop", "find", "further", "halt", "hire", "older", "pieces", "post", "posts", "reopen", "reply", "retry", "say", "share", "stop", "thing", "things", "time"]);
+	for (const no of ["always", "provide", "withdraw", "models", "change", "correct", "forget", "team", "limit", "room", "web", "addService", "signIn", "turnService", "removeService", "checkServices", "skills", "skill", "removeSkill", "showSkills", "files", "show", "showGoal", "made", "open", "close", "dismiss", "phones", "lookPhones", "pairPhone", "removePhone"])
 		{ const r = await phone.ask(no, {}); assert.equal(r.status, 403, no); assert.equal(r.error!.code, "not_from_phone", no); }
 	const dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="; assert.equal((await phone.ask("say", { text: "see", pictures: [dot] })).status, 200);
 	const look = (key: string) => fetch(`${a.door.at}/api/picture/${a.oohki.bots.turns("oohki")[0]!.pictures![0]}`, { headers: { authorization: `Bearer ${key}` } }), seen = await look(phone.key);
@@ -95,6 +95,31 @@ test("a phone sees all that was made and fetches it file by file, but nothing ou
 	const folder = await get("bot/oohki/games/night/dist"); assert.equal(folder.status, 409); assert.equal((await folder.json() as { error: { code: string } }).error.code, "folder", "what a page names from there on is in that folder"); assert.equal((await get("bot/oohki/games")).status, 404);
 	assert.equal((await get("bot/oohki/report.md", "nobody")).status, 401); assert.equal((await fetch(`${a.served.url}api/thing/bot/oohki/report.md`, { headers: { authorization: `Bearer ${a.oohki.token}` } })).status, 404, "the page of this computer opens it in its own way");
 	await a.close();
+});
+
+test("a phone sees what a Bot runs on, keeps and does on its own; it chooses among what is connected, for one Bot, and connects nothing", async () => {
+	const a = await reachable({}, (o) => connected((m) => lastIsResult(m) ? "ok" : lastSaid(m) === "Short words." ? { tool: "remember", input: { quote: "Short words." } } : lastSaid(m) === "news" ? { tool: "schedule", input: { title: "News", task: "Look.", time: "09:00" } } : "ok", o));
+	await a.ask("phones", { on: true }); const phone = await paired(a.door.at, codeIn(await a.link())), live = await phone.hears(), about = async (bot: string) => await phone.ask("about", { bot }) as unknown as Answers["about"];
+	await a.ask("say", { text: "Short words." }); await until(() => a.oohki.bots.facts("oohki").length === 1); await a.ask("say", { text: "news" });
+	const card = await until(() => live.events.flatMap((e) => e.type === "turn" ? e.turn.steps : []).find((s) => s.card)); await phone.ask("answer", { card: card.card, yes: true }); await until(() => a.oohki.holds("oohki").times.length === 1);
+	const its = await about("oohki"), [from] = its.providers; assert.deepEqual(its.kept.map((k) => k.quote), ["Short words."]); assert.equal(its.times[0]!.title, "News"); assert.deepEqual(Object.keys(from!).sort(), ["address", "models", "name", "source"]); assert.equal((await phone.ask("about", { bot: "nobody" })).status, 404);
+	const { id } = its.times[0]!; assert.equal((await phone.ask("time", { bot: "oohki", id, what: "pause" })).ok, true); assert.equal((await about("oohki")).times[0]!.paused, true); assert.equal((await phone.ask("time", { bot: "oohki", id, what: "on" })).ok, true); assert.equal((await about("oohki")).times[0]!.paused, false);
+	const hired = await phone.ask("hire", { name: "", job: "Writer", does: "writes", colour: "coral" }) as unknown as { id: string }; assert.equal(hired.id, "writer"); await until(() => live.events.some((e) => e.type === "bot" && e.bot.id === "writer"));
+	const { source, address } = from!, model = from!.models[0]!.id, runs = { source, address, model }; assert.equal((await phone.ask("connect", { bot: "writer", ...runs })).ok, true); assert.deepEqual(a.oohki.who("writer").model, runs); assert.equal((await phone.ask("share", { bot: "writer" })).ok, true); assert.equal(a.oohki.who("writer").model, null);
+	for (const no of [runs, { bot: "", ...runs }, { bot: "writer", ...runs, key: "sk-other" }, { bot: "writer", ...runs, card: "c" }, { bot: "writer", ...runs, address: "http://127.0.0.1:9/v1" }, { bot: "writer", source: "deepseek", model }, { bot: "writer", ...runs, model: "another" }]) { const r = await phone.ask("connect", no); assert.equal(r.status, 403, JSON.stringify(no)); assert.equal(r.error!.code, "not_from_phone"); }
+	assert.equal((await phone.ask("share", { bot: "writer", card: "c" })).status, 403); assert.equal(a.oohki.providers.length, 1); assert.equal(a.oohki.who("writer").model, null);
+	live.close(); await a.close();
+});
+
+test("a yes that is written on a phone answers the card it names, and other words put that card down, which its step says", async () => {
+	const a = await reachable({}, (o) => connected((m) => lastSaid(m) === "keep" && !lastIsResult(m) ? { tool: "remember", input: { quote: "I like tea", note: "Tea" } } : "ok", o)); await a.ask("phones", { on: true }); const phone = await paired(a.door.at, codeIn(await a.link())), live = await phone.hears();
+	const asks = async (): Promise<{ id: number; card: string }> => { const id = (await phone.ask("say", { text: "keep" }))["id"] as number; return { id, card: await until(() => live.events.flatMap((e) => e.type === "turn" && e.turn.id === id ? e.turn.steps : []).find((s) => s.card)?.card) }; };
+	const end = (id: number) => until(() => live.events.flatMap((e) => e.type === "turn" && e.turn.id === id && e.turn.state === "done" ? [e.turn] : []).at(-1));
+	try {
+		await end((await phone.ask("say", { text: "I like tea" }))["id"] as number); await end((await phone.ask("say", { text: "And cake" }))["id"] as number);
+		const one = await asks(); assert.equal((await phone.ask("say", { text: "Yes", card: one.card }))["id"], one.id); assert.deepEqual((await end(one.id)).steps.map((s) => [s.state, s.instead]), [["done", undefined]]);
+		const two = await asks(); assert.notEqual((await phone.ask("say", { text: "Why?", card: two.card }))["id"], two.id); const [step] = (await end(two.id)).steps; assert.match(step!.words, /^Did not .*\. You wrote instead$/); assert.equal(step!.instead, true); assert.equal((await phone.ask("answer", { card: two.card, yes: true })).ok, false, "too late");
+	} finally { live.close(); await a.close(); }
 });
 
 test("what was said in between stands where it was said, though a phone is told of fewer steps", () => {

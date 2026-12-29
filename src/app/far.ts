@@ -6,7 +6,7 @@ import { doing, isAnswer, isTold, says, staysBefore, wants } from "../web/said.t
 const step = (turn: PageTurn, s: PageStep): PhoneStep[] => {
 	const before = s.before && (staysBefore(s) || isAnswer(turn, s)) ? { before: s.before } : {};
 	if (s.card) return [{ ...s, words: wants(turn) }];
-	return isTold(s) || "before" in before ? [{ id: s.id, tool: s.tool, state: s.state, words: isTold(s) ? says(s, { short: true }) : "", ...before, ...(s.ended ? { ended: s.ended } : {}) }] : [];
+	return isTold(s) || "before" in before ? [{ id: s.id, tool: s.tool, state: s.state, words: isTold(s) ? says(s, { short: true }) : "", ...before, ...(s.ended ? { ended: s.ended } : {}), ...(s.instead ? { instead: s.instead } : {}) }] : [];
 };
 export function forPhone(turn: PageTurn): PhoneTurn {
 	const { steps, work, meanwhile, ...rest } = turn;

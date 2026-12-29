@@ -4,7 +4,12 @@ import SwiftUI
 
 @Observable final class Drafts {
 	static let shared = Drafts()
-	struct Draft { var text = ""; var pictures: [Data] = [] }
+	struct Draft {
+		var text = ""; var pictures: [Data] = []
+		/// The card they had before them when they began with it. A mere yes or no is the answer to that one, and to no later one.
+		private(set) var card: String?
+		mutating func write(_ now: String, seeing: String?) { if text.allSatisfy(\.isWhitespace) { card = seeing }; text = now }
+	}
 	var all: [AnyHashable: Draft] = [:]
 	static func put(_ text: String, in place: Place) { shared.all[place, default: Draft()].text = text }
 }
@@ -15,7 +20,9 @@ struct Composer: View {
 	var pictures = true
 	/// To write at once.
 	var now = false
-	let send: (String, [Data]) -> Void
+	/// The card that a mere yes or no would answer, if there is one.
+	var seeing: () -> String? = { nil }
+	let send: (String, [Data], String?) -> Void
 	@State private var chosen: [PhotosPickerItem] = []
 	@State private var wrong = false
 	@FocusState private var here: Bool
@@ -36,9 +43,9 @@ struct Composer: View {
 			}
 			HStack(alignment: .bottom, spacing: 2) {
 				if pictures { PhotosPicker(selection: $chosen, maxSelectionCount: max(1, Shots.together - d.pictures.count), matching: .images) { Image(systemName: "plus").font(.of(18, weight: .medium)).frame(width: 46, height: 54) }.tint(.ink).accessibilityLabel(Texts.photos).disabled(d.pictures.count >= Shots.together) } else { Color.clear.frame(width: 18, height: 1) }
-				TextField(name, text: draft.text, prompt: Text(name).foregroundStyle(Color.mute), axis: .vertical).focused($here).font(.of(17)).lineLimit(1...6).padding(.vertical, 16)
+				TextField(name, text: Binding { draft.wrappedValue.text } set: { draft.wrappedValue.write($0, seeing: seeing()) }, prompt: Text(name).foregroundStyle(Color.mute), axis: .vertical).focused($here).font(.of(17)).lineLimit(1...6).padding(.vertical, 16)
 				if ready {
-					Button { send(words, d.pictures); Drafts.shared.all[place] = nil; wrong = false } label: { Image(systemName: "arrow.up").font(.of(16, weight: .bold)).foregroundStyle(Color.ground).frame(width: 38, height: 38).background(Color.ink, in: Circle()) }
+					Button { send(words, d.pictures, d.card); Drafts.shared.all[place] = nil; wrong = false } label: { Image(systemName: "arrow.up").font(.of(16, weight: .bold)).foregroundStyle(Color.ground).frame(width: 38, height: 38).background(Color.ink, in: Circle()) }
 						.buttonStyle(Press()).padding(8).accessibilityLabel(Texts.send).transition(.scale(scale: 0.6).combined(with: .opacity))
 				} else { Color.clear.frame(width: 14, height: 1) }
 			}

@@ -86,9 +86,9 @@ private struct ForYou: View {
 			}.padding(20).animation(.snappy, value: n)
 		}
 		.background(Color.ground).scrollDismissesKeyboard(.interactively).scrollBounceBehavior(.basedOnSize)
-		.answering($own) { if let chief = link.known.bots.first { Composer(place: Place.bot(chief.id), name: Texts.message(chief.name)) { link.say($0, $1, to: .bot(chief.id)); go(.bot(chief.id)) } } }
+		.answering($own) { if let chief = link.known.bots.first { Composer(place: Place.bot(chief.id), name: Texts.message(chief.name)) { link.say($0, $1, to: .bot(chief.id), card: $2); go(.bot(chief.id)) } } }
 		.onChange(of: n, initial: true) { if n > 0 { had = true } }
-		.presentationDetents(had ? [.large] : [.medium, .large]).presentationDragIndicator(.hidden).presentationCornerRadius(32)
+		.presentationDetents(had ? [.large] : [.medium, .large]).presentationDragIndicator(.hidden).presentationCornerRadius(32).hearsLate()
 	}
 	private func group(_ name: String, _ more: String) -> some View { VStack(alignment: .leading, spacing: 3) { Text(name).font(.of(17, weight: .semibold)).accessibilityAddTraits(.isHeader); Text(more).font(.of(14)).foregroundStyle(Color.mute) } }
 }
