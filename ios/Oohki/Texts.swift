@@ -48,7 +48,7 @@ enum Texts {
 	static func needYou(_ n: Int) -> String { n == 1 ? "1 needs you" : "\(n) need you" }
 	static let standsStill = "The work stands still until you answer.", goOn = "The work goes on without your answer.", reply = "Reply", ownWords = "In your own words", settled = "Settled:", undo = "Undo", unanswered = "Never answered"
 	static func replyTo(_ question: String) -> String { "Reply to: \(question)" }
-	static let picture = "A picture", photos = "Add photos", leaveOut = "Leave it out", noPicture = "This picture could not be opened.", noFilm = "This video cannot be shown here.", noWords = "(a picture)"
+	static let picture = "A picture", photos = "Photos", files = "Files", add = "Add photos or files", noFile = "This file could not be read.", tooMuch = "Not added: 8 at most with one line, and 28 MB.", leaveOut = "Leave it out", noPicture = "This picture could not be opened.", noFilm = "This video cannot be shown here.", noWords = "(a picture)"
 	static let faceID = "To approve this", noPasscode = "Set a passcode on this iPhone first. Without one, anybody who holds it could approve this."
 	static let why = "Why", what = "What", doneWhen = "Done when", who = "Who", reads = "May read", takes = "Time", when = "When", file = "Files", replaces = "This takes the place of a file that is there.", instead = "About", all = "Show all of it", address = "Address"
 	static let takesPlace = "Takes the place of", staysOpen = "Stays open beside it"

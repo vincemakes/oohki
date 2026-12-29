@@ -26,6 +26,24 @@ enum Shots {
 	static func forget() { kept.removeAllObjects() }
 }
 
+/// A file that is no picture, on its way to the computer.
+struct Paper: Codable, Hashable {
+	var name: String
+	var data: Data
+	/// Where it lies belongs to somebody else, and is lent for as long as it is read.
+	nonisolated static func read(_ at: URL) async -> Paper? {
+		let lent = at.startAccessingSecurityScopedResource(); defer { if lent { at.stopAccessingSecurityScopedResource() } }
+		return (try? Data(contentsOf: at)).map { Paper(name: at.lastPathComponent, data: $0) }
+	}
+	/// As the computer says it of a line that has no words. src/bot/turns.ts, `unsaid`.
+	static func unsaid(_ files: [String]) -> String { files.isEmpty ? Texts.noWords : files.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ") }
+}
+/// A file by its name.
+struct Called: View {
+	let name: String
+	var body: some View { HStack(spacing: 9) { Image(systemName: "doc").font(.of(17)).opacity(0.6); Text((name as NSString).lastPathComponent).font(.of(14)).lineLimit(2).truncationMode(.middle).multilineTextAlignment(.leading) }.padding(.horizontal, 13).accessibilityElement(children: .combine) }
+}
+
 struct Shot: View {
 	let name: String
 	var what = ""
