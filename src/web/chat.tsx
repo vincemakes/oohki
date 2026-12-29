@@ -13,7 +13,7 @@ import { when } from "./mood.ts";
 import { Mine, Shot } from "./pictures.tsx";
 import { plain } from "./plain.ts";
 import { Settled } from "./questions.tsx";
-import { isAnswer, isLong, isTold, staysBefore, str } from "./said.ts";
+import { isAnswer, isLong, isTold, staysBefore, str, whyNot } from "./said.ts";
 import { OneStep, Some, together, What } from "./steps.tsx";
 import { t } from "./texts.ts";
 import { Due, Timed } from "./times.tsx";
@@ -118,9 +118,9 @@ const SAYS_MORE = new Set(["spent_day", "spent_month", "limit", "ended", "other"
 
 /** Why a line could not go on, and what one can do about it. `own`: it can be taken back. */
 export function Trouble({ problem, bot, line, own, choose, settings }: { readonly problem: Problem; readonly bot: string; readonly line: number; readonly own: boolean; readonly choose: () => void; readonly settings: () => void }): ReactNode {
-	const { code, message, again } = problem, retry = (acc: boolean): ReactNode => <Do acc={acc} what={() => ask("retry", { bot })}>{t.tryAgain}</Do>;
+	const { code, message, again } = problem, why = whyNot(problem), retry = (acc: boolean): ReactNode => <Do acc={acc} what={() => ask("retry", { bot })}>{t.tryAgain}</Do>;
 	return (
-		<div className="card"><header><b>{t.problem[code] ?? t.problemElse}{(!t.problem[code] || SAYS_MORE.has(code)) && <small>{message}</small>}{again !== undefined && <small>{t.again(when(again))}</small>}</b></header>
+		<div className="card"><header><b>{why ?? t.problemElse}{(!why || SAYS_MORE.has(code)) && <small>{message}</small>}{again !== undefined && <small>{t.again(when(again))}</small>}</b></header>
 			<footer>
 				{code === "no_model" ? <button className="btn acc" onClick={choose}>{t.chooseModel}</button> : isSpent(code) ? <><button className="btn acc" onClick={settings}>{t.changeLimit}</button>{retry(false)}</> : <>{retry(true)}<button className="btn" onClick={choose}>{t.chooseModel}</button></>}
 				{own && <Do what={() => ask("drop", { line })}>{t.takeBack}</Do>}
@@ -147,7 +147,7 @@ export const Told = memo(function Told({ step, line, bot, name, canReveal, go }:
 			: tool === "keep_skill" ? [t.asks.skill(name, place, !!step.replaces), t.asks.skillWhy(!!step.replaces)]
 			: tool === "use_service" ? [t.asks.service(name, place), t.asks.serviceWhy]
 			: tool === "hire_bot" ? [t.asks.hire(name, place), t.asks.hireWhy]
-			: tool === "remember" ? [t.asks.remember(name), t.asks.rememberWhy] : tool === "forget" ? [t.asks.forget(name), t.asks.forgetWhy] : [t.asks.other(name, tool === "use_tool" ? place : tool), ""];
+			: tool === "remember" ? [t.asks.remember(name), step.inLong ? t.asks.rememberLong : t.asks.rememberWhy] : tool === "forget" ? [t.asks.forget(name), t.asks.forgetWhy] : [t.asks.other(name, tool === "use_tool" ? place : tool), ""];
 		return (
 			<div className="card">
 				<header><b>{title}{why && <small>{why}{toSite && ` ${t.asks.anySiteWhy}`}</small>}</b><em className="ask">{t.needsYou}</em></header>

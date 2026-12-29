@@ -120,10 +120,10 @@ test("what a line says is no command to it and lets it read nothing by itself", 
 });
 
 test("it is asked which models it has without a conversation; what it says is taken as it is, and nothing from one that does not answer", async () => {
-	const s = talker(), models = await s.claude.models(); assert.deepEqual(models!.map((m) => [m.id, m.name, m.efforts.at(-1)]), [["default", "Opus 5.5", "max"], ["opus", "Opus 5.5", "max"], ["sonnet", "Sonnet 5.5", "max"], ["fable", "Fable 5.1", "max"], ["claude-haiku-4-5", "Haiku 4.5", undefined]]);
+	const s = talker(), models = await s.runner.models(); assert.deepEqual(models!.map((m) => [m.id, m.name, m.efforts.at(-1)]), [["default", "Opus 5.5", "max"], ["opus", "Opus 5.5", "max"], ["sonnet", "Sonnet 5.5", "max"], ["fable", "Fable 5.1", "max"], ["claude-haiku-4-5", "Haiku 4.5", undefined]]);
 	assert.deepEqual(s.all("asked"), [{ subtype: "initialize" }]); assert.equal(s.calls().length, 0);
-	fs.writeFileSync(s.at("models.json"), JSON.stringify([{ value: "default", resolvedModel: "claude-new-9", displayName: "Default (recommended)" }, { value: "plain" }])); assert.deepEqual(await s.claude.models(), [{ id: "default", name: "claude-new-9", efforts: [] }, { id: "plain", name: "plain", efforts: [] }], "one that has no other name is called what it is");
-	fs.writeFileSync(s.at("models.json"), "null"); assert.equal(await s.claude.models(), undefined); fs.writeFileSync(path.join(s.home, "bin/claude"), "#!/bin/sh\nexit 1\n"); assert.equal(await s.claude.models(), undefined);
+	fs.writeFileSync(s.at("models.json"), JSON.stringify([{ value: "default", resolvedModel: "claude-new-9", displayName: "Default (recommended)" }, { value: "plain" }])); assert.deepEqual(await s.runner.models(), [{ id: "default", name: "claude-new-9", efforts: [] }, { id: "plain", name: "plain", efforts: [] }], "one that has no other name is called what it is");
+	fs.writeFileSync(s.at("models.json"), "null"); assert.equal(await s.runner.models(), undefined); fs.writeFileSync(path.join(s.home, "bin/claude"), "#!/bin/sh\nexit 1\n"); assert.equal(await s.runner.models(), undefined);
 });
 
 test("stopped while the program of the line before has not gone yet: that ends at once too, and there are never two", async () => {

@@ -8,7 +8,7 @@ import { Select } from "./select.tsx";
 import { t } from "./texts.ts";
 
 const m = t.model;
-/** What Claude Code calls the model that the plan comes with. It is another one's second name, so it is offered only where it holds. */
+/** What a program calls the model that the plan comes with. It is another one's second name, so it is offered only where it holds. */
 export const USUAL = "default";
 const nameOf = ({ id, name = id }: PageOffer): string => id === USUAL ? name === USUAL ? m.plan : m.asPlan(plain(name)) : plain(name);
 /** How hard it thinks. Nothing chosen has a word too. */

@@ -22,8 +22,14 @@ test("the person's own sentence is kept at once, in a file they can read, and to
 
 test("a part of what they said keeps the whole sentence, and it is said which; before a yes to more, all of it is seen", async () => {
 	const s = set(doing({ "Hi! Do not book it, I like trains. Bye": [remember({ quote: "book it" })], "Good.": [remember({ quote: "I like trains", note: "never by plane" })] })), { steps: [step] } = await say(s.bots, "Hi! Do not book it, I like trains. Bye");
-	assert.equal(step!.result, 'Kept as [1]: "Do not book it, I like trains."'); assert.deepEqual(facts(s), [[1, "Do not book it, I like trains."]]); s.bots.say("nest", "Good."); const card = await cardOf(s.bots); assert.equal(s.bots.sentence("nest", "I like trains"), "Do not book it, I like trains.");
+	assert.equal(step!.result, 'Kept as [1]: "Do not book it, I like trains."'); assert.deepEqual(facts(s), [[1, "Do not book it, I like trains."]]); s.bots.say("nest", "Good."); const card = await cardOf(s.bots); assert.equal(s.bots.sentence("nest", "I like trains")!.whole, "Do not book it, I like trains.");
 	await s.bots.answer("nest", card, true); await s.bots.quiet(); assert.deepEqual(facts(s).at(-1), [2, "Do not book it, I like trains.", "never by plane"]); await s.bots.close();
+});
+
+test("a sentence out of a long line, which may be pasted, is put to the person first, once; one that they typed too is not", async () => {
+	const rule = "Always pay at once.", letter = `${"This is a long letter. ".repeat(40)}${rule} And so on.`, s = set(doing({ [letter]: [remember({ quote: "pay at once" })], [rule]: [remember({ quote: rule })] })), id = s.bots.say("nest", letter), card = await cardOf(s.bots); assert.deepEqual(facts(s), []); const { whole, long } = s.bots.sentence("nest", "pay at once")!; assert.deepEqual([whole, long], [rule, true]);
+	await s.bots.answer("nest", card, true); await s.bots.quiet(); assert.deepEqual(facts(s), [[1, rule]]); assert.deepEqual(s.bots.turn(id)!.steps.map((x) => [x.state, x.result]), [["done", `Kept as [1]: "${rule}"`]]);
+	const again = await say(s.bots, rule); assert.deepEqual(again.steps.map((x) => [x.state, x.agreed]), [["done", undefined]]); await s.bots.close();
 });
 
 test("the Bot's own words for what they said just now are kept at once, seen, and can be undone", async () => {

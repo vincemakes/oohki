@@ -24,7 +24,7 @@ test("what waits for a yes is called for once, by whom and for what", () => {
 test("an end is told in its own words: an answer, a failure, work that was handed over", () => {
 	assert.deepEqual(bodies(turn(5, "working"), turn(5, "done", { reply: "## The **first** ferry\n\nleaves at [06:40](https://ferry.example)." })), ["The first ferry leaves at 06:40."]);
 	assert.deepEqual(bodies(turn(5, "queued"), turn(5, "failed", { problem: { code: "auth", message: "401 sk-secret" } })).map((b) => /sk-secret/.test(b)), [false]); assert.deepEqual(bodies(turn(5, "working"), turn(5, "limit")), ["Not finished"]);
-	assert.match(bodies(turn(5, "working"), turn(5, "failed", { problem: { code: "signed_out", message: "x" } }))[0]!, /^Claude Code is not signed in\. /);
+	assert.match(bodies(turn(5, "working"), turn(5, "failed", { problem: { code: "signed_out", message: "x", by: "Claude Code" } }))[0]!, /^Claude Code is not signed in\. /);
 	const told = (state: PageWork["state"], more: Partial<PageWork> = {}): string[] => bodies(turn(6, "working", { news: "work 3" }), turn(6, "done", { news: "work 3", reply: "It is there.", work: work(state, more) }));
 	assert.deepEqual(told("done", { changed: { files: ["a", "b"], more: 4 } as unknown as NonNullable<PageWork["changed"]> }), ["Claude Code is done with \u201csnake\u201d. 6 files changed."]); assert.deepEqual(told("failed"), ["Claude Code could not finish \u201csnake\u201d."]);
 	const timed = { title: "News", due: 0, late: false, missed: 0 }; assert.deepEqual(bodies(turn(5, "queued"), turn(5, "done", { reply: "Two new things.", timed: { ...timed, quiet: false } })), ["Two new things."]); assert.deepEqual(bodies(turn(5, "queued"), turn(5, "done", { timed: { ...timed, quiet: true } })), [], "there was nothing to tell");

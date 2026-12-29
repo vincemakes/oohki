@@ -7,6 +7,8 @@ export interface PageStep extends Step {
 	readonly memory?: { readonly added?: string; readonly removed?: string; readonly undone: boolean; readonly undoable: boolean };
 	/** The kept fact a waiting card is about. */
 	readonly concerns?: string;
+	/** Of a sentence to keep: it stands in a long text of theirs. */
+	readonly inLong?: true;
 	/** The file, folder or web address it is about, as the person would write it. Of work to hand over, what it is called. */
 	readonly place?: string;
 	/** The site that address is on. */
@@ -88,8 +90,8 @@ export type PageRunning = PageWork & Pick<Running, "doing" | "asks">;
 
 /** A service that models can come from. `many`: those of many makers, behind one key. `pays`: for what is used, by a plan, or with credits, which a plan may bring; not said where only the person knows. `key`: whether it wants one. `address`: where it is, when the person may say. */
 export interface PageSource { readonly id: string; readonly label: string; readonly many?: true; readonly pays?: "use" | "plan" | "credits"; readonly key: "needed" | "optional"; readonly address?: string }
-/** One that is connected, with the models it had when it was last asked. "claude" as its source is a program on this computer, and the person has signed in there. `problem`: why it did not say what it has. */
-export interface PageProvider { readonly source: string; readonly address?: string; readonly name: string; readonly models: readonly PageOffer[]; readonly problem?: { readonly code: string; readonly message: string } }
+/** One that is connected, with the models it had when it was last asked. `program`: it is one on this computer, and the person has signed in there. `problem`: why it did not say what it has. */
+export interface PageProvider { readonly source: string; readonly address?: string; readonly name: string; readonly program?: true; readonly models: readonly PageOffer[]; readonly problem?: { readonly code: string; readonly message: string } }
 /** A model that can be chosen. `name`: with its version, where the place says it. `efforts`: how hard it can be told to think, from the least to the most. */
 export interface PageOffer { readonly id: string; readonly name?: string; readonly efforts?: readonly string[] }
 /** What stays from line to line: the person's sentences the Bot keeps, the folders and sites that are open to it, and what it does at a set time. */

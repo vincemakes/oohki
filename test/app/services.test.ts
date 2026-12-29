@@ -112,7 +112,7 @@ test("a name is there once, and a Bot has no way to add a service", async () => 
 });
 
 test("a Bot on Claude Code has the same two tools, the same cards and the same steps", async () => {
-	const s = await mcp(), c = talker(), a = await app({ claude: c.claude }), p = await a.page(); await a.ask("connect", { source: "claude", model: "default" }); await a.ask("addService", { name: "Issues", address: s.at });
+	const s = await mcp(), c = talker(), a = await app({ runners: [c.runner] }), p = await a.page(); await a.ask("connect", { source: "claude", model: "default" }); await a.ask("addService", { name: "Issues", address: s.at });
 	const { id } = await a.ask("say", { text: todo({ ours: "see_service", input: { service: "Issues", find: "issue" } }, { ours: "use_service", input: { service: "Issues", tool: "find_issues", input: { query: "it" } } }, { ours: "use_service", input: { service: "Issues", tool: "delete_issue", input: { id: "7" } } }, { ours: "use_service", input: { service: "Issues", tool: "create_issue", input: { title: "No" } } }) }), card = async (tool: string): Promise<PageStep> => until(() => p.turns.get(id)?.steps.find((x) => x.card && x.place === `Issues: ${tool}`), 15_000);
 	await a.ask("answer", { card: (await card("delete_issue")).card!, yes: true }); await a.ask("answer", { card: (await card("create_issue")).card!, yes: false }); const t = await until(() => { const now = p.turns.get(id); return now?.state === "done" ? now : undefined; }, 15_000);
 	assert.deepEqual(t.steps.map((x) => [x.tool, x.state]), [["see_service", "done"], ["use_service", "done"], ["use_service", "done"], ["use_service", "refused"]]); assert.deepEqual(s.used.map(([n]) => n), ["find_issues", "delete_issue"]); p.close(); await a.close(); s.close();

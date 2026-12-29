@@ -1,7 +1,7 @@
 // What the person is called for when they are not looking: something waits for their yes, or what they waited for has ended.
 import type { PageBot, PageTurn } from "../app/api.ts";
 import { plain } from "../web/plain.ts";
-import { bare, wants } from "../web/said.ts";
+import { bare, wants, whyNot } from "../web/said.ts";
 import { t } from "../web/texts.ts";
 
 /** `waits`: nothing goes on there until they have answered. */
@@ -35,7 +35,7 @@ export function calls(before: readonly PageBot[], now: readonly PageBot[]): Call
 function endOf({ state, steps, reply, problem, work, given, timed, byItself, meanwhile }: PageTurn): string | undefined {
 	if (UNDER_WAY.has(state) || state === "stopped") return undefined;
 	if (work) return work.state === "done" ? t.desktop.done(plain(work.by), plain(work.title), (work.changed?.files.length ?? 0) + (work.changed?.more ?? 0)) : work.state === "failed" ? t.desktop.failed(plain(work.by), plain(work.title)) : undefined;
-	if (state === "failed") return problem?.again !== undefined ? undefined : problem ? t.problem[problem.code] ?? t.problemElse : t.states.failed;
+	if (state === "failed") return problem?.again !== undefined ? undefined : problem ? whyNot(problem) ?? t.problemElse : t.states.failed;
 	// Another Bot waits for this and not the person, unless they have put in a word.
 	if (given && !meanwhile) return undefined;
 	// What it has to ask them it asked before.
