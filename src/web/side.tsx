@@ -56,16 +56,12 @@ export function Side({ known, at, over, seen, go, hire, form, edit, drop, settin
 
 interface Its extends Pick<Props, "at" | "seen" | "go" | "edit" | "drop"> { readonly mine: OfTeam; readonly hire: () => void }
 
-/** While there is one team, its chief stands above the others. */
+/** While there is one team its name says nothing, and is not there. Who is in it looks as with several. */
 function Only({ mine, at, seen, go, edit, drop, hire }: Its): ReactNode {
-	const [chief, ...others] = mine.bots, mood = moodOf(mine, chief!), questions = asked(mine.goals, chief!);
+	const [chief, ...others] = mine.bots;
 	return (
 		<>
-			<button className={`chief ${chief!.colour} ${chief!.id === at ? "on" : ""}`} aria-current={chief!.id === at} onClick={() => go(chief!.id)}>
-				<span className="av"><Figure mood={mood} size={60} /></span>
-				<b>{chief!.name}</b>{mood === "needsYou" ? <em className="ask">{t.needsYou}</em> : <small>{questions ? t.goal.questions(questions) : t.chief}</small>}
-				{mood !== "needsYou" && !seen(chief!.id, lastOf(chief!)) && <i className="dot" aria-label={t.unread} />}
-			</button>
+			<Row known={mine} bot={chief!} chief on={chief!.id === at} seen={seen(chief!.id, lastOf(chief!))} go={go} edit={edit} />
 			{others.length > 0 && <Together mine={mine} at={at} seen={seen} go={go} />}
 			{others.length > 0 && <div className="grp"><span>{t.bots} · {others.length}</span><button aria-label={t.newBot} title={t.newBot} onClick={hire}><Icon name="plus" /></button></div>}
 			{others.map((b) => <Row key={b.id} known={mine} bot={b} on={b.id === at} seen={seen(b.id, lastOf(b))} go={go} edit={edit} drop={drop} />)}
