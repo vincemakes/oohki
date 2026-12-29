@@ -21,7 +21,7 @@ const card = (c: Crew, bot: string) => until(() => c.bots.turns(bot).flatMap((t)
 /** Juno has a goal, and Cook is at work for it. */
 const busy = async (c: Crew, more: object = {}): Promise<void> => {
 	c.bots.say("juno", plan([begin({ team: [{ name: "Cook" }], ...more })])); await c.yes("juno"); await until(() => c.goal() && c.bots.turns("juno")[0]!.state === "done");
-	c.bots.say("juno", plan([give("Cook", plan([WAIT]), { goal: 1 })])); await until(() => c.bots.turns("cook")[0]?.steps.length);
+	c.bots.say("juno", plan([give("Cook", plan([WAIT]), { goal: 1 })])); await until(() => c.bots.turns("cook")[0]?.steps.length && c.bots.turns("juno").every((t) => t.state === "done")); /* or the next line is read as one put in meanwhile */
 };
 
 test("what the person says is to go to another team goes there at once, with the goal, its folder and all they agreed to; who had it stops, and hears no more of it", async () => {
