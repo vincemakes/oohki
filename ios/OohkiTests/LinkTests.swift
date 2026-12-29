@@ -59,6 +59,13 @@ struct GoalTests {
 		let k = Known(bots: [bot("oohki", [turn(1, state: "done", reply: "On it.")])], goals: [g]); #expect(k.mood(k.bots[0], open: true) == .ready); #expect(k.news(k.bots[0]) == "Q0?")
 		let more = Known(bots: k.bots, goals: [try goal(tasks: [#""state":"working""#], questions: 3)]); #expect(more.news(more.bots[0]) == "3 questions")
 	}
+	/// The last ones that have ended come along. Here nothing is done with them.
+	@Test func aGoalThatWasStoppedIsGone() throws {
+		let open = try goal(); var stopped = try goal(questions: 1); stopped.state = "stopped"
+		var k = Known(bots: [bot("oohki", [])], goals: [open])
+		k.hear(.goals([stopped, open])); #expect(k.goals == [open])
+		k.hear(.state(Known(bots: [bot("oohki", [])], goals: [stopped]))); #expect(k.goals.isEmpty)
+	}
 	@Test func whatStandsStillDoes() throws {
 		#expect(try goal(rests: true).needsYou(halted: false)); #expect(try goal(rests: true).standing(halted: false) == Texts.rests); #expect(try goal(questions: 2, rests: true).standing(halted: false) == "2 questions")
 		let asks = try goal(tasks: [#""state":"waiting""#, #""state":"working""#]); #expect(asks.needsYou(halted: false)); #expect(asks.standing(halted: false) == "2 at work \u{00b7} one needs you")
@@ -73,6 +80,35 @@ struct GoalTests {
 		let line = #"{"id":1,"at":0,"said":"In Japan.","state":"done","steps":[],"reply":"","settled":[{"id":4,"ask":"Where?","answer":"Japan","open":true}],"meanwhile":[{"line":2,"said":"x","steps":0,"settled":[{"id":5,"ask":"When?","answer":"Now","open":false}]}]}"#
 		let t = try JSONDecoder().decode(Turn.self, from: Data(line.utf8)); #expect(t.settled?.first?.answer == "Japan"); #expect(t.settled?.first?.open == true); #expect(t.meanwhile?.first?.settled?.first?.id == 5)
 		let end = try JSONDecoder().decode(End.self, from: Data(#"{"id":1,"title":"Games","state":"done","doneWhen":[],"checks":[],"unanswered":[{"ask":"Where?","note":"Japan until then."}]}"#.utf8)); #expect(end.unanswered?.first?.ask == "Where?")
+	}
+}
+
+struct NowTests {
+	private func goal(_ id: Int, rests: Bool = false, questions: [Int] = [], tasks: [Piece] = [], until: Double? = nil) -> Goal { Goal(id: id, title: "G\(id)", doneWhen: [], state: "open", at: 0, most: 24, used: 3, until: until, rests: rests, chief: "oohki", team: [], tasks: tasks, questions: questions.map { Question(id: $0, ask: "Q\($0)?", note: "", choices: []) }) }
+	private func piece(_ id: Int, _ bot: String, _ state: String, line: Int? = nil, again: Double? = nil) -> Piece { Piece(id: id, bot: bot, name: bot, colour: .blue, title: "T\(id)", state: state, again: again, line: line) }
+	private func card(_ id: Int) -> Turn { var t = turn(id, state: "waiting"); t.steps = [Step(id: 1, tool: "run", state: "waiting", words: "Wants to run", card: "c\(id)")]; return t }
+	/// What stands still comes first. What goes on without them is only asked.
+	@Test func whatStandsStillAndWhatIsOnlyAsked() {
+		let asks = Work(id: 4, title: "t", by: "Claude Code", state: "running", asks: [Ask(id: "a", what: "run"), Ask(id: "b", what: "read")])
+		var builder = bot("builder", [card(3)]); builder.works = [asks]
+		let k = Known(bots: [bot("oohki", [turn(1)]), builder, bot("tester", [turn(5, state: "failed")]), bot("writer", [turn(6, state: "failed")])], goals: [goal(1, questions: [1, 2], tasks: [piece(1, "tester", "failed")]), goal(2, rests: true, questions: [3])])
+		// Of a failure outside of any goal the conversation speaks.
+		#expect(k.wants.map(\.id) == ["card c3", "work 4 a", "work 4 b", "stuck tester", "rests 2"])
+		// Those of a goal that rests are asked with it.
+		#expect(k.asked.map(\.id) == [1, 2])
+	}
+	@Test func whoeverTriesAgainAloneWantsNothing() {
+		var late = turn(5, state: "failed"); late.problem = Trouble(code: "busy", message: "", again: 9)
+		#expect(Known(bots: [bot("oohki", []), bot("tester", [late])], goals: [goal(1, tasks: [piece(1, "tester", "failed", again: 9)])]).wants.isEmpty)
+	}
+	@Test func whoIsAtWhat() {
+		var at = turn(7, state: "working"); at.doing = "Playing level three"; var alone = turn(8, state: "working"); alone.doing = "Reading"
+		let g = goal(1, tasks: [piece(1, "tester", "working", line: 7), piece(2, "writer", "queued"), piece(3, "tester", "done")]), k = Known(bots: [bot("oohki", []), bot("tester", [at]), bot("nest", [alone])], goals: [g])
+		#expect(k.doing(g).map(\.what) == ["Playing level three", "T2"]); #expect(k.others.map(\.id) == ["nest"])
+	}
+	@Test func howLongItHas() {
+		let now = Date(timeIntervalSince1970: 0), h = 3_600_000.0
+		#expect(goal(1, until: 53 * h).left(now) == "2 days 5 hours left"); #expect(goal(1, until: h).left(now) == "1 hour left"); #expect(goal(1, until: 0.2 * h).left(now) == "12 minutes left"); #expect(goal(1, until: 24 * h).left(now) == "1 day left"); #expect(goal(1).left(now) == "3 of 24 tasks used")
 	}
 }
 

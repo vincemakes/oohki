@@ -18,6 +18,14 @@ test("beside the conversation: what it does, what it may, what it remembers; it 
 	await page.setViewportSize({ width: 420, height: 700 }); await panel.waitFor({ state: "detached" }); await page.getByRole("button", { name: "Details" }).click(); await panel.waitFor(); await page.keyboard.press("Escape"); await panel.waitFor({ state: "detached" }); await end();
 });
 
+test("what one can begin with is read whole, however narrow the window is", async () => {
+	const { page, end } = await set(() => "ok"), starts = page.locator(".starts .btn"); assert.equal(await starts.count(), 3);
+	const cut = () => starts.evaluateAll((all) => all.some((b) => b.scrollWidth > b.clientWidth || b.scrollHeight > b.clientHeight || b.getBoundingClientRect().right > innerWidth));
+	// The list beside it goes a moment after the window has become narrow.
+	for (const width of [320, 375, 410, 700]) { await page.setViewportSize({ width, height: 700 }); await until(async () => !await cut()); }
+	await end();
+});
+
 const look = (site: string) => ({ tool: "read_page", input: { url: `http://${site}.example/a`, why: "x" } });
 test("beside it stands what it is at, what comes next and what is done; and once each what they said yes to, with how often", async () => {
 	const person = fs.realpathSync(newHome()), dir = path.join(person, "Bills"), write = (content: string) => ({ tool: "write_file", input: { path: path.join(dir, "sum.txt"), content } }); fs.mkdirSync(dir);

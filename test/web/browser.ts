@@ -10,7 +10,8 @@ import { app, service, type App } from "../app/page.ts";
 export const KEY = "sk-stand-in-0001";
 export let browser: Browser, assets: string;
 before(async () => { assets = newHome(); [browser] = await Promise.all([chromium.launch({ channel: "chrome" }), buildPage(assets)]); });
-/** Closed here when a test failed before its end: what is left open would hold the file until its time is up. */
+/** Closed here when a test failed before its end: what is left open would hold the file until its time is up. A server of a test's own
+ *  is `unref`ed for the same reason. */
 const left = new Set<() => Promise<void>>();
 after(async () => { await Promise.all([...left].map((close) => close())); await browser.close(); });
 
@@ -49,5 +50,5 @@ export function talksSlowly(answers: { says?: string; calls?: [tool: string, inp
 		while (may <= mine) await new Promise<void>((r) => wakes.add(r));
 		res.writeHead(200, { "content-type": "text/event-stream" }); send({ role: "assistant", ...(says ? { content: says } : {}) }); calls?.forEach(([name, input], index) => send({ tool_calls: [{ index, id: `c${mine}-${index}`, type: "function", function: { name, arguments: JSON.stringify(input) } }] })); send({}, calls ? "tool_calls" : "stop"); res.end("data: [DONE]\n\n");
 	});
-	return { listen: async () => { await new Promise<void>((r) => server.listen(0, "127.0.0.1", r)); return `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`; }, next: () => { may++; for (const w of wakes) w(); wakes.clear(); }, close: () => { server.closeAllConnections(); server.close(); } };
+	return { listen: async () => { await new Promise<void>((r) => server.listen(0, "127.0.0.1", r)); server.unref(); return `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`; }, next: () => { may++; for (const w of wakes) w(); wakes.clear(); }, close: () => { server.closeAllConnections(); server.close(); } };
 }

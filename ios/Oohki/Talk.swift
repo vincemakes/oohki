@@ -259,7 +259,7 @@ private struct EndView: View {
 		}.frame(maxWidth: .infinity, alignment: .leading).padding(16).outlined()
 	}
 }
-private struct Wrong: View {
+struct Wrong: View {
 	let bot: Bot, turn: Turn, problem: Trouble
 	@Environment(Link.self) private var link
 	var body: some View {
@@ -272,14 +272,19 @@ private struct Wrong: View {
 		}.frame(maxWidth: .infinity, alignment: .leading).padding(16).outlined()
 	}
 }
-private struct UnderWay: View {
-	let bot: Bot, work: Work
+/// What another program wants to do for a Bot.
+struct AskView: View {
+	let bot: Bot, work: Work, ask: Ask
 	@Environment(Link.self) private var link
 	private struct Allow: Encodable { var bot: String; var work: Int; var ask: String; var yes: Bool }
+	var body: some View { Choice(title: ask.what, risky: true) { yes throws(LinkError) in try await link.ask("allow", Allow(bot: bot.id, work: work.id, ask: ask.id, yes: yes)) } details: { EmptyView() } }
+}
+private struct UnderWay: View {
+	let bot: Bot, work: Work
 	var body: some View {
 		Its(hand: bot.hand, state: work.asks.isEmpty ? .working : .ask) {
 			HStack(spacing: 10) { Dots(colour: bot.colour); Text("\(work.by): \(work.title)").font(.of(15)).foregroundStyle(Color.mute).lineLimit(2) }.padding(.vertical, 6)
-			ForEach(work.asks, id: \.id) { ask in Choice(title: ask.what, risky: true) { yes throws(LinkError) in try await link.ask("allow", Allow(bot: bot.id, work: work.id, ask: ask.id, yes: yes)) } details: { EmptyView() } }
+			ForEach(work.asks, id: \.id) { AskView(bot: bot, work: work, ask: $0) }
 		}
 	}
 }

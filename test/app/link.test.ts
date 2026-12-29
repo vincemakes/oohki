@@ -25,6 +25,11 @@ function alone({ keys = new KeysUntilExit(), agreed = () => true, ...patience }:
 }
 const took = async <T>(what: Promise<T>): Promise<[T, number]> => { const began = Date.now(), r = await what; return [r, Date.now() - began]; };
 
+test("a service is told who asks, and in which version", async () => {
+	const folder = newHome(), o = alone(); await o.all.add({ name: "Issues", command: command(folder) });
+	const { version } = JSON.parse(fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }; assert.deepEqual(lines(`${folder}/heard`).find((m) => m.method === "initialize").params.clientInfo, { name: "Oohki", version }); await o.all.close();
+});
+
 test("slow, gone or talking nonsense: a Bot is told soon, by address and by command, and asked again it is told at once", async () => {
 	await Promise.all((["address", "command"] as const).map(async (by) => {
 		const s = await serves(), folder = newHome(), o = alone({ connect: 2_000, wait: 700, call: 1_000, again: 60_000 }); await o.all.add({ name: "Issues", ...(by === "address" ? { address: s.at } : { command: `test -e ${folder}/mute && exec ${command(folder, { mute: true })}; test -e ${folder}/odd && exec ${command(folder, { odd: "shapeless" })}; exec ${command(folder)}` }) }); const id = o.all.page[0]!.id;
