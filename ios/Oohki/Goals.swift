@@ -51,36 +51,55 @@ private struct GoalSheet: View {
 							.foregroundStyle(Color.ink).padding(14).outlined()
 					}.buttonStyle(Press())
 				}
-				ForEach(asked) { q in Asked(question: q, words: { own = q }) { answer($0, q) } }
-				if goal.rests || !asked.isEmpty { Text(!goal.rests ? Texts.goOn : goal.isOver ? Texts.dayMore : goal.isUsedUp ? Texts.more : asked.isEmpty ? Texts.canAnswer : Texts.canPick).font(.of(14)).foregroundStyle(Color.mute).padding(.horizontal, 4) }
-				if goal.rests { Do { () throws(LinkError) in try await link.ask("further", ["goal": goal.id]) } label: { Text(Texts.further) }.buttonStyle(Pill(strong: asked.isEmpty, wide: true)) }
+				ForEach(asked) { q in Asked(question: q, words: { own = q }) { link.answer($0, q) } }
+				if goal.rests || !asked.isEmpty { Text(goal.rests ? goal.next(asked: !asked.isEmpty) : Texts.goOn).font(.of(14)).foregroundStyle(Color.mute).padding(.horizontal, 4) }
+				if goal.rests { Further(goal: goal, strong: asked.isEmpty) }
 			}.padding(20).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
 		}
 		.background(Color.ground).scrollDismissesKeyboard(.interactively)
-		.safeAreaInset(edge: .bottom, spacing: 0) {
-			if let q = own {
-				VStack(alignment: .leading, spacing: 0) {
-					HStack(spacing: 8) { Text(Texts.replyTo(q.ask)).font(.of(14)).foregroundStyle(Color.mute).lineLimit(2); Spacer(minLength: 4); Button { own = nil } label: { Image(systemName: "xmark").font(.of(13, weight: .semibold)).foregroundStyle(Color.mute).frame(width: 44, height: 36).contentShape(Rectangle()) }.accessibilityLabel(Texts.cancel) }.padding(.leading, 34).padding(.trailing, 18)
-					Composer(place: "question \(q.id)", name: Texts.ownWords, pictures: false, now: true) { text, _ in own = nil; answer(text, q) }.id(q.id)
-				}.background { VStack(spacing: 0) { LinearGradient(colors: [.ground.opacity(0), .ground], startPoint: .top, endPoint: .bottom).frame(height: 20); Color.ground }.padding(.top, -20).ignoresSafeArea() }
-			}
-		}
+		.answering($own)
 		// Done with all of it. Not while they still type.
 		.onChange(of: asked.isEmpty && !goal.rests && goal.waiting.isEmpty && own == nil) { _, done in if done { dismiss() } }
 		.presentationDetents([tall < 400 ? .height(tall) : .medium, .large]).presentationDragIndicator(.hidden).presentationCornerRadius(32)
 	}
-	private func answer(_ text: String, _ q: Question) { link.say(text, [], to: .bot(goal.chief), answers: q) }
+}
+
+extension Goal { /** What comes of it when it is let go on. */ func next(asked: Bool) -> String { isOver ? Texts.dayMore : isUsedUp ? Texts.moreTasks : asked ? Texts.canPick : Texts.canAnswer } }
+struct Further: View {
+	let goal: Goal, strong: Bool
+	@Environment(Link.self) private var link
+	var body: some View { Do { () throws(LinkError) in try await link.ask("further", ["goal": goal.id]) } label: { Text(Texts.further) }.buttonStyle(Pill(strong: strong, wide: true)) }
+}
+
+/// Where an answer in own words is written, with its question above. While there is none, what else belongs at the foot.
+private struct Answering<Else: View>: ViewModifier {
+	@Binding var own: Question?
+	@ViewBuilder let other: Else
+	@Environment(Link.self) private var link
+	func body(content: Content) -> some View {
+		content.safeAreaInset(edge: .bottom, spacing: 0) {
+			if let q = own {
+				VStack(alignment: .leading, spacing: 0) {
+					HStack(spacing: 8) { Text(Texts.replyTo(q.ask)).font(.of(14)).foregroundStyle(Color.mute).lineLimit(2); Spacer(minLength: 4); Button { own = nil } label: { Image(systemName: "xmark").font(.of(13, weight: .semibold)).foregroundStyle(Color.mute).frame(width: 44, height: 36).contentShape(Rectangle()) }.accessibilityLabel(Texts.cancel) }.padding(.leading, 34).padding(.trailing, 18)
+					Composer(place: "question \(q.id)", name: Texts.ownWords, pictures: false, now: true) { text, _ in own = nil; link.answer(text, q) }.id(q.id)
+				}.background { VStack(spacing: 0) { LinearGradient(colors: [.ground.opacity(0), .ground], startPoint: .top, endPoint: .bottom).frame(height: 20); Color.ground }.padding(.top, -20).ignoresSafeArea() }
+			} else { other }
+		}
+	}
+}
+extension View {
+	func answering(_ own: Binding<Question?>, @ViewBuilder else other: () -> some View = { EmptyView() }) -> some View { modifier(Answering(own: own, other: other)) }
 }
 
 /// One of them. No choice is suggested here: which it would be is in the words beneath the question.
-private struct Asked: View {
+struct Asked: View {
 	let question: Question
 	let words: () -> Void
 	let answer: (String) -> Void
 	var body: some View {
 		VStack(alignment: .leading, spacing: 12) {
 			VStack(alignment: .leading, spacing: 5) { Text(question.ask).font(.of(17, weight: .semibold)); Text(question.note).font(.of(15)).foregroundStyle(Color.mute) }.fixedSize(horizontal: false, vertical: true)
-			if !question.choices.isEmpty { VStack(spacing: 8) { ForEach(question.choices, id: \.self) { c in Button(c) { answer(c) }.buttonStyle(Pill(wide: true)) } } }
+			if !question.choices.isEmpty { (question.choices.count == 2 && question.choices.allSatisfy { $0.count <= 10 } ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 8))) { ForEach(question.choices, id: \.self) { c in Button(c) { answer(c) }.buttonStyle(Pill(wide: true)) } } }
 			Button(action: words) { Label(Texts.reply, systemImage: "arrowshape.turn.up.left").font(.of(15, weight: .medium)).foregroundStyle(Color.ink).frame(minHeight: 36).contentShape(Rectangle()) }.buttonStyle(Press())
 		}.frame(maxWidth: .infinity, alignment: .leading).padding(18).outlined()
 	}

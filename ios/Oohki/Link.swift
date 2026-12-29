@@ -215,6 +215,8 @@ struct Unsent: Codable, Identifiable, Equatable {
 	// MARK: what the person writes
 
 	func say(_ text: String, _ pictures: [Data], to: Unsent.To, answers question: Question? = nil) { unsent.append(Unsent(to: to, text: text, pictures: pictures, question: question)); write(unsent, "unsent.json"); send() }
+	/// To whoever has asked it.
+	func answer(_ text: String, _ q: Question) { if let to = known.goals.first(where: { $0.questions.contains { $0.id == q.id } })?.chief ?? known.bots.first?.id { say(text, [], to: .bot(to), answers: q) } }
 	/// There is an answer on its way, so it is not asked again.
 	func isAnswered(_ q: Question) -> Bool { unsent.contains { $0.question?.id == q.id && $0.refused == nil } }
 	func drop(_ id: String) { unsent.removeAll { $0.id == id }; write(unsent, "unsent.json") }
