@@ -90,6 +90,11 @@ Give it a time, three days for example, and they do not count tasks and do not w
 answer within ten minutes they do without. When your plan has reached its limit they go on once there is more of it. Oohki
 keeps your computer awake meanwhile; leave it open and on power. When the time is over the chief tells you what there is.
 
+If the program `gh` is on your computer, they can put what they make on GitHub, signed in as you; they never see the
+sign-in. Each repository is a card that says whether everybody can see it. Say yes once, or yes from now on: then the whole
+team uploads there without asking, until you close it beside the conversation. There is no way for them to overwrite
+history, delete a repository or upload a workflow.
+
 With several Bots there is a team chat. What you say there goes to the Bots you name with @, or to the chief, and only they
 answer. What they did between two things said there is one line, which opens to each piece of it, and beneath it stands
 what the chief said last of how far they are. What waits for your yes is there too. A Bot reads what was said meanwhile
