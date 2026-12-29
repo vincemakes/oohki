@@ -38,7 +38,8 @@ test("the card says which goal ends with the yes and which stay open, and then t
 	const one = await put({}); assert.deepEqual(one.says, [undefined, undefined], "nothing to say when there is no other"); await yes(one.card);
 	const two = await put({ title: "Music" }); assert.deepEqual(two.says, [undefined, ["Games"]]); await yes(two.card);
 	const three = await put({ title: "Apps", instead_of: 1 }); assert.deepEqual(three.says, ["Games", ["Music"]]); await yes(three.card);
-	assert.deepEqual(goalsOf(p).map((g) => [g.title, g.state]).sort(), [["Apps", "open"], ["Games", "replaced"], ["Music", "open"]]); await a.close();
+	// The page hears of it a moment after the Bots are quiet, and of all of them at once.
+	await goal(p, (g) => g.title === "Apps"); assert.deepEqual(goalsOf(p).map((g) => [g.title, g.state]).sort(), [["Apps", "open"], ["Games", "replaced"], ["Music", "open"]]); await a.close();
 });
 
 test("let go on, ended with its conditions, and seen so also by a page that is opened later", async () => {
