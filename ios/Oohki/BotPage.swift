@@ -3,25 +3,31 @@ import SwiftUI
 
 struct BotID: Hashable { let id: String }
 
+/// What is done at a set time, on a card and in the list.
+protocol Often { var time: String { get }; var days: [String] { get }; var date: String? { get }; var until: String? { get } }
+extension Often {
+	func rhythm(_ calendar: Calendar = .current) -> String {
+		func on(_ day: String) -> String {
+			let p = day.split(separator: "-").compactMap { Int($0) }
+			guard p.count == 3, let d = calendar.date(from: DateComponents(year: p[0], month: p[1], day: p[2])) else { return day }
+			return d.formatted(.dateTime.day().month(.abbreviated))
+		}
+		if let date { return Texts.once(on(date), time) }
+		let week = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+		// Sunday is the first of the calendar's.
+		let often = days.isEmpty || days.count == 7 ? Texts.daily(time) : days == Array(week.prefix(5)) ? Texts.weekdays(time)
+			: Texts.onDays(days.compactMap { week.firstIndex(of: $0) }.map { calendar.shortWeekdaySymbols[($0 + 1) % 7] }.joined(separator: ", "), time)
+		return until.map { Texts.until(often, on($0)) } ?? often
+	}
+}
+
 /// What is asked for when its page is opened. None of it comes by itself.
 struct About: Decodable, Equatable {
 	struct Fact: Decodable, Equatable, Identifiable { var n: Int; var quote: String; var note: String?; var id: Int { n } }
-	struct Time: Decodable, Equatable, Identifiable {
-		var id: Int; var title: String; var time: String; var days: [String]; var date: String?; var next: Double?; var paused: Bool
+	struct Time: Decodable, Equatable, Identifiable, Often {
+		var id: Int; var title: String; var time: String; var days: [String]; var date: String?; var until: String?; var next: Double?; var paused: Bool
 		/// Once, and that is over.
 		var isOver: Bool { paused && next == nil }
-		private static let week = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
-		func rhythm(_ calendar: Calendar = .current) -> String {
-			if let date {
-				let p = date.split(separator: "-").compactMap { Int($0) }
-				guard p.count == 3, let d = calendar.date(from: DateComponents(year: p[0], month: p[1], day: p[2])) else { return "\(date) \(time)" }
-				return Texts.once(d.formatted(.dateTime.day().month(.abbreviated)), time)
-			}
-			if days.isEmpty || days.count == 7 { return Texts.daily(time) }
-			if days == Array(Time.week.prefix(5)) { return Texts.weekdays(time) }
-			// Sunday is the first of these.
-			return Texts.onDays(days.compactMap { Time.week.firstIndex(of: $0) }.map { calendar.shortWeekdaySymbols[($0 + 1) % 7] }.joined(separator: ", "), time)
-		}
 	}
 	struct Provider: Decodable, Equatable { var source: String; var address: String?; var name: String; var models: [Offer] }
 	struct Offer: Decodable, Equatable {

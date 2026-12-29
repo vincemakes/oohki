@@ -48,4 +48,5 @@ what it runs on (0007, 0034); so this has to be one more adapter, and nothing fo
 - A command that the sandbox stops at once Codex does not tell of, though the Bot knows. So it is not among the steps.
 - What was said to it and taken back before it was read cannot be fetched back. It is told that it does not count.
 - It brings long instructions of its own, some 35,000 characters with its tools. They stay the same, so they are mostly kept.
-- Seen with version 0.169.0 and a stand-in for the model, older and newer models alike. **Not tried with a real model.**
+- Seen with version 0.169.0 and a stand-in for the model, older and newer models alike. On 2026-12-29 also with a real one
+  (`gpt-6.1-terra`): its tools, a goal with two Bots, Stop, and taking over in the middle from another program and back.

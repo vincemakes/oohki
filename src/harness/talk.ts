@@ -258,7 +258,7 @@ export abstract class Talk implements Adapter, Program {
 			// Another one was at this line and broke off: what came of its steps this one can only know from here.
 			const amid = cut || !way.again && isGoOn(messages.at(-1)!), from = amid ? last : after, line = messages.slice(from), pictures = line.flatMap((m) => m.role === "user" ? picturesIn(m.content) : []);
 			// It may know the line though the log has no word of its: then it was cut off before it could say one.
-			const now = amid || (way.again && !known && line.length === 1) ? cutOff(line, cut || way.again) : saidIn(line);
+			const now = amid || (way.again && !known && line.length === 1) ? cutOff(line, cut || way.again) : saidIn(line, messages[after - 1]?.role === "tool");
 			this.lost = false;
 			await this.start(way, prompt, { line: way.again ? now : earlier(messages.slice(0, from)) + now, pictures }, signal);
 			await this.#until(() => this.ready || this.#over || undefined, signal);
@@ -362,8 +362,10 @@ function cutOff([line, ...rest]: readonly Message[], down: boolean): string {
 
 const all = (messages: readonly Message[]): string => messages.flatMap((m) => m.role === "user" ? [`They: ${textIn(m.content)}`] : m.role === "assistant" ? m.blocks.flatMap((b) => b.type === "text" && b.text.trim() ? [`You: ${b.text.trim()}`] : []) : []).join("\n");
 
-/** What is said now. What came before it and was never answered may have been heard, or not. */
-const saidIn = (line: readonly Message[]): string => `${line.length > 1 ? `(From Oohki: this came before and was broken off. You may have heard it, and done some of it.\n${all(line.slice(0, -1))}\n)\n\n` : ""}${line.slice(-1).map((m) => m.role === "user" ? textIn(m.content) : "").join("")}`;
+/** The program may believe of its commands that they still run. By now nothing of it is left. */
+const ENDED = "All that you had started then has ended with it, commands in the background too.";
+/** What is said now. What came before it and was never answered may have been heard, or not. `amid`: it was broken off after a step. */
+const saidIn = (line: readonly Message[], amid: boolean): string => `${line.length > 1 ? `(From Oohki: this came before and was broken off. You may have heard it, and done some of it. ${ENDED}\n${all(line.slice(0, -1))}\n)\n\n` : amid ? `(From Oohki: what you did before this was broken off. ${ENDED})\n\n` : ""}${line.slice(-1).map((m) => m.role === "user" ? textIn(m.content) : "").join("")}`;
 
 /** For a conversation that does not know it: what was said in this stretch before. */
 function earlier(messages: readonly Message[]): string {

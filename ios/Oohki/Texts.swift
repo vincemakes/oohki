@@ -53,7 +53,7 @@ enum Texts {
 	static let why = "Why", what = "What", doneWhen = "Done when", who = "Who", reads = "May read", takes = "Time", when = "When", file = "Files", replaces = "This takes the place of a file that is there.", instead = "About", all = "Show all of it", address = "Address"
 	static let takesPlace = "Takes the place of", staysOpen = "Stays open beside it"
 	static func endsFor(_ title: String) -> String { "\(title)\nThat one ends with your yes. What was made for it stays." }
-	static func hours(_ n: Double) -> String { n == 1 ? "1 hour" : "\(Int(n)) hours" }
+	static func hours(_ n: Double) -> String { n == 1 ? "1 hour" : n < 2 ? "\(Int((n * 60).rounded())) minutes" : "\(n.formatted(.number.precision(.fractionLength(0...1)))) hours" }
 	/// As in src/web/texts.ts.
 	static let rememberWhy = "You did not say this just now. The Bot puts words of its own to it, or it changes or brings back something from before.", rememberLong = "It stands in a long text that you sent, and may not be your own words."
 	static let tooLate = "This card is gone", tooLateMore = "It was answered or put down before your answer arrived. Nothing was done with your answer."
@@ -71,6 +71,7 @@ enum Texts {
 	static func daily(_ time: String) -> String { "Every day at \(time)" }
 	static func weekdays(_ time: String) -> String { "Every weekday at \(time)" }
 	static func onDays(_ days: String, _ time: String) -> String { "\(days) at \(time)" }
+	static func until(_ often: String, _ day: String) -> String { "\(often), until \(day)" }
 	static func once(_ day: String, _ time: String) -> String { "Once, \(day) at \(time)" }
 	static let newBot = "New bot", newBotMore = "It has its own conversation, its own memory and its own folder.", job = "Its job", jobHint = "In a word: Writer, Tester", does = "What is it there for?", doesHint = "Say it in your own words", colour = "Colour", team = "Team", create = "Create"
 	static let ideas: [(job: String, colour: Colour, does: String)] = [("Writer", .coral, "Drafts and edits what I write. Plain words, short sentences."), ("Builder", .blue, "Works on my code. Small changes, and it runs the tests."), ("Reader", .violet, "Reads long things for me and says what matters in them."), ("Ledger", .green, "Looks after bills, receipts and sums. Never guesses a number.")]

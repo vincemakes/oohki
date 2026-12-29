@@ -176,7 +176,7 @@ const en = {
 	goal: {
 		title: "Goals", asks: (name: string) => `${name} puts a goal to you`,
 		means: (most: number) => `With your yes they go on by themselves until it is reached, for up to ${most} tasks. It uses your model or your plan. What needs your yes otherwise still does.`,
-		meansFor: (hours: number) => `With your yes they go on by themselves for ${hours % 24 ? hours === 1 ? "an hour" : `${hours} hours` : hours === 24 ? "a day" : `${hours / 24} days`}, or until it is reached, with as many tasks as it takes. They do not wait for you: what needs your yes is left out when you do not answer within ten minutes. When your plan is used up, they go on once there is more of it. Leave this computer open and on power.`,
+		meansFor: (hours: number) => `With your yes they go on by themselves for ${hours === 1 ? "an hour" : hours < 2 ? `${Math.round(hours * 60)} minutes` : hours % 24 ? `${Math.round(hours * 10) / 10} hours` : hours === 24 ? "a day" : `${hours / 24} days`}, or until it is reached, with as many tasks as it takes. They do not wait for you: what needs your yes is left out when you do not answer within ten minutes. When your plan is used up, they go on once there is more of it. Leave this computer open and on power.`,
 		folders: "Folders to read in", foldersWhy: "All of them can read what is in there until the goal ends, and change nothing.",
 		sites: "Open without asking", sitesWhy: "They read these sites, and their commands load from them. Whatever they can read could be sent there.",
 		others: "Your other goals", ends: "Ends with your yes, for this one takes its place. What was made for it stays.", stays: "Stays open",
@@ -197,7 +197,7 @@ const en = {
 	times: {
 		often: (n: number) => `${n} times`, asks: (name: string) => `${name} wants to do this on a schedule`, changes: (name: string) => `${name} wants to change this on its schedule`,
 		means: "It runs while this computer is awake and Oohki is open. What it sleeps through it makes up for once. Each run uses your model or your plan, and what needs your yes still waits for it.",
-		once: (day: string, time: string) => `Once, on ${day} at ${time}`, daily: (time: string) => `Every day at ${time}`, weekdays: (time: string) => `Every weekday at ${time}`, some: (days: string, time: string) => `Every ${days} at ${time}`,
+		once: (day: string, time: string) => `Once, on ${day} at ${time}`, daily: (time: string) => `Every day at ${time}`, weekdays: (time: string) => `Every weekday at ${time}`, some: (days: string, time: string) => `Every ${days} at ${time}`, until: (often: string, day: string) => `${often}, until ${day}`,
 		first: (at: string) => `First time: ${at}`, next: (at: string) => `Next: ${at}`, paused: "Paused", never: "It has not run yet.", chat: "What comes of it is said in the team chat.", quiet: "Nothing new",
 		run: "Run now", on: "Go on", pause: "Pause", remove: "Remove", how: "To add or change one, just say so.",
 		wanted: "You wanted it now", late: (at: string) => `Was due: ${at}`, missed: (n: number) => n === 1 ? "One before it was missed" : `${n} before it were missed`,

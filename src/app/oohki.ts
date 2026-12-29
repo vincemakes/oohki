@@ -4,7 +4,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
 import { defineTool } from "@vincemakes/kiso-core";
-import { Bots, canBox, RUNS, isNothing, LATE, MOST_FOR_GOAL, NoModelError, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type BotTool, type Plan, type Post, type Task, type Team, type Turn, type Words } from "../bot/index.ts";
+import { Bots, canBox, RUNS, isNothing, LATE, MOST_FOR_GOAL, NoModelError, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type BotTool, type Plan, type Post, type Task, type Team, type Turn, type When, type Words } from "../bot/index.ts";
 import { claudeCode } from "../harness/claude.ts";
 import { claudeBot } from "../harness/claude-bot.ts";
 import { codex } from "../harness/codex.ts";
@@ -14,7 +14,7 @@ import type { Harness } from "../harness/harness.ts";
 import { nodeHere, noteTemporary } from "../harness/process.ts";
 import { Works, type Look as Before, type Work } from "../harness/works.ts";
 import { xcode } from "../xcode/index.ts";
-import { COLOURS, type Answers, type Colour, type PageBot, type PageChat, type PageEnd, type PageFace, type PageFile, type PageFound, type PageGiven, type PageGoal, type PageHand, type PageHolds, type RoomLimits, type Limits, type PageMade, type PhoneMade, type PageModel, type PageMoney, type PageNamed, type PagePost, type PageProvider, type PageRunning, type PageStep, type PageTask, type PageTeam, type PageTime, type PageTurn, type PageWho, type PageWork } from "./api.ts";
+import { COLOURS, type Answers, type Colour, type PageBot, type PageChat, type PageEnd, type PageFace, type PageFile, type PageFound, type PageGiven, type PageGoal, type PageHand, type PageHolds, type RoomLimits, type Limits, type PageMade, type PhoneMade, type PageModel, type PageMoney, type PageNamed, type PagePost, type PageProvider, type PageRunning, type PageStep, type PageTask, type PageTeam, type PageTime, type PageTurn, type PageWhen, type PageWho, type PageWork } from "./api.ts";
 import type { Keys } from "./keys.ts";
 import { fileIn, find, openers, sorted, thingsIn, titleOf, type Found, type Openers, type Thing } from "./made.ts";
 import { connection, isFree, isProgram, listModels, ModelError, nameOf, placeOf, type Listed, type Place } from "./models.ts";
@@ -317,8 +317,8 @@ export class Oohki {
 	#times(bot: string): PageTime[] {
 		const { times } = this.bots;
 		return times.of(bot).map((s) => {
-			const { id, title, task, time, days, date } = s, next = times.next(s);
-			return { id, title, task, time, days, date, paused: s.state === "paused", ...(s.chat ? { chat: true } : {}), ...(next === undefined ? {} : { next }), runs: times.runs(id).map(({ line, at, state, quiet }) => ({ line, at, state, quiet })) };
+			const { id, title, task } = s, next = times.next(s);
+			return { id, title, task, ...whenOf(s), paused: s.state === "paused", ...(s.chat ? { chat: true } : {}), ...(next === undefined ? {} : { next }), runs: times.runs(id).map(({ line, at, state, quiet }) => ({ line, at, state, quiet })) };
 		});
 	}
 
@@ -679,8 +679,8 @@ export class Oohki {
 		if (tool === "schedule" && state === "waiting") {
 			const plan = this.bots.times.plan(bot, input);
 			if (typeof plan === "string") return {};
-			const { title, task, time, days, date, next, was } = plan;
-			return { sets: { title, task, time, days, date, next, ...(was ? { was: { time: was.time, days: was.days, date: was.date } } : {}) } };
+			const { title, task, next, was } = plan;
+			return { sets: { title, task, ...whenOf(plan), next, ...(was ? { was: whenOf(was) } : {}) } };
 		}
 		if (tool === "begin_goal" && state === "waiting") {
 			const team = this.bots.teamOf(bot)!, plan = team.plan(input);
@@ -771,6 +771,7 @@ function withProviders(settings: Settings): Settings {
 }
 const shown = (chosen: PageModel | null | undefined): PageModel | null => chosen ? { source: chosen.source, model: chosen.model, ...(chosen.address ? { address: chosen.address } : {}), ...(chosen.effort ? { effort: chosen.effort } : {}) } : null;
 
+const whenOf = ({ time, days, date, until }: When): PageWhen => ({ time, days, date, ...(until === null ? {} : { until }) });
 const withPictures = (pictures: readonly string[]): { readonly pictures?: readonly string[] } => pictures.length ? { pictures } : {};
 
 /** The tools that are about one file or folder. */

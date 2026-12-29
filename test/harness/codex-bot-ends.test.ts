@@ -29,6 +29,12 @@ test("stopped: it ends at once, what was not read is the next line, and that goe
 	assert.equal(b.bots.turn(id)!.state, "stopped"); assert.match(b.bots.turn(next)!.reply, /Do this instead\.$/); assert.throws(() => process.kill(b.stand.calls()[0]!.pid, 0)); assert.deepEqual(b.stand.all("threads").map((t) => t.method), ["thread/start", "thread/resume"]); await b.close();
 });
 
+test("stopped in the middle, it hears with the next line that its commands have ended too, and no more after that", async () => {
+	const b = on(), ended = /All that you had started then has ended with it/, stop = async (id: number, when: () => unknown) => { await until(when); await b.bots.stop("nest", id); await b.bots.quiet(); };
+	const id = b.bots.say("nest", todo({ run: "long", takes: "/never" })); await stop(id, () => b.stand.text("ran") && b.bots.turn(id)!.steps[0]?.execution); const next = await b.say("Go on."); assert.match(next.reply, /^I heard: \(From Oohki: what you did before this was broken off\. All that [^)]+\)\n\nGo on\.$/); assert.equal(next.said, "Go on."); assert.equal((await b.say("Thanks.")).reply, "I heard: Thanks.");
+	const says = b.bots.say("nest", todo({ says: "I speak and speak.", slowly: 400 })); await stop(says, () => b.bots.turn(says)!.reply); assert.match((await b.say("And now?")).reply, ended); await b.close();
+});
+
 test("what stops it is said in words, the line is kept, and tried again it goes on", async () => {
 	const b = on(), t = await b.say(todo({ run: "one" }, { limit: "You have hit your limit." }, { says: "Done." })); assert.deepEqual([t.state, t.problem!.code, t.problem!.by], ["failed", "limit", "Codex"]); b.bots.retry("nest"); await b.bots.quiet(); assert.match(b.bots.turn(t.id)!.reply, /the connection broke before you had finished/); assert.deepEqual(b.stand.all("threads").map((x) => x.method), ["thread/start", "thread/resume"]);
 	const dies = await b.say(todo({ dies: 3 })); assert.equal(dies.problem!.code, "ended"); b.bots.drop(dies.id); const other = await b.say(todo({ fails: "Bad request", code: "badRequest" })); assert.match(other.problem!.message, /Bad request/); b.bots.drop(other.id); fs.writeFileSync(b.stand.at("signed-out"), ""); assert.equal((await b.say("hi")).problem!.code, "signed_out"); await b.close();

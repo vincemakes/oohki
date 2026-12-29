@@ -91,7 +91,7 @@ struct CardView: View {
 			add(Texts.reads, (p.folders + p.sites).joined(separator: "\n"))
 			return out
 		}
-		if let t = s.sets { add(Texts.what, t.task); add(Texts.when, ([t.date ?? t.days.joined(separator: ", "), t.time].filter { !$0.isEmpty }).joined(separator: " ")); return out }
+		if let t = s.sets { add(Texts.what, t.task); add(Texts.when, t.rhythm()); return out }
 		if let h = s.hands { add(Texts.what, h.task); add(Texts.file, h.files.joined(separator: "\n")); return out }
 		if s.replaces == true { add("", Texts.replaces) }
 		// Where it goes is in the title.

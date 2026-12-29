@@ -20,8 +20,13 @@ test("until its time is over they are not counted, and then nothing more is give
 });
 
 test("the time must be one, and so must the sites", async () => {
-	const c = crew(), t = await c.say("chief", plan([begin({ hours: 0 }), begin({ hours: 1000 }), begin({ hours: 1.5 }), begin({ sites: ["localhost"] }), begin({ sites: ["not a site"] })]));
-	assert.deepEqual(t.steps.map((s) => s.state), ["failed", "failed", "failed", "failed", "failed"]); assert.match(t.steps[0]!.result!, /1 to 168 hours/); assert.match(t.steps[3]!.result!, /localhost/); await c.bots.close();
+	const c = crew(), t = await c.say("chief", plan([begin({ hours: 0 }), begin({ hours: 1000 }), begin({ hours: 0.001 }), begin({ sites: ["localhost"] }), begin({ sites: ["not a site"] })]));
+	assert.deepEqual(t.steps.map((s) => s.state), ["failed", "failed", "failed", "failed", "failed"]); assert.match(t.steps[0]!.result!, /more than 0, and 168 at most/); assert.match(t.steps[3]!.result!, /localhost/); await c.bots.close();
+});
+
+test("half an hour is a time too, and ends as any other", async () => {
+	const c = days(() => "ok"); await starts(c, { hours: 0.5 }, []); assert.equal(c.goal().until! - c.clock.now, HOUR / 2); assert.equal(c.bots.team!.rests(c.goal()), true); assert.ok(c.log.some((a) => /: 30 minutes left\./.test(a.line)));
+	c.clock.now += HOUR / 2; c.bots.look(); await c.bots.quiet(); assert.ok(c.log.some((a) => /Its time is over/.test(a.line))); await c.bots.close();
 });
 
 test("when nothing goes on for it, the chief is told so and goes on; after three answers in which it did nothing the person is asked", async () => {
