@@ -102,7 +102,7 @@ export function standardTools(desk: Desk): BotTool[] {
 		// What they have said just now is kept at once, also with the Bot's words for it: they are there, see it, and can undo it.
 		// Of an older sentence only itself is: they may be away, and what a page wants would be kept in the Bot's words, put something
 		// else out of force, or be there again though they took it back. Whether a sentence means "forget this" code cannot tell.
-		{ tool: remember, first: true, asks: ({ quote, note, replaces }) => { const from = saidBy(String(quote)); return !!from && !from.now && (!!String(note ?? "").trim() || replaces !== undefined || memory.removed().some((f) => f.quote === from.whole)); } },
+		{ tool: remember, first: true, asks: ({ quote, note, replaces }) => { const from = saidBy(String(quote)); return !!from && (from.long || !from.now && (!!String(note ?? "").trim() || replaces !== undefined || memory.removed().some((f) => f.quote === from.whole))); } },
 		{ tool: forget },
 		{ tool: recall, first: true, asks: () => false },
 	];

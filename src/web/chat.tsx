@@ -147,7 +147,7 @@ export const Told = memo(function Told({ step, line, bot, name, canReveal, go }:
 			: tool === "keep_skill" ? [t.asks.skill(name, place, !!step.replaces), t.asks.skillWhy(!!step.replaces)]
 			: tool === "use_service" ? [t.asks.service(name, place), t.asks.serviceWhy]
 			: tool === "hire_bot" ? [t.asks.hire(name, place), t.asks.hireWhy]
-			: tool === "remember" ? [t.asks.remember(name), t.asks.rememberWhy] : tool === "forget" ? [t.asks.forget(name), t.asks.forgetWhy] : [t.asks.other(name, tool === "use_tool" ? place : tool), ""];
+			: tool === "remember" ? [t.asks.remember(name), step.inLong ? t.asks.rememberLong : t.asks.rememberWhy] : tool === "forget" ? [t.asks.forget(name), t.asks.forgetWhy] : [t.asks.other(name, tool === "use_tool" ? place : tool), ""];
 		return (
 			<div className="card">
 				<header><b>{title}{why && <small>{why}{toSite && ` ${t.asks.anySiteWhy}`}</small>}</b><em className="ask">{t.needsYou}</em></header>

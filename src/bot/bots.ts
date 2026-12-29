@@ -894,7 +894,7 @@ export class Bots {
 	/** What the person has said to it so far. */
 	#saidTo(botId: string): { readonly id: number; readonly at: number; readonly text: string; readonly now: boolean }[] { const now = this.#lines.next(botId)?.id ?? 0; return this.#lines.of(botId).filter((l) => l.id <= now || l.readIn !== null).map((l) => ({ ...theirs(l), now: l.id === now || l.readIn === now })); }
 	/** The whole sentence of theirs that these words are in: what would be kept. */
-	sentence(botId: string, words: string): string | undefined { return sentenceIn(this.#saidTo(this.#bot(botId).id), words)?.whole; }
+	sentence(botId: string, words: string): { readonly whole: string; readonly long: boolean } | undefined { return sentenceIn(this.#saidTo(this.#bot(botId).id), words); }
 
 	#toolsOf(bot: Bot): BotTool[] {
 		return [...standardTools({

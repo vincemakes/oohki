@@ -7,6 +7,8 @@ export interface PageStep extends Step {
 	readonly memory?: { readonly added?: string; readonly removed?: string; readonly undone: boolean; readonly undoable: boolean };
 	/** The kept fact a waiting card is about. */
 	readonly concerns?: string;
+	/** Of a sentence to keep: it stands in a long text of theirs. */
+	readonly inLong?: true;
 	/** The file, folder or web address it is about, as the person would write it. Of work to hand over, what it is called. */
 	readonly place?: string;
 	/** The site that address is on. */

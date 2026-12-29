@@ -610,6 +610,11 @@ export class Oohki {
 		const goes = what === "goal" ? this.#team.goal(n)?.title : undefined;
 		return goes === undefined ? undefined : { said: goes, goes, ...(how === "alone" || how === "over" ? { byItself: how } : {}) };
 	}
+	/** A card to keep something has the sentence as it would be kept. */
+	#quoted(bot: string, { tool, input, state }: Turn["steps"][number]): Pick<PageStep, "inLong"> & Partial<Pick<PageStep, "input">> {
+		const said = tool === "remember" && state === "waiting" ? this.bots.sentence(bot, String(input["quote"])) : undefined;
+		return said ? { input: { ...input, quote: said.whole }, ...(said.long ? { inLong: true } : {}) } : {};
+	}
 	/** What a card to begin a goal asks for, how one stood when it was ended, and what goes over to another team. */
 	#aim(bot: string, { tool, input, state, card, execution }: Turn["steps"][number]): Pick<PageStep, "plan" | "ended" | "sets" | "hands"> {
 		if (tool === "give_task" && this.bots.chiefs.length > 1 && this.#leads(bot)) {
@@ -688,7 +693,7 @@ export class Oohki {
 			const change = step.execution && (step.tool === "remember" || step.tool === "forget") ? this.bots.memoryChange(step.execution) : undefined;
 			const about = step.state === "waiting" ? this.bots.fact(bot, Number(step.input["fact"] ?? step.input["replaces"]))?.quote : undefined;
 			return {
-				...step, ...(about ? { concerns: about } : {}), ...(step.tool === "remember" && step.state === "waiting" ? { input: { ...step.input, quote: this.bots.sentence(bot, String(step.input["quote"])) ?? step.input["quote"] } } : {}), ...this.#placed(bot, turn.id, step), ...this.#aim(bot, step),
+				...step, ...(about ? { concerns: about } : {}), ...this.#quoted(bot, step), ...this.#placed(bot, turn.id, step), ...this.#aim(bot, step),
 				...(change && step.state === "done" ? { memory: { undone: change.undone, undoable: change.undoable, ...(change.added ? { added: change.added.quote + (change.added.note ? ` (${change.added.note})` : "") } : {}), ...(change.removed ? { removed: change.removed.quote } : {}) } } : {}),
 			};
 		}) };

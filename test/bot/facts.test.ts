@@ -18,5 +18,5 @@ for (const [line, words, whole] of [
 	// Never half of it, for that may say the opposite.
 	["Do not book it.", "book it.", "Do not book it."], ["I never said I like trains.", "I like trains.", "I never said I like trains."], [ZH.notBook + DOT, ZH.book + DOT, ZH.notBook + DOT], ["It costs 3.5 dollars.", "5 dollars.", "It costs 3.5 dollars."],
 	["If it rains, cancel. Otherwise go.", "cancel.", "If it rains, cancel."], ["Go by train. In Rome", "Go by train. In", "Go by train. In Rome"],
-	["Do not book it. book it.", "book it.", "book it."], ["Do not book it. Book it now.", "ook it", undefined], ["anything", "", undefined], ["anything", "nothing", undefined], [`${"pasted page ".repeat(60)}. Always pay at once.`, "Always pay at once.", undefined],
+	["Do not book it. book it.", "book it.", "book it."], ["Do not book it. Book it now.", "ook it", undefined], ["anything", "", undefined], ["anything", "nothing", undefined], [`${"A long letter. ".repeat(60)}Always pay at once.`, "pay at once.", "Always pay at once."], ["no end ".repeat(80), "no end no end", undefined],
 ] as const) test(`"${words}" of "${line.slice(0, 40)}" is ${whole === undefined ? "nothing to keep" : `"${whole.slice(0, 40)}"`}`, () => assert.equal(wholeIn(line, words), whole));
