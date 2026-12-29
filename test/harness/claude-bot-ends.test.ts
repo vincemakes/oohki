@@ -28,6 +28,15 @@ test("a session that is gone is begun anew and told what was said", async () => 
 	fs.writeFileSync(b.stand.at(`session-${session}`), ""); assert.equal((await b.say("And back?")).state, "done"); assert.ok(b.stand.calls().at(-1)!.args.includes("--resume")); await b.close();
 });
 
+// The real program (2.1.358) was seen to keep with a session the words of every tool that it had whole, those it had fetched too. New
+// tools it is told of. So it may call for a while what is no longer so, and what counts is that it hears it.
+test("an update changes a tool and takes one away: it goes on in the same session, and a call as before says what is wrong with it", async () => {
+	const root = newHome(), tool = (name: string, needs: string) => ({ tool: { name, description: name, parameters: { type: "object" as const, required: [needs], additionalProperties: false, properties: { [needs]: { type: "string" } } }, execute: async () => ({ content: "rung", isError: false as const }) }, asks: () => false }), calls = line({ ours: "ring", input: { how: "once" } }, { ours: "gong", input: { how: "once" } });
+	const a = brain({ root, tools: () => [tool("ring", "how"), tool("gong", "how")] }); assert.deepEqual(short((await a.say(calls)).steps), ["ring done", "gong done"]); await a.close();
+	const b = brain({ root, tools: () => [tool("ring", "times")] }), { state, steps } = await b.say(calls); assert.deepEqual([state, ...short(steps)], ["done", "ring failed", "gong failed"]); assert.match(steps[0]!.result!, /must have required property 'times'/); assert.match(steps[1]!.result!, /Unknown tool: gong/);
+	const [one, two] = b.stand.all("heard"); assert.equal(two.id, one.id); assert.ok(b.stand.calls().at(-1)!.args.includes("--resume")); await b.close();
+});
+
 test("a session that can neither be gone on with nor begun again gets another name, which is found again after a restart", async () => {
 	const root = newHome(), b = brain({ root }), session = (n: number): string => b.stand.all("heard")[n].id; await b.say("My train leaves at nine."); fs.writeFileSync(b.stand.at(`session-${session(0)}`), "broken"); assert.equal((await b.say("When does it leave?")).state, "done"); assert.notEqual(session(1), session(0)); assert.match(b.stand.all("heard")[1].line, /They: My train leaves at nine\./);
 	assert.equal((await b.say("And back?")).reply, "I heard: And back?"); assert.equal(b.stand.calls().length, 6, "it does not look for the first again"); await b.close(); const again = brain({ root }); assert.equal((await again.say("Thanks.")).reply, "I heard: Thanks."); assert.equal(session(3), session(1)); await again.close();
