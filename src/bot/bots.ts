@@ -5,7 +5,7 @@ import path from "node:path";
 import { projectMessages, type ContentBlock, type Event, type ImageContentBlock } from "@vincemakes/kiso-core";
 import { createAgent, estimateTokens, SessionStore, type AgentDefinition, type KisoExtension } from "@vincemakes/kiso-runtime";
 import { createSessionService, type SessionService } from "@vincemakes/kiso-server";
-import { runBoxed, type Ran } from "./box.ts";
+import { runBoxed, type Boxed, type Ran } from "./box.ts";
 import { hearing, type Heard } from "./chat.ts";
 import { writeWhole } from "./files.ts";
 import type { KeptList } from "./files.ts";
@@ -646,10 +646,11 @@ export class Bots {
 		return by === undefined ? undefined : { full: r.full(given), by, own: r.mine().includes(by) };
 	}
 	placeOf(botId: string): Place { const r = this.#reachOf(botId); return { own: r.own, shared: () => r.mine().slice(1), shut: r.shut, opened: () => r.look(), sites: () => this.#lentSites(botId), web: () => this.#web, reaches: (p) => r.root(p) !== undefined, works: (p) => r.mine().includes(r.root(p) ?? ""), agreed: (session, call) => this.agreed(session, call) }; }
+	/** The box of its commands: what is its own and its goal's, a look at what is opened, and nothing else. */
+	boxOf(botId: string): Boxed { const r = this.#reachOf(botId); return { own: r.mine(), look: r.look(), change: [], shut: r.shut, network: false, person: r.person, scratch: this.#scratch(botId), programs: this.#options.programs }; }
 	/** A command of the Bot's that serves a page on this computer, in the Bot's box, until the signal. */
 	serve(botId: string, command: string, { port, signal, heard }: { readonly port: number; readonly signal: AbortSignal; readonly heard: (text: string) => void }): Promise<Ran> {
-		const r = this.#reachOf(botId);
-		return runBoxed(command, { own: r.mine(), look: r.look(), change: [], shut: r.shut, network: false, port, person: r.person, scratch: this.#scratch(botId), programs: this.#options.programs, seconds: 86_400, signal, heard });
+		return runBoxed(command, { ...this.boxOf(botId), port, seconds: 86_400, signal, heard });
 	}
 	/** A path as the Bot gave it, and as the person would write it; and the folder it is in, or is. */
 	place(botId: string, given: string): { readonly full: string; readonly shown: string; readonly folder: string } { const r = this.#reachOf(botId); return { full: r.full(given), shown: r.shown(given), folder: r.shown(r.folder(given)) }; }
