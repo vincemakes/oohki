@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright-core";
+import { LETTER } from "../bot/papers.ts";
 import { RED, until } from "../bot/scripted.ts";
 import { set } from "./browser.ts";
 
@@ -14,7 +15,7 @@ const held = (page: Page, some: readonly { name: string; type: string; bytes: Bu
 const open = async () => {
 	const seen: string[][] = [], x = await set((m) => { const c = m.findLast((y) => y.role === "user")!.content; seen.push(typeof c === "string" ? [] : (c as { image_url?: { url: string } }[]).flatMap((b) => b.image_url?.url ?? [])); return "Seen."; }), { page } = x;
 	const box = page.getByRole("textbox", { name: "Message Oohki" }), send = page.getByRole("button", { name: "Send" }), waits = page.locator(".waits img"), paste = async (d: Awaited<ReturnType<typeof held>>): Promise<boolean> => box.evaluate((b, clipboardData) => b.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true })), d);
-	return { ...x, seen, box, send, waits, paste, file: (bytes: Buffer, name = "a.png", type = "image/png") => ({ name, type, bytes }), pick: async (...files: { name: string; mimeType: string; buffer: Buffer }[]) => { const chooser = page.waitForEvent("filechooser"); await page.getByRole("button", { name: "Add a picture" }).click(); await (await chooser).setFiles(files); } };
+	return { ...x, seen, box, send, waits, paste, file: (bytes: Buffer, name = "a.png", type = "image/png") => ({ name, type, bytes }), pick: async (...files: { name: string; mimeType: string; buffer: Buffer }[]) => { const chooser = page.waitForEvent("filechooser"); await page.getByRole("button", { name: "Add pictures or files" }).click(); await (await chooser).setFiles(files); } };
 };
 
 test("pasted, chosen or let go over the window, a picture waits in the box; one can be left out, and the rest goes with the line", async () => {
@@ -48,10 +49,10 @@ test("a line that is only a picture has no words of ours in it; the picture open
 	await page.reload(); await shot.locator("img").waitFor(); assert.equal((await shot.boundingBox())!.height, 148); await end();
 });
 
-test("a large one is made smaller, one of a kind that no model takes becomes another, and what is no picture is not taken", async () => {
+test("a large one is made smaller, one of a kind that no model takes becomes another, and there are no more than eight", async () => {
 	const { page, a, seen, box, waits, paste, file, pick, end } = await open(), bmp = Buffer.concat([Buffer.from("424d3a0000000000000036000000280000000100000001000000010018000000000004000000000000000000000000000000000000000000ff00", "hex")]);
 	await paste(await held(page, [file(await drawn(page, 5000, 2500)), file(await drawn(page, 3000, 6000, "teal", "image/jpeg"), "b.jpg", "image/jpeg"), file(bmp, "c.bmp", "image/bmp")])); await until(async () => await waits.count() === 3); assert.deepEqual(await waits.evaluateAll((all) => all.map((i) => { const { naturalWidth: w, naturalHeight: h, src } = i as HTMLImageElement; return `${src.slice(5, src.indexOf(";"))} ${w} ${h}`; })), ["image/png 2000 1000", "image/jpeg 1000 2000", "image/png 1 1"]);
-	await pick({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("no picture") }); await page.getByText("this one cannot be opened").waitFor(); assert.equal(await waits.count(), 3); await pick(...Array.from({ length: 6 }, (_, i) => ({ name: `${i}.png`, mimeType: "image/png", buffer: RED }))); await page.getByText("8 pictures at most in one line.").waitFor(); assert.equal(await waits.count(), 8);
+	await pick(...Array.from({ length: 6 }, (_, i) => ({ name: `${i}.png`, mimeType: "image/png", buffer: RED }))); await page.getByText("8 at most with one line.").waitFor(); assert.equal(await waits.count(), 8);
 	await box.press("Enter"); await until(() => seen.length); assert.equal(seen[0]!.length, 8); await a.oohki.bots.quiet(); await end();
 });
 
@@ -65,4 +66,19 @@ test("what waits in the box stays there while one looks at another Bot, and when
 	await row("Oohki").click(); await paste(await held(page, [file(RED)])); await waits.waitFor(); await row("Builder").click(); await page.getByRole("textbox", { name: "Message Builder" }).waitFor(); assert.equal(await waits.count(), 0); await row("Oohki").click(); await waits.waitFor();
 	await page.route("**/api/say", (r) => r.abort()); await box.press("Enter"); await page.getByText("Not sent. Your line is still here.").waitFor(); assert.equal(await waits.count(), 1); await page.unroute("**/api/say"); await box.press("Enter"); await page.locator(".shots img").waitFor(); assert.equal(await waits.count(), 0);
 	await row("Team chat").click(); const all = page.getByRole("textbox", { name: "Message the team" }); await all.waitFor(); const over = await held(page, [file(RED)]); await page.dispatchEvent(".main", "drop", { dataTransfer: over }); await waits.waitFor(); await all.fill("@Builder like this"); await all.press("Enter"); await page.locator(".shots img").waitFor(); assert.equal(await page.locator(".shots + .me").innerText(), "@Builder like this"); await end();
+});
+
+test("a file that is no picture waits by its name, goes along, and stands by it over the words; a click opens it", async () => {
+	const log: string[] = [], { page, a, end } = await set(() => "Dear.", { app: { openers: { program: (f) => { log.push(f); }, folder: () => {} } } }), box = page.getByRole("textbox", { name: "Message Oohki" }), waits = page.locator(".waits .paper"), pick = async (...files: { name: string; mimeType: string; buffer: Buffer }[]) => { const chooser = page.waitForEvent("filechooser"); await page.getByRole("button", { name: "Add pictures or files" }).click(); await (await chooser).setFiles(files); };
+	const long = `${"A very long name of an offer for a boat ".repeat(4)}.docx`; await pick({ name: "Offer.docx", mimeType: "", buffer: LETTER }, { name: long, mimeType: "", buffer: LETTER }, { name: "a.png", mimeType: "image/png", buffer: await drawn(page, 300, 200) }, { name: "list.csv", mimeType: "text/csv", buffer: Buffer.from("1,2") }); await until(async () => await waits.count() === 3 && await page.locator(".waits img").count() === 1);
+	await waits.first().hover(); await page.getByRole("button", { name: "Leave it out" }).last().click({ force: true }); assert.deepEqual(await waits.allInnerTexts(), ["Offer.docx", "A very long name of an o\u2026r a boat .docx"]); assert.equal(await waits.nth(1).getAttribute("title"), long); await box.fill("Is this dear?"); await box.press("Enter"); const papers = page.locator(".shots .paper"); await until(async () => await papers.count() === 2); assert.equal(await waits.count(), 0);
+	const [shot, first, second, words] = await Promise.all([page.locator(".shots .shot"), papers.first(), papers.nth(1), page.locator(".shots + .me")].map(async (x) => (await x.boundingBox())!)); assert.deepEqual([first!.height, second!.height, second!.width <= 240], [44, 44, true]); assert.ok(shot!.y + shot!.height <= words!.y && first!.y + first!.height <= words!.y, "over the words");
+	await papers.first().click(); await until(() => log.length); assert.equal(path.basename(log[0]!), "Offer.docx"); await a.oohki.bots.quiet(); fs.rmSync(log[0]!); await papers.first().click(); await until(async () => await papers.first().getAttribute("title") === "It could not be opened.");
+	await pick({ name: "alone.zip", mimeType: "", buffer: Buffer.from("PK") }); await until(async () => await waits.count() === 1); await page.getByRole("button", { name: "Send" }).click(); await until(async () => await papers.count() === 3); assert.equal(await page.locator(".me").count(), 1, "no words of ours"); await page.setViewportSize({ width: 360, height: 640 }); await until(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await end();
+});
+
+test("a folder and more than may go together are not taken, and it says so", async () => {
+	const { page, waits, paste, end } = await open(); await page.evaluate(() => { const real = FileReader.prototype.readAsDataURL; FileReader.prototype.readAsDataURL = function (f) { if ((f as File).name === "folder") { setTimeout(() => this.onerror?.(new ProgressEvent("error") as ProgressEvent<FileReader>)); return; } real.call(this, f); }; });
+	await paste(await held(page, [{ name: "folder", type: "", bytes: Buffer.from("x") }])); await page.getByText("A folder cannot be sent").waitFor(); assert.equal(await waits.count(), 0);
+	await page.evaluate(() => { const d = new DataTransfer(); for (const n of [20, 9, 5]) d.items.add(new File([new Uint8Array(n * 1e6)], `${n}.bin`)); document.querySelector("textarea")!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }); await page.getByText("Not added: 28 MB at most with one line.").waitFor(); assert.deepEqual(await page.locator(".waits .paper").allInnerTexts(), ["20.bin", "5.bin"]); await end();
 });

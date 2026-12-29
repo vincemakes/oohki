@@ -37,7 +37,7 @@ struct TalkPage: View {
 		.onScrollGeometryChange(for: Room.self) { Room(content: $0.contentSize.height, seen: $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom) } action: { _, _ in if follows { at.scrollTo(edge: .bottom) } }
 		.defaultScrollAnchor(.bottom).defaultScrollAnchor(.top, for: .alignment).scrollDismissesKeyboard(.interactively).scrollIndicators(.hidden).background(Color.ground)
 		.safeAreaInset(edge: .top, spacing: 0) { head }
-		.safeAreaInset(edge: .bottom, spacing: 0) { Composer(place: place, name: team == nil ? Texts.message(bot?.name ?? "") : Texts.messageAll, seeing: { InView.shared.one(bot.map { link.known.answerable([$0]) } ?? team.flatMap { link.known.answerable(link.known.members(of: $0.id), chat: true) }) }) { link.say($0, $1, to: to, card: $2); follows = true; at.scrollTo(edge: .bottom) } }
+		.safeAreaInset(edge: .bottom, spacing: 0) { Composer(place: place, name: team == nil ? Texts.message(bot?.name ?? "") : Texts.messageAll, seeing: { InView.shared.one(bot.map { link.known.answerable([$0]) } ?? team.flatMap { link.known.answerable(link.known.members(of: $0.id), chat: true) }) }) { link.say($0, $1.pictures, $1.files, to: to, card: $1.card); follows = true; at.scrollTo(edge: .bottom) } }
 		.toolbar(.hidden, for: .navigationBar)
 		.onChange(of: bot?.turns.last?.id, initial: true) { if let bot { Seen.note(link.known.bots, open: bot.id, in: &seen) } }
 		.onChange(of: bot == nil && team == nil) { _, gone in if gone { dismiss() } }
@@ -99,7 +99,7 @@ struct Note: View { let text: String; init(_ text: String) { self.text = text };
 /// What the person said.
 struct Mine<Under: View>: View {
 	let text: String
-	var pictures: [String] = [], own: [Data] = []
+	var pictures: [String] = [], own: [Data] = [], files: [String] = []
 	var question: String?
 	var faint = false
 	@ViewBuilder var under: Under
@@ -109,17 +109,18 @@ struct Mine<Under: View>: View {
 			VStack(alignment: .leading, spacing: 4) {
 				ForEach(pictures, id: \.self) { Shot(name: $0) }
 				ForEach(own, id: \.self) { if let i = UIImage(data: $0) { Image(uiImage: i).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 18)) } }
-				if !text.isEmpty, pictures.isEmpty || text != Texts.noWords {
+				ForEach(files, id: \.self) { Called(name: $0).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).background(Color.ground.opacity(0.14), in: RoundedRectangle(cornerRadius: 18)) }
+				if !text.isEmpty, pictures.isEmpty && files.isEmpty || text != Paper.unsaid(files) {
 					VStack(alignment: .leading, spacing: 4) { if let question { Text(question).font(.of(13)).opacity(0.65) }; Text(text).font(.of(16)).lineSpacing(3).textSelection(.enabled) }.padding(.horizontal, 12).padding(.vertical, 6)
 				}
 			}
-			.foregroundStyle(Color.ground).padding(5).frame(maxWidth: pictures.isEmpty && own.isEmpty ? nil : 250).background(Color.ink, in: UnevenRoundedRectangle(topLeadingRadius: 23, bottomLeadingRadius: 23, bottomTrailingRadius: 6, topTrailingRadius: 23)).opacity(faint ? 0.55 : 1)
+			.foregroundStyle(Color.ground).padding(5).frame(maxWidth: pictures.isEmpty && own.isEmpty && files.isEmpty ? nil : 250).background(Color.ink, in: UnevenRoundedRectangle(topLeadingRadius: 23, bottomLeadingRadius: 23, bottomTrailingRadius: 6, topTrailingRadius: 23)).opacity(faint ? 0.55 : 1)
 			under
 		}
 		.frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 56)
 	}
 }
-extension Mine where Under == EmptyView { init(text: String, pictures: [String] = [], question: String? = nil) { self.init(text: text, pictures: pictures, question: question) { EmptyView() } } }
+extension Mine where Under == EmptyView { init(text: String, pictures: [String] = [], files: [String] = [], question: String? = nil) { self.init(text: text, pictures: pictures, files: files, question: question) { EmptyView() } } }
 
 /// Something of a Bot's, beside it.
 struct Its<Content: View>: View {
@@ -149,7 +150,7 @@ private struct Late: View {
 	let of: Unsent
 	@Environment(Link.self) private var link
 	var body: some View {
-		Mine(text: of.text, own: of.pictures, question: of.question?.ask, faint: of.refused == nil) {
+		Mine(text: of.text, own: of.pictures, files: (of.files ?? []).map(\.name), question: of.question?.ask, faint: of.refused == nil) {
 			HStack(spacing: 12) {
 				Text(of.refused ?? (link.state == .open ? Texts.sending : Texts.late)).foregroundStyle(Color.mute)
 				if of.refused != nil { Button(Texts.tryAgain) { link.again(of.id) } }
@@ -191,7 +192,7 @@ private struct OneTurn: View {
 	@Environment(Link.self) private var link
 	var body: some View {
 		if let t = turn.timed { Note(Texts.timed(t.title)) } else if let w = turn.work { Pieces(all: [(nil, "\(w.by): \(w.title)", w.state)]) } else if let g = turn.given ?? turn.handed { Given(given: g) } else if let back = turn.back { Pieces(all: back.map { (Hand(bot: $0.bot, name: $0.name, colour: $0.colour), $0.title, $0.state) }) } else if let title = turn.goes { Note(Texts.goes(title)) } else {
-			Mine(text: turn.said, pictures: turn.pictures ?? [], question: turn.question) {
+			Mine(text: turn.said, pictures: turn.pictures ?? [], files: turn.files ?? [], question: turn.question) {
 				if turn.state == "queued" {
 					HStack(spacing: 12) { Text(turn.soon == true ? Texts.soon : Texts.queued).foregroundStyle(Color.mute); Do { () throws(LinkError) in try await link.ask("drop", ["line": turn.id]) } label: { Text(Texts.takeBack) } }.font(.of(13, weight: .medium)).tint(.ink)
 				}
@@ -201,7 +202,7 @@ private struct OneTurn: View {
 		let cuts = Array(Set((turn.meanwhile ?? []).map(\.steps))).sorted()
 		ForEach(Array(cuts.enumerated()), id: \.element) { i, cut in
 			steps(from: i == 0 ? 0 : cuts[i - 1], to: cut)
-			ForEach((turn.meanwhile ?? []).filter { $0.steps == cut }, id: \.line) { m in Mine(text: m.said, pictures: m.pictures ?? [], question: m.question) { Taken(settled: m.settled) } }
+			ForEach((turn.meanwhile ?? []).filter { $0.steps == cut }, id: \.line) { m in Mine(text: m.said, pictures: m.pictures ?? [], files: m.files ?? [], question: m.question) { Taken(settled: m.settled) } }
 		}
 		steps(from: cuts.last ?? 0, to: turn.steps.count)
 		if !turn.reply.isEmpty || turn.state == "working" || turn.problem != nil {
@@ -316,7 +317,7 @@ private struct OnePost: View {
 	let post: Post
 	var body: some View {
 		switch post.kind {
-		case "said": Mine(text: post.text ?? "", pictures: post.pictures ?? [])
+		case "said": Mine(text: post.text ?? "", pictures: post.pictures ?? [], files: post.files ?? [])
 		case "answer": if let by = post.hands.first { Its(hand: by, named: true, state: post.state == "stopped" ? .sleep : .idle) { if let t = post.text, !t.isEmpty { Said(text: t, shows: post.shows) }; NamedFiles(names: post.names, shown: post.shows); if post.state == "stopped" { Note(Texts.stopped) } } }
 		case "work": HStack(spacing: 8) { HStack(spacing: -8) { ForEach(post.hands.prefix(4), id: \.bot) { Avatar(colour: $0.colour, state: .done, size: 22) } }; Text(Texts.pieces(post.done ?? 0, post.left ?? 0)).font(.of(14)).foregroundStyle(Color.mute) }.frame(maxWidth: .infinity)
 		case "begun": Note(Texts.began(post.hands.first?.name ?? "", post.title ?? ""))

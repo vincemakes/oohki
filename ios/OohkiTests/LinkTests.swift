@@ -143,6 +143,14 @@ struct MarksTests {
 		let later = Link(folder: folder, paired: nowhere); #expect(later.unsent == link.unsent)
 		later.drop(later.unsent[0].id); #expect(Link(folder: folder, paired: nowhere).unsent.isEmpty)
 	}
+	/// A file goes the way the computer reads it, and a line kept before there were files is still sent.
+	@Test func aFileIsKeptWithItsName() throws {
+		let folder = URL.temporaryDirectory.appending(path: UUID().uuidString), link = Link(folder: folder, paired: nowhere), offer = Paper(name: "Offer.pdf", data: Data([1, 2]))
+		link.say("", [], [offer], to: .bot("oohki")); #expect(Link(folder: folder, paired: nowhere).unsent.first?.files == [offer])
+		#expect(try JSONSerialization.jsonObject(with: JSONEncoder().encode(offer)) as? [String: String] == ["name": "Offer.pdf", "data": "AQI="])
+		link.say("words", [], to: .bot("oohki")); #expect(link.unsent.last?.files == nil)
+		#expect(Paper.unsaid(["oohki/ab/Offer.pdf", "oohki/cd/a.csv"]) == "Offer.pdf, a.csv"); #expect(Paper.unsaid([]) == "(a picture)")
+	}
 	/// Words for a question stay with it on their way, and it is not asked again meanwhile.
 	@Test func anAnswerKnowsItsQuestion() {
 		let folder = URL.temporaryDirectory.appending(path: UUID().uuidString), link = Link(folder: folder, paired: nowhere), q = Question(id: 7, ask: "Where?", note: "", choices: [])

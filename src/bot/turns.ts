@@ -31,7 +31,7 @@ export interface Turn {
 	readonly id: number;
 	readonly at: number;
 	readonly said: string;
-	/** The names of those the person sent with it. */
+	/** The names of the pictures the person sent with it, and of other files. */
 	readonly pictures?: readonly string[];
 	/** The question they answered with it. */
 	readonly question?: string;
@@ -69,8 +69,8 @@ export function apart(text: string, is: (said: string) => boolean): { readonly w
 	return { words: text.replace(SHOW, (all: string, what?: string, a?: string, b?: string) => { const said = a ?? b; if (said === undefined || !is(said)) return all; shown.push({ said, what: what! }); return ""; }).trim(), shown };
 }
 
-/** What a line says that is nothing but pictures. */
-export const NO_WORDS = "(a picture)";
+/** What a line says in which nothing was typed: the names of the files that came with it, or that there was a picture. */
+export const unsaid = (files: readonly string[]): string => files.map((f) => f.slice(f.lastIndexOf("/") + 1)).join(", ") || "(a picture)";
 
 /** What a line is brought with while the Bot is at another: the words as they are, and under them which line it is. By that it
  *  is known in the log, which alone says whether it was read. `where`: said to it alone, or in the team chat; `news`: what else was said there. */

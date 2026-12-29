@@ -86,7 +86,7 @@ private struct ForYou: View {
 			}.padding(20).animation(.snappy, value: n)
 		}
 		.background(Color.ground).scrollDismissesKeyboard(.interactively).scrollBounceBehavior(.basedOnSize)
-		.answering($own) { if let chief = link.known.bots.first { Composer(place: Place.bot(chief.id), name: Texts.message(chief.name)) { link.say($0, $1, to: .bot(chief.id), card: $2); go(.bot(chief.id)) } } }
+		.answering($own) { if let chief = link.known.bots.first { Composer(place: Place.bot(chief.id), name: Texts.message(chief.name)) { link.say($0, $1.pictures, $1.files, to: .bot(chief.id), card: $1.card); go(.bot(chief.id)) } } }
 		.onChange(of: n, initial: true) { if n > 0 { had = true } }
 		.presentationDetents(had ? [.large] : [.medium, .large]).presentationDragIndicator(.hidden).presentationCornerRadius(32).hearsLate()
 	}

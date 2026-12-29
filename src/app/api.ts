@@ -41,8 +41,11 @@ export interface PageMade extends PageFile { readonly title: string; readonly at
 /** The same for a phone, which opens it itself. A `site` has a server of its own and is seen on the computer only. `by`: whose it is; of a goal, who leads it, and `for` is the goal's title. */
 export interface PhoneMade extends Pick<PageMade, "bot" | "goal" | "path" | "title" | "at"> { readonly kind: "page" | "file" | "site"; readonly by: PageHand; readonly for?: string }
 
+/** What the person sent with their words, by the names it is kept under. That of a file ends in the name it had. */
+export interface PageSent { readonly pictures?: readonly string[]; readonly files?: readonly string[] }
+
 /** `settled`: the questions that the chief has seen answered in it. `names`: the files that its answer names. `work`: that has ended, when this is where it was told. `given`: another Bot gave this to it. `handed`: another chief handed this over. `back`: what came of the tasks it gave, and which of them stand still. `goes`: the title of a goal that the person let go on here. `byItself`: a goal with a time went on without them, or its time was over. `timed`: it was time for this. `chat`: what comes of it is seen in the team chat too. */
-export type PageTurn = Omit<Turn, "steps" | "meanwhile" | "readIn"> & { readonly meanwhile?: readonly (Meanwhile & { readonly chat?: true; readonly pictures?: readonly string[]; readonly question?: string; readonly settled?: readonly PageSettled[] })[]; readonly settled?: readonly PageSettled[]; readonly chat?: true; readonly byItself?: "alone" | "over"; readonly steps: readonly PageStep[]; readonly names?: readonly PageNamed[]; readonly work?: PageWork; readonly given?: PageGiven; readonly handed?: PageParcel & { readonly by: PageHand; readonly files: readonly PageNamed[] }; readonly back?: readonly PageTask[]; readonly goes?: string; readonly timed?: PageTimed };
+export type PageTurn = Omit<Turn, "steps" | "meanwhile" | "readIn" | "pictures"> & PageSent & { readonly meanwhile?: readonly (Meanwhile & PageSent & { readonly chat?: true; readonly question?: string; readonly settled?: readonly PageSettled[] })[]; readonly settled?: readonly PageSettled[]; readonly chat?: true; readonly byItself?: "alone" | "over"; readonly steps: readonly PageStep[]; readonly names?: readonly PageNamed[]; readonly work?: PageWork; readonly given?: PageGiven; readonly handed?: PageParcel & { readonly by: PageHand; readonly files: readonly PageNamed[] }; readonly back?: readonly PageTask[]; readonly goes?: string; readonly timed?: PageTimed };
 
 /** `time`: "09:00". `days`: "mon" and so on, none is every day. `date`: once, on this day. `next`: when that is, or would be if it is paused; not there when it has passed. */
 export interface PageWhen { readonly time: string; readonly days: readonly string[]; readonly date: string | null; /** The last day, of those that come again. */ readonly until?: string; readonly next?: number }
@@ -71,7 +74,7 @@ export interface PageGoal extends Pick<Goal, "id" | "title" | "what" | "doneWhen
 
 /** One thing in the team chat. `to`: whom the person asked, and the line that each of them got. */
 export type PagePost = { readonly id: number; readonly at: number } & (
-	| { readonly kind: "said"; readonly text: string; readonly pictures?: readonly string[]; readonly to: readonly (PageHand & { readonly line: number })[]; readonly goal?: string }
+	| PageSent & { readonly kind: "said"; readonly text: string; readonly to: readonly (PageHand & { readonly line: number })[]; readonly goal?: string }
 	| { readonly kind: "answer"; readonly by: PageHand; readonly line: number; readonly text: string; readonly names?: readonly PageNamed[]; readonly shows?: readonly Shown[]; readonly state: PageTurn["state"]; readonly timed?: PageTimed }
 	/** All that was done between two things said there, as one. `done`: so many tasks, and `left`: so many that ended before they were finished. `last`: when the latest of them ended. */
 	| { readonly kind: "work"; readonly by: readonly PageHand[]; readonly done: number; readonly left: number; readonly last: number }
@@ -201,11 +204,12 @@ export type PhoneEvent =
 interface To { readonly bot?: string }
 /** On a goal's card that waits, the one of this name. It holds with the yes. */
 interface OnCard { readonly card?: string; readonly name?: string }
-/** `pictures`: as they are in a file, in base64. With one there need be no words. `card`: the only one that asked something when they
+/** `pictures`, and `files` of any other kind: as they are on the disk, in base64. With one there need be no words. `card`: the only one that asked something when they
  *  began to write, if it was in view: a mere yes or no is the answer to it. Without it that is a line like any other. */
-interface Sent { readonly text: string; readonly pictures?: readonly string[]; readonly card?: string }
-/** So many go with one line, each of so many bytes at most. Every model that looks at pictures takes one of this size. */
-export const MOST_PICTURES = 8, MOST_BYTES = 3_500_000;
+interface Sent { readonly text: string; readonly pictures?: readonly string[]; readonly files?: readonly { readonly name: string; readonly data: string }[]; readonly card?: string }
+/** So many pictures and files go with one line. A picture has so many bytes at most, which every model takes that looks at pictures; and all
+ *  that is sent together no more than eight of those have. */
+export const MOST_SENT = 8, MOST_BYTES = 3_500_000, MOST_TOGETHER = MOST_SENT * MOST_BYTES;
 export interface Requests {
 	"say": To & Sent;
 	/** Say it in the team chat, to whom it names. `goal`: it is asked for that one. */
@@ -308,6 +312,8 @@ export interface Requests {
 	"made": To & { readonly goal?: number };
 	/** Open one of these, or show where it is. */
 	"open": To & { readonly goal?: number; readonly path: string };
+	/** A file they have sent, by its name in `PageSent`. */
+	"openSent": { readonly name: string };
 	/** For a phone: what was made for a goal, or all of it, */
 	"things": { readonly goal?: number };
 	/** and one of these, to be fetched from `thing/goal/3/<path>` or `thing/bot/<id>/<path>`. */
@@ -375,6 +381,7 @@ export interface Answers {
 	"made": { readonly made: readonly PageMade[]; readonly papers: readonly PageMade[]; readonly more: { readonly made: number; readonly papers: number } };
 	/** `wrong`: it is there, and its server did not start. */
 	"open": { readonly ok: boolean; readonly wrong?: string };
+	"openSent": { readonly ok: boolean };
 	"things": { readonly made: readonly PhoneMade[]; readonly papers: readonly PhoneMade[]; readonly more: Answers["made"]["more"] };
 	/** `path`: of the file itself. A page may have what lies beside it or below. */
 	"thing": { readonly kind: "page" | "file"; readonly path: string };

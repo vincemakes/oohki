@@ -43,7 +43,7 @@ export interface Line {
 	readonly readIn: number | null;
 	/** Set when another chief handed work over with it. */
 	readonly handed: Handed | null;
-	/** The names of the pictures the person sent with it. */
+	/** The names of the pictures the person sent with it, and of other files: `isFile`. */
 	readonly pictures: readonly string[];
 	/** The question that they answer with it, as it was put to them. */
 	readonly question: string | null;

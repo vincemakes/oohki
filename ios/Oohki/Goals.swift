@@ -81,7 +81,7 @@ private struct Answering<Else: View>: ViewModifier {
 			if let q = own {
 				VStack(alignment: .leading, spacing: 0) {
 					HStack(spacing: 8) { Text(Texts.replyTo(q.ask)).font(.of(14)).foregroundStyle(Color.mute).lineLimit(2); Spacer(minLength: 4); Button { own = nil } label: { Image(systemName: "xmark").font(.of(13, weight: .semibold)).foregroundStyle(Color.mute).frame(width: 44, height: 36).contentShape(Rectangle()) }.accessibilityLabel(Texts.cancel) }.padding(.leading, 34).padding(.trailing, 18)
-					Composer(place: "question \(q.id)", name: Texts.ownWords, pictures: false, now: true) { text, _, _ in own = nil; link.answer(text, q) }.id(q.id)
+					Composer(place: "question \(q.id)", name: Texts.ownWords, pictures: false, now: true) { text, _ in own = nil; link.answer(text, q) }.id(q.id)
 				}.background { VStack(spacing: 0) { LinearGradient(colors: [.ground.opacity(0), .ground], startPoint: .top, endPoint: .bottom).frame(height: 20); Color.ground }.padding(.top, -20).ignoresSafeArea() }
 			} else { other }
 		}

@@ -4,7 +4,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
 import { defineTool } from "@vincemakes/kiso-core";
-import { Bots, canBox, RUNS, isNothing, LATE, MOST_FOR_GOAL, NoModelError, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type BotTool, type Plan, type Post, type Task, type Team, type Turn, type When, type Words } from "../bot/index.ts";
+import { Bots, canBox, isFile, RUNS, isNothing, LATE, MOST_FOR_GOAL, NoModelError, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type BotTool, type Plan, type Post, type Task, type Team, type Turn, type When, type Words } from "../bot/index.ts";
 import { claudeCode } from "../harness/claude.ts";
 import { claudeBot } from "../harness/claude-bot.ts";
 import { codex } from "../harness/codex.ts";
@@ -14,7 +14,7 @@ import type { Harness } from "../harness/harness.ts";
 import { nodeHere, noteTemporary } from "../harness/process.ts";
 import { Works, type Look as Before, type Work } from "../harness/works.ts";
 import { xcode } from "../xcode/index.ts";
-import { COLOURS, type Answers, type Colour, type PageBot, type PageChat, type PageEnd, type PageFace, type PageFile, type PageFound, type PageGiven, type PageGoal, type PageHand, type PageHolds, type RoomLimits, type Limits, type PageMade, type PhoneMade, type PageModel, type PageMoney, type PageNamed, type PagePost, type PageProvider, type PageRunning, type PageStep, type PageTask, type PageTeam, type PageTime, type PageTurn, type PageWhen, type PageWho, type PageWork } from "./api.ts";
+import { COLOURS, type Answers, type Colour, type PageBot, type PageChat, type PageEnd, type PageFace, type PageFile, type PageFound, type PageGiven, type PageGoal, type PageHand, type PageHolds, type RoomLimits, type Limits, type PageMade, type PhoneMade, type PageModel, type PageMoney, type PageNamed, type PagePost, type PageProvider, type PageRunning, type PageSent, type PageStep, type PageTask, type PageTeam, type PageTime, type PageTurn, type PageWhen, type PageWho, type PageWork } from "./api.ts";
 import type { Keys } from "./keys.ts";
 import { fileIn, find, openers, sorted, thingsIn, titleOf, type Found, type Openers, type Thing } from "./made.ts";
 import { connection, isFree, isProgram, listModels, ModelError, nameOf, placeOf, type Listed, type Place } from "./models.ts";
@@ -563,7 +563,7 @@ export class Oohki {
 	/** Undefined when what was said was taken back, and for what was only given: who is at what is seen with each Bot. */
 	post(post: Post): PagePost | undefined {
 		const { id, at, kind, what, by } = post, said = kind === "said" ? this.bots.saidAt(id) : [], who = by === null ? undefined : this.#hand(by);
-		if (kind === "said") { const goal = said.flatMap((l) => l.goal ?? [])[0]; return said.length ? { id, at, kind, text: said[0]!.text, ...withPictures(said[0]!.pictures), to: said.map((l) => ({ ...this.#hand(l.bot), line: l.line })), ...(goal === undefined ? {} : { goal: this.#team.goal(goal)!.title }) } : undefined; }
+		if (kind === "said") { const goal = said.flatMap((l) => l.goal ?? [])[0]; return said.length ? { id, at, kind, text: said[0]!.text, ...sentWith(said[0]!.pictures), to: said.map((l) => ({ ...this.#hand(l.bot), line: l.line })), ...(goal === undefined ? {} : { goal: this.#team.goal(goal)!.title }) } : undefined; }
 		if (kind === "answer") { const turn = this.bots.turn(what), text = this.bots.answerOf(what); if (!turn || text === undefined) return undefined; const timed = this.#timed(turn)?.timed; return { id, at, kind, by: who!, line: turn.readIn ?? what, text, ...this.#named(by!, text, this.#goalOf(turn.readIn === undefined ? turn.news : this.bots.turn(turn.readIn)!.news)), ...(turn.shows ? { shows: turn.shows } : {}), state: turn.readIn === undefined ? turn.state : "done", ...(timed ? { timed } : {}) }; }
 		if (kind === "given") return undefined;
 		if (kind === "report") return this.#done(this.#beside(post));
@@ -634,6 +634,12 @@ export class Oohki {
 	}
 	/** A file of what it has opened, by its real path. */
 	fileOf(of: Of, at: string): string | undefined { const dir = this.#dirOf(of); return dir && fileIn(dir, at); }
+	/** What they have sent. A page from somewhere else is shown where it is: only one that a Bot made is played. */
+	openSent(name: string): Answers["openSent"] {
+		const file = this.bots.fileSent(name), found = file === undefined ? undefined : find(path.dirname(file), path.basename(file)), does = found && this.#openers[found.how === "program" ? "program" : "folder"];
+		does?.(file!);
+		return { ok: !!does };
+	}
 	/** Whatever the page sends is looked for anew, in that folder only. */
 	async open({ bot, goal }: Of, at: string): Promise<Answers["open"]> {
 		const of = goal === undefined ? undefined : this.#team.goal(goal), dir = goal === undefined ? this.bots.filesOf(bot!) : of && this.#team.folder(goal), found = dir && find(dir, at, this.#siteOf), { how } = found ? this.#way(found) : {}, site = how === "window" && found ? found.site : undefined;
@@ -742,8 +748,8 @@ export class Oohki {
 	show(bot: string, turn: Turn): PageTurn {
 		const told = turn.news === undefined ? undefined : this.works.get(Number(/^work (\d+)$/.exec(turn.news)?.[1]));
 		// What the Bot is told is written for a Bot. The person sees the work itself.
-		const { meanwhile, readIn: _, ...rest } = turn;
-		return { ...rest, ...(meanwhile ? { meanwhile: meanwhile.map((m) => ({ ...m, ...(this.bots.inChat(m.line) ? { chat: true } : {}), ...withPictures(this.bots.picturesOf(m.line)), ...this.bots.answers(m.line) })) } : {}), ...(turn.news === undefined ? this.bots.answers(turn.id) : {}), ...(this.bots.inChat(turn.id) ? { chat: true } : {}), ...this.#named(bot, [turn.reply, ...turn.steps.map((s) => s.before ?? "")].join("\n"), this.#goalOf(turn.news)), ...(told ? { said: told.title, work: this.#work(told) } : turn.news === undefined ? {} : this.#timed(turn) ?? this.#together(bot, turn.news, turn)), steps: turn.steps.map((step): PageStep => {
+		const { meanwhile, readIn: _, pictures = [], ...rest } = turn;
+		return { ...rest, ...sentWith(pictures), ...(meanwhile ? { meanwhile: meanwhile.map((m) => ({ ...m, ...(this.bots.inChat(m.line) ? { chat: true } : {}), ...sentWith(this.bots.picturesOf(m.line)), ...this.bots.answers(m.line) })) } : {}), ...(turn.news === undefined ? this.bots.answers(turn.id) : {}), ...(this.bots.inChat(turn.id) ? { chat: true } : {}), ...this.#named(bot, [turn.reply, ...turn.steps.map((s) => s.before ?? "")].join("\n"), this.#goalOf(turn.news)), ...(told ? { said: told.title, work: this.#work(told) } : turn.news === undefined ? {} : this.#timed(turn) ?? this.#together(bot, turn.news, turn)), steps: turn.steps.map((step): PageStep => {
 			const change = step.execution && (step.tool === "remember" || step.tool === "forget") ? this.bots.memoryChange(step.execution) : undefined;
 			const about = step.state === "waiting" ? this.bots.fact(bot, Number(step.input["fact"] ?? step.input["replaces"]))?.quote : undefined;
 			return {
@@ -772,7 +778,7 @@ function withProviders(settings: Settings): Settings {
 const shown = (chosen: PageModel | null | undefined): PageModel | null => chosen ? { source: chosen.source, model: chosen.model, ...(chosen.address ? { address: chosen.address } : {}), ...(chosen.effort ? { effort: chosen.effort } : {}) } : null;
 
 const whenOf = ({ time, days, date, until }: When): PageWhen => ({ time, days, date, ...(until === null ? {} : { until }) });
-const withPictures = (pictures: readonly string[]): { readonly pictures?: readonly string[] } => pictures.length ? { pictures } : {};
+const sentWith = (all: readonly string[]): PageSent => { const files = all.filter(isFile), pictures = all.filter((n) => !isFile(n)); return { ...(pictures.length ? { pictures } : {}), ...(files.length ? { files } : {}) }; };
 
 /** The tools that are about one file or folder. */
 const PLACED = new Set(["read_file", "write_file", "edit_file", "open_folder", "try_page"]);

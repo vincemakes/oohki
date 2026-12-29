@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { MOST_BYTES, MOST_PICTURES } from "../../src/app/api.ts";
+import { MOST_BYTES, MOST_SENT } from "../../src/app/api.ts";
 import { BLUE, RED } from "../bot/scripted.ts";
 import { app, type App, chatOf, connected, ended, lastSaid } from "./page.ts";
 
@@ -35,6 +35,6 @@ test("a model that takes no pictures is told that there was one, and the convers
 });
 
 test("what is no picture, too large or too many is refused, and nothing is kept", async () => {
-	const a = await app(), large = Buffer.concat([RED, Buffer.alloc(MOST_BYTES)]).toString("base64"); for (const [body, status] of [[{ text: "x", pictures: [Buffer.from("hello").toString("base64")] }, 422], [{ text: "x", pictures: [large] }, 422], [{ text: "x", pictures: Array(MOST_PICTURES + 1).fill(red) }, 400], [{ text: "x", pictures: "red" }, 400], [{ text: "x", pictures: [5] }, 400], [{ text: " ", pictures: [] }, 400]] as const) assert.equal((await a.ask("say", body as never)).status, status);
-	assert.equal(a.oohki.bots.turns("oohki").length, 0); const some = Buffer.concat([RED, Buffer.alloc(MOST_BYTES - RED.length)]).toString("base64"); assert.ok((await a.ask("say", { text: "x", pictures: Array(MOST_PICTURES).fill(some) })).id, "as many and as large as is said"); await a.close();
+	const a = await app(), large = Buffer.concat([RED, Buffer.alloc(MOST_BYTES)]).toString("base64"); for (const [body, status] of [[{ text: "x", pictures: [Buffer.from("hello").toString("base64")] }, 422], [{ text: "x", pictures: [large] }, 422], [{ text: "x", pictures: Array(MOST_SENT + 1).fill(red) }, 400], [{ text: "x", pictures: "red" }, 400], [{ text: "x", pictures: [5] }, 400], [{ text: " ", pictures: [] }, 400]] as const) assert.equal((await a.ask("say", body as never)).status, status);
+	assert.equal(a.oohki.bots.turns("oohki").length, 0); const some = Buffer.concat([RED, Buffer.alloc(MOST_BYTES - RED.length)]).toString("base64"); assert.ok((await a.ask("say", { text: "x", pictures: Array(MOST_SENT).fill(some) })).id, "as many and as large as is said"); await a.close();
 });

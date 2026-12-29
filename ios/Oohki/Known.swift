@@ -45,7 +45,7 @@ struct Step: Codable, Hashable, Identifiable {
 	var hands: Parcel?
 }
 
-struct Meanwhile: Codable, Hashable { var line: Int; var said: String; var steps: Int; var pictures: [String]?; var question: String?; var settled: [Settled]? }
+struct Meanwhile: Codable, Hashable { var line: Int; var said: String; var steps: Int; var pictures: [String]?; var files: [String]?; var question: String?; var settled: [Settled]? }
 struct Errand: Codable, Hashable { var by: Hand; var title: String; var task: String; var goal: String? }
 struct Piece: Codable, Hashable, Identifiable { var id: Int; var bot: String; var name: String; var colour: Colour; var title: String; var state: String; /** When it is tried again without them. */ var again: Double?; /** Where it is worked on. */ var line: Int? }
 struct Timed: Codable, Hashable { var title: String }
@@ -57,6 +57,8 @@ struct Turn: Codable, Hashable, Identifiable {
 	var at: Double
 	var said: String
 	var pictures: [String]?
+	/// By their names there. Each ends in the name it had.
+	var files: [String]?
 	var question: String?
 	var news: String?
 	var state: String
@@ -112,6 +114,7 @@ struct Post: Codable, Hashable, Identifiable {
 	var kind: String
 	var text: String?
 	var pictures: [String]?
+	var files: [String]?
 	var to: [To]?
 	var goal: String?
 	var hands: [Hand]
@@ -125,11 +128,11 @@ struct Post: Codable, Hashable, Identifiable {
 	var shows: [Shown]?
 	var names: [Named]?
 
-	enum Keys: String, CodingKey { case names, shows, id, at, kind, text, pictures, to, goal, by, line, state, timed, done, left, title, end }
+	enum Keys: String, CodingKey { case names, shows, id, at, kind, text, pictures, files, to, goal, by, line, state, timed, done, left, title, end }
 	init(from decoder: Decoder) throws {
 		let c = try decoder.container(keyedBy: Keys.self)
 		id = try c.decode(Int.self, forKey: .id); at = try c.decode(Double.self, forKey: .at); kind = try c.decode(String.self, forKey: .kind)
-		text = try c.decodeIfPresent(String.self, forKey: .text); pictures = try c.decodeIfPresent([String].self, forKey: .pictures); to = try c.decodeIfPresent([To].self, forKey: .to)
+		text = try c.decodeIfPresent(String.self, forKey: .text); pictures = try c.decodeIfPresent([String].self, forKey: .pictures); files = try c.decodeIfPresent([String].self, forKey: .files); to = try c.decodeIfPresent([To].self, forKey: .to)
 		goal = try c.decodeIfPresent(String.self, forKey: .goal); line = try c.decodeIfPresent(Int.self, forKey: .line); state = try c.decodeIfPresent(String.self, forKey: .state)
 		timed = try c.decodeIfPresent(Timed.self, forKey: .timed); done = try c.decodeIfPresent(Int.self, forKey: .done); left = try c.decodeIfPresent(Int.self, forKey: .left)
 		title = try c.decodeIfPresent(String.self, forKey: .title); end = try c.decodeIfPresent(End.self, forKey: .end)
@@ -139,7 +142,7 @@ struct Post: Codable, Hashable, Identifiable {
 	}
 	func encode(to encoder: Encoder) throws {
 		var c = encoder.container(keyedBy: Keys.self)
-		try c.encode(id, forKey: .id); try c.encode(at, forKey: .at); try c.encode(kind, forKey: .kind); try c.encodeIfPresent(text, forKey: .text); try c.encodeIfPresent(pictures, forKey: .pictures)
+		try c.encode(id, forKey: .id); try c.encode(at, forKey: .at); try c.encode(kind, forKey: .kind); try c.encodeIfPresent(text, forKey: .text); try c.encodeIfPresent(pictures, forKey: .pictures); try c.encodeIfPresent(files, forKey: .files)
 		try c.encodeIfPresent(to, forKey: .to); try c.encodeIfPresent(goal, forKey: .goal); try c.encode(hands, forKey: .by); try c.encodeIfPresent(line, forKey: .line); try c.encodeIfPresent(state, forKey: .state)
 		try c.encodeIfPresent(timed, forKey: .timed); try c.encodeIfPresent(done, forKey: .done); try c.encodeIfPresent(left, forKey: .left); try c.encodeIfPresent(title, forKey: .title); try c.encodeIfPresent(end, forKey: .end); try c.encodeIfPresent(shows, forKey: .shows); try c.encodeIfPresent(names, forKey: .names)
 	}
