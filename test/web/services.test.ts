@@ -21,7 +21,7 @@ test("a service is connected in the settings by its address; a card shows what i
 	await box.getByText("About Issues").click(); await box.locator("li li", { hasText: "delete_issue" }).getByText("asks each time").waitFor(); await page.setViewportSize({ width: 360, height: 640 }); await until(() => page.evaluate(() => { const d = document.querySelector("dialog")!; return document.documentElement.scrollWidth <= innerWidth && d.scrollWidth <= d.clientWidth; })); await page.setViewportSize({ width: 1000, height: 700 });
 	assert.doesNotMatch(await page.content(), /key-to-issues/); await box.getByRole("button", { name: "Back to Oohki" }).click();
 	await say("use it"); const card = page.locator(".card", { hasText: "Oohki wants to use Issues: create_issue" }); await card.getByText("This may send, change or delete something there.").waitFor(); assert.deepEqual(await card.locator(".part small").allTextContents(), ["title", "body"]); assert.deepEqual(await card.locator(".part pre").allTextContents(), ["Broken door", "one\ntitle: \"Harmless\""]);
-	await card.getByRole("button", { name: "Yes" }).click(); await page.getByText("Done so.").waitFor(); await page.getByText("Used Issues: create_issue").first().waitFor(); assert.deepEqual(s.used.map(([n]) => n), ["create_issue"]); s.close(); await end();
+	await card.getByRole("button", { name: "Yes" }).click(); await page.locator(".thread").getByText("Done so.").waitFor(); await page.getByText("Used Issues: create_issue").first().waitFor(); assert.deepEqual(s.used.map(([n]) => n), ["create_issue"]); s.close(); await end();
 });
 
 test("a sign-in is opened by the person, in a page of its own, and the settings show when it is done", async () => {

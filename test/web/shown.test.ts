@@ -11,19 +11,19 @@ import { choose, KEY, models, set, talksSlowly } from "./browser.ts";
 const { version: VERSION } = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../../package.json"), "utf8")) as { version: string };
 
 test("the end stays in view while it grows; earlier lines load above without a jump; nothing is wider than a phone", async () => {
-	const { page, a, say, end } = await set((m) => `${lastSaid(m)}: ${"word ".repeat(120)}${"x".repeat(300)}`); for (let i = 1; i <= 45; i++) a.oohki.bots.say("oohki", `line ${i}`); await a.oohki.bots.quiet(); await page.reload(); await page.getByText("line 45", { exact: true }).waitFor();
+	const { page, a, say, end } = await set((m) => `${lastSaid(m)}: ${"word ".repeat(120)}${"x".repeat(300)}`); for (let i = 1; i <= 45; i++) a.oohki.bots.say("oohki", `line ${i}`); await a.oohki.bots.quiet(); await page.reload(); await page.locator(".thread").getByText("line 45", { exact: true }).waitFor();
 	const gap = () => page.locator(".thread").evaluate((v) => v.scrollHeight - v.scrollTop - v.clientHeight); await say("the last"); await until(() => a.oohki.bots.turns("oohki").at(-1)!.state === "done"); await until(async () => Math.abs(await gap()) < 3);
 	// It ends narrower than it began: what was measured before the window changed no longer holds.
 	for (const width of [1200, 360]) { await page.setViewportSize({ width, height: 640 }); await page.waitForTimeout(150); assert.ok(Math.abs(await gap()) < 3, `still at the end when the window is ${width} wide`); }
-	assert.equal(await page.getByText("line 2", { exact: true }).count(), 0); const first = page.getByText("line 7", { exact: true }); await page.locator(".thread").evaluate((v) => { v.scrollTop = 0; }); const at = (await first.boundingBox())!.y;
-	await page.getByRole("button", { name: "Show earlier" }).click(); await page.getByText("line 2", { exact: true }).waitFor({ state: "attached" }); const moved = Math.round((await first.boundingBox())!.y - at); assert.ok(Math.abs(moved) < 60, `moved ${moved} px`);
+	assert.equal(await page.locator(".thread").getByText("line 2", { exact: true }).count(), 0); const first = page.locator(".thread").getByText("line 7", { exact: true }); await page.locator(".thread").evaluate((v) => { v.scrollTop = 0; }); const at = (await first.boundingBox())!.y;
+	await page.getByRole("button", { name: "Show earlier" }).click(); await page.locator(".thread").getByText("line 2", { exact: true }).waitFor({ state: "attached" }); const moved = Math.round((await first.boundingBox())!.y - at); assert.ok(Math.abs(moved) < 60, `moved ${moved} px`);
 	assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".oo, .me")].every((e) => e.getBoundingClientRect().right <= innerWidth))); await end();
 });
 
 test("Undo is offered only where it does something: at the newest of two changes, then at the one before", async () => {
 	const { page, a, say, end } = await set((m) => lastIsResult(m) ? "It is noted." : { tool: "remember", input: { quote: lastSaid(m), ...(lastSaid(m) === "Make it 9000." ? { replaces: 1 } : {}) } }), undo = page.getByRole("button", { name: "Undo" });
-	await say("Budget is 8000."); await undo.waitFor(); await say("Make it 9000."); await until(async () => await page.getByText("It is noted.").count() === 2 && await undo.count() === 1); await undo.click(); await page.getByText("Undone").waitFor(); await until(async () => await undo.count() === 1); assert.deepEqual(a.oohki.bots.facts("oohki").map((f) => f.quote), ["Budget is 8000."]);
-	await undo.click(); await until(async () => await page.getByText("Undone").count() === 2 && await undo.count() === 0); assert.deepEqual(a.oohki.bots.facts("oohki"), []); await end();
+	await say("Budget is 8000."); await undo.waitFor(); await say("Make it 9000."); await until(async () => await page.locator(".thread").getByText("It is noted.").count() === 2 && await undo.count() === 1); await undo.click(); await page.locator(".thread").getByText("Undone").waitFor(); await until(async () => await undo.count() === 1); assert.deepEqual(a.oohki.bots.facts("oohki").map((f) => f.quote), ["Budget is 8000."]);
+	await undo.click(); await until(async () => await page.locator(".thread").getByText("Undone").count() === 2 && await undo.count() === 0); assert.deepEqual(a.oohki.bots.facts("oohki"), []); await end();
 });
 
 test("a card shows what a text would hide: marks that turn the reading order, and lines far below", async () => {
@@ -31,7 +31,7 @@ test("a card shows what a text would hide: marks that turn the reading order, an
 	const calls = [{ tool: "read_file", input: { path: dir } }, { tool: "read_file", input: { path: `${dir}/a.txt` } }, { tool: "write_file", input: { path: `${dir}/a.txt`, content: `echo "\u202emoc.elpmaxe\u202c" \u0007${"\n".repeat(90)}the end` } }];
 	const { page, say, end } = await set(() => calls[n++] ?? "ok", { app: { person } }), card = page.locator(".card"); await say("hello"); await card.getByRole("button", { name: "Yes", exact: true }).click(); await card.getByText("Oohki wants to replace ~/Bills/a.txt").waitFor();
 	const said = await card.innerText(); assert.ok(said.includes("\\u202emoc.elpmaxe\\u202c"), said.slice(0, 200)); assert.ok(said.includes("\\u0007")); assert.ok(await card.locator("pre").evaluate((e) => e.scrollHeight <= e.clientHeight + 1) || await card.getByText("91 lines").count() === 1, "it says that there is more than one sees");
-	await card.getByRole("button", { name: "No", exact: true }).click(); await page.getByText("ok", { exact: true }).waitFor(); await end();
+	await card.getByRole("button", { name: "No", exact: true }).click(); await page.locator(".thread").getByText("ok", { exact: true }).waitFor(); await end();
 });
 
 test("a card says in plain words what would happen; what was opened can be closed; its files are one click away", async () => {
@@ -62,7 +62,7 @@ test("while it works the conversation shows only that it does; what it is at sta
 
 test("the steps of an earlier line are seen when it is chosen; a line without a model is not one that failed", async () => {
 	let n = 0; const { page, a, s, say, end } = await set((m) => lastIsResult(m) ? `done ${n}` : { tool: "recall", input: { query: `word ${++n}` } }, { connect: false }), panel = page.getByRole("complementary", { name: "About Oohki" }); await page.setViewportSize({ width: 1300, height: 800 });
-	await say("one"); await panel.getByText("Waits for a model").waitFor(); assert.equal(await panel.getByText("Did not work").count(), 0); await a.ask("connect", { source: "other", address: s.at, key: KEY, model: "small" }); await page.getByText("done 1").waitFor(); await say("two"); await page.getByText("done 2").waitFor();
+	await say("one"); await panel.getByText("Waits for a model").waitFor(); assert.equal(await panel.getByText("Did not work").count(), 0); await a.ask("connect", { source: "other", address: s.at, key: KEY, model: "small" }); await page.locator(".thread").getByText("done 1").waitFor(); await say("two"); await page.locator(".thread").getByText("done 2").waitFor();
 	await panel.getByText("Looked back for “word 2”").waitFor(); assert.equal(await panel.getByText("Looked back for “word 1”").count(), 0); const one = panel.getByRole("button", { name: /^one/ }); await one.click(); await panel.getByText("Looked back for “word 1”").waitFor(); assert.equal(await panel.getByText("Looked back for “word 2”").count(), 0); await one.click(); assert.equal(await panel.getByText(/^Looked back/).count(), 0); await end();
 });
 
@@ -81,11 +81,11 @@ test("the list goes away whole; its button stays where it is, and gets a dot whe
 	await page.reload(); await show.locator(".dot").waitFor(); assert.equal(await list.count(), 0, "it stays away"); await show.click(); await list.getByRole("button", { name: /^Ledger/ }).click(); await hide.click(); await page.getByRole("textbox", { name: "Message Ledger" }).waitFor(); assert.equal(await show.locator(".dot").count(), 0); await end();
 });
 
-test("the chief is known by its tag, also among several teams, and has a dot for what is new", async () => {
-	const { page, a, end } = await set(() => "ok"); await page.setViewportSize({ width: 1300, height: 800 }); await a.ask("hire", { name: "Ledger", does: "", colour: "green" }); await page.getByRole("button", { name: /^Ledger/ }).first().click(); await page.getByRole("textbox", { name: "Message Ledger" }).waitFor();
-	await a.ask("say", { text: "Good morning" }); const chief = page.locator(".side .chief"); await chief.locator(".dot").waitFor();
-	assert.equal(await chief.getByText("Chief", { exact: true }).count(), 1); assert.equal(await chief.locator(".icon").count(), 0); const [dot, all] = await chief.evaluate((e) => [e.querySelector(".dot")!, e].map((x) => x.getBoundingClientRect().toJSON() as DOMRect) as [DOMRect, DOMRect]); assert.ok(dot.right <= all.right && dot.top >= all.top, JSON.stringify({ dot, all }));
-	await a.ask("team", { name: "Apps", chief: "Nest", colour: "violet" }); const leads = page.locator(".side .leads"); await until(async () => await leads.count() === 2); assert.deepEqual(await leads.locator("em").allInnerTexts(), ["Chief", "Chief"]); assert.equal(await leads.locator(".av .icon").count(), 0); await end();
+test("the chief is a row with its tag, alone and among several teams, with what it said last and a dot for what is new", async () => {
+	const { page, a, end } = await set(() => "All is well."), leads = page.locator(".side .leads"), look = () => leads.first().evaluate((e) => { const at = (x: Element) => x.getBoundingClientRect(); return { height: at(e).height, across: at(e.querySelector("b")!).left > at(e.querySelector("oohki-avatar")!).right }; });
+	await page.setViewportSize({ width: 1300, height: 800 }); await leads.waitFor(); const alone = await look(); assert.equal(alone.across, true, "its name is beside it, not beneath");
+	await a.ask("hire", { name: "Ledger", does: "", colour: "green" }); await page.getByRole("button", { name: /^Ledger/ }).first().click(); await page.getByRole("textbox", { name: "Message Ledger" }).waitFor(); await a.ask("say", { text: "Good morning" }); await leads.locator(".dot").waitFor(); await leads.getByText("All is well.").waitFor(); assert.deepEqual(await leads.locator("em").allInnerTexts(), ["Chief"]);
+	await a.ask("team", { name: "Apps", chief: "Nest", colour: "violet" }); await until(async () => await leads.count() === 2); assert.deepEqual(await leads.locator("em").allInnerTexts(), ["Chief", "Chief"]); assert.equal(await leads.locator(".av .icon").count(), 0); assert.deepEqual(await look(), alone, "with another team it looks the same"); await end();
 });
 
 test("a list to choose from works with the keys, and only it closes with Escape", async () => {
@@ -97,7 +97,7 @@ test("a list to choose from works with the keys, and only it closes with Escape"
 test("many steps that went well are one line; one that did not is never hidden in it", async () => {
 	const person = fs.realpathSync(newHome()), dir = path.join(person, "Bills"); fs.mkdirSync(dir); for (const f of ["a", "b", "c"]) fs.writeFileSync(path.join(dir, `${f}.txt`), f);
 	const read = (f: string) => ({ tool: "read_file", input: { path: `${dir}/${f}.txt` } }), calls = [{ tool: "read_file", input: { path: dir } }, read("a"), read("b"), read("b"), read("c"), read("gone"), read("a"), read("c")]; let n = 0;
-	const { page, say, end } = await set(() => calls[n++] ?? "All read.", { app: { person } }); await say("Read my bills"); await page.getByRole("button", { name: "Yes", exact: true }).click(); await page.getByText("All read.").waitFor(); assert.equal(await page.locator(".thread .step").count(), 0, "the way there is not in the conversation"); await page.getByRole("button", { name: "Details" }).click();
+	const { page, say, end } = await set(() => calls[n++] ?? "All read.", { app: { person } }); await say("Read my bills"); await page.getByRole("button", { name: "Yes", exact: true }).click(); await page.locator(".thread").getByText("All read.").waitFor(); assert.equal(await page.locator(".thread .step").count(), 0, "the way there is not in the conversation"); await page.getByRole("button", { name: "Details" }).click();
 	const one = page.getByText("Read 3 files", { exact: true }); assert.equal(await one.count(), 1); await page.getByText("Tried to read ~/Bills/gone.txt. Did not work").waitFor(); assert.equal(await page.getByText("Read ~/Bills/b.txt").first().isVisible(), false);
 	await one.click(); assert.equal(await page.getByText("Read ~/Bills/b.txt").first().isVisible(), true); await end();
 });
@@ -121,7 +121,7 @@ test("whoever scrolls up a little while it writes stays there, and is not thrown
 		const send = (delta: object, finish: string | null = null) => res.write(`data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", model: "small", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`); res.writeHead(200, { "content-type": "text/event-stream" }); send({ role: "assistant" });
 		for (let i = 0; i < 2_000 && !res.destroyed; i++) { send({ content: `- word ${i}\n` }); if (i > 60) await new Promise((r) => setTimeout(r, 20)); } send({}, "stop"); res.end("data: [DONE]\n\n");
 	}); await new Promise<void>((r) => model.listen(0, "127.0.0.1", r)); model.unref();
-	const { page, a, say, end } = await set(() => "ok", { connect: false }); await a.ask("connect", { source: "other", address: `http://127.0.0.1:${(model.address() as { port: number }).port}/v1`, key: KEY, model: "small" }); await say("Write."); await page.getByText("word 70", { exact: true }).waitFor();
+	const { page, a, say, end } = await set(() => "ok", { connect: false }); await a.ask("connect", { source: "other", address: `http://127.0.0.1:${(model.address() as { port: number }).port}/v1`, key: KEY, model: "small" }); await say("Write."); await page.locator(".thread").getByText("word 70", { exact: true }).waitFor();
 	const thread = page.locator(".thread"), at = () => thread.evaluate((v) => ({ top: v.scrollTop, left: v.scrollHeight - v.scrollTop - v.clientHeight })); assert.ok((await at()).left < 3, "at the end while it grows"); await page.mouse.move(500, 300);
 	await page.mouse.wheel(0, -9); await page.waitForTimeout(60); const { top } = await at(); await page.waitForTimeout(400); const later = await at(); assert.ok(Math.abs(later.top - top) < 2, `stays at ${top}, not ${later.top}`); assert.ok(later.left > 40, `and it goes on below: ${later.left}`);
 	a.oohki.bots.tell("oohki", "work 9", "Something has ended."); await until(async () => (await page.locator(".thread .when, .thread [id^=line-]").count()) > 0); await page.waitForTimeout(200); assert.ok(Math.abs((await at()).top - top) < 2, "what is told to the Bot moves nothing");

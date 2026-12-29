@@ -15,16 +15,16 @@ test("from nothing to an answer: the line waits, a wrong key is refused, the rig
 	await page.locator(".card").getByRole("button", { name: "Choose a model" }).click(); const it = page.getByRole("dialog", { name: "Settings" }), mine = it.getByRole("button", { name: /^What Default runs on/ }); assert.equal(await mine.innerText(), "Choose a model", "none is chosen for the person");
 	await mine.click(); await it.getByText("No model is connected yet.").waitFor(); await page.keyboard.press("Escape"); await choose(it, "Connect a provider", "Another address"); await it.getByLabel("Address").fill(s.at); const key = it.getByLabel("Key, if it wants one"); assert.equal(await key.getAttribute("type"), "password");
 	await key.fill("sk-wrong-00000"); await key.press("Enter"); await it.getByText("This key was refused.").waitFor(); await key.fill(KEY); await key.press("Enter"); await key.waitFor({ state: "detached" }); await it.getByText("Your own address \u00b7 2 models").waitFor(); assert.equal(a.oohki.model, null);
-	await runOn(it, "Default", "small"); await until(() => a.oohki.model?.model === "small"); await it.getByRole("button", { name: "Back to Oohki" }).click(); await page.getByText("I heard: Good morning").waitFor();
+	await runOn(it, "Default", "small"); await until(() => a.oohki.model?.model === "small"); await it.getByRole("button", { name: "Back to Oohki" }).click(); await page.locator(".thread").getByText("I heard: Good morning").waitFor();
 	assert.ok(!(await page.content()).includes(KEY) && !(await page.evaluate(() => JSON.stringify({ ...localStorage }))).includes(KEY)); await end();
 });
 
 test("a card survives a reload and a restart of Oohki, and the page finds its way back by itself", async () => {
 	const said = "Book the small hotel.", keys = new KeysUntilExit(), s = await service(KEY, (m) => lastIsResult(m) ? "It is noted." : lastSaid(m) === said ? "Which one?" : { tool: "remember", input: { quote: said, note: "by the lake" } });
 	let a = await app({ assets, keys }); await a.ask("connect", { source: "other", address: s.at, key: KEY, model: "small" }); const page = await (await browser.newContext()).newPage(), port = Number(new URL(a.served.url).port);
-	page.setDefaultTimeout(6000); await page.goto(`${a.served.url}#${a.oohki.token}`); await a.ask("say", { text: said }); await a.ask("say", { text: "You know it." }); const yes = page.getByRole("button", { name: "Yes" }); await yes.waitFor(); await page.getByText(/You did not say this just now/).waitFor(); await page.reload(); await yes.waitFor(); await page.getByText("by the lake").waitFor();
+	page.setDefaultTimeout(6000); await page.goto(`${a.served.url}#${a.oohki.token}`); await a.ask("say", { text: said }); await a.ask("say", { text: "You know it." }); const yes = page.getByRole("button", { name: "Yes" }); await yes.waitFor(); await page.getByText(/You did not say this just now/).waitFor(); await page.reload(); await yes.waitFor(); await page.locator(".thread").getByText("by the lake").waitFor();
 	await a.close(); await page.getByText("Oohki is not running.").waitFor(); a = await app({ assets, keys, home: a.home, port }); await page.getByText("Oohki is not running.").waitFor({ state: "detached" });
-	await yes.click(); await page.getByText("It is noted.").waitFor(); await page.getByRole("button", { name: "Undo" }).click(); await page.getByText("Undone").waitFor(); assert.equal(a.oohki.bots.facts("oohki").length, 0); await page.context().close(); await a.close(); s.close();
+	await yes.click(); await page.locator(".thread").getByText("It is noted.").waitFor(); await page.getByRole("button", { name: "Undo" }).click(); await page.locator(".thread").getByText("Undone").waitFor(); assert.equal(a.oohki.bots.facts("oohki").length, 0); await page.context().close(); await a.close(); s.close();
 });
 
 test("what a model writes cannot run, load or look like a button of ours", async () => {
@@ -39,7 +39,7 @@ test("what a model writes cannot run, load or look like a button of ours", async
 test("Enter sends, but not while an input method is at work, and never twice", async () => {
 	const { page, a, end } = await set(() => "ok"), box = page.getByRole("textbox", { name: "Message Oohki" }); await box.fill("ni hao");
 	await box.dispatchEvent("keydown", { key: "Enter", isComposing: true }); await box.dispatchEvent("keydown", { key: "Enter", keyCode: 229 }); await box.press("Shift+Enter"); assert.equal(await box.inputValue(), "ni hao\n"); assert.equal(a.oohki.bots.turns("oohki").length, 0);
-	await box.evaluate((b) => { for (let i = 0; i < 3; i++) b.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); }); await page.getByText("ok", { exact: true }).waitFor(); assert.equal(a.oohki.bots.turns("oohki").length, 1); await end();
+	await box.evaluate((b) => { for (let i = 0; i < 3; i++) b.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); }); await page.locator(".thread").getByText("ok", { exact: true }).waitFor(); assert.equal(a.oohki.bots.turns("oohki").length, 1); await end();
 });
 
 test("Enter at the moment a line has arrived does not send it again", async () => {
@@ -50,7 +50,7 @@ test("Enter at the moment a line has arrived does not send it again", async () =
 		window.fetch = real; const json = res.json.bind(res);
 		res.json = async () => { const said = await json() as unknown; void (async () => { for (let i = 0; i < 50; i++) { await null; b.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); } })(); return said; }; return res;
 	}; });
-	await box.press("Enter"); await until(async () => await box.inputValue() === ""); await page.getByText("ok", { exact: true }).first().waitFor(); await a.oohki.bots.quiet(); assert.equal(a.oohki.bots.turns("oohki").length, 1); await end();
+	await box.press("Enter"); await until(async () => await box.inputValue() === ""); await page.locator(".thread").getByText("ok", { exact: true }).first().waitFor(); await a.oohki.bots.quiet(); assert.equal(a.oohki.bots.turns("oohki").length, 1); await end();
 });
 
 test("what is said while it works says when it is read, and then stands where it was read", async () => {
@@ -62,7 +62,7 @@ test("what is said while it works says when it is read, and then stands where it
 });
 
 test("Stop stops what waits for a yes", async () => {
-	const { page, a, say, end } = await set((m) => lastIsResult(m) ? "ok" : { tool: "schedule", input: { title: "First", task: "Look.", time: "09:00" } }); await say("first"); await page.getByRole("button", { name: "Yes" }).waitFor(); await page.getByRole("button", { name: "Stop" }).click(); await page.getByText("You stopped this.").waitFor();
+	const { page, a, say, end } = await set((m) => lastIsResult(m) ? "ok" : { tool: "schedule", input: { title: "First", task: "Look.", time: "09:00" } }); await say("first"); await page.getByRole("button", { name: "Yes" }).waitFor(); await page.getByRole("button", { name: "Stop" }).click(); await page.locator(".thread").getByText("You stopped this.").waitFor();
 	assert.equal(await page.getByRole("button", { name: "Yes" }).count(), 0); assert.deepEqual(a.oohki.bots.turns("oohki").map((t) => t.state), ["stopped"]); await end();
 });
 
@@ -72,7 +72,7 @@ test("Escape stops it as Stop does, and is seen to; it is not taken from what el
 	await page.getByRole("button", { name: "Settings" }).click(); await page.getByRole("dialog", { name: "Settings" }).waitFor(); await page.keyboard.press("Escape"); await page.getByRole("dialog", { name: "Settings" }).waitFor({ state: "detached" });
 	await page.getByRole("button", { name: /^What Oohki runs on/ }).click(); const pop = page.getByRole("dialog", { name: "What Oohki runs on" }); await pop.getByRole("option").first().waitFor(); await page.keyboard.press("Escape"); await pop.waitFor({ state: "hidden" });
 	await box.dispatchEvent("keydown", { key: "Escape", isComposing: true }); await page.setViewportSize({ width: 420, height: 700 }); await page.getByRole("button", { name: "Details" }).click(); await page.keyboard.press("Escape"); await page.getByRole("complementary", { name: "Details" }).waitFor({ state: "detached" }); await page.setViewportSize({ width: 1000, height: 700 });
-	assert.equal(state(), "working"); await page.route("**/api/stop", async (r) => { await new Promise((done) => setTimeout(done, 300)); await r.continue(); }); await box.focus(); await page.keyboard.press("Escape"); await until(async () => await halt.isDisabled()); await page.getByText("You stopped this.").waitFor(); assert.equal(state(), "stopped"); assert.equal(await halt.count(), 0);
+	assert.equal(state(), "working"); await page.route("**/api/stop", async (r) => { await new Promise((done) => setTimeout(done, 300)); await r.continue(); }); await box.focus(); await page.keyboard.press("Escape"); await until(async () => await halt.isDisabled()); await page.locator(".thread").getByText("You stopped this.").waitFor(); assert.equal(state(), "stopped"); assert.equal(await halt.count(), 0);
 	await say("Again."); await until(async () => await halt.isEnabled()); await box.fill("typed meanwhile"); await box.press("Escape"); await until(() => state() === "stopped,stopped"); assert.equal(await box.inputValue(), "typed meanwhile"); slow.close(); await end();
 });
 
@@ -83,7 +83,7 @@ test("a page without the token says what to do and can do nothing", async () => 
 
 test("a link from another website cannot put another token in the place of the good one", async () => {
 	const { page, a, say, end } = await set((m) => `I heard: ${lastSaid(m)}`), other = await page.context().newPage(); for (const hash of ["x".repeat(43), "plan-for-the-trip-to-kobe-in-may", ""]) { await other.goto("about:blank"); await other.goto(`${a.served.url}#${hash}`); await other.getByRole("textbox").waitFor(); assert.ok(!other.url().includes("x".repeat(43))); }
-	await page.evaluate(() => { location.hash = "y".repeat(43); }); await say("still me"); await page.getByText("I heard: still me").waitFor(); await page.reload(); await page.getByText("I heard: still me").waitFor(); await end();
+	await page.evaluate(() => { location.hash = "y".repeat(43); }); await say("still me"); await page.locator(".thread").getByText("I heard: still me").waitFor(); await page.reload(); await page.locator(".thread").getByText("I heard: still me").waitFor(); await end();
 });
 
 test("while Oohki is not running, whoever answers in its place is not given the token", async () => {

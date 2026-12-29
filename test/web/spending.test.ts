@@ -33,8 +33,8 @@ test("what is typed while the amount before it is being saved stays", async () =
 
 test("a line that has stopped at the limit says so and how much it is; the limit is changed from there, and the line goes on", async (t) => {
 	const { page, a, s, say, end } = await set((m) => `about ${lastSaid(m)}`, { connect: false }); s.says.lists = [{ id: "odd-one" }]; s.says.used = { prompt_tokens: 300_000, completion_tokens: 0 }; standsFor(t, "https://models.example/v1", s.at);
-	await a.ask("connect", { source: "other", address: "https://models.example/v1", key: KEY, model: "odd-one" }); await a.ask("limit", { day: 1, month: null }); await say("one"); await page.getByText("about one").waitFor(); await say("two");
+	await a.ask("connect", { source: "other", address: "https://models.example/v1", key: KEY, model: "odd-one" }); await a.ask("limit", { day: 1, month: null }); await say("one"); await page.locator(".thread").getByText("about one").waitFor(); await say("two");
 	const card = page.locator(".card", { hasText: "Your limit for today is reached. Your line is kept." }); await card.getByText("$1.50 of $1.00").waitFor(); await card.getByRole("button", { name: "Change the limit" }).click();
 	await page.getByText("$1.50 so far today").waitFor(); await page.getByText("The price of odd-one is not known here. A million tokens are counted as $5 when read and $25 when written.").waitFor(); const day = page.getByRole("textbox", { name: "Most in a day" }); await day.fill("20"); await day.press("Enter");
-	await page.getByText(/about .*(two|broke)/s).waitFor(); await card.waitFor({ state: "detached" }); await page.getByText("$3.00 so far today").waitFor(); await page.getByRole("button", { name: "Back to Oohki" }).click(); await end();
+	await page.locator(".thread").getByText(/about .*(two|broke)/s).waitFor(); await card.waitFor({ state: "detached" }); await page.getByText("$3.00 so far today").waitFor(); await page.getByRole("button", { name: "Back to Oohki" }).click(); await end();
 });
