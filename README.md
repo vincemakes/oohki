@@ -30,16 +30,17 @@ you can have Oohki open when you log in: it then waits in the Dock, without a wi
 Without a window, `npm start` prints an address to open in a browser, all of it. Use one or the other: only one Oohki at a
 time works on a folder. Everything it keeps is in `~/.oohki`; keys are in your Mac's keychain.
 
-In Settings you say how much memory and disk your Bots may take together. Over it the largest command is ended first,
-and the Bots know that. Oohki deletes nothing for it.
+In Settings you say how much memory, disk and CPU your Bots may take together. Over the memory the largest command is ended
+first, over the disk every command that still writes, and over the CPU all of them get slower. The Bot is told when a command
+of its was ended. Oohki deletes nothing for it.
 
 In the desktop program a Bot can open a page or a game that it has made, play it and look at it. You see nothing of that; the
 page has no internet and no files but its own. A site with a server it can try as well: the server runs held like any
 command of a Bot, and only that page reaches it.
 
 What your Bots have made is listed beside the conversation and with the goal, and a file that they name can be clicked. A
-page or a game opens in a window of its own, also without internet; a document opens in the program your Mac has for it,
-and everything else is shown in Finder. A site with a server is listed once a Bot has tried it: a click starts its server for
+page or a game opens in a window of its own, also without internet; a document, a picture or a video opens in the
+program your Mac has for it, and everything else is shown in Finder. A site with a server is listed once a Bot has tried it: a click starts its server for
 you, and closing the window ends it. With `npm start` there is no such window, and a page is shown in Finder too.
 
 What a Bot remembers are your own sentences, each in a file of its own. Beside the conversation you can put one in other
