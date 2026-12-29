@@ -90,7 +90,9 @@ function signalsStayIn(): Promise<boolean> {
 	})();
 }
 
-export type Ran = { readonly output: string; /** What it ended with, or why it did not. */ readonly end: number | "time" | "stopped" | "broken"; /** Nobody was left to end the rest: something may still run in the box. */ readonly loose?: boolean };
+/** Those that run now. Whoever ends something in one from outside says why. */
+export const boxes = new Map<number, (why: string) => void>();
+export type Ran = { readonly output: string; /** Why something in it was ended. */ readonly lost?: string; /** What it ended with, or why it did not. */ readonly end: number | "time" | "stopped" | "broken"; /** Nobody was left to end the rest: something may still run in the box. */ readonly loose?: boolean };
 
 /** Runs a command in `own[0]` with a temporary folder of its own. `scratch`: a folder of Oohki's for what commands need. */
 export async function runBoxed(command: string, box: Box & { readonly person: string; readonly scratch: string; readonly seconds: number; readonly signal?: ToolContext["signal"] | undefined; /** Folders of the person's own node: Oohki may bring none. */ readonly programs?: (() => Promise<readonly string[]>) | undefined; /** Told what it prints while it goes on. */ readonly heard?: (text: string) => void }): Promise<Ran> {
@@ -101,7 +103,8 @@ export async function runBoxed(command: string, box: Box & { readonly person: st
 		if (signal?.aborted) return { output: "", end: "stopped" };
 		const child = start({ ...box, own: [...box.own, temporary], look: [...box.look, scratch, ...theirs] }, AROUND, [command], box.own[0]!, { ...base, TMPDIR: temporary, NPM_CONFIG_CACHE: path.join(temporary, "npm"), ...(port ? { PORT: String(port) } : {}) });
 		const line = child.stdio[3] as Duplex, out = child.stdout as Readable;
-		let first = "", last = "", left = 0, said = "", why: "time" | "stopped" | undefined, late: NodeJS.Timeout | undefined;
+		let first = "", last = "", left = 0, said = "", lost: string | undefined, why: "time" | "stopped" | undefined, late: NodeJS.Timeout | undefined;
+		if (child.pid) boxes.set(child.pid, (w) => { lost = w; });
 		out.setEncoding("utf8").on("data", (s: string) => {
 			heard?.(s);
 			const room = HEAD - first.length;
@@ -116,6 +119,7 @@ export async function runBoxed(command: string, box: Box & { readonly person: st
 		const timer = setTimeout(() => cut("time"), seconds * 1_000);
 		signal?.addEventListener("abort", stop, { once: true });
 		await ended(child);
+		boxes.delete(child.pid!);
 		clearTimeout(timer);
 		clearTimeout(late);
 		signal?.removeEventListener("abort", stop);
@@ -126,7 +130,7 @@ export async function runBoxed(command: string, box: Box & { readonly person: st
 		out.destroy();
 		line.destroy();
 		if (last.length > TAIL) { left += last.length - TAIL; last = last.slice(-TAIL); }
-		return { output: (left ? `${first}\n[${left} characters left out: write to a file and read a part of it]\n${last}` : first + last).trimEnd(), ...(said === "" ? { loose: true } : {}), end: why ?? (/^\d+\n$/.test(said) ? Number(said) : "broken") };
+		return { output: (left ? `${first}\n[${left} characters left out: write to a file and read a part of it]\n${last}` : first + last).trimEnd(), ...(said === "" ? { loose: true } : {}), ...(lost ? { lost } : {}), end: why ?? (/^\d+\n$/.test(said) ? Number(said) : "broken") };
 	} finally { await emptied(scratch, temporary); }
 }
 

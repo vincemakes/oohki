@@ -67,8 +67,8 @@ export function printed(program: string, args: readonly string[], env: Record<st
 const AROUND = `( trap "" TERM HUP INT; read -r _ <&3; kill -TERM -$$; sleep 3; kill -KILL -$$ ) </dev/null >/dev/null 2>&1 &
 echo $! >&3
 exec "$@" 3<&-`;
-/** Those that run now. Whoever ends one from outside says why. */
-export const programs = new Map<number, (why: string) => void>();
+/** Those that run now. Whoever ends one from outside, or a command of its, says why. */
+export const programs = new Map<number, { readonly ended: (why: string) => void; readonly lost: (why: string) => void }>();
 /** And who holds their lines. */
 export const guards = new Set<number>();
 
@@ -79,6 +79,8 @@ export interface Guarded {
 	/** Nothing more will be sent. */
 	readonly close: () => void;
 	readonly end: () => void;
+	/** Why a command of its was ended, once. */
+	readonly lost: () => string | undefined;
 	/** `complained`: the end of what it said about errors. `why`: it was ended for this. */
 	readonly over: Promise<{ readonly code: number | null; readonly complained: string; readonly why?: string | undefined }>;
 }
@@ -87,8 +89,8 @@ export interface Guarded {
 export function guarded(program: string, args: readonly string[], { cwd, env, hear, most = Number.POSITIVE_INFINITY }: { readonly cwd: string; readonly env: Record<string, string>; readonly hear: (message: Record<string, any>) => void; readonly most?: number }): Guarded {
 	const child: ChildProcess = spawn("/bin/sh", ["-c", AROUND, "sh", program, ...args], { cwd, env, detached: true, stdio: ["pipe", "pipe", "pipe", "pipe"] });
 	const [to, out, err, line] = child.stdio as unknown as [Writable, Readable, Readable, Duplex];
-	let rest = "", complained = "", why: string | undefined, guard: number | undefined;
-	if (child.pid) programs.set(child.pid, (w) => { why = w; });
+	let rest = "", complained = "", why: string | undefined, lost: string | undefined, guard: number | undefined;
+	if (child.pid) programs.set(child.pid, { ended: (w) => { why = w; }, lost: (w) => { lost = w; } });
 	line.setEncoding("utf8").once("data", (s: string) => { guard = Number.parseInt(s, 10); guards.add(guard); });
 	for (const s of [to, out, err, line]) s.on("error", () => {});
 	out.setEncoding("utf8").on("data", (s: string) => {
@@ -101,6 +103,7 @@ export function guarded(program: string, args: readonly string[], { cwd, env, he
 	const end = (): void => { line.end(); };
 	return {
 		pid: child.pid, end,
+		lost: () => { const why = lost; lost = undefined; return why; },
 		send: (message) => { if (to.writable) to.write(`${JSON.stringify(message)}\n`); },
 		close: () => { to.end(); },
 		over: new Promise((done) => {

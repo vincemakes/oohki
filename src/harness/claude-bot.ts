@@ -39,7 +39,8 @@ const LOOKS = new Set(["read_file", "read_page", "search_web"]);
 /** What needs somebody at a terminal, goes on after the answer, or leaves this conversation. */
 const NOT_HERE = ["AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "EnterWorktree", "ExitWorktree", "CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "ListAgents", "SendMessage", "Workflow", "ReportFindings"];
 
-const TOLD = `Oohki's tools are the ones that begin with mcp__oohki__. The person's folders are shut to your own tools and commands too, until mcp__oohki__open_folder has opened one. What you keep about them goes through mcp__oohki__remember. If you need to know something from them, ask it in your answer and end there: they answer with their next line. Nothing you start goes on after your answer, but for what you give to another Bot or hand over with these tools.`;
+/** What only a Bot on Claude Code has to know. All else is told to every Bot alike. */
+const TOLD = "Oohki's tools are the ones that begin with mcp__oohki__. Nothing you start goes on after your answer, but for what you give to another Bot or hand over with these tools.";
 const NOT_DONE = "Oohki went down before this was done. Look at what is there before you do it again.";
 const ASIDE = "It goes on. What it asked for on its way is the next step.";
 const NO_WEB = "This address is not opened: only the web is read, not this computer or the network it is in, and no address with a password in it.";
@@ -213,9 +214,14 @@ class Talk implements Adapter, Program {
 	/** It takes this in with what comes of the calls it has under way, or, should it have ended by then, as the next thing. It says
 	 *  when. Before it has begun there is nothing to do: it begins with all that was said. */
 	hear(line: string, pictures: readonly ImageContentBlock[]): Word {
-		const uuid = randomUUID(), to = this.#over ? undefined : this.#to;
-		if (to) { this.#words.add(uuid); to.send({ type: "user", uuid, message: { role: "user", content: inside(line, pictures) }, priority: "next" }); }
+		const to = this.#over ? undefined : this.#to, uuid = to ? this.#send(line, pictures) : "";
 		return { isRead: () => !!to && !this.#words.has(uuid), takeBack: () => this.#takeBack(uuid) };
+	}
+	#send(line: string, pictures: readonly ImageContentBlock[] = []): string {
+		const uuid = randomUUID();
+		this.#words.add(uuid);
+		this.#to!.send({ type: "user", uuid, message: { role: "user", content: inside(line, pictures) }, priority: "next" });
+		return uuid;
 	}
 	#takeBack(uuid: string): void { if (this.#words.delete(uuid)) this.#to?.send({ type: "control_request", request_id: randomUUID(), request: { subtype: "cancel_async_message", message_uuid: uuid } }); }
 
@@ -383,7 +389,12 @@ class Talk implements Adapter, Program {
 				if (m["isReplay"]) this.#words.delete(String(m["uuid"]));
 				for (const b of blocks) if (b["type"] === "tool_result") {
 					const c = this.#calls.get(b["tool_use_id"]), says = textIn(b["content"]).replace(/<system-reminder>[^]*?<\/system-reminder>/g, "").trim();
-					if (c) { c.done = { content: says.length > KEPT ? `${says.slice(0, KEPT)}\n[cut here]` : says, isError: b["is_error"] === true }; c.wish = undefined; }
+					if (!c) continue;
+					// Its command was ended for all that runs: that comes with the result, and it cannot know it from the result.
+					const lost = c.step === "run" ? this.#to?.lost() : undefined;
+					if (lost) this.#send(`(From Oohki, not from the person.) ${lost}`);
+					c.done = { content: `${says.length > KEPT ? `${says.slice(0, KEPT)}\n[cut here]` : says}${lost ? `\n${lost}` : ""}`, isError: b["is_error"] === true };
+					c.wish = undefined;
 				}
 				break;
 			case "control_request": this.#request(String(m["request_id"]), m["request"] ?? {}); break;

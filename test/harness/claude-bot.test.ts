@@ -129,3 +129,9 @@ test("stopped while the program of the line before has not gone yet: that ends a
 	const next = b.bots.say("nest", "Go on."); await new Promise((r) => setTimeout(r, 200)); const from = Date.now(); assert.equal(await b.bots.stop("nest", next), true); await b.bots.quiet(); assert.ok(Date.now() - from < 1_000, `${Date.now() - from} ms`); assert.equal(b.bots.turn(next)!.state, "stopped"); assert.ok(isThere(pid), "it is still there");
 	assert.equal((await b.say("And now?")).state, "done"); assert.ok(!isThere(pid)); assert.equal(b.stand.calls().length, 2); await b.close();
 });
+
+test("a command that Oohki ended for all that runs says so, in its result and to the program", async () => {
+	const b = brain(), go = b.stand.at("go"), said = b.say(line({ run: "big", takes: go }, { run: "small" }, { says: "ok" })); const { pid } = await until(() => b.stand.calls()[0]); await until(() => b.stand.text("ran")); const why = "Oohki ended this command: too much.";
+	const { programs } = await import("../../src/harness/process.ts"); assert.ok(programs.get(pid)); programs.get(pid)!.lost(why); fs.writeFileSync(go, ""); const t = await said;
+	assert.match(t.steps[0]!.result!, /ok\nOohki ended this command: too much\.$/); assert.equal(t.steps[1]!.result, "ok", "it is said once"); assert.ok(b.stand.all("came").some((x) => x === `(From Oohki, not from the person.) ${why}`)); await b.close();
+});

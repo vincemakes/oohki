@@ -90,8 +90,8 @@ export interface BotsOptions {
 	readonly team?: TeamOptions;
 	/** Folders of the person's own node, for commands: the window's program is none. */
 	readonly programs?: () => Promise<readonly string[]>;
-	/** What they are told of how much of the computer they may take. */
-	readonly limits?: () => string | undefined;
+	/** What else a Bot is told of how things stand, when a new stretch begins. */
+	readonly there?: (bot: string) => readonly string[];
 	/** Whether so much is taken that no further Bot should begin while another is at work. */
 	readonly full?: () => boolean;
 	readonly now?: () => number;
@@ -840,7 +840,7 @@ export class Bots {
 		return writePrompt({
 			name: bot.name, role: bot.role, facts, takenBack, files: this.filesOf(bot.id), opened: this.opened(bot.id).map((d) => this.place(bot.id, d).shown),
 			last: this.turns(bot.id, { before: line.id, limit: LAST_TURNS }).map((t) => this.times.short(t)).map((t) => ({ ...t, said: this.#inFull(t.said, t.pictures, t.question) })), lines: this.#lines.of(bot.id, { before: line.id }).map(theirs).map((l) => ({ ...l, text: this.#inFull(l.text, [], l.question) })),
-			team: this.teamOf(bot.id)?.told(bot.id), times: this.times.told(bot.id), limits: this.#options.limits?.(), now: this.#now(), timeZone: this.#zone,
+			place: this.teamOf(bot.id)?.placeOf(bot.id), team: this.teamOf(bot.id)?.told(bot.id), there: this.#options.there?.(bot.id) ?? [], times: this.times.told(bot.id), now: this.#now(), timeZone: this.#zone,
 		});
 	}
 

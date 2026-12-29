@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { GB, Room, roomFor, type Process, type RoomOptions } from "../../src/app/room.ts";
 import { guarded, guards, isThere, programs, type Guarded } from "../../src/harness/process.ts";
+import { canBox, runBoxed } from "../../src/bot/index.ts";
 import { newHome, until } from "../bot/scripted.ts";
 import { app } from "./page.ts";
 
@@ -27,6 +28,12 @@ test("over the memory that is allowed the largest command is ended, and not the 
 	const p = await program({ commands: [90, 300] }), [small, large] = p.commands, r = room({ limits: { memory: 0.35, disk: null, cores: null } }); await until(async () => { await r.look(); return !isAlive(large!); }, 10_000);
 	await r.look(); assert.deepEqual([isAlive(small!), isAlive(p.pid)], [true, true]); assert.ok(r.page.memory < 0.35, String(r.page.memory)); r.limits = { memory: null, disk: null, cores: null }; await r.look(); assert.equal(isAlive(small!), true);
 	p.to.end(); await p.to.over; await until(async () => { await r.look(); return !isAlive(small!); }); await until(() => !isThere(p.pid), 8_000); assert.equal(programs.has(p.pid), false);
+});
+
+test("whoever began the command that is ended is told why: a program that a Bot runs on, and a command in a box", { skip: !canBox }, async () => {
+	const p = await program({ commands: [300] }), home = newHome(), person = newHome(); let pid = 0; const ran = runBoxed(`echo $$; exec ${JSON.stringify(process.execPath)} -e ${JSON.stringify(holds(310))}`, { own: [home], look: [], change: [], shut: [], network: false, person, scratch: newHome(), seconds: 30, heard: (s) => { pid ||= Number(s); } }); await until(() => pid, 10_000); await new Promise((r) => setTimeout(r, 500));
+	const r = room({ limits: { memory: 0.2, disk: null, cores: null } }); await until(async () => { await r.look(); return !isAlive(pid) && !isAlive(p.commands[0]!); }, 10_000); const why = "Oohki ended this command: what runs for all Bots took more than the 0.2 GB of memory that the person allows. Run less at once.";
+	assert.equal((await ran).lost, why); assert.equal(p.to.lost(), why); assert.equal(p.to.lost(), undefined, "once"); p.to.end(); await p.to.over;
 });
 
 test("a program that takes too much by itself is ended too, and it is said why", async () => {
@@ -54,9 +61,9 @@ test("over the disk its commands are ended, and neither the program nor who sees
 
 test("while nobody is at work nothing is looked at", async () => { let looks = 0; const r = room({ busy: () => false, look: async () => { looks++; return []; }, count: async () => 0 }); await r.look(); assert.equal(looks, 0); assert.equal(r.full, false); });
 
-test("the limits are the person's: kept, told to the Bots and to the page, and only amounts are taken", async () => {
+test("the limits are the person's: kept and told to the page, and only amounts are taken", async () => {
 	const a = await app(), p = await a.page(), first = p.state().room; assert.deepEqual(first.limits, roomFor()); assert.deepEqual([2, 10, 18].map((n) => roomFor(GB, n).cores), [2, 3, 6]); assert.deepEqual([roomFor(8 * GB).memory, roomFor(64 * GB).memory, roomFor(200 * GB).memory], [4, 16, 16]);
-	assert.equal((await a.ask("room", { memory: 6, disk: null, cores: 2 })).ok, true); await until(() => p.events.some((e) => e.type === "room" && e.room.limits.memory === 6 && e.room.limits.disk === null)); assert.match(a.oohki.room.told!, /may take 6 GB of memory and 2 cores of the processor together\./);
+	assert.equal((await a.ask("room", { memory: 6, disk: null, cores: 2 })).ok, true); await until(() => p.events.some((e) => e.type === "room" && e.room.limits.memory === 6 && e.room.limits.disk === null));
 	for (const n of [0, -1, "8", 1e9]) for (const given of [{ memory: n, disk: 1, cores: 1 }, { memory: 1, disk: 1, cores: n }, { memory: 1, disk: 1 }]) assert.equal((await a.ask("room", given as never)).status, 400); p.close(); await a.close();
 	const b = await app({ home: a.home, keys: a.keys }); assert.deepEqual(b.oohki.room.limits, { memory: 6, disk: null, cores: 2 }); await b.close();
 });

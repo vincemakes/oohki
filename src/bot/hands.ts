@@ -98,10 +98,10 @@ const PATH = string("In your folder, or a full path, also from ~.");
 const MET = /Operation not permitted|\bEPERM\b|resolve host|ENOTFOUND|EAI_AGAIN|nodename nor servname/i;
 
 /** What a command has come to. */
-function told({ output, end, loose }: Ran, seconds: number, limits = ""): ToolResult {
-	if (end === 0) return yes([output || "Done. It printed nothing.", limits].filter(Boolean).join("\n"));
+function told({ output, end, loose, lost = "" }: Ran, seconds: number, limits = ""): ToolResult {
+	if (end === 0) return yes([output || "Done. It printed nothing.", lost, limits].filter(Boolean).join("\n"));
 	const why = end === "time" ? `Stopped: it took longer than ${seconds} second${seconds === 1 ? "" : "s"}.` : end === "stopped" ? CUT_OFF : end === "broken" ? "It was cut off." : `exit ${end}`, rest = loose ? "Something it started may still be running, held to what this command was allowed." : "";
-	return { content: [why, rest, output, limits].filter(Boolean).join("\n"), isError: true };
+	return { content: [why, lost, rest, output, limits].filter(Boolean).join("\n"), isError: true };
 }
 
 /** `scratch`: see `runBoxed`. `agreed`: whether the person said yes to this very call. */
@@ -168,10 +168,10 @@ export function handTools(reach: Reach, scratch: string, agreed: (session: strin
 		execute: async ({ command, changes = [], network = false, seconds = 60 }, ctx) => {
 			const shut = changes.find((p) => !reach.root(p));
 			if (shut !== undefined) return shutOff(shut);
-			const { output, end, loose } = await runBoxed(command, { own: reach.mine(), look: reach.look(), change: changes.map((p) => reach.full(p)), shut: reach.shut, network, person: reach.person, scratch, programs, seconds, signal: ctx.signal });
+			const ran = await runBoxed(command, { own: reach.mine(), look: reach.look(), change: changes.map((p) => reach.full(p)), shut: reach.shut, network, person: reach.person, scratch, programs, seconds, signal: ctx.signal });
 			// What the system says to a command does not tell whose rule it met, or that there is a way.
-			const limits = MET.test(output) ? `(If that was a limit of yours: it writes in your folder and in what changes names, and reads there and in opened folders. read_file asks the person to open one.${network ? "" : " Without network it has no internet."})` : "";
-			return told({ output, end, ...(loose ? { loose } : {}) }, seconds, limits);
+			const limits = MET.test(ran.output) ? `(If that was a limit of yours: it writes in your folder and in what changes names, and reads there and in opened folders. read_file asks the person to open one.${network ? "" : " Without network it has no internet."})` : "";
+			return told(ran, seconds, limits);
 		},
 	});
 

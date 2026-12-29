@@ -267,15 +267,22 @@ export class Team {
 
 	/** For the beginning of a stretch. */
 	told(bot: string): string {
-		const others = this.#others(bot);
-		if (bot !== this.#with.chief) return `You work beside others: ${others}. If a part of your work is better done by one of them, or you want their view of it, use give_task. ${CHAT}`;
+		const others = this.#others(bot), who = others ? `There are: ${others}.` : "There are no others yet.";
+		if (bot !== this.#with.chief) return who;
 		const chiefs = this.#chiefs(), goals = this.goals(), open = goals.filter((g) => g.state === "open"), ended = goals.filter((g) => g.state !== "open").slice(-3);
 		return [
-			`${chiefs.length ? `${SEVERAL} Their chiefs: ${chiefs.join("; ")}.` : "You are the chief of the person's Bots."} ${others ? `There are: ${others}.` : "There are no others yet."} What is small you do yourself. A piece of work for one of them, or a question to one: give_task. What takes many pieces or several of them you put to the person as a goal: begin_goal.${others ? ` ${CHAT}` : ""}`,
+			`${who}${chiefs.length ? ` The chiefs of the other teams: ${chiefs.join("; ")}.` : ""}`,
 			...open.map((g) => `${this.#standing(g)}${g.paused ? ` ${RESTS}` : this.#isStill(g) ? " Nothing goes on for it now: it waits for the person." : ""}`),
 			...(ended.length ? [ended.map((g) => `Goal ${g.id}, "${g.title}", ${REACHED[g.state]}. Its folder: ${this.folder(g.id)}.`).join("\n")] : []),
 		].join("\n");
 	}
+	/** What does not change while it is one of them. */
+	placeOf(bot: string): string {
+		const chat = this.#hub.bots().length > 1 ? ` ${CHAT}` : "";
+		if (bot !== this.#with.chief) return `You work beside the person's other Bots. If a part of your work is better done by one of them, or you want their view of it, use give_task.${chat}`;
+		return `${this.#chiefs().length ? SEVERAL : "You are the chief of the person's Bots."} What is small you do yourself. A piece of work for one of them, or a question to one: give_task. What takes many pieces or several of them you put to the person as a goal: begin_goal.${chat}`;
+	}
+
 
 	tools(bot: string): BotTool[] {
 		const chief = bot === this.#with.chief;

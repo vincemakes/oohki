@@ -317,6 +317,11 @@ export class Services {
 		}
 	}
 
+	/** Which there are. `where`: also when there is none, and where the person connects one. */
+	told(where: boolean): string | undefined {
+		const names = this.#all.filter((s) => s.on).map((s) => s.name);
+		return names.length || where ? `Services: ${names.join(", ") || "none is connected"}.${where ? " The person connects them in Settings, under Services." : ""}` : undefined;
+	}
 	/** None when no service is on. */
 	tools(bot: string): BotTool[] {
 		const names = this.#all.filter((s) => s.on).map((s) => s.name);
