@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { forPhone } from "../../src/app/far.ts";
 import { until } from "../bot/scripted.ts";
 import { app, connected, ended, lastSaid, type Page } from "../app/page.ts";
+import { talker, todo } from "../harness/stand.ts";
 import { far, git, type Far } from "./far.ts";
 
 type Call = { tool: string; input: object };
@@ -34,4 +35,13 @@ test("yes from now on: what waits for it in the team goes on, another team is st
 	const next = await ended(p, await say(bot, write("2"), upload("ME/Site", "c"))); assert.deepEqual(next.steps.map((s) => [s.state, s.agreed]), [["done", undefined], ["done", undefined]]); assert.equal(f.holds("me/site")["c/index.html"], "2");
 	assert.equal((await a.ask("close", { bot: "oohki", upload: "me/site" })).ok, true); await until(() => held(p, bot)?.length === 0); assert.deepEqual(held(p, "oohki"), []); const later = await say(bot, write("3"), upload("me/site", "c")), asks = await cardOf(p, later); assert.equal(f.holds("me/site")["c/index.html"], "2"); await a.ask("answer", { bot, card: asks.card!, yes: false }); await ended(p, later);
 	assert.equal(git(`${f.dir}/repos/me/open.git`, "for-each-ref"), ""); await a.close();
+});
+
+test("a Bot on Claude Code or Codex has it as well, and its card works as any other", async () => {
+	for (const [by, model] of [["claude", "opus"], ["codex", "gpt-6.1-sol"]] as const) {
+		const f = there(), s = talker(undefined, by), a = await app({ runners: [s.runner], github: github(f) }), p = await a.page(); assert.equal((await a.ask("connect", { source: by, model })).ok, true); const ours = (into: string) => ({ ours: "upload", input: upload("me/site", into).input });
+		const { id } = await a.ask("say", { text: todo({ write: "index.html", content: "1" }, ours("a"), ours("b"), { says: "Both are up." }) }), card = await cardOf(p, id); assert.deepEqual([card.tool, card.place, card.isPublic], ["upload", "me/site", false], by); assert.equal((await a.ask("always", { card: card.card! })).ok, true); const t = await ended(p, id);
+		assert.deepEqual([t.reply, t.steps.map((x) => `${x.tool} ${x.state}`)], ["Both are up.", ["write_file done", "upload done", "upload done"]], by); assert.deepEqual(f.holds("me/site"), { "a/index.html": "1", "b/index.html": "1" });
+		if (by === "codex") assert.equal(s.all("threads")[0].dynamicTools[0].tools.find((x: { name: string }) => x.name === "upload").deferLoading, true); await a.close();
+	}
 });
