@@ -13,7 +13,7 @@ import { within, type Shared } from "./hands.ts";
 import { isLive, type Check, type From, type Goal, type Handed, type Line, type Lines, type Question, type Task } from "./lines.ts";
 import { mentions } from "./named.ts";
 import { clock } from "./prompt.ts";
-import { askPerson, mayAnswer, waitsFor } from "./questions.ts";
+import { mayAnswer, questionTools, waitsFor } from "./questions.ts";
 import type { BotTool } from "./tools.ts";
 import { inStretch, type Turn } from "./turns.ts";
 import { siteOf } from "./web.ts";
@@ -280,7 +280,7 @@ export class Team {
 
 	tools(bot: string): BotTool[] {
 		const chief = bot === this.#with.chief;
-		return [this.#give(bot, chief), ...(chief ? [this.#stopTask(), this.#begin(), this.#end(), this.#hire(), askPerson({ lines: this.#hub.lines, now: this.#hub.now, chief: bot, goals: () => this.#openTo(bot) })] : [])];
+		return [this.#give(bot, chief), ...(chief ? [this.#stopTask(), this.#begin(), this.#end(), this.#hire(), ...questionTools({ lines: this.#hub.lines, now: this.#hub.now, chief: bot, goals: () => this.#openTo(bot) })] : [])];
 	}
 
 	/** The others who lead a team, and what the person calls it. */

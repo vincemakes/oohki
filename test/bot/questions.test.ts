@@ -5,7 +5,7 @@ import type { BotTool } from "../../src/bot/index.ts";
 import { gate, HOUR, textOf, until, type Call } from "./scripted.ts";
 import { begin, crew, give, plan, WAIT, type Crew } from "./team.ts";
 
-const ask = (input: Record<string, unknown>): Call => ({ tool: "ask_person", input }), WHERE = { question: "Where shall the site be?", meanwhile: "Germany, near the players. Until then it stays here.", choices: ["Germany", "America"] };
+const ask = (input: Record<string, unknown>): Call => ({ tool: "ask_person", input }), close = (input: Record<string, unknown>): Call => ({ tool: "close_question", input }), WHERE = { question: "Where shall the site be?", meanwhile: "Germany, near the players. Until then it stays here.", choices: ["Germany", "America"] };
 const open = (c: Crew, goal = 1): string[] => c.bots.team!.questions(goal).map((q) => q.ask);
 /** A goal with one question, and nothing more to do for it. */
 async function asked(options: Parameters<typeof crew>[0] = {}, ...more: Call[]): Promise<Crew> { const c = crew(options); c.bots.say("chief", plan([begin(), ask(WHERE), ...more])); await c.yes(); await c.bots.quiet(); return c; }
@@ -23,25 +23,25 @@ test("answered there, it is closed at once, and the chief hears it as a line of 
 });
 
 test("said in passing, the chief sees what is open beside their words and closes it; they can take that back", async () => {
-	const c = await asked(), t = await c.say("chief", plan([ask({ number: 1, answer: "Germany" }), ask({ number: 1, answer: "Germany" })])), beside = JSON.stringify(c.log.at(-1)!.request.messages); assert.match(beside, /Open to them: question 1, \\"Where shall the site be\?\\" \(Germany \/ America\)\. If they answer one here/);
+	const c = await asked(), t = await c.say("chief", plan([close({ question: 1, answer: "Germany" }), close({ question: 1, answer: "Germany" })])), beside = JSON.stringify(c.log.at(-1)!.request.messages); assert.match(beside, /Open to them: question 1, \\"Where shall the site be\?\\" \(Germany \/ America\)\. If they answer one here/);
 	assert.deepEqual(t.steps.map((s) => s.state), ["done", "done"]); assert.deepEqual(open(c), []); assert.deepEqual(c.bots.answers(t.id).settled, [{ id: 1, ask: WHERE.question, answer: "Germany", open: true }]);
 	const n = c.log.length; await c.say("chief", "Good."); assert.doesNotMatch(JSON.stringify(c.log.slice(n)[0]!.request.messages.at(-1)), /Open to them/, "nothing is said when nothing is open");
 	assert.equal(c.bots.reopen(1), true); assert.deepEqual([open(c), c.bots.answers(t.id), c.bots.reopen(1)], [[WHERE.question], {}, false]); await c.bots.close();
 });
 
 test("only what the person has said closes it as answered; what nobody needs any more is withdrawn", async () => {
-	const c = crew({ next: (_, step) => [ask({ number: 1, answer: "Germany" }), ask({ number: 1, withdraw: true }), ask({ number: 1, question: "Again?" }), ask({ number: 7, withdraw: true })][step] ?? "ok" }); c.bots.say("chief", plan([begin(), ask(WHERE), give("Builder", "Look for a place.")])); await c.yes(); await c.bots.quiet();
+	const c = crew({ next: (_, step) => [close({ question: 1, answer: "Germany" }), close({ question: 1 }), ask({ ...WHERE, instead_of: 1 }), close({ question: 7 })][step] ?? "ok" }); c.bots.say("chief", plan([begin(), ask(WHERE), give("Builder", "Look for a place.")])); await c.yes(); await c.bots.quiet();
 	assert.deepEqual(c.bots.turns("chief")[1]!.steps.map((s) => s.result!.slice(0, 31)), ["They have said nothing here that", "Question 1 is closed.", "Question 1 is closed. If there i", "There is no question 7."].map((x) => x.slice(0, 31))); assert.deepEqual(open(c), []); await c.bots.close();
 });
 
-test("one that has changed is still the same one, and what is left out stays", async () => {
-	const c = await asked({}, ask({ number: 1, question: "Shall the site be in Germany?", choices: ["Yes"] }), ask({ number: 1, meanwhile: "It stays here." })), [q, ...more] = c.bots.team!.questions(1); assert.deepEqual([q!.id, q!.ask, q!.note, q!.choices, more.length], [1, "Shall the site be in Germany?", "It stays here.", ["Yes"], 0]); await c.bots.close();
+test("one that has changed takes the place of the other, for the same goal, also when a dozen are open", async () => {
+	const c = await asked({}, ...Array.from({ length: 11 }, (_, i) => ask({ question: `Which ${i}?`, meanwhile: "None." })), ask({ question: "Shall the site be in Germany?", meanwhile: "It stays here.", choices: ["Yes"], instead_of: 1 })), all = c.bots.team!.questions(1), q = all.at(-1)!; assert.equal(all.length, 12); assert.equal(all.some((x) => x.ask === WHERE.question), false); assert.deepEqual([q.ask, q.note, q.choices], ["Shall the site be in Germany?", "It stays here.", ["Yes"]]); await c.bots.close();
 });
 
 test("a question needs a goal that is open, its words, and no more choices than one sees at once; a dozen are enough", async () => {
 	const c = crew(), none = await c.say("chief", plan([ask(WHERE)])); assert.match(none.steps[0]!.result!, /No goal is open\. Ask them in your answer\./); c.bots.say("chief", plan([begin(), begin({ title: "Second" })])); await c.yes(); await until(() => c.bots.turns("chief")[1]!.steps[1]?.card); await c.yes(); await c.bots.quiet();
-	const t = await c.say("chief", plan([ask(WHERE), ask({ ...WHERE, goal: 7 }), ask({ goal: 1, question: "What?" }), ask({ ...WHERE, goal: 1, choices: ["a", "b", "c", "d"] }), ...Array.from({ length: 13 }, (_, i) => ask({ goal: 1, question: `Which ${i}?`, meanwhile: "None." }))])), says = t.steps.map((s) => s.result!);
-	assert.match(says[0]!, /Say with goal which one it is for: goal 1, "Games"; goal 2, "Second"/); assert.match(says[1]!, /Say with goal/); assert.match(says[2]!, /what you do until they answer/); assert.match(says[3]!, /3 choices at most/); assert.match(says.at(-1)!, /^12 are open already/); assert.equal(open(c).length, 12);
+	const t = await c.say("chief", plan([ask(WHERE), ask({ ...WHERE, goal: 7 }), ask({ goal: 1, question: "What?", meanwhile: " " }), ask({ ...WHERE, goal: 1, choices: ["a", "b", "c", "d"] }), ...Array.from({ length: 13 }, (_, i) => ask({ goal: 1, question: `Which ${i}?`, meanwhile: "None." }))])), says = t.steps.map((s) => s.result!);
+	assert.match(says[0]!, /Say with goal which one it is for: goal 1, "Games"; goal 2, "Second"/); assert.match(says[1]!, /Say with goal/); assert.match(says[2]!, /what you do until they answer/); assert.match(says[3]!, /more than 3 items/); assert.match(says.at(-1)!, /^12 are open already/); assert.equal(open(c).length, 12);
 	assert.deepEqual((await c.say("builder", "hi")).state, "done"); assert.equal(c.log.at(-1)!.request.tools!.some((x) => x.name === "ask_person"), false, "only the chief asks"); await c.bots.close();
 });
 
@@ -52,7 +52,7 @@ test("an answer that is taken back before it was read leaves the question open",
 test("read while the chief is at work: the answer comes with its question, and what is said beside it closes another one", async () => {
 	const { shut, open: go } = gate(), hold: BotTool = { tool: { name: "hold", description: "", parameters: { type: "object", properties: {} }, execute: async () => { await shut; return { content: "held", isError: false }; } }, asks: () => false };
 	const c = crew({ tools: () => [hold], next: () => ({ tool: "hold", input: {} }) }); c.bots.say("chief", plan([begin(), ask(WHERE), ask({ question: "When?", meanwhile: "In May." }), give("Builder", "Make it.")])); await c.yes(); await until(() => c.bots.turns("chief")[1]?.steps.length);
-	const word = c.bots.say("chief", plan([ask({ number: 2, answer: "June" })], "June it is.")), there = c.bots.reply(1, "Germany")!; assert.deepEqual([word, there].map((l) => c.bots.turn(l)!.soon), [true, true]); go(); await c.bots.quiet();
+	const word = c.bots.say("chief", plan([close({ question: 2, answer: "June" })], "June it is.")), there = c.bots.reply(1, "Germany")!; assert.deepEqual([word, there].map((l) => c.bots.turn(l)!.soon), [true, true]); go(); await c.bots.quiet();
 	const told = c.log.flatMap((a) => a.request.messages.filter((m) => m.role === "user").map((m) => textOf((m as { content: unknown }).content))).find((x) => x.includes("while you were at work"))!; assert.match(told, /Open to them: question 1, "Where shall the site be\?" \(Germany \/ America\); question 2, "When\?"\. If they answer one here/); assert.match(told, /This is their answer to your question "Where shall the site be\?"\. It is closed\./);
 	assert.deepEqual([c.bots.answers(word).settled!.map((q) => [q.ask, q.answer]), c.bots.answers(there), open(c)], [[["When?", "June"]], { question: WHERE.question }, []]); assert.equal(c.bots.reopen(2), true); assert.deepEqual(open(c), ["When?"]); await c.bots.close();
 });

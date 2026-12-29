@@ -21,7 +21,7 @@ test("a question is there with its goal; answered with a choice it is gone, and 
 });
 
 test("what the chief takes from their words is seen beneath them, and can be taken back", async () => {
-	const { a, page } = await begun({ "In Germany, please.": [{ tool: "ask_person", input: { number: 1, answer: "Germany" } }] }), { id } = await a.ask("say", { text: "In Germany, please." }), t = await ended(page, id);
+	const { a, page } = await begun({ "In Germany, please.": [{ tool: "close_question", input: { question: 1, answer: "Germany" } }] }), { id } = await a.ask("say", { text: "In Germany, please." }), t = await ended(page, id);
 	assert.deepEqual(t.settled, [{ id: 1, ask: WHERE.question, answer: "Germany", open: true }]); assert.equal(t.steps[0]!.place, WHERE.question); assert.deepEqual(goals(page)[0]!.questions, []);
 	assert.equal((await a.ask("reopen", { question: 1 })).ok, true); await until(() => goals(page)[0]!.questions.length === 1 && !page.turns.get(id)!.settled); assert.equal((await a.ask("reopen", { question: 1 })).ok, false); page.close(); await a.close();
 });

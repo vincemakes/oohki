@@ -503,10 +503,13 @@ export class Lines {
 
 	// ---- what the person is asked, and nobody waits for ----------------------------
 
-	/** The same step asks it once. */
-	ask({ step, goal, ask, note, choices, at }: Pick<Question, "step" | "goal" | "ask" | "note" | "choices" | "at">): Question {
-		this.#db.prepare("INSERT INTO question (step, goal, ask, note, choices, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (step) DO NOTHING").run(step, goal, ask, note, JSON.stringify(choices), at);
-		return this.questionAt(step)!;
+	/** The same step asks it once. `instead`: the one it takes the place of. */
+	ask({ step, goal, ask, note, choices, at, instead }: Pick<Question, "step" | "goal" | "ask" | "note" | "choices" | "at"> & { readonly instead?: number | undefined }): Question {
+		return this.#whole(() => {
+			if (instead !== undefined) this.withdraw(instead);
+			this.#db.prepare("INSERT INTO question (step, goal, ask, note, choices, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (step) DO NOTHING").run(step, goal, ask, note, JSON.stringify(choices), at);
+			return this.questionAt(step)!;
+		});
 	}
 	question(id: number): Question | undefined { const r = this.#db.prepare("SELECT * FROM question WHERE id = ?").get(id) as Row | undefined; return r && questionOf(r); }
 	questionAt(step: string): Question | undefined { const r = this.#db.prepare("SELECT * FROM question WHERE step = ?").get(step) as Row | undefined; return r && questionOf(r); }
@@ -514,7 +517,6 @@ export class Lines {
 	questions(goal: number): Question[] { return (this.#db.prepare("SELECT * FROM question WHERE goal = ? AND state = 'open' ORDER BY id").all(goal) as Row[]).map(questionOf); }
 	/** What the chief has taken from this line of the person's. */
 	settledIn(line: number): Question[] { return (this.#db.prepare("SELECT * FROM question WHERE line = ? AND state = 'settled' ORDER BY id").all(line) as Row[]).map(questionOf); }
-	rewrite({ id, ask, note, choices }: Question): void { this.#db.prepare("UPDATE question SET ask = ?, note = ?, choices = ? WHERE id = ? AND state = 'open'").run(ask, note, JSON.stringify(choices), id); }
 	settle(id: number, answer: string, line: number): void { this.#db.prepare("UPDATE question SET state = 'settled', answer = ?, line = ? WHERE id = ? AND state = 'open'").run(answer, line, id); }
 	withdraw(id: number): void { this.#db.prepare("UPDATE question SET state = 'withdrawn' WHERE id = ? AND state = 'open'").run(id); }
 	/** It was not what they meant. */

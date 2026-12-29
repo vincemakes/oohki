@@ -319,9 +319,9 @@ export class Oohki {
 	}
 
 	/** One that the chief finds. What was chosen for it on the card of a goal holds from its first line on. */
-	#cast({ name, does }: Pick<PageFace, "name" | "does">, team: string): ReturnType<Bots["list"]>[number] {
-		const { [name.toLowerCase()]: model, ...cast } = this.#settings.cast?.[team] ?? {}, { id } = this.hire({ name, does, colour: this.#free(team)[0]!, team }, model);
-		if (model) this.#keep({ ...this.#settings, cast: { ...this.#settings.cast, [team]: cast } });
+	#cast({ name, does, model: named, effort }: Pick<PageFace, "name" | "does"> & Words, team: string): ReturnType<Bots["list"]>[number] {
+		const { [name.toLowerCase()]: chosen, ...cast } = this.#settings.cast?.[team] ?? {}, said = named || effort ? this.#meant(undefined, { model: named || undefined, effort: effort || undefined }) : undefined, model = chosen ?? (typeof said === "object" ? said : undefined), { id } = this.hire({ name, does, colour: this.#free(team)[0]!, team }, model);
+		if (chosen) this.#keep({ ...this.#settings, cast: { ...this.#settings.cast, [team]: cast } });
 		return this.bots.list().find((b) => b.id === id)!;
 	}
 	/** What the chief was told for a Bot, of what is connected. */
