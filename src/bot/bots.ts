@@ -11,7 +11,7 @@ import { writeWhole } from "./files.ts";
 import type { KeptList } from "./files.ts";
 import { handTools, Reach } from "./hands.ts";
 import { Lines, type Handed, type Line, type Page, type Post, type Problem, type Stretch } from "./lines.ts";
-import { Memory, showFact, type Fact } from "./memory.ts";
+import { Memory, sentenceIn, showFact, type Fact } from "./memory.ts";
 import { named } from "./named.ts";
 import { Pictures } from "./pictures.ts";
 import { clock, day, LAST_TURNS, writePrompt } from "./prompt.ts";
@@ -889,10 +889,15 @@ export class Bots {
 		});
 	}
 
+	/** What the person has said to it so far. */
+	#saidTo(botId: string): { readonly id: number; readonly at: number; readonly text: string; readonly now: boolean }[] { const now = this.#lines.next(botId)?.id ?? 0; return this.#lines.of(botId).filter((l) => l.id <= now || l.readIn !== null).map((l) => ({ ...theirs(l), now: l.id === now || l.readIn === now })); }
+	/** The whole sentence of theirs that these words are in: what would be kept. */
+	sentence(botId: string, words: string): string | undefined { return sentenceIn(this.#saidTo(this.#bot(botId).id), words)?.whole; }
+
 	#toolsOf(bot: Bot): BotTool[] {
 		return [...standardTools({
 			memory: this.#memoryOf(bot.id),
-			lines: () => { const now = this.#lines.next(bot.id)?.id ?? 0; return this.#lines.of(bot.id).filter((l) => l.id <= now || l.readIn !== null).map((l) => ({ ...theirs(l), now: l.id === now || l.readIn === now })); },
+			lines: () => this.#saidTo(bot.id),
 			passages: () => this.#passages(bot.id),
 			today: () => day(this.#now(), this.#zone),
 			nextFact: () => this.#lines.number(`fact of ${bot.id}`),

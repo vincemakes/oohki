@@ -85,7 +85,7 @@ test("a no is a no: nothing is done, it is told, and it goes on", async () => {
 });
 
 test("Oohki's memory is its memory", async () => {
-	const b = brain(), t = await b.say(`I like tea.\n${line({ ours: "remember", input: { quote: "I like tea." } }, { ours: "remember", input: { quote: "They like coffee." } }, { ours: "recall", input: { query: "tea" } })}`); assert.deepEqual(short(t.steps), ["remember done", "remember failed", "recall done"]); assert.deepEqual(b.bots.facts("nest").map((f) => f.quote), ["I like tea."]);
+	const b = brain(), t = await b.say(`I like tea.\n${line({ ours: "remember", input: { quote: "I like tea." } }, { ours: "remember", input: { quote: "They \"like\" coffee." } }, { ours: "recall", input: { query: "tea" } })}`); assert.deepEqual(short(t.steps), ["remember done", "remember failed", "recall done"]); assert.deepEqual(b.bots.facts("nest").map((f) => f.quote), ["I like tea."]);
 	assert.deepEqual(b.stand.all("said")[0].map((s: { failed: boolean }) => s.failed), [false, true, false]); await b.close();
 });
 

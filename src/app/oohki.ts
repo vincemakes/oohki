@@ -675,7 +675,7 @@ export class Oohki {
 			const change = step.execution && (step.tool === "remember" || step.tool === "forget") ? this.bots.memoryChange(step.execution) : undefined;
 			const about = step.state === "waiting" ? this.bots.fact(bot, Number(step.input["fact"] ?? step.input["replaces"]))?.quote : undefined;
 			return {
-				...step, ...(about ? { concerns: about } : {}), ...this.#placed(bot, turn.id, step), ...this.#aim(bot, step),
+				...step, ...(about ? { concerns: about } : {}), ...(step.tool === "remember" && step.state === "waiting" ? { input: { ...step.input, quote: this.bots.sentence(bot, String(step.input["quote"])) ?? step.input["quote"] } } : {}), ...this.#placed(bot, turn.id, step), ...this.#aim(bot, step),
 				...(change && step.state === "done" ? { memory: { undone: change.undone, undoable: change.undoable, ...(change.added ? { added: change.added.quote + (change.added.note ? ` (${change.added.note})` : "") } : {}), ...(change.removed ? { removed: change.removed.quote } : {}) } } : {}),
 			};
 		}) };

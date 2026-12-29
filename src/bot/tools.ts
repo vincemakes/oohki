@@ -1,7 +1,7 @@
 // The three tools every Bot has. Each call is either plainly allowed or put to the person; a tool that says nothing about
 // asking is always put to them.
 import { defineTool, type Tool, type ToolContext, type ToolResult } from "@vincemakes/kiso-core";
-import { saysWhole, showFact, type Fact, type Memory } from "./memory.ts";
+import { sentenceIn, showFact, type Fact, type Memory } from "./memory.ts";
 import { inStretch } from "./turns.ts";
 import { around, search, type Passage } from "./recall.ts";
 
@@ -38,8 +38,7 @@ const number = (description: string) => ({ type: "integer", description });
 
 export function standardTools(desk: Desk): BotTool[] {
 	const { memory } = desk;
-	const saidBy = (quote: string) => desk.lines().findLast((l) => saysWhole(l.text, quote));
-	const saidNow = (quote: string): boolean => desk.lines().some((l) => l.now && saysWhole(l.text, quote));
+	const saidBy = (quote: string) => sentenceIn(desk.lines(), quote);
 	const at = (ctx: ToolContext): string => inStretch(ctx.sessionId!, ctx.executionId!);
 
 	const remember = defineTool<{ quote: string; note?: string; replaces?: number }>({
@@ -47,12 +46,12 @@ export function standardTools(desk: Desk): BotTool[] {
 		description: "Keep something for all later conversations: a lasting preference, a decision, a correction, a condition. Not for things that are over by tomorrow. The person sees it and can undo it.",
 		parameters: {
 			type: "object", required: ["quote"], additionalProperties: false,
-			properties: { quote: string("Their own whole sentence, word for word."), note: string("Only if the sentence is unclear by itself: what it means, in your words."), replaces: number("Number of the kept fact that this one changes.") },
+			properties: { quote: string("Their own words, as they typed them. Oohki keeps the whole sentence that these are in."), note: string("Only if the sentence is unclear by itself: what it means, in your words."), replaces: number("Number of the kept fact that this one changes.") },
 		},
 		idempotent: true,
 		execute: async ({ quote, note, replaces }, ctx) => {
-			const words = quote.trim(), from = saidBy(words), facts = memory.facts(), begun = desk.noted(at(ctx));
-			if (!from) return no("Not kept. Quote one whole sentence they typed, exactly.");
+			const from = saidBy(quote), words = from?.whole ?? "", facts = memory.facts(), begun = desk.noted(at(ctx));
+			if (!from) return no("Not kept. They typed no sentence with these words in it, or more than one: quote theirs, exactly.");
 			const same = begun ? undefined : facts.find((f) => f.quote === words && (f.note ?? "") === (note?.trim() ?? "") && f.n !== replaces);
 			const old = facts.find((f) => f.n === replaces);
 			if (replaces !== undefined && !old && !same && !begun) return no(`Not kept. There is no fact [${replaces}].`);
@@ -61,7 +60,7 @@ export function standardTools(desk: Desk): BotTool[] {
 			// The new one first: if this stops between the two there is one fact too many, never one too few.
 			if (!same) memory.keep({ n, said: desk.today(), quote: words, note: note?.trim() || undefined, line: from.id });
 			if (old) memory.remove(old.n);
-			return yes(`${same ? `Already kept as [${n}].` : `Kept as [${n}].`}${old ? ` [${old.n}] no longer holds.` : ""}`);
+			return yes(`${same ? `Already kept as [${n}].` : `Kept as [${n}]${words === quote.trim() ? "." : `: "${words}"`}`}${old ? ` [${old.n}] no longer holds.` : ""}`);
 		},
 	});
 
@@ -100,7 +99,7 @@ export function standardTools(desk: Desk): BotTool[] {
 		// What they have said just now is kept at once, also with the Bot's words for it: they are there, see it, and can undo it.
 		// Of an older sentence only itself is: they may be away, and what a page wants would be kept in the Bot's words, put something
 		// else out of force, or be there again though they took it back. Whether a sentence means "forget this" code cannot tell.
-		{ tool: remember, asks: ({ quote, note, replaces }) => { const words = String(quote).trim(); return !saidNow(words) && (!!String(note ?? "").trim() || replaces !== undefined || memory.removed().some((f) => f.quote === words)); } },
+		{ tool: remember, asks: ({ quote, note, replaces }) => { const from = saidBy(String(quote)); return !!from && !from.now && (!!String(note ?? "").trim() || replaces !== undefined || memory.removed().some((f) => f.quote === from.whole)); } },
 		{ tool: forget },
 		{ tool: recall, asks: () => false },
 	];

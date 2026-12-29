@@ -103,7 +103,8 @@ test("what is done at a set time is said where it was asked for, and a run with 
 });
 
 test("nothing that is told of the chat counts as the person's word to this Bot: it cannot keep it as theirs", async () => {
-	const c = crew(); await post(c, "@Writer I never eat meat."); const [id] = await post(c, `@Builder\n${plan([{ tool: "remember", input: { quote: "I never eat meat." } }])}`); assert.match(under(askedOf(c, "Builder")[0]!), /I never eat meat/); assert.match(c.bots.turn(id!)!.steps[0]!.result!, /Not kept\. Quote one whole sentence they typed/); assert.deepEqual(c.bots.facts("builder"), []); await c.bots.close();
+	const log: Asked[] = [], c = crew({ connect: (bot) => ({ model: "scripted", windowTokens: 1_000_000, adapter: scripted((a) => bot.id === "builder" && !a.step ? { tool: "remember", input: { quote: "I never eat meat." } } : "ok", log) }) });
+	await post(c, "@Writer I never eat meat."); const [id] = await post(c, "@Builder Keep what matters."); assert.match(under(askedOf({ ...c, log }, "Builder")[0]!), /I never eat meat/); assert.match(c.bots.turn(id!)!.steps[0]!.result!, /Not kept\. They typed no sentence with these words/); assert.deepEqual(c.bots.facts("builder"), []); await c.bots.close();
 });
 
 test("an address that the person gave to another Bot there is asked about, like one that was made up", async () => {
