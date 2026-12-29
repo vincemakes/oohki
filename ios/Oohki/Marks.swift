@@ -12,10 +12,10 @@ struct Marks: View {
 		VStack(alignment: .leading, spacing: paper ? 12 : 9) {
 			ForEach(Array(blocks.enumerated()), id: \.offset) { _, b in
 				switch b {
-				case .text(let s): Text(Marks.inline(s))
-				case .heading(let s, let level): Text(Marks.inline(s)).font(.of(paper ? [28, 22, 18][min(level, 3) - 1] : 16, weight: paper && level < 3 ? .bold : .semibold)).padding(.top, paper ? 8 : 2).accessibilityAddTraits(.isHeader)
+				case .text(let s): Text(Marks.inline(s)).fixedSize(horizontal: false, vertical: true)
+				case .heading(let s, let level): Text(Marks.inline(s)).font(.of(paper ? [28, 22, 18][min(level, 3) - 1] : 16, weight: paper && level < 3 ? .bold : .semibold)).fixedSize(horizontal: false, vertical: true).padding(.top, paper ? 8 : 2).accessibilityAddTraits(.isHeader)
 				case .table(let rows): Rows(rows: rows)
-				case .item(let mark, let s, let deep): HStack(alignment: .firstTextBaseline, spacing: 8) { Text(mark).foregroundStyle(Color.mute).monospacedDigit(); Text(Marks.inline(s)) }.padding(.leading, CGFloat(deep) * 16)
+				case .item(let mark, let s, let deep): HStack(alignment: .firstTextBaseline, spacing: 8) { Text(mark).foregroundStyle(Color.mute).monospacedDigit(); Text(Marks.inline(s)).fixedSize(horizontal: false, vertical: true) }.padding(.leading, CGFloat(deep) * 16)
 				case .code(let s): ScrollView(.horizontal, showsIndicators: false) { Text(s).font(.of(13, design: .monospaced)).padding(12) }.background(Color.ground.opacity(0.7), in: RoundedRectangle(cornerRadius: 12))
 				case .rule: Rectangle().fill(Color.line).frame(height: 1)
 				}

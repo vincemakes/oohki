@@ -218,7 +218,7 @@ private struct OneTurn: View {
 private struct StepView: View {
 	let step: Step
 	private var icon: String { switch step.state { case "done": "checkmark"; case "failed", "unknown": "exclamationmark"; case "refused", "stopped": "xmark"; default: "circle.dotted" } }
-	var body: some View { HStack(alignment: .firstTextBaseline, spacing: 9) { Image(systemName: icon).font(.of(11, weight: .bold)); Text(step.words).font(.of(14)).lineLimit(3) }.foregroundStyle(Color.mute).padding(.leading, 4) }
+	var body: some View { HStack(alignment: .firstTextBaseline, spacing: 9) { Image(systemName: icon).font(.of(11, weight: .bold)); Text(step.words).font(.of(14)).lineLimit(3).fixedSize(horizontal: false, vertical: true) }.foregroundStyle(Color.mute).padding(.leading, 4) }
 }
 private struct Given: View {
 	let given: Errand
