@@ -83,22 +83,21 @@ function Work({ known, bot, chief, go }: { readonly known: Known; readonly bot: 
 	);
 }
 
-/** What the person said yes to, the newest first: once each, with how often, and all websites as one, for there can be hundreds. An upload to a repository of the goal has no card, for it had its yes with the goal. */
-function agreed(turns: readonly PageTurn[]): { readonly step: PageStep; readonly at: number; readonly line: number; readonly times: number; readonly withGoal: boolean; readonly sites: ReadonlySet<string> }[] {
+/** What the person said yes to, the newest first: once each, with how often, and all websites as one, for there can be hundreds. */
+function agreed(turns: readonly PageTurn[]): { readonly step: PageStep; readonly at: number; readonly line: number; readonly times: number; readonly sites: ReadonlySet<string> }[] {
 	const all = new Map<string, ReturnType<typeof agreed>[number]>();
 	for (const { id: line, at, steps } of turns.toReversed()) for (const step of steps.toReversed()) {
-		const withGoal = step.tool === "upload" && step.state === "done" && !step.agreed;
-		if (!step.agreed && !withGoal) continue;
+		if (!step.agreed) continue;
 		const isSite = step.tool === "read_page" || step.tool === "reach", key = isSite ? "" : says(step, { asked: true }), had = all.get(key), sites = new Set(had?.sites).add(isSite ? step.site ?? step.place ?? "" : "");
-		all.set(key, had ? { ...had, times: had.times + 1, sites } : { step, at, line, times: 1, withGoal, sites });
+		all.set(key, had ? { ...had, times: had.times + 1, sites } : { step, at, line, times: 1, sites });
 	}
 	return [...all.values()];
 }
 /** How far that yes went, for a goal: who and what came with it. */
-const reach = ({ tool, input }: PageStep): string => tool === "begin_goal" ? (["team", "folders", "sites", "repos"] as const).flatMap((k) => Array.isArray(input[k]) && input[k].length ? [t.cameWith[k](input[k].length)] : []).join(", ") : "";
+const reach = ({ tool, input }: PageStep): string => tool === "begin_goal" ? (["team", "folders", "sites"] as const).flatMap((k) => Array.isArray(input[k]) && input[k].length ? [t.cameWith[k](input[k].length)] : []).join(", ") : "";
 
 function Access({ web, bot, goals, asking, stuck, go }: { /** Any site is open to all Bots. */ readonly web: boolean; readonly bot: PageBot; /** Those it is in on. */ readonly goals: readonly PageGoal[]; readonly asking: readonly PageTurn[]; readonly stuck: readonly PageWork[]; readonly go: Go }): ReactNode {
-	const { open, sites } = bot.holds, yes = agreed(bot.turns), closes = open.length + (web ? 0 : sites.length) > 0, lent = goals.flatMap((g) => [...g.folders, ...g.sites, ...g.repos]).length;
+	const { open, sites } = bot.holds, yes = agreed(bot.turns), closes = open.length + (web ? 0 : sites.length) > 0, lent = goals.flatMap((g) => [...g.folders, ...g.sites]).length;
 	const row = (icon: IconName, name: string, more: string, close: () => Promise<unknown>): ReactNode => <div key={name} className="item"><span className="ic"><Icon name={icon} /></span><span className="what"><b title={name}>{plain(name)}</b><small>{more}</small></span><button className="btn" aria-label={t.closeIt(name)} onClick={() => void close().catch(() => {})}>{t.close}</button></div>;
 	return (
 		<>
@@ -108,11 +107,10 @@ function Access({ web, bot, goals, asking, stuck, go }: { /** Any site is open t
 			{web ? <Item icon={<Icon name="web" />} title={t.anySite} more={t.anySiteMore} /> : sites.map((site) => row("web", site, t.sitesMore, () => ask("close", { bot: bot.id, site })))}
 			{goals.map((g) => <Fragment key={g.id}>
 				{g.folders.map((f) => <Item key={f} icon={<Icon name="folder" />} title={plain(f)} more={t.lentRead} />)}
-				{g.repos.map((r) => <Item key={r} icon={<Icon name="send" />} title={plain(r)} more={t.lentUpload} />)}
 				{!web && g.sites.length > 0 && <details className="time"><summary className="item"><span className="ic"><Icon name="web" /></span><span className="what"><b>{t.lentSites(g.sites.length)}</b><small>{t.lentRead}</small></span></summary><div><p>{g.sites.map(plain).join(", ")}</p></div></details>}
 			</Fragment>)}
 			{closes ? <p>{t.openedHow}</p> : !web && !lent && <p>{t.openedNone}</p>}
-			{yes.length > 0 && <><Head end={yes.length}>{t.saidYes}</Head>{yes.slice(0, FEW).map(({ step, at, line, times, withGoal, sites }) => <Item key={step.id} icon={<Icon name={ICON[step.tool] ?? "check"} />} title={sites.size > 1 ? t.readSites(sites.size) : says(step, { asked: true })} more={[withGoal ? t.withGoal : when(at), times > 1 && sites.size === 1 ? t.times.often(times) : "", reach(step)].filter(Boolean).join(" \u00b7 ")} does={() => go(bot.id, line)} />)}{bot.more && <p>{t.saidYesMore}</p>}</>}
+			{yes.length > 0 && <><Head end={yes.length}>{t.saidYes}</Head>{yes.slice(0, FEW).map(({ step, at, line, times, sites }) => <Item key={step.id} icon={<Icon name={ICON[step.tool] ?? "check"} />} title={sites.size > 1 ? t.readSites(sites.size) : says(step, { asked: true })} more={[when(at), times > 1 && sites.size === 1 ? t.times.often(times) : "", reach(step)].filter(Boolean).join(" \u00b7 ")} does={() => go(bot.id, line)} />)}{bot.more && <p>{t.saidYesMore}</p>}</>}
 		</>
 	);
 }

@@ -39,7 +39,7 @@ enum Texts {
 	static func replyTo(_ question: String) -> String { "Reply to: \(question)" }
 	static let picture = "A picture", photos = "Add photos", leaveOut = "Leave it out", noPicture = "This picture could not be opened.", noFilm = "This video cannot be shown here.", noWords = "(a picture)"
 	static let faceID = "To approve this", noPasscode = "Set a passcode on this iPhone first. Without one, anybody who holds it could approve this."
-	static let why = "Why", what = "What", doneWhen = "Done when", who = "Who", reads = "May read", uploads = "May upload to", takes = "Time", when = "When", file = "Files", replaces = "This takes the place of a file that is there.", instead = "About", all = "Show all of it", address = "Address"
+	static let why = "Why", what = "What", doneWhen = "Done when", who = "Who", reads = "May read", takes = "Time", when = "When", file = "Files", replaces = "This takes the place of a file that is there.", instead = "About", all = "Show all of it", address = "Address"
 	static func hours(_ n: Double) -> String { n == 1 ? "1 hour" : "\(Int(n)) hours" }
 	static let gone = "It did not reach your computer. Try again."
 	static let today = "Today", yesterday = "Yesterday"

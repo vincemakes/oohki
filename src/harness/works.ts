@@ -37,6 +37,8 @@ export interface Work {
 	readonly state: "running" | "done" | "failed" | "stopped";
 	/** The person has said stop, and it has not ended yet. */
 	readonly halted?: boolean;
+	/** Whoever handed it over ended it, and need not be told. */
+	readonly quiet?: boolean;
 	readonly begun: number;
 	readonly ended?: number;
 	readonly says?: string;
@@ -138,7 +140,7 @@ export class Works {
 	/** Something is under way. */
 	get busy(): boolean { return [...this.#all.values()].some((w) => w.state === "running"); }
 	/** Whether something begun in this line has not been told of yet. */
-	awaits(line: number): boolean { return [...this.#all.values()].some((w) => w.line === line && !w.told); }
+	awaits(line: number): boolean { return [...this.#all.values()].some((w) => w.line === line && !w.told && !w.quiet); }
 	/** Whether all of that waits for the person's yes. */
 	asks(line: number): boolean { return [...this.#all.values()].every((w) => w.line !== line || w.told || !!this.#live.get(w.id)?.asks.length); }
 	/** End what was begun in it. */
@@ -157,11 +159,12 @@ export class Works {
 	#isOpen(ask: Ask): boolean { return ask.kind === "reach" && !!this.#options.web?.(ask.what); }
 	/** They have opened the whole web: what waits for a place there goes on. */
 	webOpened(): void { for (const w of this.#all.values()) for (const a of this.#live.get(w.id)?.asks ?? []) if (this.#isOpen(a)) this.answer(w.bot, w.id, a.id, true); }
-	stop(bot: string, id: number): boolean {
+	/** `quiet`: the Bot itself wants that. */
+	stop(bot: string, id: number, quiet = false): boolean {
 		const work = this.#all.get(id);
 		if (work?.bot !== bot || work.state !== "running" || work.halted) return false;
 		// Written down first: should Oohki end now, it is not taken up again.
-		this.#more(id, { halted: true });
+		this.#more(id, { halted: true, ...(quiet ? { quiet } : {}) });
 		this.#live.get(id)?.run?.stop();
 		return true;
 	}
@@ -184,7 +187,7 @@ export class Works {
 		return {
 			tool: defineTool<Input>({
 				name: "hand_over",
-				description: "Hand a longer piece of work on code or files to a program that the person has and pays for. They get a card first. It works by itself while you go on, and you are told when it ends. A git repository is copied and gets a new branch.",
+				description: "Hand a longer piece of work on code or files to a program that the person has and pays for: when they name it, or when it is in a repository of theirs. They get a card first. It works by itself while you go on, and you are told when it ends. A git repository is copied and gets a new branch. For one of their Bots there is give_task.",
 				parameters: {
 					type: "object", required: ["to", "title", "task"], additionalProperties: false,
 					properties: {
@@ -315,7 +318,7 @@ export class Works {
 		const changed = w.changed ?? await (w.copy ? changedInCopy(w.copy, w.place) : changedSince(w.begun, w.place)).catch(() => undefined);
 		if (this.#closing) return;
 		const now = changed && !w.changed ? this.#more(id, { changed }) : w;
-		this.#options.tell(w.bot, `work ${id}`, reportOf(now, this.#options.harnesses.find((h) => h.id === w.by)?.name ?? w.by), w.line);
+		if (!w.quiet) this.#options.tell(w.bot, `work ${id}`, reportOf(now, this.#options.harnesses.find((h) => h.id === w.by)?.name ?? w.by), w.line);
 		this.#more(id, { told: true });
 	}
 }

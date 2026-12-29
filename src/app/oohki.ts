@@ -4,11 +4,12 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
 import { defineTool } from "@vincemakes/kiso-core";
-import { Bots, canBox, RUNS, isNothing, LATE, MOST_FOR_GOAL, NoModelError, repoOf, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type BotTool, type Plan, type Post, type Task, type Team, type Turn, type Words } from "../bot/index.ts";
+import { Bots, canBox, RUNS, isNothing, LATE, MOST_FOR_GOAL, NoModelError, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type BotTool, type Plan, type Post, type Task, type Team, type Turn, type Words } from "../bot/index.ts";
 import { claudeCode } from "../harness/claude.ts";
 import { claudeBot, MODELS, type ClaudeBot, type Model } from "../harness/claude-bot.ts";
 import { codex } from "../harness/codex.ts";
 import type { Harness } from "../harness/harness.ts";
+import { nodeHere } from "../harness/process.ts";
 import { Works, type Look as Before, type Work } from "../harness/works.ts";
 import { COLOURS, type Answers, type Colour, type PageBot, type PageChat, type PageEnd, type PageFace, type PageFile, type PageFound, type PageGiven, type PageGoal, type PageHand, type PageHolds, type RoomLimits, type Limits, type PageMade, type PageModel, type PageMoney, type PageNamed, type PagePost, type PageProvider, type PageRunning, type PageStep, type PageTask, type PageTeam, type PageTime, type PageTurn, type PageWho, type PageWork } from "./api.ts";
 import type { Keys } from "./keys.ts";
@@ -26,7 +27,6 @@ import { Skills } from "./skills.ts";
 import { LIMITS, Spending } from "./spending.ts";
 import { tryPage, type Stage } from "./stage.ts";
 import { wayIn, type Way } from "./way.ts";
-import { Uploads, type UploadsOptions } from "./uploads.ts";
 
 /** The first of them, who is always there. The others are chiefs in the same way, each of its own team. */
 const CHIEF = { id: "oohki", name: "Oohki", role: "You are the person's own assistant and you run on their computer. Be brief, warm and exact." };
@@ -64,10 +64,10 @@ export class Oohki {
 	/** What the Bots have handed to other programs. */
 	readonly works: Works;
 	readonly spending: Spending;
-	/** What the Bots put on GitHub. */
-	readonly uploads: Uploads;
 	/** What they take of this computer. */
 	readonly room: Room;
+	/** Where the person's node is, asked once. */
+	#node: Promise<readonly string[]> | undefined;
 	/** What the person has connected. */
 	readonly services: Services;
 	/** How the Bots do some things. */
@@ -97,7 +97,7 @@ export class Oohki {
 	readonly #openers: Openers;
 	#settings: Settings;
 
-	constructor({ home, keys, reveal = process.platform === "darwin" ? (folder) => { spawn("/usr/bin/open", [folder], { stdio: "ignore" }); } : undefined, harnesses = [claudeCode(), codex()], claude = claudeBot(), stage, github = {}, openers: open = openers, patience, way = wayIn, ...rest }: { readonly home: string; readonly keys: Keys; /** The programs a Bot can hand work to. */ readonly harnesses?: readonly Harness[]; /** A Bot can run on it. Null: none can. */ readonly claude?: ClaudeBot | null; readonly reveal?: ((folder: string) => void) | undefined; /** Where Bots try the pages they make. */ readonly stage?: Stage; /** For tests: another GitHub. */ readonly github?: Pick<UploadsOptions, "env" | "address">; /** How a file is opened for the person. */ readonly openers?: Openers; /** For tests: with a service. */ readonly patience?: ServicesOptions["patience"]; /** How a phone gets here. */ readonly way?: (port: number) => Promise<Way> } & Pick<BotsOptions, "now" | "pauseMs" | "person" | "hosts">) {
+	constructor({ home, keys, reveal = process.platform === "darwin" ? (folder) => { spawn("/usr/bin/open", [folder], { stdio: "ignore" }); } : undefined, harnesses = [claudeCode(), codex()], claude = claudeBot(), stage, openers: open = openers, patience, way = wayIn, ...rest }: { readonly home: string; readonly keys: Keys; /** The programs a Bot can hand work to. */ readonly harnesses?: readonly Harness[]; /** A Bot can run on it. Null: none can. */ readonly claude?: ClaudeBot | null; readonly reveal?: ((folder: string) => void) | undefined; /** Where Bots try the pages they make. */ readonly stage?: Stage; /** How a file is opened for the person. */ readonly openers?: Openers; /** For tests: with a service. */ readonly patience?: ServicesOptions["patience"]; /** How a phone gets here. */ readonly way?: (port: number) => Promise<Way> } & Pick<BotsOptions, "now" | "pauseMs" | "person" | "hosts">) {
 		this.reveal = reveal;
 		this.#openers = open;
 		fs.mkdirSync(home, { recursive: true, mode: 0o700 });
@@ -114,15 +114,14 @@ export class Oohki {
 		this.spending = new Spending(path.join(home, "spending.sqlite"), { limits: this.#settings.limits ?? LIMITS, now: rest.now });
 		this.room = new Room({ home, limits: { ...roomFor(), ...this.#settings.room }, busy: () => this.bots.busy || this.works.busy });
 		this.room.watch(() => { if (!this.room.full) this.bots.goOn(); });
-		this.uploads = new Uploads({ ...github, home, reach: (bot, folder) => this.bots.reaches(bot, folder), open: (bot) => this.bots.repos(bot), agreed: (session, call) => this.bots.agreed(session, call), shut: (bot) => this.bots.placeOf(bot).shut });
 		this.#harnesses = harnesses;
 		this.#claude = claude;
 		this.services = new Services({ keys, kept: this.#settings.services ?? [], keep: (services) => this.#keep({ ...this.#settings, services }), changed: () => this.bots.reconnected(), agreed: (session, call) => this.bots.agreed(session, call), filesOf: (bot) => this.bots.filesOf(bot), patience });
 		this.skills = new Skills(home, () => this.bots.reconnected());
 		this.bots = new Bots({
-			home, ...rest, team: { chief: CHIEF.id, hire: (who, chief) => this.#cast(who, chief), does: (bot) => this.who(bot).does, job: (bot) => this.who(bot).job, named: (chief) => this.teams.find((x) => x.id === chief)?.name ?? "", runs: (bot, words) => { const m = this.#meant(bot, words); return typeof m === "string" ? m : undefined; }, awaits: (line) => this.works.awaits(line), asks: (line) => this.works.asks(line), halt: (line) => this.works.halt(line), note: () => this.room.tight, repos: (names) => this.uploads.trouble(names) },
-			limits: () => this.room.told, full: () => this.room.full, web: () => this.web,
-			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => [...(this.#leads(bot.id) ? [this.#puts(bot.id)] : []), ...(harnesses.length ? [this.works.tool(bot.id)] : []), this.uploads.tool(bot.id), ...(stage ? [tryPage({ bot: bot.id, reach: (given) => this.bots.reaches(bot.id, given)?.full, looks: path.join(this.bots.placeOf(bot.id).own, ".looks"), stage, ...(canBox ? { serving: this.#serving, opened: (...how) => this.#tried(bot.id, ...how) } : {}) })] : []), ...this.services.tools(bot.id), ...this.skills.tools()],
+			home, ...rest, team: { chief: CHIEF.id, hire: (who, chief) => this.#cast(who, chief), does: (bot) => this.who(bot).does, job: (bot) => this.who(bot).job, named: (chief) => this.teams.find((x) => x.id === chief)?.name ?? "", runs: (bot, words) => { const m = this.#meant(bot, words); return typeof m === "string" ? m : undefined; }, awaits: (line) => this.works.awaits(line), asks: (line) => this.works.asks(line), halt: (line) => this.works.halt(line), works: (bot) => this.works.of(bot).filter((w) => !w.halted).map(({ id, title, line }) => ({ id, title, line, stop: () => { this.works.stop(bot, id, true); } })), note: () => this.room.tight },
+			programs: () => this.#node ??= nodeHere(process.env), there: (bot) => { const said = this.services.told(this.bots.chiefs.includes(bot)); return said ? [said] : []; }, full: () => this.room.full, web: () => this.web,
+			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => [...(this.#leads(bot.id) ? [this.#puts(bot.id)] : []), ...(harnesses.length ? [this.works.tool(bot.id)] : []), ...(stage ? [tryPage({ bot: bot.id, reach: (given) => this.bots.reaches(bot.id, given)?.full, looks: path.join(this.bots.placeOf(bot.id).own, ".looks"), stage, ...(canBox ? { serving: this.#serving, opened: (...how) => this.#tried(bot.id, ...how) } : {}) })] : []), ...this.services.tools(bot.id), ...this.skills.tools()],
 		});
 		this.works = new Works({ home, harnesses, reach: (bot, folder) => this.bots.reaches(bot, folder), agreed: (session, call) => this.bots.agreed(session, call), tell: (bot, news, text, of) => this.bots.tell(bot, news, text, of), lineOf: (bot) => this.bots.lineOf(bot), web: (place) => this.web && siteOf(/^https?:/i.test(place) ? place : `https://${place}`) !== undefined, wanted: (line, folder) => this.bots.teamOf(this.bots.botOf(line) ?? this.bot)?.wanted(line, folder) ?? true });
 		if (!this.bots.list().some((b) => b.id === CHIEF.id)) this.bots.create(CHIEF);
@@ -313,7 +312,7 @@ export class Oohki {
 		if (!chosen) throw new NoModelError();
 		if (chosen.source === CLAUDE.id) {
 			if (!this.#claude) throw new NoModelError("Claude Code cannot be used here.");
-			return { model: chosen.model, windowTokens: 200_000, ...this.#claude.talk(stretch, this.bots.placeOf(bot), chosen.model, chosen.effort) };
+			return { model: chosen.model, windowTokens: 200_000, ...this.#claude.talk(stretch, this.bots.placeOf(bot), chosen.model, chosen.effort, () => this.skills.all) };
 		}
 		const place = placeOf(chosen.source, chosen.address), listed = this.#listed(place, chosen.model), key = await this.#keys.get(place.account);
 		if (!key && place.source.key === "needed") throw new NoModelError("The key for this model is not in the keychain.");
@@ -323,9 +322,9 @@ export class Oohki {
 	}
 
 	/** One that the chief finds. What was chosen for it on the card of a goal holds from its first line on. */
-	#cast({ name, does }: Pick<PageFace, "name" | "does">, team: string): ReturnType<Bots["list"]>[number] {
-		const { [name.toLowerCase()]: model, ...cast } = this.#settings.cast?.[team] ?? {}, { id } = this.hire({ name, does, colour: this.#free(team)[0]!, team }, model);
-		if (model) this.#keep({ ...this.#settings, cast: { ...this.#settings.cast, [team]: cast } });
+	#cast({ name, does, model: named, effort }: Pick<PageFace, "name" | "does"> & Words, team: string): ReturnType<Bots["list"]>[number] {
+		const { [name.toLowerCase()]: chosen, ...cast } = this.#settings.cast?.[team] ?? {}, said = named || effort ? this.#meant(undefined, { model: named || undefined, effort: effort || undefined }) : undefined, model = chosen ?? (typeof said === "object" ? said : undefined), { id } = this.hire({ name, does, colour: this.#free(team)[0]!, team }, model);
+		if (chosen) this.#keep({ ...this.#settings, cast: { ...this.#settings.cast, [team]: cast } });
 		return this.bots.list().find((b) => b.id === id)!;
 	}
 	/** What the chief was told for a Bot, of what is connected. */
@@ -499,7 +498,7 @@ export class Oohki {
 	}
 	#goal(g: Goal): PageGoal {
 		const { id, title, what, doneWhen, state, line, at, most, until, endedAt } = g, tasks = this.#team.tasksFor(id), chief = this.#leader(g);
-		return { id, title, what, doneWhen, state, line, at, most, until, ...(endedAt === null ? {} : { endedAt }), rests: this.bots.teamOf(chief)!.rests(g), chief, used: tasks.length, team: g.team, folders: g.folders.map((f) => this.bots.place(chief, f).shown), sites: g.sites, repos: g.repos, tasks: tasks.map((t) => this.#task(t)), questions: state === "open" ? this.#team.questions(id).map(({ id, ask, note, choices }) => ({ id, ask, note, choices })) : [] };
+		return { id, title, what, doneWhen, state, line, at, most, until, ...(endedAt === null ? {} : { endedAt }), rests: this.bots.teamOf(chief)!.rests(g), chief, used: tasks.length, team: g.team, folders: g.folders.map((f) => this.bots.place(chief, f).shown), sites: g.sites, tasks: tasks.map((t) => this.#task(t)), questions: state === "open" ? this.#team.questions(id).map(({ id, ask, note, choices }) => ({ id, ask, note, choices })) : [] };
 	}
 	goals(): PageGoal[] { return this.bots.chiefs.flatMap((chief) => { const all = this.bots.teamOf(chief)!.goals(), over = all.filter((g) => g.state !== "open").slice(-ENDED); return all.filter((g) => g.state === "open" || over.includes(g)).map((g) => this.#goal(g)); }); }
 	/** Newest `limit` of what is said in a team's chat, or those before one of it, with the work that was done between them. */
@@ -620,7 +619,7 @@ export class Oohki {
 		}
 		if (tool === "begin_goal" && state === "waiting") {
 			const plan = this.bots.teamOf(bot)!.plan(input), colours = typeof plan === "string" ? [] : this.#free(bot, plan.team.length);
-			return typeof plan === "string" ? {} : { plan: { title: plan.title, what: plan.what, doneWhen: plan.doneWhen, most: MOST_FOR_GOAL, hours: plan.hours, sites: plan.sites, repos: plan.repos.map((r) => this.uploads.known(r) ?? { name: r }), folders: plan.folders.map((f) => this.bots.place(bot, f).shown), team: plan.team.map((b) => { const { name, does, bot } = b, own = shown(this.#would(card, b)); return { name, job: bot === undefined ? name : this.who(bot).job, does, colour: bot === undefined ? colours.shift()! : this.who(bot).colour, fresh: !bot, ...(own ? { model: own } : {}) }; }) } };
+			return typeof plan === "string" ? {} : { plan: { title: plan.title, what: plan.what, doneWhen: plan.doneWhen, most: MOST_FOR_GOAL, hours: plan.hours, sites: plan.sites, folders: plan.folders.map((f) => this.bots.place(bot, f).shown), team: plan.team.map((b) => { const { name, does, bot } = b, own = shown(this.#would(card, b)); return { name, job: bot === undefined ? name : this.who(bot).job, does, colour: bot === undefined ? colours.shift()! : this.who(bot).colour, fresh: !bot, ...(own ? { model: own } : {}) }; }) } };
 		}
 		const g = tool === "end_goal" && state === "done" ? this.#team.goal(Number(input["goal"])) : undefined;
 		return g?.checks ? { ended: this.#end(g) } : {};
@@ -647,11 +646,15 @@ export class Oohki {
 		if (tool === "set_model") return { place: [`${String(input["bot"] ?? "")}:`, input["model"], input["effort"]].filter(Boolean).join(" ") };
 		if (tool === "give_task") return { place: `${String(input["to"] ?? "")}: ${String(input["title"] ?? "")}` };
 		if (tool === "schedule") return { place: String(input["title"] ?? this.bots.times.get(Number(input["number"]))?.title ?? "") };
-		if (tool === "upload") { const name = repoOf(String(input["to"] ?? "")) ?? String(input["to"] ?? ""); return { place: name, ...(state === "waiting" ? { repo: this.uploads.known(name) ?? { name } } : {}) }; }
+		// From when Bots could put things on GitHub.
+		if (tool === "upload") return { place: String(input["to"] ?? "") };
 		if (tool === "see_service") return { place: String(input["service"] ?? "") };
 		if (tool === "use_service") return { place: `${String(input["service"] ?? "")}: ${String(input["tool"] ?? "")}` };
 		if (tool === "read_skill" || tool === "keep_skill") { const name = String(input["name"] ?? ""); return { place: name, ...(tool === "keep_skill" && state === "waiting" && this.skills.has(name) ? { replaces: true } : {}) }; }
-		if (tool === "ask_person") return { place: String(input["question"] ?? this.bots.question(Number(input["number"])) ?? "") };
+		if (tool === "ask_person") return { place: String(input["question"] ?? "") };
+		if (tool === "close_question") return { place: this.bots.question(Number(input["question"])) ?? "" };
+		// By their names: the person has never seen the numbers.
+		if (tool === "stop_task" && Array.isArray(input["what"]) && input["what"].length) return { place: input["what"].map((w) => { const [, kind, id] = /^(task|work) (\d+)$/i.exec(String(w).trim()) ?? []; return (kind?.toLowerCase() === "task" ? this.#team.task(Number(id))?.title : this.works.get(Number(id))?.title) ?? String(w); }).join(", ") };
 		if (tool === "hire_bot") return { place: String(input["name"] ?? "") };
 		if (tool === "end_goal") return { place: this.#team.goal(Number(input["goal"]))?.title ?? "" };
 		// What Claude Code does beside files and commands.
@@ -678,7 +681,7 @@ export class Oohki {
 			const change = step.execution && (step.tool === "remember" || step.tool === "forget") ? this.bots.memoryChange(step.execution) : undefined;
 			const about = step.state === "waiting" ? this.bots.fact(bot, Number(step.input["fact"] ?? step.input["replaces"]))?.quote : undefined;
 			return {
-				...step, ...(about ? { concerns: about } : {}), ...this.#placed(bot, turn.id, step), ...this.#aim(bot, step),
+				...step, ...(about ? { concerns: about } : {}), ...(step.tool === "remember" && step.state === "waiting" ? { input: { ...step.input, quote: this.bots.sentence(bot, String(step.input["quote"])) ?? step.input["quote"] } } : {}), ...this.#placed(bot, turn.id, step), ...this.#aim(bot, step),
 				...(change && step.state === "done" ? { memory: { undone: change.undone, undoable: change.undoable, ...(change.added ? { added: change.added.quote + (change.added.note ? ` (${change.added.note})` : "") } : {}), ...(change.removed ? { removed: change.removed.quote } : {}) } } : {}),
 			};
 		}) };

@@ -16,17 +16,22 @@ export interface Fact {
 /** Lines longer than this are pasted material as often as speech: nothing in them counts as said by the person. */
 const SPEECH = 500;
 
-/** Whether `quote` is one or more WHOLE sentences of `line`. "Do not book it." must not be kept as "book it." */
-export function saysWhole(line: string, quote: string): boolean {
-	if (!quote || line.length > SPEECH) return false;
-	for (let i = line.indexOf(quote); i >= 0; i = line.indexOf(quote, i + 1)) {
-		const before = line.slice(0, i), after = line.slice(i + quote.length);
-		// As escapes: the full stop, "!" and "?" of Chinese and Japanese, which no space follows, and their closing quotes and bracket.
-		const starts = !before.trim() || /([.!?]["')\]]?\s+|[\u3002\uff01\uff1f…]["'\u300d\u300f\uff09]?\s*|\n\s*)$/.test(before);
-		const ends = !after.trim() || /^\s*\n/.test(after) || (/[\u3002\uff01\uff1f…]$/.test(quote)) || (/[.!?]$/.test(quote) ? /^\s/.test(after) : /^([\u3002\uff01\uff1f…]|[.!?](\s|$))/.test(after));
-		if (starts && ends) return true;
-	}
-	return false;
+/** Where a sentence ends. As escapes: the full stop, "!" and "?" of Chinese and Japanese, which no space follows, and their closing quotes and bracket. */
+const END = /[.!?]["')\]]?(?=\s|$)|[\u3002\uff01\uff1f\u2026]["'\u300d\u300f\uff09]?|\n|$/g;
+
+/** The WHOLE sentences of `line` that these words are in: "Do not book it." must not be kept as "book it." Undefined: they are
+ *  not in it, or in several, and nobody can say which was meant. */
+export function wholeIn(line: string, words: string): string | undefined {
+	if (!words || line.length > SPEECH) return undefined;
+	const ends = [0, ...[...line.matchAll(END)].map((m) => m.index + m[0].length)], all = new Set<string>();
+	for (let i = line.indexOf(words); i >= 0; i = line.indexOf(words, i + 1)) all.add(line.slice(ends.findLast((e) => e <= i), ends.find((e) => e >= i + words.length)).trim());
+	return all.has(words) ? words : all.size === 1 ? [...all][0] : undefined;
+}
+
+/** The last of their lines that has these words, and the sentence. What they have said just now comes first, then one that is the whole of these words. */
+export function sentenceIn<L extends { readonly text: string; readonly now: boolean }>(lines: readonly L[], words: string): L & { readonly whole: string } | undefined {
+	const all = lines.flatMap((l) => { const whole = wholeIn(l.text, words.trim()); return whole === undefined ? [] : [{ ...l, whole }]; });
+	return all.findLast((l) => l.now) ?? all.findLast((l) => l.whole === words.trim()) ?? all.at(-1);
 }
 
 function read(file: string, n: number): Fact {

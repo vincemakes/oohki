@@ -18,8 +18,8 @@ test("what is given in one answer is done side by side and told of together, onc
 
 test("who gets a task sees the task and who gave it, and nothing of the conversation it came from", async () => {
 	const c = crew(); await c.say("chief", "My secret is 4711."); await c.say("chief", plan([give("Builder", "Make a page.")]));
-	const asked = c.log.find((a) => a.line.includes("Make a page.") && a.line.startsWith("(From Oohki, not from the person.)"))!; assert.match(asked.line, /Oohki, the chief, gives you task 1/); assert.doesNotMatch(asked.system + asked.line, /4711/); assert.match(asked.system, /You work beside others: Oohki, the chief; Writer \(writes\)/);
-	assert.match(c.log[0]!.system, /You are the chief of the person's Bots\. There are: Builder \(builds\); Writer \(writes\)\./); await c.bots.close();
+	const asked = c.log.find((a) => a.line.includes("Make a page.") && a.line.startsWith("(From Oohki, not from the person.)"))!; assert.match(asked.line, /Oohki, the chief, gives you task 1/); assert.doesNotMatch(asked.system + asked.line, /4711/); assert.match(asked.system, /You work beside the person's other Bots\.[^]*There are: Oohki, the chief; Writer \(writes\)/);
+	assert.match(c.log[0]!.system, /You are the chief of the person's Bots\. What is small [^]*\n\nThere are: Builder \(builds\); Writer \(writes\)\./); await c.bots.close();
 });
 
 test("a part of a task is given on: the first giver hears only when that has come back and been answered", async () => {
@@ -73,9 +73,9 @@ test("without a team no Bot is offered any of it", async () => {
 	const c = crew({ alone: true }); await c.say("chief", "hi"); assert.doesNotMatch(JSON.stringify(c.log[0]!.request.tools), /give_task|begin_goal/); await c.bots.close();
 });
 
-test("with little memory left no further Bot begins while another is at work; they know the limits, and the chief when it gets tight", async () => {
-	let full = true; const c = crew({ full: () => full, limits: () => "You may take 4 GB.", next: () => "seen" }); c.bots.say("builder", plan([WAIT])); await until(() => c.bots.turns("builder")[0]?.steps.length); c.bots.say("writer", "hi"); await new Promise((r) => setTimeout(r, 100)); assert.equal(c.bots.turns("writer")[0]!.state, "queued");
-	c.bots.goOn(); assert.equal(c.bots.turns("writer")[0]!.state, "queued"); full = false; c.bots.goOn(); await until(() => c.bots.turns("writer")[0]!.state === "done"); full = true; c.bots.say("writer", "again"); await c.bots.stop("builder", c.bots.turns("builder")[0]!.id); await until(() => c.bots.turns("writer")[1]!.state === "done"); assert.ok(c.log.every((x) => x.system.includes("You may take 4 GB."))); await c.bots.close();
+test("with little memory left no further Bot begins while another is at work; what else there is they are told, and the chief when it gets tight", async () => {
+	let full = true; const c = crew({ full: () => full, there: (bot) => [`${bot} may use Mail.`], next: () => "seen" }); c.bots.say("builder", plan([WAIT])); await until(() => c.bots.turns("builder")[0]?.steps.length); c.bots.say("writer", "hi"); await new Promise((r) => setTimeout(r, 100)); assert.equal(c.bots.turns("writer")[0]!.state, "queued");
+	c.bots.goOn(); assert.equal(c.bots.turns("writer")[0]!.state, "queued"); full = false; c.bots.goOn(); await until(() => c.bots.turns("writer")[0]!.state === "done"); full = true; c.bots.say("writer", "again"); await c.bots.stop("builder", c.bots.turns("builder")[0]!.id); await until(() => c.bots.turns("writer")[1]!.state === "done"); assert.ok(c.log.every((x) => /\n\n(builder|writer) may use Mail\.(\n\n|$)/.test(x.system))); await c.bots.close();
 	const d = crew({ note: () => "The disk gets full." }); d.bots.say("chief", plan([begin(), give("Builder", "Make it.")])); await d.yes(); await d.bots.quiet(); assert.match(d.bots.turns("chief")[1]!.said, /Tasks used: 1 of 24\.\nThe disk gets full\.\n/); await d.bots.close();
 });
 

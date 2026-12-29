@@ -2,6 +2,7 @@
 
 - Status: **Proposed** (only the owner marks an ADR accepted)
 - Date: 2026-12-28
+- Changed: a question is closed with `close_question` (0034)
 
 ## Context
 

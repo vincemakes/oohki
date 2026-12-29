@@ -2,6 +2,7 @@
 
 - Status: **Proposed** (only the owner marks an ADR accepted)
 - Date: 2026-12-24, the processor and simulators 2026-12-25
+- Changed: simulators are no longer looked after, and Bots are told of a limit when they meet it (0034)
 
 ## Context
 

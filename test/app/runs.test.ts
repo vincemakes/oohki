@@ -19,6 +19,12 @@ test("one Bot runs on Claude Code, the others on the model of all; it stays so, 
 	assert.equal((await again.ask("share", { bot })).ok, true); await until(() => q.events.some((e) => e.type === "bot" && e.bot.id === bot && e.bot.model === null)); assert.equal(again.oohki.who(bot).model, null); await again.close();
 });
 
+test("a new Bot that they named a model for has it from its first line; one that is not there is said before they are asked", async () => {
+	const s = talker(), hire = (model: string) => ({ tool: "hire_bot", input: { name: "Painter", does: "Draws.", model, effort: "high" } }), a = await connected((m) => { const n = m.slice(m.findLastIndex((x) => x.role === "user")).filter((x) => x.role === "tool").length; return [hire("Opus 9"), hire("Fable 5.1")][n] ?? "ok"; }, { claude: s.claude }), p = await a.page(); await a.ask("models", {});
+	const { id } = await a.ask("say", { text: "Go." }), card = await until(() => p.turns.get(id)?.steps.find((x) => x.card)); await a.ask("answer", { card: card.card!, yes: true }); const { steps } = await ended(p, id); assert.deepEqual(steps.map((x) => x.state), ["failed", "done"]);
+	assert.deepEqual(a.oohki.who("painter").model, { source: "claude", model: "fable", effort: "high" }); await a.close();
+});
+
 test("what Claude Code offers is as it says itself: after an update the page has the new versions, and what was chosen by a short name is the newest", async () => {
 	const s = talker(), a = await app({ claude: s.claude }), p = await a.page(), said = () => p.events.flatMap((e) => e.type === "providers" ? [e.providers[0]!.models.map((x) => x.name)] : []), hard = { supportedEffortLevels: ["low", "high"] };
 	await a.ask("models", {}); assert.ok((await a.ask("connect", { ...CLAUDE, model: "opus", effort: "max" })).ok); const before = said().length;
@@ -37,9 +43,9 @@ test("the person says it and the chief puts a Bot on it, itself too; what there 
 });
 
 test("the chief too, and every Bot that has nothing of its own; a line that waited for a model goes on with it", async () => {
-	const s = talker(), a = await app({ claude: s.claude }), p = await a.page(); await a.ask("web", { on: false }); const { id } = await a.ask("say", { text: `Look.\n${todo({ write: "a.txt" }, { search: "trains" }, { helper: [] }, { run: "get", net: "example.com" }, { tool: "Skill", input: { skill: "x" } }, { says: "Done." })}` }); await until(() => p.turns.get(id)?.state === "failed");
+	const s = talker(), a = await app({ claude: s.claude }), p = await a.page(); await a.ask("web", { on: false }); const { id } = await a.ask("say", { text: `Look.\n${todo({ write: "a.txt" }, { search: "trains" }, { helper: [] }, { run: "get", net: "example.com" }, { tool: "LSP", input: { skill: "x" } }, { says: "Done." })}` }); await until(() => p.turns.get(id)?.state === "failed");
 	assert.equal((await a.ask("connect", CLAUDE)).ok, true); const card = await until(() => p.turns.get(id)?.steps.find((x) => x.card)); assert.deepEqual([card.tool, card.place], ["reach", "example.com"]); await a.ask("answer", { card: card.card!, yes: true });
-	const done = await ended(p, id); assert.equal(done.reply, "Done."); assert.deepEqual(done.steps.map((x) => [x.tool, x.place]), [["write_file", "a.txt"], ["search_web", "trains"], ["helper", "help"], ["run", undefined], ["reach", "example.com"], ["use_tool", "Skill"]]); assert.ok(!s.calls()[0]!.args.includes("--model")); await a.close();
+	const done = await ended(p, id); assert.equal(done.reply, "Done."); assert.deepEqual(done.steps.map((x) => [x.tool, x.place]), [["write_file", "a.txt"], ["search_web", "trains"], ["helper", "help"], ["run", undefined], ["reach", "example.com"], ["use_tool", "LSP"]]); assert.ok(!s.calls()[0]!.args.includes("--model")); await a.close();
 });
 
 test("how hard it thinks is chosen with the model: for all, for one Bot, and taken back; what the program does not know is not handed to it", async () => {

@@ -23,8 +23,8 @@ test("after one yes they go on by themselves, round after round, until every con
 
 test("a no begins nothing, and what could not be begun is refused without a card", async () => {
 	const c = crew(), id = c.bots.say("chief", plan([begin()])); await c.yes("chief", false); await c.bots.quiet(); assert.equal(c.bots.turn(id)!.steps[0]!.state, "refused"); assert.equal(c.bots.team!.goals().length, 0);
-	const t = await c.say("chief", plan([begin({ done_when: [] }), begin({ team: [] }), begin({ team: [{ name: "Tester" }] }), begin({ team: [{ name: "Oohki" }] }), begin({ team: [{ name: "Writer" }, { name: "writer" }] }), begin({ what: " " })]));
-	assert.deepEqual(t.steps.map((s) => [s.state, s.result!.slice(0, 24)]), [["failed", "Say by what one can tell"], ["failed", "Say who works on it: one"], ["failed", 'There is no Bot "Tester"'], ["failed", "You lead it, so you are "], ["failed", "One of them is named twi"], ["failed", "A goal needs a title, an"]]); await c.bots.close();
+	const t = await c.say("chief", plan([begin({ done_when: [" "] }), begin({ team: [{ name: "Oohki" }] }), begin({ team: [{ name: "Tester" }] }), begin({ team: [{ name: "Writer" }, { name: "writer" }] }), begin({ what: " " })]));
+	assert.deepEqual(t.steps.map((s) => [s.state, s.result!.slice(0, 24)]), [["failed", "Say by what one can tell"], ["failed", "Say who works on it besi"], ["failed", 'There is no Bot "Tester"'], ["failed", "One of them is named twi"], ["failed", "A goal needs a title, an"]]); await c.bots.close();
 });
 
 test("the yes makes the Bots that are named and not there yet; another is made only after a yes of its own", async () => {

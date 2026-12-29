@@ -27,19 +27,25 @@ export interface ClaudeBot {
 	readonly trouble: () => Promise<Trouble | undefined>;
 	/** What it offers now: another version of it has other models. Undefined: it does not say. Costs nothing, for no conversation begins. */
 	readonly models: () => Promise<readonly Model[] | undefined>;
-	readonly talk: (stretch: { readonly id: string; readonly at: number }, place: Place, model: string, effort?: string) => { readonly adapter: Adapter; readonly program: Program };
+	/** `skills`: what there is of Oohki's, when a line begins. */
+	readonly talk: (stretch: { readonly id: string; readonly at: number }, place: Place, model: string, effort?: string, skills?: () => readonly Skill[]) => { readonly adapter: Adapter; readonly program: Program };
 }
 
+/** How something is done. `text`: all of its SKILL.md. */
+export interface Skill { readonly name: string; readonly text: string }
+
 /** What stands in for a Bot's hands: Claude Code has its own. */
-const HANDS = new Set(["read_file", "write_file", "edit_file", "run", "read_page"]);
+const HANDS = new Set(["read_file", "write_file", "edit_file", "run", "read_page", "read_skill"]);
 /** Its steps as the page knows them. */
 const STEPS = [...HANDS, "search_web", "helper", "reach", "use_tool"];
 /** Nothing is different after these, also when they fail. */
-const LOOKS = new Set(["read_file", "read_page", "search_web"]);
-/** What needs somebody at a terminal, goes on after the answer, or leaves this conversation. */
-const NOT_HERE = ["AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "EnterWorktree", "ExitWorktree", "CronCreate", "CronDelete", "CronList", "ScheduleWakeup", "ListAgents", "SendMessage", "Workflow", "ReportFindings"];
+const LOOKS = new Set(["read_file", "read_page", "search_web", "read_skill"]);
+/** What it works with of its own. All else it has needs somebody at a terminal, goes on after the answer, leaves this
+ *  conversation, or is there twice: Oohki has what must outlast an answer or be seen by others. */
+const FETCH = "ToolSearch", ITS_OWN = ["Agent", "Bash", "Edit", "NotebookEdit", "Read", "Skill", FETCH, "WebFetch", "WebSearch", "Write"];
 
-const TOLD = `Oohki's tools are the ones that begin with mcp__oohki__. The person's folders are shut to your own tools and commands too, until mcp__oohki__open_folder has opened one. What you keep about them goes through mcp__oohki__remember. If you need to know something from them, ask it in your answer and end there: they answer with their next line. Nothing you start goes on after your answer, but for what you give to another Bot or hand over with these tools.`;
+/** What only a Bot on Claude Code has to know. All else is told to every Bot alike. */
+const TOLD = "Oohki's tools are the ones that begin with mcp__oohki__. Nothing you start goes on after your answer, but for what you give to another Bot or hand over with these tools.";
 const NOT_DONE = "Oohki went down before this was done. Look at what is there before you do it again.";
 const ASIDE = "It goes on. What it asked for on its way is the next step.";
 const NO_WEB = "This address is not opened: only the web is read, not this computer or the network it is in, and no address with a password in it.";
@@ -61,6 +67,7 @@ function stepOf(tool: string, input: Input): { readonly step: string; readonly i
 		case "WebFetch": return { step: "read_page", input: { url: text(input["url"]), why: text(input["prompt"]) } };
 		case "WebSearch": return { step: "search_web", input: { query: text(input["query"]) } };
 		case "Task": case "Agent": return { step: "helper", input: { title: text(input["description"]), task: text(input["prompt"]) } };
+		case "Skill": return { step: "read_skill", input: { name: text(input["skill"]).replace(/^oohki:/, "") } };
 		case "SandboxNetworkAccess": return { step: "reach", input: { host: text(input["host"]) } };
 		default: return tool.startsWith("mcp__oohki__") ? { step: tool.slice(12), input } : { step: "use_tool", input: { tool, input } };
 	}
@@ -87,7 +94,7 @@ export function claudeBot({ env = process.env, program }: { readonly env?: NodeJ
 	return {
 		trouble: claudeCode({ env, ...(program ? { program } : {}) }).trouble,
 		models: async () => { const at = await where(); return at && offered(at, env); },
-		talk: (stretch, place, model, effort) => { const talk = new Talk({ env, where, stretch, place, model, effort }); return { adapter: talk, program: talk }; },
+		talk: (stretch, place, model, effort, skills) => { const talk = new Talk({ env, where, stretch, place, model, effort, skills }); return { adapter: talk, program: talk }; },
 	};
 }
 
@@ -109,9 +116,10 @@ function modelsIn(told: unknown): readonly Model[] | undefined {
 	return all.length ? all.map((x) => ({ id: text(x["value"]), name: named(x), efforts: Array.isArray(x["supportedEffortLevels"]) ? x["supportedEffortLevels"].filter((e) => typeof e === "string") : [] })) : undefined;
 }
 
+interface Talking { readonly env: NodeJS.ProcessEnv; readonly where: () => ReturnType<typeof find>; readonly place: Place; readonly model: string; readonly effort?: string | undefined; readonly skills?: (() => readonly Skill[]) | undefined }
 /** One stretch. The program runs while a line is worked on, and goes on with the same session for the next. */
 class Talk implements Adapter, Program {
-	readonly #with: { readonly env: NodeJS.ProcessEnv; readonly where: () => ReturnType<typeof find>; readonly place: Place; readonly model: string; readonly effort?: string | undefined };
+	readonly #with: Talking;
 	/** Its names for the session, always the same for a stretch, so that nothing has to be stored. The first is the one, unless
 	 *  what the program keeps under it is broken: then it neither goes on with it nor begins it again. */
 	readonly #sessions: readonly string[];
@@ -136,6 +144,10 @@ class Talk implements Adapter, Program {
 	readonly #owed = new Set<string>();
 	readonly #hosts = new Set<string>();
 	#node: readonly string[] = [];
+	/** Where it keeps this Bot's conversations, and what of a result was too long to show; */
+	readonly #kept: string;
+	/** and what this line puts aside for a while. */
+	#aside: string | undefined;
 	#settings = "";
 	#last: Record<string, any> | undefined;
 	/** One for each time that it came to an end: with a word that it had not read, it goes on by itself. */
@@ -149,8 +161,9 @@ class Talk implements Adapter, Program {
 	readonly #answers = new Map<string, () => void>();
 	readonly #waiting = new Set<() => void>();
 
-	constructor({ stretch, ...rest }: { readonly env: NodeJS.ProcessEnv; readonly where: () => ReturnType<typeof find>; readonly stretch: { readonly id: string; readonly at: number }; readonly place: Place; readonly model: string; readonly effort?: string | undefined }) {
+	constructor({ stretch, ...rest }: Talking & { readonly stretch: { readonly id: string; readonly at: number } }) {
 		this.#with = rest;
+		this.#kept = path.join(rest.env["CLAUDE_CONFIG_DIR"] ?? path.join(rest.env["HOME"] ?? os.homedir(), ".claude"), "projects", rest.place.own.replace(/[^a-zA-Z0-9]/g, "-"));
 		this.#sessions = ["", " 2", " 3"].map((n) => {
 			const h = createHash("sha256").update(`${stretch.id} ${stretch.at} ${rest.place.own}${n}`).digest("hex");
 			return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
@@ -213,9 +226,14 @@ class Talk implements Adapter, Program {
 	/** It takes this in with what comes of the calls it has under way, or, should it have ended by then, as the next thing. It says
 	 *  when. Before it has begun there is nothing to do: it begins with all that was said. */
 	hear(line: string, pictures: readonly ImageContentBlock[]): Word {
-		const uuid = randomUUID(), to = this.#over ? undefined : this.#to;
-		if (to) { this.#words.add(uuid); to.send({ type: "user", uuid, message: { role: "user", content: inside(line, pictures) }, priority: "next" }); }
+		const to = this.#over ? undefined : this.#to, uuid = to ? this.#send(line, pictures) : "";
 		return { isRead: () => !!to && !this.#words.has(uuid), takeBack: () => this.#takeBack(uuid) };
+	}
+	#send(line: string, pictures: readonly ImageContentBlock[] = []): string {
+		const uuid = randomUUID();
+		this.#words.add(uuid);
+		this.#to!.send({ type: "user", uuid, message: { role: "user", content: inside(line, pictures) }, priority: "next" });
+		return uuid;
 	}
 	#takeBack(uuid: string): void { if (this.#words.delete(uuid)) this.#to?.send({ type: "control_request", request_id: randomUUID(), request: { subtype: "cancel_async_message", message_uuid: uuid } }); }
 
@@ -295,7 +313,7 @@ class Talk implements Adapter, Program {
 	}
 	#held(): string {
 		const { own, shared, shut, opened } = this.#with.place, together = shared();
-		return JSON.stringify({ autoMemoryEnabled: false, permissions: { additionalDirectories: together }, sandbox: { ...HELD, filesystem: { denyRead: [...["/Users", "/home", "/Volumes"].filter((d) => fs.existsSync(d)), ...shut], allowRead: [own, ...together, ...opened(), ...this.#node], allowWrite: together } } });
+		return JSON.stringify({ autoMemoryEnabled: false, disableBundledSkills: true, permissions: { additionalDirectories: together }, sandbox: { ...HELD, filesystem: { denyRead: [...["/Users", "/home", "/Volumes"].filter((d) => fs.existsSync(d)), ...shut], allowRead: [own, this.#kept, ...together, ...opened(), ...this.#node], allowWrite: together } } });
 	}
 
 	/** Starts it with what it has not heard yet. */
@@ -324,17 +342,20 @@ class Talk implements Adapter, Program {
 	#lost = false;
 
 	async #start(again: boolean, prompt: string, line: ReturnType<typeof inside>, signal: Signal): Promise<void> {
-		const { env, where, place, model, effort } = this.#with, found = await where();
+		const { env, where, place, model, effort, skills = () => [] } = this.#with, found = await where();
 		if (signal?.aborted) throw new Error("stopped");
 		if (!found) { this.#trouble = MISSING; this.#over = true; this.#items.push({ end: undefined }); return; }
 		// In a file, for everybody on this computer sees how a program was started.
-		const told = fs.mkdtempSync(path.join(os.tmpdir(), "oohki-")), role = path.join(told, "role.md"), own = temporary();
+		const told = fs.mkdtempSync(path.join(os.tmpdir(), "oohki-")), role = path.join(told, "role.md"), own = temporary(), known = skills();
 		fs.writeFileSync(role, `${prompt}\n\n${TOLD}`, { mode: 0o600 });
+		// Its own way to have something read when it is wanted: a line about each, and the rest on demand.
+		if (known.length) for (const [file, text] of [[".claude-plugin/plugin.json", JSON.stringify({ name: "oohki", version: "1.0.0", description: "How things are done here, agreed to by the person" })], ...known.map((s) => [`skills/${s.name}/SKILL.md`, s.text])] as [string, string][]) { fs.mkdirSync(path.dirname(path.join(told, file)), { recursive: true }); fs.writeFileSync(path.join(told, file), text); }
+		this.#aside = own.folder;
 		this.#node = nodeOn(found.path); this.#settings = this.#held(); this.#lost = false;
 		const to = this.#to = guarded(found.program, [
 			"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--replay-user-messages", "--permission-prompt-tool", "stdio",
-			"--permission-mode", "acceptEdits", "--setting-sources", "", "--settings", this.#settings, "--disallowedTools", NOT_HERE.join(","),
-			"--strict-mcp-config", "--mcp-config", JSON.stringify({ mcpServers: { oohki: { type: "sdk", name: "oohki" } } }), "--allowedTools", "mcp__oohki",
+			"--permission-mode", "acceptEdits", "--setting-sources", "", "--settings", this.#settings, "--tools", ITS_OWN.join(","), ...(known.length ? ["--plugin-dir", told] : []),
+			"--strict-mcp-config", "--mcp-config", JSON.stringify({ mcpServers: { oohki: { type: "sdk", name: "oohki" } } }), "--allowedTools", "mcp__oohki,Skill",
 			"--append-system-prompt-file", role, ...(model === USUAL ? [] : ["--model", model]), ...(effort === undefined ? [] : ["--effort", effort]), again ? "--resume" : "--session-id", this.#sessions[this.#session]!,
 		// One of Oohki's tools may wait for the person as long as they like.
 		], { cwd: place.own, env: { ...passedOn(env), ...own.env, PATH: found.path, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", MCP_TOOL_TIMEOUT: "2000000000" }, hear: (m) => this.#hear(m) });
@@ -373,7 +394,8 @@ class Talk implements Adapter, Program {
 			}
 			case "assistant":
 				if (m["error"]) this.#code = troubleIn(m["error"]);
-				for (const b of blocks) if (b["type"] === "tool_use") {
+				// That it has what is said of a tool fetched is no step of its work.
+				for (const b of blocks) if (b["type"] === "tool_use" && b["name"] !== FETCH) {
 					if (helper) this.#helpers.set(b["id"], m["parent_tool_use_id"]); else this.#tell({ id: b["id"], ...stepOf(b["name"], b["input"] ?? {}), aside: false });
 					const early = this.#early.get(b["id"]);
 					if (early) { this.#early.delete(b["id"]); this.#wishes(b["id"], early.tool, early.wish); }
@@ -383,7 +405,12 @@ class Talk implements Adapter, Program {
 				if (m["isReplay"]) this.#words.delete(String(m["uuid"]));
 				for (const b of blocks) if (b["type"] === "tool_result") {
 					const c = this.#calls.get(b["tool_use_id"]), says = textIn(b["content"]).replace(/<system-reminder>[^]*?<\/system-reminder>/g, "").trim();
-					if (c) { c.done = { content: says.length > KEPT ? `${says.slice(0, KEPT)}\n[cut here]` : says, isError: b["is_error"] === true }; c.wish = undefined; }
+					if (!c) continue;
+					// Its command was ended for all that runs: that comes with the result, and it cannot know it from the result.
+					const lost = c.step === "run" ? this.#to?.lost() : undefined;
+					if (lost) this.#send(`(From Oohki, not from the person.) ${lost}`);
+					c.done = { content: `${says.length > KEPT ? `${says.slice(0, KEPT)}\n[cut here]` : says}${lost ? `\n${lost}` : ""}`, isError: b["is_error"] === true };
+					c.wish = undefined;
 				}
 				break;
 			case "control_request": this.#request(String(m["request_id"]), m["request"] ?? {}); break;
@@ -420,17 +447,22 @@ class Talk implements Adapter, Program {
 		const { method, params, id: rpc } = r["message"] ?? {}, back = (result: object): void => this.#reply(id, { mcp_response: { jsonrpc: "2.0", id: rpc ?? 0, result } });
 		if (method === "tools/call") this.#wishes(String(params?._meta?.["claudecode/toolUseId"] ?? id), `mcp__oohki__${params?.name}`, { request: id, rpc, input: params?.arguments ?? {} });
 		else if (method === "initialize") back({ protocolVersion: params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "oohki", version: "1" } });
-		else if (method === "tools/list") back({ tools: this.#offered.map(({ tool }) => ({ name: tool.name, description: tool.description, inputSchema: tool.parameters, _meta: { "anthropic/alwaysLoad": true } })) });
+		else if (method === "tools/list") back({ tools: this.#offered.map(({ tool, first }) => ({ name: tool.name, description: tool.description, inputSchema: tool.parameters, ...(first ? { _meta: { "anthropic/alwaysLoad": true } } : {}) })) });
 		else back({});
 	}
 
 	/** Yes, why not, or undefined: that is for the person to say. The folders are open or shut to it as they are to every Bot. */
 	#verdict(tool: string, input: Input): true | string | undefined {
 		const file = input["file_path"] ?? input["notebook_path"] ?? input["path"], { reaches } = this.#with.place;
-		if (file !== undefined && !reaches(text(file))) return `${text(file)} is not in your folder and not in an opened one. Ask with mcp__oohki__open_folder.`;
+		if (file !== undefined && !reaches(text(file)) && !this.#isOwn(text(file), tool === "Read")) return `${text(file)} is not in your folder and not in an opened one. Ask with mcp__oohki__open_folder.`;
 		if (tool === "WebFetch" && siteOf(text(input["url"])) === undefined) return NO_WEB;
-		if (tool === "Read" || tool === "WebSearch" || (tool === "SandboxNetworkAccess" && this.#mayReach(text(input["host"])))) return true;
-		return NOT_HERE.includes(tool) ? "This cannot be done here. Ask them in your answer: they answer with their next line." : undefined;
+		if (tool === "Read" || tool === "WebSearch" || tool === FETCH || (tool === "SandboxNetworkAccess" && this.#mayReach(text(input["host"])))) return true;
+		return undefined;
+	}
+	/** What the program itself has put down for this Bot, by its real path. */
+	#isOwn(file: string, reads: boolean): boolean {
+		let real: string; try { real = fs.realpathSync(reads ? file : path.dirname(file)); } catch { return false; }
+		return [this.#aside, ...(reads ? [this.#kept] : [])].some((d) => d !== undefined && `${real}/`.startsWith(`${fs.existsSync(d) ? fs.realpathSync(d) : d}/`));
 	}
 
 	#mayReach(host: string): boolean { const site = siteOf(`https://${host}`); return this.#hosts.has(host) || site !== undefined && (this.#with.place.web() || this.#with.place.sites().includes(site)); }

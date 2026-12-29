@@ -70,9 +70,9 @@ export function tryPage({ bot, reach, looks, stage, serving, opened }: { readonl
 				properties: {
 					path: { type: "string", description: "The .html file. What it loads is beside it or below." }, ...(serving ? { serve: { type: "string", description: "The command that starts your server, such as cd shop && node server.js. It runs as run does, listens on 127.0.0.1 at $PORT, and goes on between calls with the same command. path is then an address on it, such as /; another one goes there as the same visitor." } } : {}), phone: { type: "boolean", description: "390 by 844 with touch, instead of 1000 by 700 with a mouse." }, anew: { type: "boolean", description: "Begin again, after a change." },
 					do: {
-						type: "array", maxItems: MOST.acts, description: "One after another, each with one of these. A picture is made at the end anyway.",
+						type: "array", maxItems: MOST.acts, description: `One after another, each with one of these. All of them together take ${MOST.ms / 1000} seconds at most and make ${MOST.looks} pictures at most. A picture is made at the end anyway.`,
 						items: { type: "object", additionalProperties: false, properties: {
-							press: { type: "string", description: "Keys held together: ArrowRight+Space" }, hold: { type: "integer", description: "Milliseconds for press, click or drag. 80 if left out." }, click: pair(2, "x, y"), drag: pair(4, "x, y, to x, to y"), type: { type: "string" },
+							press: { type: "string", description: "Keys held together: ArrowRight+Space. There are letters, digits, Space, Enter, Escape, Tab, Backspace, Shift, Control and the four arrows." }, hold: { type: "integer", description: "Milliseconds for press, click or drag. 80 if left out." }, click: pair(2, "x, y"), drag: pair(4, "x, y, to x, to y"), type: { type: "string" },
 							wait: { type: "integer", description: "Milliseconds" }, js: { type: "string", description: "Runs in the page and gives back its value" }, look: { type: "boolean", description: "A picture at this moment" },
 						} },
 					},

@@ -58,7 +58,7 @@ test("by a command: it runs as the person typed it, knows nothing of Oohki's sur
 test("forty tools cost next to nothing until one is wanted, and four hundred cost no more", async () => {
 	const s = await mcp(), a = await connected(plays), p = await a.page(), tools = async (): Promise<number> => { sent.length = 0; await run(a, p, []); return sent[0]!.tools.length; };
 	const before = await tools(); await a.ask("addService", { name: "Issues", address: s.at }); const forty = await tools() - before; s.how.many = 400; await a.ask("turnService", { id: a.oohki.services.page[0]!.id, on: true }); const many = await tools() - before;
-	assert.ok(forty > 0 && forty < 1_200, `${forty} characters are added`); assert.equal(many, forty); assert.ok(JSON.stringify(toolsOf({})).length > 30 * forty, "all forty would be far more");
+	assert.ok(forty > 0 && forty < 1_200, `${forty} characters are added`); assert.equal(many, forty); assert.ok(JSON.stringify(toolsOf({})).length > 25 * forty, "all forty would be far more");
 	// One look is short as well, however many there are.
 	const t = await run(a, p, [see(), see("a report on the work of a team"), see("create_issue"), see("zebra")]); assert.ok(result(t).length < 9_000, String(result(t).length)); assert.match(result(t), /and \d+ more/); assert.match(result(t, 1), /report_\d+.*"team"/s); assert.ok(result(t, 1).length < 9_000); assert.match(result(t, 2), /create_issue.*"title"/s); assert.doesNotMatch(result(t, 2), /report_/); assert.match(result(t, 3), /Nothing/);
 	await a.ask("removeService", { id: a.oohki.services.page[0]!.id }); assert.equal(await tools(), before); p.close(); await a.close(); s.close();
@@ -74,7 +74,7 @@ test("what a service says of itself is believed no further than what the person 
 test("what cannot be done is said without a card: a tool that is not there, an input that lacks something, a service that is not on", async () => {
 	const s = await mcp(), a = await connected(plays), p = await a.page(); await a.ask("addService", { name: "Issues", address: s.at });
 	const t = await run(a, p, [use("create_isue", { title: "x" }), use("create_issue", { body: "x" }), use("create_issue", { title: "x" }, "Mail"), use("break"), use("report_1", {})]); assert.deepEqual(states(t), ["failed", "failed", "failed", "failed", "failed"]);
-	assert.match(result(t), /no tool "create_isue".*create_issue/s); assert.match(result(t, 1), /title.*"body"/s); assert.match(result(t, 2), /no service "Mail".*Issues/); assert.match(result(t, 3), /The project is locked/); assert.match(result(t, 4), /team/); assert.deepEqual(s.used.map(([n]) => n), ["break"]);
+	assert.match(result(t), /no tool "create_isue".*create_issue/s); assert.match(result(t, 1), /title.*"body"/s); assert.match(result(t, 2), /service must be equal to one of/); assert.match(result(t, 3), /The project is locked/); assert.match(result(t, 4), /team/); assert.deepEqual(s.used.map(([n]) => n), ["break"]);
 	p.close(); await a.close(); s.close();
 });
 

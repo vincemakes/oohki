@@ -17,6 +17,7 @@ const yes = (content: string): ToolResult => ({ content, isError: false }), no =
 const string = (description: string) => ({ type: "string", description });
 const cut = (text: string, most: number): string => text.length > most ? `${text.slice(0, most - 1).toWellFormed()}…` : text;
 const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
+const written = (name: string, when: string, how: string): string => `---\nname: ${name}\ndescription: >\n  ${oneLine(when)}\n---\n\n${how.trim()}\n`;
 interface Given { readonly name: string; readonly when: string; readonly how: string }
 
 export class Skills {
@@ -43,6 +44,8 @@ export class Skills {
 		for (const w of this.#watchers) w();
 	}
 
+	/** All of them, whole. */
+	get all(): { readonly name: string; readonly text: string }[] { return this.#there.entries.flatMap(({ name, description }) => { const is = this.#there.body(name); return "body" in is ? [{ name, text: written(name, description, is.body) }] : []; }); }
 	/** What it says, or why it cannot be read. */
 	read(name: string): string | undefined { const is = this.#there.body(name); return "body" in is ? is.body : undefined; }
 
@@ -72,7 +75,7 @@ export class Skills {
 		const is = this.#there.entries.find((e) => e.name === name), dir = path.join(this.folder, is?.dir ?? name);
 		if (fs.existsSync(dir)) this.#aside(path.basename(dir));
 		fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-		writeWhole(path.join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: >\n  ${oneLine(when)}\n---\n\n${how.trim()}\n`, 0o600);
+		writeWhole(path.join(dir, "SKILL.md"), written(name, when, how), 0o600);
 		await this.look();
 	}
 
