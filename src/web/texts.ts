@@ -1,6 +1,9 @@
 // Everything the page says. Another language is another object of this shape.
 import type { Colour, How, PageGoal, PageRunning } from "../app/api.ts";
 
+/** Who does, after a yes: the chief `alone`, or it and others. */
+const goOn = (alone?: string): string => alone === undefined ? "they go on by themselves" : `${alone} goes on by itself`;
+
 const en = {
 	lang: "en",
 	ready: "Ready", working: "Working", needsYou: "Needs you", noModel: "No model yet", away: "Not running",
@@ -175,14 +178,14 @@ const en = {
 	/** What several Bots do together. */
 	goal: {
 		title: "Goals", asks: (name: string) => `${name} puts a goal to you`,
-		means: (most: number) => `With your yes they go on by themselves until it is reached, for up to ${most} tasks. It uses your model or your plan. What needs your yes otherwise still does.`,
-		meansFor: (hours: number, most: number) => `With your yes they go on by themselves for ${hours === 1 ? "an hour" : hours < 2 ? `${Math.round(hours * 60)} minutes` : hours % 24 ? `${Math.round(hours * 10) / 10} hours` : hours === 24 ? "a day" : `${hours / 24} days`}, or until it is reached, for up to ${most} tasks. They do not wait for you: what needs your yes is left out when you do not answer within ten minutes. When your plan is used up, they go on once there is more of it. Leave this computer open and on power.`,
+		means: (most: number, alone?: string) => `With your yes ${goOn(alone)} until it is reached, for up to ${most} tasks. It uses your model or your plan. What needs your yes otherwise still does.`,
+		meansFor: (hours: number, most: number, alone?: string) => `With your yes ${goOn(alone)} for ${hours === 1 ? "an hour" : hours < 2 ? `${Math.round(hours * 60)} minutes` : hours % 24 ? `${Math.round(hours * 10) / 10} hours` : hours === 24 ? "a day" : `${hours / 24} days`}, or until it is reached, for up to ${most} tasks. You are not waited for: what needs your yes is left out when you do not answer within ten minutes. When your plan is used up, it goes on once there is more of it. Leave this computer open and on power.`,
 		folders: "Folders to read in", foldersWhy: "All of them can read what is in there until the goal ends, and change nothing.",
 		sites: "Open without asking", sitesWhy: "They read these sites, and their commands load from them. Whatever they can read could be sent there.",
 		others: "Your other goals", ends: "Ends with your yes, for this one takes its place. What was made for it stays.", stays: "Stays open",
 		whole: "Read all of it", less: "Show less", reached: "Reached when", who: "Who works on it", fresh: "New",
 		questions: (n: number) => n === 1 ? "1 question" : `${n} questions`, unanswered: "Never answered",
-		busy: (n: number) => n === 1 ? "One at work" : `${n} at work`, wants: (n: number) => n === 1 ? "one needs you" : `${n} need you`, thinks: "Thinks about what comes next", stuck: "Could not go on. See below.",
+		busy: (n: number) => n === 1 ? "One at work" : `${n} at work`, wants: (n: number) => n === 1 ? "one needs you" : `${n} need you`, thinks: "Thinks about what comes next", onIt: "At work", stuck: "Could not go on. See below.",
 		rests: "Waits for you. Answer here, or let it go on.", usedUp: (most: number) => `Has used its ${most} tasks. Let it go on for more.`, isOver: "Its time is over. Let it go on for a day more.", further: "Let it go on", atLimit: "At your limit",
 		states: { open: "Under way", done: "Reached", missed: "Ended, not reached", stopped: "You stopped it", replaced: "Another took its place" } as Readonly<Record<PageGoal["state"], string>>,
 		more: (used: number, most: number) => `What it is about \u00b7 ${used} of ${most} tasks used`, moreUntil: (used: number, most: number, at: string) => `What it is about \u00b7 ${used} of ${most} tasks used \u00b7 until ${at}`, notMet: "Not met:",

@@ -536,7 +536,7 @@ export class Oohki {
 	}
 	#goal(g: Goal): PageGoal {
 		const { id, title, what, doneWhen, state, line, at, until, endedAt } = g, tasks = this.#team.tasksFor(id), chief = this.#leader(g);
-		return { id, title, what, doneWhen, state, line, at, most: mostOf(g), until, ...(endedAt === null ? {} : { endedAt }), rests: this.bots.teamOf(chief)!.rests(g), chief, used: tasks.length, team: g.team, folders: g.folders.map((f) => this.bots.place(chief, f).shown), sites: g.sites, tasks: tasks.map((t) => this.#task(t)), questions: state === "open" ? this.#team.questions(id).map(({ id, ask, note, choices }) => ({ id, ask, note, choices })) : [] };
+		return { id, title, what, doneWhen, state, line, at, most: mostOf(g), until, ...(endedAt === null ? {} : { endedAt }), rests: this.bots.teamOf(chief)!.rests(g), chief, used: this.#team.used(g), team: g.team, folders: g.folders.map((f) => this.bots.place(chief, f).shown), sites: g.sites, tasks: tasks.map((t) => this.#task(t)), questions: state === "open" ? this.#team.questions(id).map(({ id, ask, note, choices }) => ({ id, ask, note, choices })) : [] };
 	}
 	goals(): PageGoal[] { return this.bots.chiefs.flatMap((chief) => { const all = this.bots.teamOf(chief)!.goals(), over = all.filter((g) => g.state !== "open").slice(-ENDED); return all.filter((g) => g.state === "open" || over.includes(g)).map((g) => this.#goal(g)); }); }
 	/** Newest `limit` of what is said in a team's chat, or those before one of it, with the work that was done between them. */
@@ -654,7 +654,7 @@ export class Oohki {
 	}
 
 	/** What a line of Oohki's was about, when it was about a task or a goal: the person sees that, and not what the Bot was told. */
-	#together(bot: string, news: string, { id, at, state }: Turn): Pick<PageTurn, "handed"> & { readonly state?: Turn["state"]; readonly said: string; readonly given?: PageGiven; readonly back?: readonly PageTask[]; readonly goes?: string; readonly byItself?: "alone" | "over" } | undefined {
+	#together(bot: string, news: string, { id, at, state }: Turn): Pick<PageTurn, "handed"> & { readonly state?: Turn["state"]; readonly said: string; readonly given?: PageGiven; readonly back?: readonly PageTask[]; readonly goes?: string; readonly byItself?: "alone" | "over"; readonly last?: true } | undefined {
 		const [, what, first, how, second] = /^(task|tasks|goal) (\d+)(?: (?:(on|alone|over) )?(\d+))?$/.exec(news) ?? [], n = Number(first);
 		if (what === "task") {
 			const t = this.#team.task(n), goal = t?.goal ? this.#team.goal(t.goal)?.title : undefined, now = this.#team.insteadOf(n), moved = this.bots.handedFrom(n);
@@ -666,8 +666,8 @@ export class Oohki {
 		// Some of them stood still then. What those came to is told in a line of its own.
 		const some = /^still \d+ \d+ ([\d,]+)$/.exec(news)?.[1]?.split(",").flatMap((x) => this.#team.task(Number(x)) ?? []).map((t) => this.#task(t, t.endedAt !== null && t.endedAt <= at));
 		if (some) return { said: some.map((t) => t.title).join(", "), back: some };
-		const goes = what === "goal" ? this.#team.goal(n)?.title : undefined;
-		return goes === undefined ? undefined : { said: goes, goes, ...(how === "alone" || how === "over" ? { byItself: how } : {}) };
+		const goal = what === "goal" ? this.#team.goal(n) : undefined, goes = goal?.title;
+		return goes === undefined ? undefined : { said: goes, goes, ...(how === "alone" || how === "over" ? { byItself: how } : {}), ...(how === "alone" && this.bots.teamOf(bot)?.isLast(goal!, id) ? { last: true } : {}) };
 	}
 	/** A card to keep something has the sentence as it would be kept. */
 	#quoted(bot: string, { tool, input, state }: Turn["steps"][number]): Pick<PageStep, "inLong"> & Partial<Pick<PageStep, "input">> {

@@ -11,7 +11,7 @@ work when they are not.
 
 ## Decision
 
-1. **The person gives a goal a time, and the time takes the place of the number of tasks.** 1 to 168 hours, on the same
+1. **The person gives a goal a time, and the number of tasks grows with it** (0043). 1 to 168 hours, on the same
    card as before. Without one, everything is as in 0008. The chief gives a time only when the person did.
 2. **Until then nobody is waited for.** When nothing goes on, the chief is told so and asked for the next tasks. After
    three such answers in a row in which it did nothing, it is the person's turn: more of the same would only cost.

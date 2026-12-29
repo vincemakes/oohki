@@ -1,4 +1,4 @@
-// What several Bots do together: a goal before the yes, while they work on it and at its end, and the tasks they give each other.
+// What Bots do together, or the chief alone: a goal before the yes, while they work on it and at its end, and the tasks they give each other.
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import type { PageEnd, PageGiven, PageGoal, PageParcel, PagePlan, PageStep, PageTask, PageTurn } from "../app/api.ts";
 import { Do, isSpent, Said } from "./chat.tsx";
@@ -46,10 +46,10 @@ function Cut({ text, fold = true, children }: { readonly text: string; readonly 
 
 /** Before it begins: what is wanted, how one will know, who does it and on what, and how far a yes goes. */
 export function Aim({ plan, card, bot, name }: { readonly plan: PagePlan; readonly card: string; readonly bot: string; readonly name: string }): ReactNode {
-	const g = t.goal, known = useSyncExternalStore(watch, look);
+	const g = t.goal, known = useSyncExternalStore(watch, look), alone = plan.team.length ? undefined : name;
 	return (
 		<div className="card aim">
-			<header><b>{g.asks(name)}<small>{plan.hours === null ? g.means(plan.most) : g.meansFor(plan.hours, plan.most)}</small></b><em className="ask">{t.needsYou}</em></header>
+			<header><b>{g.asks(name)}<small>{plan.hours === null ? g.means(plan.most, alone) : g.meansFor(plan.hours, plan.most, alone)}</small></b><em className="ask">{t.needsYou}</em></header>
 			<div className="body">
 				<p><b>{plain(plan.title)}</b></p><About text={plan.what} fold />
 				{(plan.instead !== undefined || plan.beside) && <><h4>{g.others}</h4><ul className="conditions">
@@ -57,7 +57,7 @@ export function Aim({ plan, card, bot, name }: { readonly plan: PagePlan; readon
 					{plan.beside?.map((x, i) => <li key={i}><Icon name="aim" /><span>{plain(x)}<small>{g.stays}</small></span></li>)}
 				</ul></>}
 				<h4>{g.reached}</h4><Conditions of={plan.doneWhen} />
-				<h4>{g.who}</h4><ul className="crew">{plan.team.map((b) => <li key={b.name} className={b.colour}><oohki-avatar size={22} /><span><span className="member"><b>{plain(b.name)}</b><Job of={b} />{b.fresh && <em>{g.fresh}</em>}<RunsOn known={known} now={b.model ?? known.model} own={!!b.model} whose={plain(b.name)} whom={{ bot, card, name: b.name }} /></span><small>{plain(b.does) || t.doesNothing}</small></span></li>)}</ul>
+				{!alone && <><h4>{g.who}</h4><ul className="crew">{plan.team.map((b) => <li key={b.name} className={b.colour}><oohki-avatar size={22} /><span><span className="member"><b>{plain(b.name)}</b><Job of={b} />{b.fresh && <em>{g.fresh}</em>}<RunsOn known={known} now={b.model ?? known.model} own={!!b.model} whose={plain(b.name)} whom={{ bot, card, name: b.name }} /></span><small>{plain(b.does) || t.doesNothing}</small></span></li>)}</ul></>}
 				{plan.folders.length > 0 && <><h4>{g.folders}</h4><ul className="conditions">{plan.folders.map((f) => <li key={f}><Icon name="folder" /><span>{plain(f)}</span></li>)}</ul><p><small>{g.foldersWhy}</small></p></>}
 				{plan.sites.length > 0 && <><h4>{g.sites}</h4><p>{plan.sites.map(plain).join(", ")}<br /><small>{g.sitesWhy}</small></p></>}
 			</div>
@@ -73,9 +73,9 @@ export const Row = ({ task, go }: { readonly task: PageTask; readonly go: Go }):
 );
 
 /** How it stands, in a few words. `stuck`: who leads it could not go on. */
-export const standing = ({ state, rests, tasks, used, most, until, questions: { length: asked } }: PageGoal, stuck = false): string => {
+export const standing = ({ state, rests, tasks, used, most, until, team, questions: { length: asked } }: PageGoal, stuck = false): string => {
 	const g = t.goal, open = tasks.filter((x) => OPEN.has(x.state)), wants = open.filter(wantsThem).length, isOver = until !== null && until <= Date.now();
-	return state !== "open" ? g.states[state] : rests ? isOver ? g.isOver : used >= most ? g.usedUp(most) : asked ? g.questions(asked) : g.rests : [open.length ? g.busy(open.length) : stuck ? g.stuck : g.thinks, ...(wants ? [g.wants(wants)] : []), ...(asked ? [g.questions(asked)] : [])].join(" \u00b7 ");
+	return state !== "open" ? g.states[state] : rests ? isOver ? g.isOver : used >= most ? g.usedUp(most) : asked ? g.questions(asked) : g.rests : [open.length ? g.busy(open.length) : stuck ? g.stuck : team.length ? g.thinks : g.onIt, ...(wants ? [g.wants(wants)] : []), ...(asked ? [g.questions(asked)] : [])].join(" \u00b7 ");
 };
 
 /** Those that were opened stay so while the page is there: one goes to a Bot from here and comes back. */

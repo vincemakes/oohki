@@ -13,7 +13,7 @@ const GOAL = { title: "Games", what: "A site with small games.", done_when: ["Th
 /** Of the calls a line asks for, the next one that has no result yet. A task may ask for some too. */
 const does = (after: (round: number) => string | { tool: string; input: object } = () => "Red or blue?") => { let round = 0; return (m: Said) => {
 	const said = lastSaid(m), done = m.slice(m.findLastIndex((x) => x.role === "user")).filter((x) => x.role === "tool").length;
-	if (/What the others say below|The person lets it go on/.test(said)) return done ? "ok" : after(++round);
+	if (/What the others say below|The person lets it go on|Do the next piece of it/.test(said)) return done ? "ok" : after(++round);
 	return (JSON.parse(/^do: (\[.*\])$/m.exec(said)?.[1] ?? "[]") as { tool: string; input: object }[])[done] ?? "Done.";
 }; };
 /** Asks the person, on every system: commands are run on a Mac only. */
@@ -131,4 +131,11 @@ test("the chief ends the goal while one stands still: the page says that this is
 	const { id } = await a.ask("say", { text: plan({ ...begin, input: { ...GOAL, team: [...GOAL.team, { name: "Writer", does: "writes" }] } }, give(plan(LOOK)), { tool: "give_task", input: { to: "Writer", title: "Text", task: "Write it." } }) }); await a.ask("answer", { card: (await cardOf(p, id)).card!, yes: true }); const { line } = (await goal(p, (g) => g.tasks[0]?.state === "waiting" && g.tasks[1]?.state === "done")).tasks[0]!; await until(() => bots.turn(id)!.state === "done");
 	bots.look(); clock.now += 360_000; bots.look(); await goal(p, (g) => g.state === "done" && g.tasks[0]!.state === "limit"); const turn = await until(() => { const t = p.turns.get(line!); return t?.state === "limit" ? t : undefined; }); assert.equal(turn.steps[0]!.state, "stopped");
 	const told = await until(() => [...p.turns.values()].find((t) => t.back && t.state === "done" && t.back[0]!.state === "limit")); assert.deepEqual(told.back!.map((t) => [t.title, t.state]), [["Page", "limit"], ["Text", "done"]]); await a.close();
+});
+
+test("a goal of the chief alone: the card names nobody else, each piece counts, and the last word on it is known as that", async () => {
+	let n = 0; const a = await connected(does(() => ++n < 2 ? { tool: "write_file", input: { path: "one.txt", content: "x" } } : "Red or blue?")), p = await a.page(), { id } = await a.ask("say", { text: plan({ tool: "begin_goal", input: { ...GOAL, team: undefined } }) }), step = await cardOf(p, id);
+	assert.deepEqual([step.plan!.team, step.plan!.most], [[], 24]); await a.ask("answer", { card: step.card!, yes: true }); const g = await goal(p, (x) => x.rests && x.used === 2); assert.deepEqual([g.team, g.tasks, g.most], [[], [], 24]); await a.oohki.bots.quiet();
+	const rounds = await until(() => { const all = [...p.turns.values()].filter((x) => x.byItself === "alone" && x.state === "done"); return all.length === 2 ? all : undefined; }); assert.deepEqual(rounds.map((x) => [x.last ?? false, x.reply]), [[false, "ok"], [true, "Red or blue?"]]);
+	const { id: word } = await a.ask("say", { text: "Never mind." }); await ended(p, word); await a.close();
 });

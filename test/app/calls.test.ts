@@ -40,7 +40,7 @@ test("Bots that work together call for a yes, and for the chief's word; not for 
 	assert.deepEqual(ends("done", back), ["It is there."]); assert.deepEqual(ends("done", { ...back, steps: [{ id: 1, tool: "give_task", input: {}, state: "done" }] as unknown as PageTurn["steps"] }), [], "more is on its way");
 	assert.deepEqual(ends("waiting", { ...given, ...card("hire_bot", { place: "Painter" }) }), ["Suggests a new bot: Painter"]);
 	// With a time they go on without the person, and only what they came to is worth a call.
-	assert.deepEqual(ends("failed", { ...given, problem: { code: "limit", message: "x", again: 9 } }), [], "it is tried again without them"); assert.deepEqual(ends("done", { goes: "Games", byItself: "alone", reply: "Round 7." }), []); assert.deepEqual(ends("done", { goes: "Games", byItself: "over", reply: "This is what there is." }), ["This is what there is."]);
+	assert.deepEqual(ends("failed", { ...given, problem: { code: "limit", message: "x", again: 9 } }), [], "it is tried again without them"); assert.deepEqual(ends("done", { goes: "Games", byItself: "alone", reply: "Round 7." }), []); assert.deepEqual(ends("done", { goes: "Games", byItself: "alone", last: true, reply: "Red or blue?" }), ["Red or blue?"], "nothing more comes by itself"); assert.deepEqual(ends("done", { goes: "Games", byItself: "over", reply: "This is what there is." }), ["This is what there is."]);
 });
 
 test("nobody is called for what they did themselves, for steps in between, or for what is old", () => {

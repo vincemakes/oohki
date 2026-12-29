@@ -60,7 +60,7 @@ extension Goal {
 	func standing(halted: Bool) -> String {
 		let open = tasks.count(where: \.isOpen), asked = questions.isEmpty ? nil : Texts.questions(questions.count)
 		if rests { return isOver ? Texts.isOver : isUsedUp ? Texts.usedUp(most) : asked ?? Texts.rests }
-		return [open > 0 ? Texts.busy(open) : halted ? Texts.stuck : Texts.thinks, waiting.isEmpty ? nil : Texts.need(waiting.count), asked].compactMap { $0 }.joined(separator: " \u{00b7} ")
+		return [open > 0 ? Texts.busy(open) : halted ? Texts.stuck : team.isEmpty ? Texts.alone : Texts.thinks, waiting.isEmpty ? nil : Texts.need(waiting.count), asked].compactMap { $0 }.joined(separator: " \u{00b7} ")
 	}
 }
 /// One thing that stands still until they say a word.

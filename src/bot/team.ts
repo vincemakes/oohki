@@ -32,8 +32,9 @@ const forHours = (hours: number | null): number => MOST_FOR_GOAL * (hours === nu
 export const mostFor = ({ hours }: Pick<Plan, "hours">): number => forHours(hours);
 /** and what one may take by now. The time counts as it stands: one that gets more of it gets more tasks. */
 export const mostOf = ({ most, at, until }: Pick<Goal, "most" | "at" | "until">): number => most - MOST_FOR_GOAL + forHours(until === null ? null : (until - at) / HOUR);
-/** After so many answers in a row in which the chief did nothing, it is the person's turn. */
+/** After so many answers in a row in which the chief did nothing, it is the person's turn. Without a time they may be there: then after one. */
 const IDLE = 3;
+const isRound = ({ news }: Line): boolean => / alone /.test(news ?? "");
 /** Characters of a report: what is longer belongs into a file. */
 const SAYS = 2_000;
 /** A task on which nothing goes on is waited for this long: somebody may just be about to answer, or a service to come back. Not when that would change nothing. */
@@ -212,10 +213,24 @@ export class Team {
 	#isOver(goal: Goal): boolean { return goal.until !== null && this.#hub.now() >= goal.until; }
 	/** Done for a goal whose time has not run out: then nobody is waited for. */
 	alone({ from }: Line): boolean { const goal = from.goal === null ? undefined : this.#hub.lines.goal(from.goal); return goal?.state === "open" && goal.until !== null && !this.#isOver(goal); }
+	#ownLines(goal: Goal): Line[] { return this.#linesOf(goal).filter((l) => l.bot === this.#with.chief && l.state !== "dropped"); }
 	/** The chief has nothing more to do by itself, or was stopped. */
 	#idles(goal: Goal): boolean {
-		const mine = this.#linesOf(goal).filter((l) => l.bot === this.#with.chief && l.state !== "dropped").slice(-IDLE), ends = mine.map((l) => this.#hub.turn(l));
-		return ends.at(-1)?.state === "stopped" || mine.length === IDLE && mine.every((l, i) => / alone /.test(l.news ?? "") && !ends[i]!.steps.length);
+		const timed = goal.until !== null, most = timed ? IDLE : 1, mine = this.#ownLines(goal).slice(-most), ends = mine.map((l) => this.#hub.turn(l));
+		return ends.at(-1)?.state === "stopped" || mine.length === most && mine.every((l, i) => (!timed || isRound(l)) && !ends[i]!.steps.length);
+	}
+	/** The chief is told to go on when nothing goes on: it was given a time, or nobody else is in on it whose report would do that. */
+	#goesOn(goal: Goal): boolean { return goal.until !== null || !goal.team.length; }
+	/** Nothing comes after this line by itself. */
+	isLast(goal: Goal, line: number): boolean { return (goal.state !== "open" || this.rests(goal)) && this.#ownLines(goal).at(-1)?.id === line; }
+	/** What the chief did last for the person, in the folder of a goal that it works on alone, was for that goal: nobody says so. */
+	#takeUp(goal: Goal): void {
+		const { lines, turn } = this.#hub, last = goal.team.length ? undefined : lines.of(this.#with.chief, { limit: 1 })[0];
+		if (!last || last.from.goal !== null || isLive(last)) return;
+		const { steps } = turn(last);
+		if (steps.some((s) => s.tool === "stop_task") || !steps.some((s) => JSON.stringify(s.input).includes(this.folder(goal.id)))) return;
+		lines.serve(last.id, goal.id);
+		lines.pause(goal.id, false);
 	}
 
 	/** Why it cannot be begun like this, or what a yes would be to. */
@@ -234,7 +249,7 @@ export class Team {
 		if (shut !== undefined) return shut;
 		if (wants.length > MOST_FOLDERS) return `Name ${MOST_FOLDERS} folders at most.`;
 		const bots = named.filter((w) => this.find(w?.name)?.id !== this.#with.chief).map((w): Plan["team"][number] => { const bot = this.find(w?.name), does = one(w?.does, 400), model = one(w?.model, 80) || undefined, effort = one(w?.effort, 20) || undefined, runs = this.#with.runs && (model ?? effort) !== undefined ? { runs: { model, effort } } : {}; return bot ? { name: bot.name, does: this.#with.does(bot.id), bot: bot.id, ...runs } : { name: one(w?.name, 30), does, ...runs }; });
-		if (!bots.length || bots.length > MOST_BOTS) return `Say who works on it beside you: one to ${MOST_BOTS} Bots.`;
+		if (bots.length > MOST_BOTS) return `Name ${MOST_BOTS} Bots at most.`;
 		const strange = bots.find((b) => !b.bot && (!b.name || !b.does));
 		if (strange) return `There is no Bot "${strange.name}" yet. To have one made, say what it is there for.`;
 		if (new Set(bots.map((b) => b.name.toLowerCase())).size < bots.length) return "One of them is named twice.";
@@ -260,11 +275,13 @@ export class Team {
 		this.#hub.changed(goal.line);
 	}
 
-	#isUsedUp(goal: Goal): boolean { return this.#hub.lines.tasksFor(goal.id).length >= mostOf(goal); }
+	/** The tasks that were given for it, and what the chief went on with by itself. */
+	used(goal: Goal): number { return this.#hub.lines.tasksFor(goal.id).length + this.#ownLines(goal).filter(isRound).length; }
+	#isUsedUp(goal: Goal): boolean { return this.used(goal) >= mostOf(goal); }
 	/** From here on it can take as much as one that begins now, with the time it has left. */
 	#refill(id: number): void {
 		const { lines, now } = this.#hub, goal = lines.goal(id)!;
-		lines.extend(id, Math.max(0, lines.tasksFor(id).length + forHours(goal.until === null ? null : (goal.until - now()) / HOUR) - mostOf(goal)));
+		lines.extend(id, Math.max(0, this.used(goal) + forHours(goal.until === null ? null : (goal.until - now()) / HOUR) - mostOf(goal)));
 	}
 	/** The person lets it go on. If it has used up its tasks, it gets as many again; if its time is over, a day more. */
 	further(id: number): boolean {
@@ -273,7 +290,7 @@ export class Team {
 		if (this.#isOver(goal)) lines.prolong(id, now() + MORE);
 		if (this.#isUsedUp(lines.goal(id)!)) this.#refill(id);
 		lines.pause(id, false);
-		const line = lines.addNews(this.#with.chief, `goal ${id} on ${lines.number("goal on")}`, `${FROM}\nThe person lets it go on.\n${this.#standing(lines.goal(id)!)}\n${LEAD}`, now(), { task: null, goal: id, root: lines.get(goal.line)?.from.root ?? goal.line });
+		const line = lines.addNews(this.#with.chief, `goal ${id} on ${lines.number("goal on")}`, `${FROM}\nThe person lets it go on.\n${this.#standing(lines.goal(id)!)}\n${leads(goal)}`, now(), { task: null, goal: id, root: lines.get(goal.line)?.from.root ?? goal.line });
 		if (line) came(line);
 		return true;
 	}
@@ -281,7 +298,7 @@ export class Team {
 	/** Whole by itself: whoever reads it may have been told nothing of it before. */
 	#standing(goal: Goal): string {
 		const tasks = this.#hub.lines.tasksFor(goal.id), open = tasks.filter((t) => t.state === "open"), who = (what: string, of: readonly Task[]): string => of.length ? ` ${what}: ${of.map((t) => `task ${t.id}, ${this.#name(t.bot)} on "${t.title}"`).join("; ")}.` : "";
-		return `Goal ${goal.id}, "${goal.title}": ${short(goal.what, 600)}\nIt is reached when: ${goal.doneWhen.map((c, i) => `${i + 1}. ${c}`).join(" ")}\nIts folder: ${this.folder(goal.id)}. ${looks(goal)}${goal.until === null ? "" : this.#isOver(goal) ? "Its time is over: nothing more is given for it." : `You all have until ${clock(goal.until, this.#hub.zone)}: ${this.#time(goal.until)} left. `}${this.#isOver(goal) ? "" : `Tasks used: ${tasks.length} of ${mostOf(goal)}.`}${who("Under way", open.filter((t) => !this.#still.has(t.id)))}${who("Standing still", open.filter((t) => this.#still.has(t.id)))}${waitsFor(this.questions(goal.id))}${[this.#with.note?.()].map((n) => n ? `\n${n}` : "").join("")}`;
+		return `Goal ${goal.id}, "${goal.title}": ${short(goal.what, 600)}\nIt is reached when: ${goal.doneWhen.map((c, i) => `${i + 1}. ${c}`).join(" ")}\nIts folder: ${this.folder(goal.id)}. ${looks(goal)}${goal.until === null ? "" : this.#isOver(goal) ? "Its time is over: nothing more is given for it." : `You all have until ${clock(goal.until, this.#hub.zone)}: ${this.#time(goal.until)} left. `}${this.#isOver(goal) ? "" : `Tasks used: ${this.used(goal)} of ${mostOf(goal)}.`}${who("Under way", open.filter((t) => !this.#still.has(t.id)))}${who("Standing still", open.filter((t) => this.#still.has(t.id)))}${waitsFor(this.questions(goal.id))}${[this.#with.note?.()].map((n) => n ? `\n${n}` : "").join("")}`;
 	}
 
 	#time(until: number): string { const minutes = Math.max(0, Math.round((until - this.#hub.now()) / 60_000)); return minutes < 120 ? `${minutes} minutes` : `${Math.round(minutes / 60)} hours`; }
@@ -303,7 +320,7 @@ export class Team {
 	placeOf(bot: string): string {
 		const chat = this.#hub.bots().length > 1 ? ` ${CHAT}` : "";
 		if (bot !== this.#with.chief) return `You work beside the person's other Bots. If a part of your work is better done by one of them, or you want their view of it, use give_task.${chat}`;
-		return `${this.#chiefs().length ? SEVERAL : "You are the chief of the person's Bots."} What is small you do yourself. A piece of work for one of them, or a question to one: give_task. What takes many pieces or several of them you put to the person as a goal: begin_goal.${chat}`;
+		return `${this.#chiefs().length ? SEVERAL : "You are the chief of the person's Bots."} What is small you do yourself. A piece of work for one of them, or a question to one: give_task. What has to go on until something is reached, by you alone or with them, you put to the person as a goal: begin_goal.${chat}`;
 	}
 
 
@@ -381,7 +398,7 @@ export class Team {
 			`${FROM} ${this.#name(chief)}, who leads another team of theirs, hands this over to you: "${title}". It is yours now: ${this.#name(chief)} does not go on with it and hears nothing of it. What is missing you ask the person.`,
 			task,
 			...(files.length ? [`Files that came with it:\n${files.join("\n")}`] : []),
-			goal ? `${this.#standing(lines.goal(goal.id)!)}\n${LEAD}` : "Go on with it, and tell the person in a few words how.",
+			goal ? `${this.#standing(lines.goal(goal.id)!)}\n${LEAD} ${ASK}` : "Go on with it, and tell the person in a few words how.",
 		].join("\n\n"));
 		if (goal) {
 			lines.pause(goal.id, false);
@@ -434,13 +451,13 @@ export class Team {
 		return {
 			tool: defineTool<Begin>({
 				name: "begin_goal",
-				description: "Put a goal to the person: something larger that they want and several Bots reach together. They get a card. After a yes you all go on by yourselves until it is reached.",
+				description: "Put a goal to the person: something larger that they want and that has to go on until it is reached, by you alone or with several Bots. They get a card. After a yes nobody has to tell you to go on.",
 				parameters: {
-					type: "object", required: ["title", "what", "done_when", "team"], additionalProperties: false,
+					type: "object", required: ["title", "what", "done_when"], additionalProperties: false,
 					properties: {
 						title: string("A few words of the person's language."), what: string("What they want, with every condition they set, in their words."),
 						done_when: { type: "array", items: { type: "string" }, minItems: 1, maxItems: MOST_CONDITIONS, description: "Conditions, each one that can be told to be met or not." },
-						team: { type: "array", minItems: 1, maxItems: MOST_BOTS, items: { type: "object", required: ["name"], additionalProperties: false, properties: { name: string("Of a Bot there is, or a new one: its job, in a word if it can be."), does: string("Of a new one: what it is there for, also after this goal."), ...(this.#with.runs ? RUNS : {}) } }, description: "Who works on it, as few as it takes. You lead it and are not one of them." },
+						team: { type: "array", maxItems: MOST_BOTS, items: { type: "object", required: ["name"], additionalProperties: false, properties: { name: string("Of a Bot there is, or a new one: its job, in a word if it can be."), does: string("Of a new one: what it is there for, also after this goal."), ...(this.#with.runs ? RUNS : {}) } }, description: "Who works on it beside you, as few as it takes. Left out, you work on it alone." },
 						hours: { type: "number", description: "Only when they gave a time for it: how long you all go on without them." },
 						...(this.#hub.web() ? {} : { sites: { type: "array", items: { type: "string" }, description: "What is read or loaded from again and again, such as registry.npmjs.org. After the yes these are not asked for." } }),
 						folders: { type: "array", items: { type: "string" }, description: "Folders of theirs, from ~ or /, that you all have to read in for it. After the yes these are open to all of you until it ends: do not ask for them one by one before." },
@@ -465,7 +482,7 @@ export class Team {
 						}
 					}
 					fs.mkdirSync(this.folder(goal.id), { recursive: true });
-					return yes(`They said yes. Goal ${goal.id} is begun with ${goal.team.map((id) => this.#name(id)).join(", ")}. Its folder: ${this.folder(goal.id)}. ${looks(goal)}${goal.until === null ? "" : `You all have until ${clock(goal.until, this.#hub.zone)}. `}It may take ${mostOf(goal)} tasks.${goal.until === null ? "" : ` ${NOBODY}`}${ended}${goal.instead === null ? "" : ` What was made for goal ${goal.instead} stays in ${this.folder(goal.instead)}, where all who are in on goal ${goal.id} can go on with it.`}\n${LEAD}`);
+					return yes(`They said yes. Goal ${goal.id} is begun${goal.team.length ? ` with ${goal.team.map((id) => this.#name(id)).join(", ")}` : ", and you work on it alone"}. Its folder: ${this.folder(goal.id)}. ${looks(goal)}${goal.until === null ? "" : `You all have until ${clock(goal.until, this.#hub.zone)}. `}It may take ${mostOf(goal)} tasks.${goal.until === null ? "" : ` ${NOBODY}`}${ended}${goal.instead === null ? "" : ` What was made for goal ${goal.instead} stays in ${this.folder(goal.instead)}, where all who are in on goal ${goal.id} can go on with it.`}\n${leads(goal)}`);
 				},
 			}),
 			// What would be refused anyway is not worth a card.
@@ -618,7 +635,12 @@ export class Team {
 				moved = true;
 			}
 		}
-		for (const goal of this.goals()) if (goal.until !== null && (!goal.paused || this.#isOver(goal)) && this.rests(goal)) this.#goOn(goal);
+		for (const { id, state } of this.goals()) {
+			if (state !== "open") continue;
+			this.#takeUp(lines.goal(id)!);
+			const goal = lines.goal(id)!;
+			if (this.#goesOn(goal) && (!goal.paused || this.#isOver(goal)) && this.rests(goal)) this.#goOn(goal);
+		}
 	}
 
 	/** What has not begun when the time is over is not begun, and what stands still is not waited for: for a card as long as they were told they have, for the rest as long as always. */
@@ -638,11 +660,11 @@ export class Team {
 			lines.endTask(task.id, "limit", "Its time was over before it had begun.", now());
 		}
 	}
-	/** With a time, it does not wait for the person as long as the chief finds something to do and has tasks left; and when the time is over, the chief ends it. */
+	/** It does not wait for the person as long as the chief finds something to do and has tasks left; and when its time is over, the chief ends it. */
 	#goOn(goal: Goal): void {
 		const { lines, now, came } = this.#hub, over = this.#isOver(goal);
 		if (!over && (this.#idles(goal) || this.#isUsedUp(goal))) return;
-		const line = lines.addNews(this.#with.chief, over ? `goal ${goal.id} over ${goal.until}` : `goal ${goal.id} alone ${lines.number("goal alone")}`, `${FROM}\n${over ? "" : `Nothing goes on for it now, and there is time left. ${NOBODY}\n`}${this.#standing(goal)}\n${over ? "Look at each condition and end it now with end_goal, as it stands. Tell the person what there is, and what you would do next." : LEAD}`, now(), { task: null, goal: goal.id, root: lines.get(goal.line)?.from.root ?? goal.line });
+		const line = lines.addNews(this.#with.chief, over ? `goal ${goal.id} over ${goal.until}` : `goal ${goal.id} alone ${lines.number("goal alone")}`, `${FROM}\n${over || goal.until === null ? "" : `Nothing goes on for it now, and there is time left. ${NOBODY}\n`}${this.#standing(goal)}\n${over ? "Look at each condition and end it now with end_goal, as it stands. Tell the person what there is, and what you would do next." : leads(goal)}`, now(), { task: null, goal: goal.id, root: lines.get(goal.line)?.from.root ?? goal.line });
 		if (line) came(line);
 	}
 
@@ -680,7 +702,7 @@ export class Team {
 			...left.map((t) => { const { since, why, again, says } = this.#still.get(t.id)!; return `Task ${t.id}, "${t.title}", which you gave to ${this.#name(t.bot)}, stands still since ${clock(since, this.#hub.zone)}: ${why}.${again === undefined ? "" : ` It is tried again by itself: ${clock(again, this.#hub.zone)}.`}${says ? ` It says so far:\n${cut(says)}` : ""}`; }),
 			...(left.length ? [`${STILL}${left.some((t) => this.#still.get(t.id)!.lasts) ? ` ${LASTS}` : ""}`] : []),
 			above ? `Go on with your own task ${above.id}, "${above.title}": ${short(above.task, 600)}\nYour last answer ${above.asked ? "is for the person, in the team chat" : `goes back to ${this.#name(above.by)} as your report`}.`
-				: goal ? `${this.#standing(goal)}\n${goal.paused ? `${RESTS} Tell them in a sentence where it stands.` : LEAD}`
+				: goal ? `${this.#standing(goal)}\n${goal.paused ? `${RESTS} Tell them in a sentence where it stands.` : leads(goal)}`
 				: "Tell the person in a few words what came of it.",
 		].join("\n\n");
 	}
@@ -719,4 +741,5 @@ const NOBODY = "The person is away, so do not wait for an answer. A call that ne
 /** Of a goal for which everything under way was stopped. */
 const RESTS = "It rests: the person had the work on it stopped. Give nothing more for it until they want it to go on.";
 /** Told whenever the chief has to see what comes next, so that it need not be told with every line. */
-const LEAD = "Go on by yourself. Give the next tasks with give_task, several at once when they do not depend on each other, and end your answer: you are told when they have ended. What only the person can decide or do you put to them with ask_person as soon as it comes up, and go on with what does not depend on it. When each condition is met, or one cannot be, use end_goal. At the end tell them where it stands in a sentence or two; what is asked there already you do not repeat.";
+const LEAD = "Go on by yourself. Give the next tasks with give_task, several at once when they do not depend on each other, and end your answer: you are told when they have ended.", ALONE = "Go on by yourself. Do the next piece of it, in its folder, where you also keep in a file what is done and what is still to do. Then end your answer: you are told to go on at once. When you have done nothing in an answer, it waits for the person.", ASK = "What only the person can decide or do you put to them with ask_person as soon as it comes up, and go on with what does not depend on it. When each condition is met, or one cannot be, use end_goal. At the end tell them where it stands in a sentence or two; what is asked there already you do not repeat.";
+const leads = ({ team }: Goal): string => `${team.length ? LEAD : ALONE} ${ASK}`;

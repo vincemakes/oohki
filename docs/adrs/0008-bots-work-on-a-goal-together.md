@@ -34,7 +34,7 @@ on without being told to. That is also how a computer can work through a night f
 5. **For more than that there is a goal, and the person agrees to it.** The chief puts it to them on a card: what is
    wanted, up to six conditions by which one can tell that it is reached, who works on it, and how far a yes goes. A yes
    makes the Bots that are new, and allows 24 tasks without another question. After that it rests until the person lets
-   it go on. A goal can have a time instead of a number of tasks (0012).
+   it go on. A goal can have a time (0012), and then more tasks; and the chief can work on one alone (0043).
 6. **Nobody who gets a task sees the conversation it came from.** It is told the task, the goal, and who gave it. Bots
    have their own memory, their own folder, and what was opened to them, as before.
 7. **A goal has a folder**, and those who are in on it work there as in their own. It is the only place they share.
@@ -49,7 +49,8 @@ on without being told to. That is also how a computer can work through a night f
    a card may be answered, or the Bot is tried again by itself.
 10. **When nothing goes on, it is the person's turn, and the page says so.** The chief may ask them one question and
     stop. Their answer is an ordinary line; what is given for the goal in it, or begun in its folder, belongs to the goal
-    again. Nothing wakes the chief to try again by itself, unless the person gave the goal a time (0012).
+    again. Nothing wakes the chief to try again by itself, unless the person gave the goal a time (0012) or the chief works on it
+    alone (0043).
 11. **Stop is for the whole goal**: every line and every program at work for it ends, and nobody is told, since telling
     would begin new runs. The chief learns of it when it is next spoken to. It is written down in one step, and looked at
     before any line or program is taken up, so it holds as well when Oohki goes down in the middle, or when a line could

@@ -23,10 +23,10 @@ test("with a time it may take as many for each hour, also when it gets more of i
 
 test("a goal with hours left that has used them up waits too, and the chief is not woken again and again", async () => {
 	const first = crew({ next: () => "ok" }); first.bots.say("chief", plan([begin({ hours: 1 })])); await first.yes(); await first.bots.quiet(); await first.bots.close();
-	// So that only two are left: to do them all takes as long as the one above.
-	const db = new DatabaseSync(path.join(first.home, "oohki.sqlite")); db.prepare("UPDATE goal SET most = 2").run(); db.close();
+	// So that only two are left, beside the three times it went on by itself: to do them all takes as long as the one above.
+	const db = new DatabaseSync(path.join(first.home, "oohki.sqlite")); db.prepare("UPDATE goal SET most = 5").run(); db.close();
 	let more = true; const c = crew({ home: first.home, clock: first.clock, next: (_, step) => more && !step ? give("Builder", "more") : "round" }), team = c.bots.team!; c.bots.say("chief", plan([give("Builder", "first", { goal: 1 })])); await c.bots.quiet();
-	assert.equal(team.tasksFor(1).length, 2); assert.match(last(c).steps[0]!.result!, /has used the 2 tasks that the person agreed to/); assert.equal(team.rests(c.goal()), true);
-	const n = c.bots.turns("chief").length; for (let i = 0; i < 3; i++) { c.bots.look(); await c.bots.quiet(); } assert.equal(c.bots.turns("chief").length, n); assert.match(c.log.at(-1)!.line, /60 minutes left\. Tasks used: 2 of 2\./);
-	more = false; assert.equal(team.further(1), true); assert.equal(mostOf(c.goal()), 26, "as many again as one with this time begins with"); await c.bots.quiet(); await c.bots.close();
+	assert.equal(team.tasksFor(1).length, 2); assert.match(last(c).steps[0]!.result!, /has used the 5 tasks that the person agreed to/); assert.equal(team.rests(c.goal()), true);
+	const n = c.bots.turns("chief").length; for (let i = 0; i < 3; i++) { c.bots.look(); await c.bots.quiet(); } assert.equal(c.bots.turns("chief").length, n); assert.match(c.log.at(-1)!.line, /60 minutes left\. Tasks used: 5 of 5\./);
+	more = false; assert.equal(team.further(1), true); assert.equal(mostOf(c.goal()), 29, "as many again as one with this time begins with"); await c.bots.quiet(); await c.bots.close();
 });

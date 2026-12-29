@@ -81,8 +81,8 @@ When a Bot has learnt how you want something done, it can suggest a skill: a fil
 when it is wanted. It is written after your yes. You see your skills in the settings, and can put your own there.
 
 For something larger, tell the chief what you want to reach. It puts a goal to you: how one can tell that it is reached,
-and which Bots work on it. After your yes they give each other tasks, tell each other what came of them, and go on by
-themselves, for up to 24 tasks; then it waits for you. You see who is on what, and can stop it at any time. What needs
+and which Bots work on it, or none beside itself. After your yes they give each other tasks, tell each other what came of
+them, and go on by themselves, for up to 24 tasks; then it waits for you. You see who is on what, and can stop it at any time. What needs
 your yes otherwise still does. Several Bots use more of your model or your plan than one.
 
 There can be several goals at once. When you want something else than before, say so: the new goal takes the place of the
@@ -92,7 +92,7 @@ What only you can decide, and nobody has to wait for, stands with the goal as a 
 they do until you answer. Pick one of its choices, reply in your own words, or say it in passing in the conversation; there
 you see what was taken as your answer, and can take that back. When only questions are left, it says that it needs you.
 
-Give it a time, three days for example, and they do not count tasks and do not wait for you. What needs your yes and gets no
+Give it a time, three days for example, and they may take 24 tasks for each hour and do not wait for you. What needs your yes and gets no
 answer within ten minutes they do without. When your plan has reached its limit they go on once there is more of it. Oohki
 keeps your computer awake meanwhile; leave it open and on power. When the time is over the chief tells you what there is.
 
