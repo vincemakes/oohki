@@ -1,4 +1,4 @@
-export { Bots, NoModelError, type Bot, type BotsOptions, type Connection, type Place, type Program, type Word } from "./bots.ts";
+export { Bots, GO_ON, NoModelError, type Bot, type BotsOptions, type Connection, type Place, type Program, type Word } from "./bots.ts";
 export { AlreadyRunningError, type Check, type Goal, type Post, type Problem, type Schedule, type Task } from "./lines.ts";
 export { named } from "./named.ts";
 export { kindOf, picturesIn } from "./pictures.ts";

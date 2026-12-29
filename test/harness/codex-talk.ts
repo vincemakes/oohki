@@ -70,8 +70,8 @@ async function does(s: Step): Promise<void> {
 	else if (s["server"]) note("answers", await ask("mcpServer/elicitation/request", { serverName: s["server"], mode: "form", message: "Send it?", requestedSchema: { type: "object", properties: {} } }));
 }
 
-// What was said before is not to be done again; what was cut off is.
-const stepsIn = (text: string): Step[] => [...text.replace(/^\(From Oohki: [^]*?\n\)\n\n/, "").matchAll(/^do: (\[.*\])"?$/gm)].flatMap((m) => JSON.parse(m[1]!) as Step[]);
+// What was said before is not to be done again; what was cut off is, but not when it is told that what is done is done.
+const stepsIn = (text: string): Step[] => text.includes("show as done is done.") ? [] : [...text.replace(/^\(From Oohki: [^]*?\n\)\n\n/, "").matchAll(/^do: (\[.*\])"?$/gm)].flatMap((m) => JSON.parse(m[1]!) as Step[]);
 const reads = ({ id, text }: { id: string | null; text: string }, amid: boolean): void => { const it = { type: "userMessage", id: randomUUID(), clientId: id, content: [] }; item("started", it); item("completed", it); note("heard", { id: thread, line: text, ...(amid ? { amid } : {}) }); };
 const over = (status: string, error: object | null = null): void => { const id = turn; turn = ""; deaf = false; words.length = 0; send({ method: "turn/completed", params: { threadId: thread, turn: { id, items: [], status, error } } }); };
 let steps = 0; const usage = (): void => { const u = (n: number) => ({ totalTokens: 350 * n, inputTokens: 310 * n, cachedInputTokens: 300 * n, outputTokens: 4 * n, reasoningOutputTokens: 0 }); send({ method: "thread/tokenUsage/updated", params: { threadId: thread, turnId: turn, tokenUsage: { total: u(++steps), last: u(1) } } }); };

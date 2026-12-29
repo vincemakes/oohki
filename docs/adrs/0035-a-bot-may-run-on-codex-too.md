@@ -29,7 +29,8 @@ what it runs on (0007, 0034); so this has to be one more adapter, and nothing fo
    rules in their projects are off for a Bot, for this run only and without a word written into their settings. The model that
    they have chosen there is what a Bot runs on when nothing else is chosen.
 8. **Going from one program to another begins a new conversation** that is told what was said and what is kept. The private
-   context of a program is not carried over, and nobody is told that it was.
+   context of a program is not carried over, and nobody is told that it was. A line that can go on ends where it began. One that
+   broke off goes on with the other program, which is told what came of each step.
 
 ## Consequences
 

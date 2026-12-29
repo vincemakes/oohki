@@ -3,7 +3,7 @@
 // after another, and what it may not do by itself becomes a card there. Oohki's own tools are offered to it over the same pipe.
 import { randomUUID } from "node:crypto";
 import type { Adapter, ImageContentBlock, Message, ToolResult } from "@vincemakes/kiso-core";
-import { brought, CLOSED, orCut, picturesIn, siteOf, textIn, type BotTool, type Place, type Problem, type Program, type Word } from "../bot/index.ts";
+import { brought, CLOSED, GO_ON, orCut, picturesIn, siteOf, textIn, type BotTool, type Place, type Problem, type Program, type Word } from "../bot/index.ts";
 import type { Trouble } from "./harness.ts";
 import { find, text, type Guarded } from "./process.ts";
 
@@ -252,11 +252,13 @@ export abstract class Talk implements Adapter, Program {
 		this.#trouble = undefined;
 		await this.#left(signal);
 		// What was said since it last answered; or, when it was in the middle, the line that it was on when Oohki went down.
-		const after = messages.findLastIndex((m) => m.role !== "user") + 1, cut = after === messages.length || isWord(messages.at(-1)!), from = cut ? messages.findLastIndex((m) => m.role === "user" && !isWord(m)) : after, line = messages.slice(from);
-		const known = this.#there || messages.slice(0, cut ? messages.length : from).some((m) => m.role === "assistant"), pictures = line.flatMap((m) => m.role === "user" ? picturesIn(m.content) : []);
+		const after = messages.findLastIndex((m) => m.role !== "user") + 1, cut = after === messages.length || isWord(messages.at(-1)!), last = messages.findLastIndex((m) => m.role === "user" && !isWord(m) && !isGoOn(m));
+		const known = this.#there || messages.slice(0, cut ? messages.length : after).some((m) => m.role === "assistant");
 		for (const way of this.ways(known)) {
+			// Another one was at this line and broke off: what came of its steps this one can only know from here.
+			const amid = cut || !way.again && isGoOn(messages.at(-1)!), from = amid ? last : after, line = messages.slice(from), pictures = line.flatMap((m) => m.role === "user" ? picturesIn(m.content) : []);
 			// It may know the line though the log has no word of its: then it was cut off before it could say one.
-			const now = cut || (way.again && !known && line.length === 1) ? cutOff(line) : saidIn(line);
+			const now = amid || (way.again && !known && line.length === 1) ? cutOff(line, cut || way.again) : saidIn(line);
 			this.lost = false;
 			await this.start(way, prompt, { line: way.again ? now : earlier(messages.slice(0, from)) + now, pictures }, signal);
 			await this.#until(() => this.ready || this.#over || undefined, signal);
@@ -347,12 +349,15 @@ export abstract class Talk implements Adapter, Program {
 /** Said while it was at work, and no line of its own. */
 const isWord = (m: Message): boolean => m.role === "user" && brought(m.content).length > 0;
 
-/** For a line that was begun, and broken off with Oohki. A word that came last is still to be answered. */
-function cutOff([line, ...rest]: readonly Message[]): string {
+/** It had failed, and is tried again. */
+const isGoOn = (m: Message): boolean => m.role === "user" && textIn(m.content).startsWith(GO_ON);
+
+/** For a line that was begun and broken off, `down`: with Oohki. A word that came last is still to be answered. */
+function cutOff([line, ...rest]: readonly Message[], down: boolean): string {
 	const word = rest.at(-1), open = word?.role === "user" ? `\n\n${textIn(word.content)}` : "", since = open ? rest.slice(0, -1) : rest;
 	const came = new Map(since.flatMap((m) => m.role === "tool" ? [[m.callId, textIn(m.content)] as const] : []));
 	const steps = since.flatMap((m) => m.role === "user" ? brought(m.content).map(({ said }) => `- they said: ${JSON.stringify(said)}`) : m.role === "assistant" ? m.blocks.flatMap((b) => b.type === "tool_use" ? [`- ${b.name} ${JSON.stringify(b.input).slice(0, 300)}: ${came.get(b.callId)?.slice(0, 300) ?? "not known"}`] : []) : []);
-	return `(From Oohki, not from the person: this was cut off in the middle, because the computer or Oohki went down. Nobody stopped you or said no. Their last line was: "${line?.role === "user" ? textIn(line.content) : ""}"${steps.length ? `\nWhat came of your steps since then:\n${steps.join("\n")}` : ""}\nLook at what is there already before you do anything again, then go on to the end.)${open}`;
+	return `(From Oohki, not from the person: this was cut off in the middle${down ? ", because the computer or Oohki went down" : ""}. Nobody stopped you or said no. Their last line was: "${line?.role === "user" ? textIn(line.content) : ""}"${steps.length ? `\nWhat came of your steps since then:\n${steps.join("\n")}` : ""}\nLook at what is there already before you do anything again, then go on to the end.)${open}`;
 }
 
 const all = (messages: readonly Message[]): string => messages.flatMap((m) => m.role === "user" ? [`They: ${textIn(m.content)}`] : m.role === "assistant" ? m.blocks.flatMap((b) => b.type === "text" && b.text.trim() ? [`You: ${b.text.trim()}`] : []) : []).join("\n");

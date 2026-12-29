@@ -74,8 +74,8 @@ const speak = (text: string): void => { const e = (event: object): void => send(
 
 const read = (): string[] => words.splice(0).map(({ uuid, text }) => { send({ type: "user", uuid, message: { role: "user", content: text }, parent_tool_use_id: null, session_id: id, isReplay: true }); return text; });
 const next = async (): Promise<void> => { while (!words.length) await new Promise<void>((r) => { came = r; }); };
-// What was said before is not to be done again; what was cut off is.
-const stepsIn = (text: string): Step[] => [...text.replace(/^\(From Oohki: [^]*?\n\)\n\n/, "").matchAll(/^do: (\[.*\])"?$/gm)].flatMap((m) => JSON.parse(m[1]!) as Step[]);
+// What was said before is not to be done again; what was cut off is, but not when it is told that what is done is done.
+const stepsIn = (text: string): Step[] => text.includes("show as done is done.") ? [] : [...text.replace(/^\(From Oohki: [^]*?\n\)\n\n/, "").matchAll(/^do: (\[.*\])"?$/gm)].flatMap((m) => JSON.parse(m[1]!) as Step[]);
 const meanwhile = (): Step[] => read().flatMap((text) => { note("heard", { id, line: text, amid: true }); const own = stepsIn(text); return own.length ? own : [{ text: `Yes: ${text.split("\n")[0]}` }]; });
 
 await next();
