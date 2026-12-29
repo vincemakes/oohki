@@ -163,6 +163,16 @@ struct KeepTests {
 	private func keeps(_ more: String) throws -> Step { try JSONDecoder().decode(Step.self, from: Data(#"{"id":1,"tool":"remember","state":"running","words":"Wants to keep something","card":"c"\#(more)}"#.utf8)) }
 	@Test func itSaysWhyKeepingSomethingIsAsked() throws { #expect(CardView.reason(try keeps("")) == Texts.rememberWhy); #expect(CardView.reason(try keeps(#","inLong":true"#)) == Texts.rememberLong) }
 }
+struct UploadTests {
+	private func upload(_ more: String) throws -> Step { try JSONDecoder().decode(Step.self, from: Data(#"{"id":1,"tool":"upload","state":"running","words":"Wants to upload to me/site","card":"c"\#(more)}"#.utf8)) }
+	@Test func itSaysWhoCanSeeIt() throws {
+		#expect(CardView.reason(try upload(#","isPublic":true"#)) == Texts.isPublic); #expect(CardView.reason(try upload(#","isPublic":false"#)) == Texts.isPrivate); #expect(CardView.reason(try upload("")) == nil)
+	}
+	@Test func itSaysWhatGoesWhere() throws {
+		let all = { (folder: String) in CardView.details(try upload(#","place":"me/site","input":{"to":"me/site","folder":"\#(folder)","into":"","message":"A page"}"#)).map { "\($0.name)=\($0.text)" } }
+		#expect(try all(".") == ["What=\(Texts.wholeFolder)", "Message=A page"]); #expect(try all("dist") == ["What=dist", "Message=A page"])
+	}
+}
 struct MadeTests {
 	private func thing(_ path: String, _ at: Double, goal: Int? = 1) -> Thing { Thing(bot: nil, goal: goal, path: path, title: path, at: at, kind: .page, by: Hand(bot: "oohki", name: "Oohki", colour: .ink), aim: nil) }
 	@Test func whatWasMadeStandsByItsDayTheNewestFirst() {

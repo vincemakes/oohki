@@ -41,12 +41,14 @@ enum Owner {
 struct Choice<Details: View>: View {
 	let title: String, risky: Bool
 	var reason: String?
+	/// The reason is one to stop at.
+	var grave = false
 	let answer: (Bool) async throws(LinkError) -> Void
 	@ViewBuilder var details: Details
 	@State private var wrong: String?
 	var body: some View {
 		VStack(alignment: .leading, spacing: 14) {
-			VStack(alignment: .leading, spacing: 4) { Text(title).font(.of(17, weight: .semibold)); if let reason { Text(reason).font(.of(14)).foregroundStyle(Color.mute) } }.fixedSize(horizontal: false, vertical: true)
+			VStack(alignment: .leading, spacing: 4) { Text(title).font(.of(17, weight: .semibold)); if let reason { Text(reason).font(.of(14, weight: grave ? .semibold : .regular)).foregroundStyle(grave ? Color.ink : .mute) } }.fixedSize(horizontal: false, vertical: true)
 			details
 			if let wrong { Text(wrong).font(.of(14, weight: .medium)) }
 			HStack(spacing: 8) {
@@ -67,12 +69,18 @@ struct CardView: View {
 	@Environment(\.tooLate) private var late
 	private struct Answer: Encodable { var bot: String; var card: String; var yes: Bool }
 	var body: some View {
-		Choice(title: step.words, risky: !step.isHarmless, reason: CardView.reason(step)) { yes throws(LinkError) in if !Counted.said(try await link.ask("answer", Answer(bot: bot.id, card: step.card ?? "", yes: yes))) { late.wrappedValue = true } } details: {
+		Choice(title: step.words, risky: !step.isHarmless, reason: CardView.reason(step), grave: step.isPublic == true) { yes throws(LinkError) in if !Counted.said(try await link.ask("answer", Answer(bot: bot.id, card: step.card ?? "", yes: yes))) { late.wrappedValue = true } } details: {
 			VStack(alignment: .leading, spacing: 11) { ForEach(Array(CardView.details(step).enumerated()), id: \.offset) { _, d in Detail(name: d.name, text: d.text) } }
 		}
 	}
 	/// Why it is asked at all, where that is not plain.
-	static func reason(_ s: Step) -> String? { s.tool == "remember" ? s.inLong == true ? Texts.rememberLong : Texts.rememberWhy : nil }
+	static func reason(_ s: Step) -> String? {
+		switch s.tool {
+		case "remember": s.inLong == true ? Texts.rememberLong : Texts.rememberWhy
+		case "upload": s.isPublic.map { $0 ? Texts.isPublic : Texts.isPrivate }
+		default: nil
+		}
+	}
 	/// Each with its name. What Oohki has not worked out is shown as it was given, so that nothing is agreed to unseen.
 	static func details(_ s: Step) -> [(name: String, text: String)] {
 		var out: [(name: String, text: String)] = []
@@ -85,8 +93,11 @@ struct CardView: View {
 		if let t = s.sets { add(Texts.what, t.task); add(Texts.when, ([t.date ?? t.days.joined(separator: ", "), t.time].filter { !$0.isEmpty }).joined(separator: " ")); return out }
 		if let h = s.hands { add(Texts.what, h.task); add(Texts.file, h.files.joined(separator: "\n")); return out }
 		if s.replaces == true { add("", Texts.replaces) }
-		add(Texts.instead, s.concerns); add(Texts.why, s.input?["why"]?.shown)
-		for (k, v) in (s.input ?? [:]).sorted(by: { $0.key < $1.key }) where k != "why" { add(k == "url" ? Texts.address : k.prefix(1).uppercased() + k.dropFirst().replacingOccurrences(of: "_", with: " "), v.shown) }
+		// Where it goes is in the title.
+		var input = s.input ?? [:]
+		if s.tool == "upload", s.place != nil { input["to"] = nil; if let from = input.removeValue(forKey: "folder")?.shown { add(Texts.what, [".", "./", "/", ""].contains(from) ? Texts.wholeFolder : from) } }
+		add(Texts.instead, s.concerns); add(Texts.why, input["why"]?.shown)
+		for (k, v) in input.sorted(by: { $0.key < $1.key }) where k != "why" { add(k == "url" ? Texts.address : k.prefix(1).uppercased() + k.dropFirst().replacingOccurrences(of: "_", with: " "), v.shown) }
 		return out
 	}
 }

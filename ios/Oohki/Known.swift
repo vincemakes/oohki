@@ -32,6 +32,8 @@ struct Step: Codable, Hashable, Identifiable {
 	var folder: String?
 	var replaces: Bool?
 	var changes: [String]?
+	/// Whether everybody can see what a yes would put there. Nil: that is not known just now.
+	var isPublic: Bool?
 	var concerns: String?
 	/// Of a sentence to keep: it stands in a long text of theirs.
 	var inLong: Bool?

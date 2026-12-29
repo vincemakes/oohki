@@ -55,6 +55,7 @@ enum Texts {
 	/// As in src/web/texts.ts.
 	static let rememberWhy = "You did not say this just now. The Bot puts words of its own to it, or it changes or brings back something from before.", rememberLong = "It stands in a long text that you sent, and may not be your own words."
 	static let tooLate = "This card is gone", tooLateMore = "It was answered or put down before your answer arrived. Nothing was done with your answer."
+	static let isPublic = "It is public: everybody can see what is there.", isPrivate = "It is private.", wholeFolder = "All that is in its folder"
 	static let gone = "It did not reach your computer. Try again."
 	static let made = "Made", open = "Open", share = "Share", onComputer = "Opens on your computer", nothingMade = "Nothing made yet", nothingMadeMore = "Games, pages and papers that the Bots make are here, to be opened.", notFetched = "It could not be fetched from your computer."
 	static func papers(_ n: Int) -> String { n == 1 ? "1 paper" : "\(n) papers" }
