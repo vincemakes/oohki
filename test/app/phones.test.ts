@@ -111,6 +111,17 @@ test("a phone sees what a Bot runs on, keeps and does on its own; it chooses amo
 	live.close(); await a.close();
 });
 
+test("a yes that is written on a phone answers the card it names, and other words put that card down, which its step says", async () => {
+	const a = await reachable({}, (o) => connected((m) => lastSaid(m) === "keep" && !lastIsResult(m) ? { tool: "remember", input: { quote: "I like tea", note: "Tea" } } : "ok", o)); await a.ask("phones", { on: true }); const phone = await paired(a.door.at, codeIn(await a.link())), live = await phone.hears();
+	const asks = async (): Promise<{ id: number; card: string }> => { const id = (await phone.ask("say", { text: "keep" }))["id"] as number; return { id, card: await until(() => live.events.flatMap((e) => e.type === "turn" && e.turn.id === id ? e.turn.steps : []).find((s) => s.card)?.card) }; };
+	const end = (id: number) => until(() => live.events.flatMap((e) => e.type === "turn" && e.turn.id === id && e.turn.state === "done" ? [e.turn] : []).at(-1));
+	try {
+		await end((await phone.ask("say", { text: "I like tea" }))["id"] as number); await end((await phone.ask("say", { text: "And cake" }))["id"] as number);
+		const one = await asks(); assert.equal((await phone.ask("say", { text: "Yes", card: one.card }))["id"], one.id); assert.deepEqual((await end(one.id)).steps.map((s) => [s.state, s.instead]), [["done", undefined]]);
+		const two = await asks(); assert.notEqual((await phone.ask("say", { text: "Why?", card: two.card }))["id"], two.id); const [step] = (await end(two.id)).steps; assert.match(step!.words, /^Did not .*\. You wrote instead$/); assert.equal(step!.instead, true); assert.equal((await phone.ask("answer", { card: two.card, yes: true })).ok, false, "too late");
+	} finally { live.close(); await a.close(); }
+});
+
 test("what was said in between stands where it was said, though a phone is told of fewer steps", () => {
 	const step = (id: number, tool: string): PageTurn["steps"][number] => ({ id, tool, input: { path: "a.txt" }, state: "done" }), said = (line: number, steps: number) => ({ line, said: `word ${line}`, steps });
 	const told = forPhone({ id: 1, at: 0, said: "go", state: "done", reply: "ok", steps: [step(2, "read_file"), step(3, "write_file"), step(4, "read_file"), step(5, "write_file")], meanwhile: [said(6, 1), said(7, 3), said(8, 4)] } as unknown as PageTurn);

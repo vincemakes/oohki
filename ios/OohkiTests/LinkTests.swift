@@ -201,3 +201,28 @@ struct AboutTests {
 	}
 	@Test func aNewBotHasAColourOfItsOwn() { #expect(Colour.free(of: [.ink, .blue]) == .coral); #expect(Colour.free(of: Colour.each) == .blue) }
 }
+struct YesTests {
+	private func asks(_ id: String, _ tool: String, _ card: String, chat: Bool? = nil) -> Bot { var t = turn(1, state: "waiting"); t.chat = chat; t.steps = [Step(id: 1, tool: tool, state: "running", words: "Wants to", card: card)]; return bot(id, [t]) }
+	/// The computer takes a mere yes for the answer to a card that is named to it. So a card that wants a face is never named.
+	@Test func onlyACardThatWantsNoFaceIsAnsweredWithAWord() {
+		for tool in ["remember", "forget", "hire_bot"] { #expect(Known().answerable([asks("a", tool, "c")]) == "c") }
+		for tool in ["upload", "run", "read_page", "begin_goal", "schedule", "something_new"] { #expect(Known().answerable([asks("a", tool, "c")]) == nil, "\(tool)") }
+	}
+	@Test func onlyWhenItIsTheOnlyOneThere() {
+		#expect(Known().answerable([asks("a", "remember", "c"), asks("b", "run", "d")]) == nil); #expect(Known().answerable([bot("a", [turn(1)])]) == nil)
+		// In the team chat only what waits there counts.
+		#expect(Known().answerable([asks("a", "remember", "c", chat: true), asks("b", "run", "d")], chat: true) == "c"); #expect(Known().answerable([asks("a", "remember", "c")], chat: true) == nil)
+		var b = asks("a", "remember", "c"); b.works = [Work(id: 1, title: "t", by: "Codex", state: "running", asks: [Ask(id: "x", what: "run")])]; #expect(Known().answerable([b]) == nil)
+	}
+	@Test func whatWasSeenWhenTheyBeganCounts() {
+		var d = Drafts.Draft(); d.write("y", seeing: "one"); d.write("yes", seeing: "two"); #expect(d.card == "one")
+		d.write(" ", seeing: "two"); d.write("n", seeing: "two"); #expect(d.card == "two"); d.write("", seeing: nil); d.write("n", seeing: nil); #expect(d.card == nil)
+	}
+	@Test func aCardThatIsNotSeenIsNotAnswered() { let v = InView(); #expect(v.one("c") == nil); v.cards = ["c"]; #expect(v.one("c") == "c"); #expect(v.one(nil) == nil) }
+	/// It waits with the words until the computer is back, when another card may be there.
+	@MainActor @Test func aLateYesKeepsItsCard() {
+		let folder = URL.temporaryDirectory.appending(path: UUID().uuidString), nowhere = Paired(address: URL(string: "http://127.0.0.1:9")!, key: "k", computer: "Mac")
+		Link(folder: folder, paired: nowhere).say("yes", [], to: .bot("a"), card: "c"); #expect(Link(folder: folder, paired: nowhere).unsent.first?.card == "c")
+	}
+	@Test func anAnswerThatCameTooLateIsToldApart() { #expect(Counted.said(Data(#"{"ok":true}"#.utf8))); #expect(!Counted.said(Data(#"{"ok":false}"#.utf8))) }
+}

@@ -2,8 +2,31 @@
 import LocalAuthentication
 import SwiftUI
 
-/// Nothing of these leaves the computer or changes a file of the person's, and each can be undone there.
-private let harmless: Set = ["remember", "forget", "hire_bot"]
+extension Step {
+	/// Nothing of these leaves the computer or changes a file of the person's, and each can be undone there. All else wants a face, so
+	/// a yes to it is only ever given with the button.
+	var isHarmless: Bool { ["remember", "forget", "hire_bot"].contains(tool) }
+}
+/// The cards that are seen just now in the conversation that is open.
+final class InView {
+	static let shared = InView()
+	var cards: Set<String> = []
+	func one(_ card: String?) -> String? { card.flatMap { cards.contains($0) ? $0 : nil } }
+}
+extension EnvironmentValues {
+	/// Set to true: an answer came too late. The card is gone by then, so who has it on the page says that.
+	@Entry var tooLate: Binding<Bool> = .constant(false)
+}
+private struct HearsLate: ViewModifier {
+	@State private var late = false
+	func body(content: Content) -> some View { content.environment(\.tooLate, $late).alert(Texts.tooLate, isPresented: $late) { Button("OK") {} } message: { Text(Texts.tooLateMore) } }
+}
+extension View { func hearsLate() -> some View { modifier(HearsLate()) } }
+/// Whether what was pressed still counted.
+struct Counted: Decodable {
+	var ok: Bool
+	static func said(_ data: Data) -> Bool { (try? JSONDecoder().decode(Counted.self, from: data))?.ok ?? true }
+}
 
 enum Owner {
 	/// Whether the one who holds the phone is the one whose it is. Nil: yes. Else why not, or nothing when they thought better of it.
@@ -41,9 +64,10 @@ struct Choice<Details: View>: View {
 struct CardView: View {
 	let bot: Bot, step: Step
 	@Environment(Link.self) private var link
+	@Environment(\.tooLate) private var late
 	private struct Answer: Encodable { var bot: String; var card: String; var yes: Bool }
 	var body: some View {
-		Choice(title: step.words, risky: !harmless.contains(step.tool), reason: CardView.reason(step)) { yes throws(LinkError) in try await link.ask("answer", Answer(bot: bot.id, card: step.card ?? "", yes: yes)) } details: {
+		Choice(title: step.words, risky: !step.isHarmless, reason: CardView.reason(step)) { yes throws(LinkError) in if !Counted.said(try await link.ask("answer", Answer(bot: bot.id, card: step.card ?? "", yes: yes))) { late.wrappedValue = true } } details: {
 			VStack(alignment: .leading, spacing: 11) { ForEach(Array(CardView.details(step).enumerated()), id: \.offset) { _, d in Detail(name: d.name, text: d.text) } }
 		}
 	}

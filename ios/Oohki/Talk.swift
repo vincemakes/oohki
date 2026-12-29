@@ -28,7 +28,7 @@ struct TalkPage: View {
 		}
 		.defaultScrollAnchor(.bottom).defaultScrollAnchor(.top, for: .alignment).scrollDismissesKeyboard(.interactively).scrollIndicators(.hidden).background(Color.ground)
 		.safeAreaInset(edge: .top, spacing: 0) { head }
-		.safeAreaInset(edge: .bottom, spacing: 0) { Composer(place: place, name: team == nil ? Texts.message(bot?.name ?? "") : Texts.messageAll) { link.say($0, $1, to: to) } }
+		.safeAreaInset(edge: .bottom, spacing: 0) { Composer(place: place, name: team == nil ? Texts.message(bot?.name ?? "") : Texts.messageAll, seeing: { InView.shared.one(bot.map { link.known.answerable([$0]) } ?? team.flatMap { link.known.answerable(link.known.members(of: $0.id), chat: true) }) }) { link.say($0, $1, to: to, card: $2) } }
 		.toolbar(.hidden, for: .navigationBar)
 		.onChange(of: bot?.turns.last?.id, initial: true) { if let bot { Seen.note(link.known.bots, open: bot.id, in: &seen) } }
 		.onChange(of: bot == nil && team == nil) { _, gone in if gone { dismiss() } }
@@ -77,7 +77,8 @@ struct TalkPage: View {
 		// Who is at something that will be answered here.
 		ForEach(members) { bot in ForEach(bot.turns.filter { $0.chat == true && $0.isBusy }) { turn in
 			Its(hand: bot.hand, named: true, state: turn.state == "waiting" ? .ask : .working) {
-				if let card = turn.card { CardView(bot: bot, step: card) } else { Busy(bot: bot, turn: turn) }
+				ForEach(turn.steps.filter { $0.instead == true }) { StepView(step: $0) }
+				if let card = turn.card { CardView(bot: bot, step: card).seen(card.card) } else { Busy(bot: bot, turn: turn) }
 			}
 		} }
 	}
@@ -212,10 +213,17 @@ private struct OneTurn: View {
 			Its(hand: bot.hand, state: turn.state == "waiting" ? .ask : .idle, faceless: !some.contains { $0.card != nil || $0.before != nil }) {
 				ForEach(some) { s in
 					if let before = s.before { Said(text: before, shows: turn.shows) }
-					if s.card != nil { CardView(bot: bot, step: s) } else if let end = s.ended { EndView(end: end) } else if !s.words.isEmpty { StepView(step: s) }
+					if s.card != nil { CardView(bot: bot, step: s).seen(s.card) } else if let end = s.ended { EndView(end: end) } else if !s.words.isEmpty { StepView(step: s) }
 				}
 			}
 		}
+	}
+}
+private extension View {
+	/// Most of it is there to be read.
+	func seen(_ card: String?) -> some View {
+		func note(_ there: Bool) { if let card { if there { InView.shared.cards.insert(card) } else { InView.shared.cards.remove(card) } } }
+		return onScrollVisibilityChange(threshold: 0.6) { note($0) }.onDisappear { note(false) }
 	}
 }
 /// One thing that was done, in a few words.
@@ -281,8 +289,9 @@ struct Wrong: View {
 struct AskView: View {
 	let bot: Bot, work: Work, ask: Ask
 	@Environment(Link.self) private var link
+	@Environment(\.tooLate) private var late
 	private struct Allow: Encodable { var bot: String; var work: Int; var ask: String; var yes: Bool }
-	var body: some View { Choice(title: ask.what, risky: true) { yes throws(LinkError) in try await link.ask("allow", Allow(bot: bot.id, work: work.id, ask: ask.id, yes: yes)) } details: { EmptyView() } }
+	var body: some View { Choice(title: ask.what, risky: true) { yes throws(LinkError) in if !Counted.said(try await link.ask("allow", Allow(bot: bot.id, work: work.id, ask: ask.id, yes: yes))) { late.wrappedValue = true } } details: { EmptyView() } }
 }
 private struct UnderWay: View {
 	let bot: Bot, work: Work

@@ -112,6 +112,8 @@ struct Unsent: Codable, Identifiable, Equatable {
 	var refused: String?
 	/// What it answers.
 	var question: Question?
+	/// The card they had before them when they began to write.
+	var card: String?
 	/// The lines it has become there. It stands here until they are heard of.
 	var lines: [Int]?
 }
@@ -233,7 +235,7 @@ struct Unsent: Codable, Identifiable, Equatable {
 
 	// MARK: what the person writes
 
-	func say(_ text: String, _ pictures: [Data], to: Unsent.To, answers question: Question? = nil) { unsent.append(Unsent(to: to, text: text, pictures: pictures, question: question)); write(unsent, "unsent.json"); send() }
+	func say(_ text: String, _ pictures: [Data], to: Unsent.To, answers question: Question? = nil, card: String? = nil) { unsent.append(Unsent(to: to, text: text, pictures: pictures, question: question, card: card)); write(unsent, "unsent.json"); send() }
 	/// To whoever has asked it.
 	func answer(_ text: String, _ q: Question) { if let to = known.goals.first(where: { $0.questions.contains { $0.id == q.id } })?.chief ?? known.bots.first?.id { say(text, [], to: .bot(to), answers: q) } }
 	/// There is an answer on its way, so it is not asked again.
@@ -248,13 +250,13 @@ struct Unsent: Codable, Identifiable, Equatable {
 			defer { sending = nil }
 			while state == .open, let next = unsent.first(where: { $0.refused == nil && $0.lines == nil }) {
 				do {
-					struct Said: Encodable { var bot: String?; var team: String?; var text: String; var pictures: [String] }
+					struct Said: Encodable { var bot: String?; var team: String?; var text: String; var pictures: [String]; var card: String? }
 					struct Reply: Encodable { var question: Int; var text: String }
 					struct Got: Decodable { var id: Int?; var ids: [Int]? }
 					let pictures = next.pictures.map { $0.base64EncodedString() }, data: Data
 					if let q = next.question { data = try await ask("reply", Reply(question: q.id, text: next.text), once: next.id) } else { switch next.to {
-					case .bot(let bot): data = try await ask("say", Said(bot: bot, text: next.text, pictures: pictures), once: next.id)
-					case .team(let team): data = try await ask("post", Said(team: team, text: next.text, pictures: pictures), once: next.id)
+					case .bot(let bot): data = try await ask("say", Said(bot: bot, text: next.text, pictures: pictures, card: next.card), once: next.id)
+					case .team(let team): data = try await ask("post", Said(team: team, text: next.text, pictures: pictures, card: next.card), once: next.id)
 					} }
 					let got = try? JSONDecoder().decode(Got.self, from: data)
 					change(next.id) { $0.lines = got?.ids ?? (got?.id).map { [$0] } ?? [] }

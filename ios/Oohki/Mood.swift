@@ -36,6 +36,12 @@ extension Known {
 	/// Who waits for them in the team chat. What waits elsewhere is said there.
 	func asking(in team: Team) -> Bot? { members(of: team.id).first { $0.turns.contains { $0.chat == true && $0.state == "waiting" } } }
 	func asks(in team: Team) -> Bool { asking(in: team) != nil }
+	/// The card that a mere yes or no is the answer to: the only one that asks something there, when it wants no face. What a program asks
+	/// counts too, for here it is not known in which conversation.
+	func answerable(_ bots: [Bot], chat: Bool = false) -> String? {
+		let open = bots.flatMap { b in b.turns.filter { !chat || $0.chat == true }.flatMap(\.steps).filter { $0.card != nil } }
+		return open.count == 1 && open[0].isHarmless && bots.allSatisfy { $0.works.allSatisfy(\.asks.isEmpty) } ? open[0].card : nil
+	}
 	/// Whether who leads the goals could not go on.
 	func halted(_ chief: String) -> Bool { bot(chief)?.turns.contains { $0.state == "failed" && $0.problem?.again == nil } ?? false }
 	func name(of team: Team) -> String { team.name.isEmpty ? Texts.teamOf(bot(team.id)?.name ?? "Oohki") : team.name }
