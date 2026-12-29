@@ -26,9 +26,9 @@ const REST = 4;
 /** So many lines of each Bot a phone gets at first, it is told of one at most this often, and it hears something at least this often: it
  *  could not tell otherwise that nobody is there any more. */
 const FEW = 12, FAR_MS = 250, BEAT_MS = 20_000;
-/** All that a phone may ask for: to answer, to give a task, to look, and to stop. Whatever is not named here is refused, also what the
+/** All that a phone may ask for: to answer, to give a task, to look, to stop, and to see to one Bot. Whatever is not named here is refused, also what the
  *  page learns later: keys, services, skills, limits and what opens on this computer are for who sits at it. */
-export const PHONE_MAY: ReadonlySet<string> = new Set<keyof Requests>(["say", "post", "posts", "answer", "reply", "reopen", "allow", "retry", "further", "stop", "drop", "halt", "callOff", "older", "pieces", "find", "things", "thing"]);
+export const PHONE_MAY: ReadonlySet<string> = new Set<keyof Requests>(["say", "post", "posts", "answer", "reply", "reopen", "allow", "retry", "further", "stop", "drop", "halt", "callOff", "older", "pieces", "find", "things", "thing", "about", "time", "connect", "share", "hire"]);
 /** Of so many things that phones have sent it is known what came of them. */
 const SENT = 400;
 /** How a line stands that is not over yet. */
@@ -179,6 +179,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			if (!it) throw new Refused(404, "not_found", "This is not there any more.");
 			return it;
 		},
+		about: ({ bot }) => { const { kept, times } = oohki.holds(to(bot)); return { kept, times, providers: oohki.providers.map(({ problem: _, ...p }) => p) }; },
 		open: ({ bot, goal, path: at }) => oohki.open(goal === undefined ? { bot: to(bot) } : { goal: number(goal) }, text(at)),
 	};
 
@@ -195,6 +196,9 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		return now;
 	};
 
+	/** From a phone a model is chosen for one Bot, and only of what is connected: to choose another would connect it. */
+	const isTheirs = (name: string, { bot, card, key, source, address, model }: Record<string, unknown>): boolean => name !== "connect" && name !== "share" || maybe(bot) !== undefined && maybe(card) === undefined && maybe(key) === undefined
+		&& (name === "share" || oohki.providers.some((p) => p.source === source && p.address === maybe(address) && p.models.some((m) => m.id === model)));
 	/** What a phone hears of what the page hears. Null: nothing. */
 	const far = (e: LiveEvent): PhoneEvent | null => {
 		switch (e.type) {
@@ -384,6 +388,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { throw new Refused(400, "bad_request", "JSON expected"); }
 		if (typeof body !== "object" || body === null) throw new Refused(400, "bad_request", "JSON expected");
 		const given = body as Record<string, unknown>, does = (): unknown => pairs ? oohki.phones.pair(text(given["code"]), text(given["name"])) : (handlers[name as keyof Handlers] as (b: object) => unknown)(given);
+		if (phone !== undefined && !isTheirs(name, given)) throw new Refused(403, "not_from_phone", "This can be done on the computer only.");
 		const key = req.headers["x-once"], came = await (phone === undefined ? does() : onlyOnce(typeof key === "string" ? `${phone} ${name} ${key}` : undefined, does));
 		const result = phone !== undefined && name === "older" ? { ...came as Answers["older"], turns: (came as Answers["older"]).turns.map(forPhone) } : came;
 		res.writeHead(200, { ...HEADERS, "content-type": "application/json" });
