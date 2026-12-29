@@ -79,7 +79,7 @@ const One = memo(function One({ post, since, chief, read, canReveal, go }: { rea
 	switch (post.kind) {
 		case "said": return (
 			<>
-				<Mine id={id} pictures={post.pictures}>{post.text}</Mine>
+				<Mine id={id} pictures={post.pictures} files={post.files}>{post.text}</Mine>
 				{post.goal !== undefined && <div className="sys mine">{g.for(plain(post.goal))}</div>}
 				{post.to.map((x, i) => { const how = read.split(" ")[i] as Read | ""; return how && <div key={x.line} className="sys mine">{g[how](plain(x.name))}{how !== "read" && <Do what={() => ask("drop", { line: x.line })}>{t.takeBack}</Do>}</div>; })}
 			</>

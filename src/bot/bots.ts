@@ -13,13 +13,14 @@ import { handTools, Reach } from "./hands.ts";
 import { Lines, type Handed, type Line, type Page, type Post, type Problem, type Stretch } from "./lines.ts";
 import { Memory, sentenceIn, showFact, type Fact } from "./memory.ts";
 import { named, unnamed } from "./named.ts";
-import { Pictures } from "./pictures.ts";
+import { textOf } from "./documents.ts";
+import { isFile, Pictures, type Sent } from "./pictures.ts";
 import { clock, day, LAST_TURNS, writePrompt } from "./prompt.ts";
 import type { Passage } from "./recall.ts";
 import { isNothing, Schedules } from "./schedule.ts";
 import { Team, type TeamOptions } from "./team.ts";
 import { standardTools, type BotTool } from "./tools.ts";
-import { apart, bring, brought, CUT_OFF, GONE, inStretch, INSTEAD, NO_WORDS, NOT_THERE, orCut, outcomeOf, readTurn, textIn, type Shown, type Turn } from "./turns.ts";
+import { apart, bring, brought, CUT_OFF, GONE, inStretch, INSTEAD, NOT_THERE, orCut, outcomeOf, readTurn, textIn, unsaid, type Shown, type Turn } from "./turns.ts";
 import { siteOf, webTools, type FetchOptions } from "./web.ts";
 
 export interface Bot {
@@ -318,11 +319,13 @@ export class Bots {
 		for (const card of this.#asked.keys()) if (!open.has(card)) this.#asked.delete(card);
 	}
 
-	/** The line is on disk when this returns, and so are its pictures; it is done when its turn comes. */
-	say(botId: string, text: string, pictures: readonly Uint8Array[] = []): number {
+	/** Files that are to be sent to this Bot, or in the chat of this chief's team, with what they say. */
+	read(botId: string, files: readonly Sent[]): Promise<Sent[]> { return Promise.all(files.map(async (f) => ({ ...f, text: await textOf(f.name, f.bytes, this.boxOf(botId)) }))); }
+	/** The line is on disk when this returns, and so is what was sent with it; it is done when its turn comes. */
+	say(botId: string, text: string, pictures: readonly Uint8Array[] = [], files: readonly Sent[] = []): number {
 		const bot = this.#bot(botId);
 		if (this.#closing) throw new Error("Oohki is closing.");
-		const line = wordsOf(text, pictures), { id } = this.#lines.add(bot.id, line, this.#now(), this.#pictures.keep(this.chiefOf(bot.id) || bot.id, pictures));
+		const sent = this.#pictures.keep(this.chiefOf(bot.id) || bot.id, pictures, files), { id } = this.#lines.add(bot.id, wordsOf(text, sent), this.#now(), sent);
 		this.#changed(id);
 		this.#bring(bot.id);
 		this.#wake(bot.id);
@@ -331,13 +334,13 @@ export class Bots {
 
 	/** Say something in a team's chat: to whom of them it names, or else to the chief. `goal`: it is asked for that one of theirs. Those
 	 *  who are not in on it, and all when it has ended meanwhile, are asked all the same. `chief`: whose team, if not the first. */
-	post(text: string, goal?: number, chief = this.#options.team?.chief ?? "", pictures: readonly Uint8Array[] = []): number[] {
+	post(text: string, goal?: number, chief = this.#options.team?.chief ?? "", pictures: readonly Uint8Array[] = [], files: readonly Sent[] = []): number[] {
 		const team = this.#teams.get(chief);
 		if (!team) throw new Error("These Bots have no team chat.");
 		if (this.#closing) throw new Error("Oohki is closing.");
-		const line = wordsOf(text, pictures), to = named(line, this.#of(chief).sort((a, b) => Number(b.id === chief) - Number(a.id === chief)));
+		const sent = this.#pictures.keep(chief, pictures, files), line = wordsOf(text, sent), to = named(line, this.#of(chief).sort((a, b) => Number(b.id === chief) - Number(a.id === chief)));
 		const title = unnamed(line, to).replace(/\s+/g, " ").trim() || line.trim();
-		const lines = this.#lines.say(to.length ? to.map((b) => b.id) : [chief], line, this.#now(), goal !== undefined && team.goals().some((g) => g.id === goal && g.state === "open") ? { id: goal, chief, title: title.length > 80 ? `${title.slice(0, 79)}\u2026` : title } : undefined, this.#pictures.keep(chief, pictures));
+		const lines = this.#lines.say(to.length ? to.map((b) => b.id) : [chief], line, this.#now(), goal !== undefined && team.goals().some((g) => g.id === goal && g.state === "open") ? { id: goal, chief, title: title.length > 80 ? `${title.slice(0, 79)}\u2026` : title } : undefined, sent);
 		for (const l of lines) { this.#changed(l.id); this.#bring(l.bot); this.#wake(l.bot); }
 		return lines.map((l) => l.id);
 	}
@@ -370,10 +373,12 @@ export class Bots {
 	posts(page?: Page): Post[] { return this.#lines.posts(page); }
 	/** The lines that one post was, and whose they are. None when all were taken back. */
 	saidAt(post: number): { readonly line: number; readonly bot: string; readonly text: string; readonly pictures: readonly string[]; readonly goal: number | null }[] { return this.#lines.linesAt(post).map((l) => ({ line: l.id, bot: l.bot, text: l.text, pictures: l.pictures, goal: l.from.goal })); }
-	/** The pictures of a line, by their names, */
+	/** The pictures and files that were sent with a line, by their names, */
 	picturesOf(lineId: number): readonly string[] { return this.#lines.get(lineId)?.pictures ?? []; }
 	/** and one of them as an address that has all of it. */
 	picture(name: string): { readonly file: string; readonly type: string } | undefined { return this.#pictures.shown(name); }
+	/** Where a file is that they sent. */
+	fileSent(name: string): string | undefined { return this.#pictures.file(name); }
 	/** What another chief handed over with a line, */
 	handed(lineId: number): Handed | undefined { return this.#lines.get(lineId)?.handed ?? undefined; }
 	/** and where it went from a step. */
@@ -865,7 +870,7 @@ export class Bots {
 		for (const f of memory.removed()) if (f.line !== undefined && !facts.some((h) => h.line === f.line && h.quote === f.quote)) takenBack.set(f.line, [...takenBack.get(f.line) ?? [], f.quote]);
 		return writePrompt({
 			name: bot.name, role: bot.role, facts, takenBack, files: this.filesOf(bot.id), opened: this.opened(bot.id).map((d) => this.place(bot.id, d).shown),
-			last: this.turns(bot.id, { before: line.id, limit: LAST_TURNS }).map((t) => this.times.short(t)).map((t) => ({ ...t, said: this.#inFull(t.said, t.pictures, t.question) })), lines: this.#lines.of(bot.id, { before: line.id }).map(theirs).map((l) => ({ ...l, text: this.#inFull(l.text, [], l.question) })),
+			last: this.turns(bot.id, { before: line.id, limit: LAST_TURNS }).map((t) => this.times.short(t)).map((t) => ({ ...t, said: this.#inFull(t.said, t.pictures, t.question), ...(t.meanwhile ? { meanwhile: t.meanwhile.map((m) => ({ ...m, said: this.#inFull(m.said, this.picturesOf(m.line), this.#lines.get(m.line)?.question) })) } : {}) })), lines: this.#lines.of(bot.id, { before: line.id }).map(theirs).map((l) => ({ ...l, text: this.#inFull(l.text, [], l.question) })),
 			place: this.teamOf(bot.id)?.placeOf(bot.id), team: this.teamOf(bot.id)?.told(bot.id), there: this.#options.there?.(bot.id) ?? [], times: this.times.told(bot.id), now: this.#now(), timeZone: this.#zone,
 		});
 	}
@@ -974,13 +979,13 @@ type Input = Readonly<Record<string, unknown>>;
 const MOST_SHOWN = 20;
 const decoded = (name: string): string => { try { return decodeURIComponent(name); } catch { return name; } };
 
-/** What is kept of what was typed. A line may be nothing but pictures. */
-function wordsOf(text: string, pictures: readonly Uint8Array[]): string {
+/** What is kept of what was typed. A line may be nothing but what was sent with it. */
+function wordsOf(text: string, sent: readonly string[]): string {
 	// SQLite would end the text at this character.
 	const words = text.replaceAll("\0", "");
 	if (words.trim()) return words;
-	if (!pictures.length) throw new Error("There is nothing in this line.");
-	return NO_WORDS;
+	if (!sent.length) throw new Error("There is nothing in this line.");
+	return unsaid(sent.filter(isFile));
 }
 
 /** What the person has said in this line. What Oohki said is nobody's sentence to keep or to repeat as theirs. */

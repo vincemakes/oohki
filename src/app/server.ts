@@ -5,8 +5,8 @@ import http from "node:http";
 import path from "node:path";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { pipeline } from "node:stream/promises";
-import { kindOf } from "../bot/index.ts";
-import { LONGEST, MOST_BYTES, MOST_CORES, MOST_DOLLARS, MOST_GB, MOST_PICTURES, type Answers, type Colour, type LiveEvent, type PageTurn, type PhoneEvent, type Requests } from "./api.ts";
+import { kindOf, type Sent } from "../bot/index.ts";
+import { LONGEST, MOST_BYTES, MOST_CORES, MOST_DOLLARS, MOST_GB, MOST_SENT, MOST_TOGETHER, type Answers, type Colour, type LiveEvent, type PageTurn, type PhoneEvent, type Requests } from "./api.ts";
 import { forPhone, workForPhone } from "./far.ts";
 import { ServiceError } from "./link.ts";
 import { typeOf } from "./made.ts";
@@ -17,8 +17,8 @@ import { PhoneError, Phones } from "./phones.ts";
 const PAGE = 40;
 const FOUND = 30;
 const BODY = 1 << 20;
-/** With a line come its pictures, and in base64 four letters are three bytes. */
-const WITH_PICTURES = BODY + MOST_PICTURES * Math.ceil(MOST_BYTES / 3) * 4;
+/** With a line come its pictures and files, and in base64 four letters are three bytes. */
+const WITH_ALL = BODY + Math.ceil(MOST_TOGETHER / 3) * 4;
 /** The page is told of a line at most this often, however fast the model writes. */
 const EVERY_MS = 40;
 /** And when it takes long to say how they are, so many times as long is left between: the Bots need this process too. */
@@ -52,15 +52,15 @@ class Refused extends Error {
 const text = (v: unknown): string => { if (typeof v !== "string") throw new Refused(400, "bad_request", "text expected"); return v; };
 const maybe = (v: unknown): string | undefined => v === undefined || v === null || v === "" ? undefined : text(v);
 const number = (v: unknown): number => { if (typeof v !== "number" || !Number.isSafeInteger(v)) throw new Refused(400, "bad_request", "a number expected"); return v; };
-/** What was said, in words and pictures. */
-function sent({ text: t, pictures: p = [] }: { readonly text: unknown; readonly pictures?: unknown }): [words: string, pictures: Buffer[]] {
+/** What was said, in words and pictures, and the files that came with it. */
+function sent({ text: t, pictures: p = [], files: f = [] }: { readonly text: unknown; readonly pictures?: unknown; readonly files?: unknown }): [words: string, pictures: Buffer[], files: Sent[]] {
 	const words = text(t);
 	if (Buffer.byteLength(words) >= BODY) throw new Refused(413, "too_long", "This is too long for one line.");
-	if (!Array.isArray(p) || p.length > MOST_PICTURES) throw new Refused(400, "bad_request", `${MOST_PICTURES} pictures at most`);
-	const pictures = p.map((x) => Buffer.from(text(x), "base64"));
+	if (!Array.isArray(p) || !Array.isArray(f) || p.length + f.length > MOST_SENT) throw new Refused(400, "bad_request", `${MOST_SENT} pictures and files at most`);
+	const pictures = p.map((x) => Buffer.from(text(x), "base64")), files = f.map((x: { readonly name?: unknown; readonly data?: unknown } | null) => ({ name: text(x?.name), bytes: Buffer.from(text(x?.data), "base64") }));
 	if (pictures.some((b) => b.length > MOST_BYTES || !kindOf(b))) throw new Refused(422, "no_picture", "One of these is no picture that a model can look at, or too large.");
-	if (!words.trim() && !pictures.length) throw new Refused(400, "bad_request", "nothing in this line");
-	return [words, pictures];
+	if (!words.trim() && !pictures.length && !files.length) throw new Refused(400, "bad_request", "nothing in this line");
+	return [words, pictures, files];
 }
 /** Empty, which names no file, when it is written wrongly. */
 const decoded = (v: string): string => { try { return decodeURIComponent(v); } catch { return ""; } };
@@ -100,14 +100,14 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		return changed !== undefined;
 	};
 	/** The line whose card was answered with this. Undefined: it is a line of its own, also when the answer came too late. */
-	const pressed = async (given: unknown, words: string, pictures: readonly Buffer[], where: Parameters<Oohki["pressed"]>[2]): Promise<number | undefined> => {
-		const card = maybe(given), its = pictures.length ? undefined : oohki.pressed(words, card, where);
+	const pressed = async (given: unknown, words: string, more: number, where: Parameters<Oohki["pressed"]>[2]): Promise<number | undefined> => {
+		const card = maybe(given), its = more ? undefined : oohki.pressed(words, card, where);
 		return its && await answered(its.bot, card!, its.yes) ? its.line : undefined;
 	};
 
 	const handlers: Handlers = {
-		say: async ({ bot, card, ...given }) => { const who = to(bot), [words, pictures] = sent(given); return { id: await pressed(card, words, pictures, { bot: who }) ?? bots.say(who, words, pictures) }; },
-		post: async ({ team: of, goal, card, ...given }) => { const who = team(of), about = goal === undefined ? undefined : number(goal), [words, pictures] = sent(given), line = await pressed(card, words, pictures, { team: who }); return { ids: line === undefined ? bots.post(words, about, who, pictures) : [line] }; },
+		say: async ({ bot, card, ...given }) => { const who = to(bot), [words, pictures, files] = sent(given); return { id: await pressed(card, words, pictures.length + files.length, { bot: who }) ?? bots.say(who, words, pictures, await bots.read(who, files)) }; },
+		post: async ({ team: of, goal, card, ...given }) => { const who = team(of), about = goal === undefined ? undefined : number(goal), [words, pictures, files] = sent(given), line = await pressed(card, words, pictures.length + files.length, { team: who }); return { ids: line === undefined ? bots.post(words, about, who, pictures, await bots.read(who, files)) : [line] }; },
 		posts: ({ team: of, before }) => oohki.chat(PAGE, number(before), team(of)),
 		answer: async ({ bot, card, yes }) => ({ ok: await answered(to(bot), text(card), sure(yes)) }),
 		always: async ({ bot, card }) => opens(await oohki.always(to(bot), text(card))),
@@ -180,6 +180,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			return it;
 		},
 		about: ({ bot }) => { const { kept, times } = oohki.holds(to(bot)); return { kept, times, providers: oohki.providers.map(({ problem: _, ...p }) => p) }; },
+		openSent: ({ name }) => oohki.openSent(text(name)),
 		open: ({ bot, goal, path: at }) => oohki.open(goal === undefined ? { bot: to(bot) } : { goal: number(goal) }, text(at)),
 	};
 
@@ -380,7 +381,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		if (!/^application\/json\b/.test(req.headers["content-type"] ?? "")) throw new Refused(415, "bad_request", "JSON expected");
 		const chunks: Buffer[] = [];
 		let size = 0;
-		const most = name === "say" || name === "post" ? WITH_PICTURES : BODY;
+		const most = name === "say" || name === "post" ? WITH_ALL : BODY;
 		// Read to its end even when it is too long, or the browser sees a broken connection instead of the reason.
 		for await (const c of req as AsyncIterable<Buffer>) { if ((size += c.length) <= most) chunks.push(c); else if (size > 64 * BODY) break; }
 		if (size > most) throw new Refused(413, "too_long", "This is too long for one line.");

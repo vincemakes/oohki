@@ -50,8 +50,9 @@ You need not wait until a Bot is done to say something. It reads it after the st
 under your line you see when it will be read, and you can take it back until then. Stop, or Escape, ends what it is at.
 A card that asks for your yes keeps you from nothing: write what you like, and the card is put down and your words are read.
 
-You can send pictures along: paste them, drop them on the window or pick them with the plus. All Bots of that team can look
-at them later, except that a Bot on a model with a key sees only those that were sent to it. Bots show you
+You can send pictures and other files along: paste them, drop them on the window or pick them with the plus. All Bots of that
+team can look at them later, except that a Bot on a model with a key sees only those pictures that were sent to it. What a PDF,
+a Word letter, an Excel table or slides say is read on your Mac, without a model, and any Bot can read it as text. Bots show you
 pictures and videos the same way: under their words, large with a click, and as they were when they were shown.
 
 The Bot works freely in a folder of its own, and reads any public website; in the settings you can have it ask for each

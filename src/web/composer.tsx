@@ -1,10 +1,11 @@
 // Where the person writes.
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { MOST_PICTURES, type Colour } from "../app/api.ts";
+import { MOST_SENT, MOST_TOGETHER, type Colour, type Requests } from "../app/api.ts";
 import { Icon } from "./icons.tsx";
 import { RefusedError, type Known } from "./live.ts";
-import { inBase64, ready, type Ready } from "./pictures.tsx";
+import { inBase64, ready, short, type Ready } from "./pictures.tsx";
+import { plain } from "./plain.ts";
 import { t } from "./texts.ts";
 
 /** What was typed and not sent, by whom it is for. */
@@ -23,8 +24,7 @@ interface Props {
 	readonly colours: readonly Colour[];
 	/** The only card that asks something there. */
 	readonly card: string | undefined;
-	/** `pictures`: in base64. */
-	readonly send: (said: { readonly text: string; readonly pictures: readonly string[]; readonly card?: string }) => Promise<unknown>;
+	readonly send: (said: Pick<Requests["say"], "text" | "pictures" | "files" | "card">) => Promise<unknown>;
 	/** What stops what is under way, if something is. */
 	readonly stop?: (() => void) | undefined;
 	/** It has been told to stop. */
@@ -53,11 +53,12 @@ export function Composer({ id, known, label, colours, card, send, stop, stopping
 	/** They are opened first, which takes a moment. Who sends meanwhile sends them too. */
 	const add = (some: readonly File[]): void => {
 		if (!some.length) return;
-		const opened = Promise.all(some.slice(0, MOST_PICTURES + 1).map(ready));
+		const opened = Promise.all(some.slice(0, MOST_SENT + 1).map(ready));
 		coming.current = coming.current.then(async () => {
-			const all = await opened, more = [...kept.current, ...all.filter((p) => p !== undefined)];
-			keep(more.slice(0, MOST_PICTURES));
-			setNotSent(more.length > MOST_PICTURES ? t.picture.most(MOST_PICTURES) : all.includes(undefined) ? t.picture.cannot : "");
+			const all = await opened, more = [...kept.current, ...all.filter((p) => p !== undefined)]; let room = MOST_TOGETHER;
+			const fit = more.filter((p) => { const its = inBase64(p).length * 3 / 4, ok = its <= room; if (ok) room -= its; return ok; });
+			keep(fit.slice(0, MOST_SENT));
+			setNotSent(more.length > MOST_SENT ? t.picture.most(MOST_SENT) : fit.length < more.length ? t.picture.large(MOST_TOGETHER / 1e6) : all.includes(undefined) ? t.picture.cannot : "");
 		});
 		box.current?.focus();
 	};
@@ -82,8 +83,9 @@ export function Composer({ id, known, label, colours, card, send, stop, stopping
 		if (!text.trim() && !its.length) { sending.current = false; return; }
 		// Taken out of the box only when it is safe on the other side; what was typed meanwhile stays. At once: until the box is
 		// drawn without it, another Enter would send it again.
-		const seen = before.get(id);
-		try { await send({ text, pictures: its.map(inBase64), ...(seen === undefined ? {} : { card: seen }) }); before.delete(id); flushSync(() => { setText((now) => now.startsWith(text) ? now.slice(text.length) : now); keep(kept.current.filter((p) => !its.includes(p))); setNotSent(""); }); } catch (e) { setNotSent(!(e instanceof RefusedError) ? t.notSent : e.code === "too_long" ? t.tooLong : e.code === "no_picture" ? t.picture.cannot : t.notSent); }
+		const seen = before.get(id), slow = setTimeout(() => setNotSent(t.sending), 500);
+		try { await send({ text, pictures: its.filter((p) => p.name === undefined).map(inBase64), files: its.flatMap((p) => p.name === undefined ? [] : { name: p.name, data: inBase64(p) }), ...(seen === undefined ? {} : { card: seen }) }); before.delete(id); flushSync(() => { setText((now) => now.startsWith(text) ? now.slice(text.length) : now); keep(kept.current.filter((p) => !its.includes(p))); setNotSent(""); }); } catch (e) { setNotSent(!(e instanceof RefusedError) ? t.notSent : e.code === "too_long" ? t.tooLong : e.code === "no_picture" ? t.picture.cannot : t.notSent); }
+		clearTimeout(slow);
 		sending.current = false;
 		box.current?.focus();
 	};
@@ -97,7 +99,7 @@ export function Composer({ id, known, label, colours, card, send, stop, stopping
 			{peeker && <div className="peeker" aria-hidden="true">{peeker}</div>}
 			{above?.(text, put)}
 			<form className={over ? "box over" : "box"} style={edge(colours)} onSubmit={(e) => { e.preventDefault(); void off(); }}>
-				{pictures.length > 0 && <div className="waits">{pictures.map((p) => <span key={p.key}><img src={p.url} alt={t.picture.one} /><button type="button" aria-label={t.picture.leave} title={t.picture.leave} onClick={() => { keep(kept.current.filter((x) => x !== p)); box.current?.focus(); }}><Icon name="close" /></button></span>)}</div>}
+				{pictures.length > 0 && <div className="waits">{pictures.map((p) => <span key={p.key}>{p.name === undefined ? <img src={p.url} alt={t.picture.one} /> : <span className="paper" title={plain(p.name)}><Icon name="file" /><span>{short(p.name)}</span></span>}<button type="button" aria-label={t.picture.leave} title={t.picture.leave} onClick={() => { keep(kept.current.filter((x) => x !== p)); box.current?.focus(); }}><Icon name="close" /></button></span>)}</div>}
 				<textarea ref={box} rows={1} autoFocus value={text} placeholder={label} aria-label={label}
 					onChange={(e) => write(e.target.value)}
 					// Cells of a table come as words and as a picture of them: the words are meant. With a file comes its name, with a picture from a page its place there.
@@ -105,7 +107,7 @@ export function Composer({ id, known, label, colours, card, send, stop, stopping
 					// While an input method is composing, Enter picks a word and must not send.
 					onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); void off(); } }} />
 				<div className="does">
-					<input ref={files} type="file" accept="image/*" multiple hidden onChange={(e) => { add([...e.target.files!]); e.target.value = ""; }} />
+					<input ref={files} type="file" multiple hidden onChange={(e) => { add([...e.target.files!]); e.target.value = ""; }} />
 					<button className="tool" type="button" aria-label={t.picture.add} title={t.picture.add} onClick={() => files.current!.click()}><Icon name="plus" /></button>
 					{beside}
 					{/* Beside Send and never in its place: the second click of a double click would stop what the first has sent. */}

@@ -55,7 +55,7 @@ const OneTurn = memo(function OneTurn({ turn, found, bot, name, canReveal, choos
 				: turn.given ? <div id={`line-${line}`} className="told"><Given given={turn.given} found={found} /></div>
 				: turn.handed ? <div id={`line-${line}`}><HandedOver handed={turn.handed} found={found} /></div>
 				: turn.back ? <div id={`line-${line}`} className="told"><Back tasks={turn.back} go={go} found={found} /></div>
-				: turn.goes !== undefined ? <div id={`line-${line}`} className="sys">{t.goal[turn.byItself ?? "goes"](plain(turn.goes))}</div> : <Mine id={`line-${line}`} found={found} pictures={turn.pictures} question={turn.question}>{turn.said}</Mine>}
+				: turn.goes !== undefined ? <div id={`line-${line}`} className="sys">{t.goal[turn.byItself ?? "goes"](plain(turn.goes))}</div> : <Mine id={`line-${line}`} found={found} pictures={turn.pictures} files={turn.files} question={turn.question}>{turn.said}</Mine>}
 			{turn.chat && turn.news === undefined && <div className="sys mine">{t.team.here}</div>}
 			<Settled of={turn.settled} />
 			{state === "queued" && (turn.news === undefined || turn.given || turn.timed) && <div className="sys mine">{turn.soon ? t.soon : t.queued}<Do what={() => ask("drop", { line })}>{t.takeBack}</Do></div>}
@@ -64,7 +64,7 @@ const OneTurn = memo(function OneTurn({ turn, found, bot, name, canReveal, choos
 				const before = steps.slice(cuts[i - 1] ?? 0, cut).filter(isHere);
 				return <Fragment key={`cut ${cut}`}>
 					{before.length > 0 && <div className="oo"><oohki-avatar size={26} state="idle" /><div className="stack">{shown(before)}</div></div>}
-					{meanwhile.filter((m) => m.steps === cut).map((m) => <Fragment key={m.line}><Mine id={`line-${m.line}`} pictures={m.pictures} question={m.question}>{m.said}</Mine>{m.chat && <div className="sys mine">{t.team.here}</div>}<Settled of={m.settled} /></Fragment>)}
+					{meanwhile.filter((m) => m.steps === cut).map((m) => <Fragment key={m.line}><Mine id={`line-${m.line}`} pictures={m.pictures} files={m.files} question={m.question}>{m.said}</Mine>{m.chat && <div className="sys mine">{t.team.here}</div>}<Settled of={m.settled} /></Fragment>)}
 				</Fragment>;
 			})}
 			{(busy || here.length > 0 || reply || problem) && (

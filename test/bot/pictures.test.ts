@@ -3,8 +3,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import type { Bot } from "../../src/bot/index.ts";
+import { isFile, type Bot } from "../../src/bot/index.ts";
 import { aFolder, BLUE, cardOf, HOUR, newHome, RED, set, textOf, type Asked } from "./scripted.ts";
+import { LETTER, TALK } from "./papers.ts";
 import { begin, BUILDER, CHIEF, crew, give, plan } from "./team.ts";
 
 type Block = { readonly type: string; readonly text?: string; readonly data?: string; readonly mediaType?: string };
@@ -78,4 +79,25 @@ test("a conversation from before there were pictures goes on", async () => {
 	const home = newHome(), one = set(({ line }) => line, { home }); one.bots.say("nest", "Before."); await one.bots.quiet(); await one.bots.close();
 	const { DatabaseSync } = await import("node:sqlite"), db = new DatabaseSync(path.join(home, "oohki.sqlite")); db.exec("ALTER TABLE line DROP COLUMN pictures; ALTER TABLE line DROP COLUMN shows"); db.close();
 	const two = set(({ line }) => line, { home }); two.bots.say("nest", "After.", [RED]); await two.bots.quiet(); assert.deepEqual(two.bots.turns("nest").map((t) => [t.said, t.pictures?.length]), [["Before.", undefined], ["After.", 1]]); await two.bots.close();
+});
+
+test("another file goes with a line under its own name: the model is told where it is and where its words are, and it costs no more", async () => {
+	const { bots, log, home } = set(({ line }) => `heard: ${line}`), files = await bots.read("nest", [{ name: "My offer.docx", bytes: LETTER }, { name: "notes.txt", bytes: Buffer.from("Hi.") }, { name: "bad.xlsx", bytes: Buffer.from("PK") }]), id = bots.say("nest", "Is this dear?", [RED], files); await bots.quiet();
+	const [line] = given(log[0]!), { pictures: names, said } = bots.turn(id)!, [red, offer, notes, bad] = names!.map((n) => file(home, n)); assert.equal(said, "Is this dear?"); assert.deepEqual(names!.map(isFile), [false, true, true, true]); assert.match(names![1]!, /^nest\/[0-9a-f]{32}\/My offer\.docx$/);
+	assert.deepEqual(kinds(line!).filter((k) => k !== "text"), ["image"]); assert.ok(textOf(line).includes(`(From Oohki: The picture they sent with this is the file ${red}. They sent with this the files ${offer} (what it says, as text: ${offer}.txt), ${notes}, ${bad} (no text could be taken from it). Your team can read there too.)`), textOf(line));
+	assert.deepEqual(fs.readFileSync(offer!), LETTER); assert.match(fs.readFileSync(`${offer}.txt`, "utf8"), /^Offer\nThe boat costs/); assert.equal(textOf(line).includes("1,200"), false); assert.ok(bots.reaches("nest", `${offer}.txt`)); assert.equal(fs.statSync(offer!).mode & 0o777, 0o600);
+	bots.say("nest", "Again.", [], files.slice(0, 1)); await bots.quiet(); assert.deepEqual([fs.readdirSync(path.dirname(offer!)).sort(), bots.turns("nest")[1]!.pictures], [["My offer.docx", "My offer.docx.txt"], [names![1]]]);
+	assert.equal(bots.fileSent(names![1]!), offer); for (const n of [names![0]!, `${names![1]!}x`, `${path.dirname(names![1]!)}/..`, `${path.dirname(names![1]!)}/.`, "../secret", offer!]) assert.equal(bots.fileSent(n), undefined, n); assert.equal(bots.picture(names![1]!), undefined); await bots.close();
+});
+
+test("a file alone is a line that says its name, and no name leads out of its folder or hides what it is", async () => {
+	const { bots, home } = set(() => ""), sent = (...names: string[]) => bots.turn(bots.say("nest", " ", [], names.map((name) => ({ name, bytes: TALK }))))!;
+	assert.equal(sent("talk.pptx", "b.zip").said, "talk.pptx, b.zip"); assert.deepEqual(sent("../../secret", "a\0b\n\u202ec.txt", ".hidden", "..", "", "C:\\x\\y.txt").pictures!.map((n) => path.basename(n)), ["secret", "a b c.txt", "hidden", "file", "file", "C x y.txt"]);
+	const long = path.basename(sent(`${"\u5408".repeat(200)}.xlsx`).pictures![0]!); assert.ok(long.endsWith("\u5408.xlsx") && Buffer.byteLength(long) < 200, long); await bots.quiet(); assert.ok(fs.readdirSync(file(home, "nest"), { recursive: true }).every((f) => !String(f).includes(".new"))); await bots.close();
+});
+
+test("sent while it is at work, and in a new stretch, it is told of a file as of a picture", async () => {
+	const { look } = aFolder(), { bots, log, clock } = set(({ line, step }) => line === "Look there." && !step ? look : "ok"), id = bots.say("nest", "Look there."), card = await cardOf(bots); bots.say("nest", "And this.", [], await bots.read("nest", [{ name: "o.docx", bytes: LETTER }])); await bots.answer("nest", card, true); await bots.quiet();
+	assert.match(textOf(given(log[1]!)[1]!), /They sent with this the file \S+\/o\.docx \(what it says, as text: \S+\/o\.docx\.txt\)\. /); assert.equal(bots.picturesOf(bots.turn(id)!.meanwhile![0]!.line).length, 1);
+	clock.now += 2 * HOUR; bots.say("nest", "What did it cost?"); await bots.quiet(); assert.match(log.at(-1)!.system, /\[sent with it: \S+\/o\.docx \(what it says, as text: \S+\/o\.docx\.txt\)\]/); await bots.close();
 });

@@ -30,7 +30,8 @@ some models refuse a request that has one in it.
 
 ## Consequences
 
-- Only pictures can be sent. Other files still go the old way: say where they are, and the folder is opened.
+- *(Replaced by 0042: any file can be sent.)* Only pictures can be sent. Other files still go the old way: say where they are,
+  and the folder is opened.
 - A service that takes pictures and quietly drops them is not found out. Its model will say that it sees none.
 - A Bot that does not run on Claude Code cannot look at a picture by its path: it sees those that it is sent, and no
   others. A chief that gives it a task has to say what is in the picture.
