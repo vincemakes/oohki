@@ -64,6 +64,22 @@ test("once is once, also when it is late; and what has passed is not put to the 
 	await c.bots.close();
 });
 
+test("with a last day it is one schedule and one yes: it ends by itself, and can be given more days", async () => {
+	const c = one(), [said] = await agreed(c, set({ until: "2026-12-26" })); assert.match(said!, /every day at 09:00 until 2026-12-26\. Next: Thu,? 24 Dec/); await later(c, 12 * HOUR); for (let n = 0; n < 5; n++) await later(c, DAY);
+	assert.deepEqual(runs(c).map((r) => r.slice(0, 5)), ["12-24", "12-25", "12-26"]); assert.deepEqual(c.bots.times.of("builder"), []);
+	const change = (more: object): Call => ({ tool: "schedule", input: { number: 1, ...more } }), [on] = await agreed(c, change({ until: "2027-01-01" })); assert.match(on!, /until 2027-01-01/); await later(c, DAY); assert.equal(runs(c).length, 4);
+	await agreed(c, change({ until: "" })); assert.equal(c.bots.times.get(1)!.until, null); await later(c, 9 * DAY); assert.equal(runs(c).length, 5); await agreed(c, change({ until: "2027-02-01" })); await agreed(c, change({ time: "10:00" })); assert.equal(c.bots.times.get(1)!.until, "2027-02-01", "it stays with another time");
+	await agreed(c, change({ date: "2027-01-20" })); assert.deepEqual([c.bots.times.get(1)!.date, c.bots.times.get(1)!.until], ["2027-01-20", null]); await agreed(c, change({ until: "2027-01-22" })); assert.deepEqual([c.bots.times.get(1)!.date, c.bots.times.get(1)!.until], [null, "2027-01-22"]); await c.bots.close();
+});
+
+test("slept through beyond its last day, it is made up for once; a last day before which nothing comes is not put to the person", async () => {
+	const c = one(); await agreed(c, set({ until: "2026-12-26" })); await later(c, 10 * DAY); assert.equal(runs(c).length, 1); assert.match(heard(c)[0]!, /2 before it were missed/); await later(c, DAY); assert.equal(runs(c).length, 1); assert.deepEqual(c.bots.times.of("builder"), []);
+	for (const [wrong, why] of [[{ until: "2026-12-26" }, /no such time any more until 2026-12-26: it is/], [{ until: "2027-01-04", days: ["fri"] }, /no such time/], [{ until: "2027-02-30" }, /no such day: 2027-02-30/], [{ date: "2027-01-20", until: "2027-01-22" }, /not both/]] as const) {
+		const t = await c.say("builder", plan([set(wrong)])); assert.equal(t.steps[0]!.state, "failed"); assert.match(t.steps[0]!.result!, why);
+	}
+	await c.bots.close();
+});
+
 test("what has passed while it was paused does not go on: it would never come", async () => {
 	const c = one(); await agreed(c, set({ date: "2026-12-24" })); c.bots.times.do("builder", 1, "pause"); assert.equal(c.bots.times.do("builder", 1, "on"), true); c.bots.times.do("builder", 1, "pause"); await later(c, 2 * DAY);
 	assert.equal(c.bots.times.do("builder", 1, "on"), false); assert.equal(c.bots.times.get(1)!.state, "paused"); assert.equal(c.bots.times.do("builder", 1, "run"), true, "it can still be done now"); await c.bots.quiet(); assert.equal(runs(c).length, 1); await c.bots.close();
@@ -103,7 +119,7 @@ test("its words are not in the way of what is looked for", async () => {
 });
 
 test("the days of the week, and the days on which the clock is moved", () => {
-	const some = (w: Partial<When>, from: number, zone: string, n: number): string[] => { const out: string[] = []; for (const x of timesOf({ time: "02:30", days: [], date: null, ...w }, from, zone)) { out.push(new Date(x).toISOString().slice(0, 16)); if (out.length === n) break; } return out; };
+	const some = (w: Partial<When>, from: number, zone: string, n: number): string[] => { const out: string[] = []; for (const x of timesOf({ time: "02:30", days: [], date: null, until: null, ...w }, from, zone)) { out.push(new Date(x).toISOString().slice(0, 16)); if (out.length === n) break; } return out; };
 	assert.deepEqual(some({ time: "09:00", days: ["mon", "fri"] }, EVE, "UTC", 3), ["2026-12-25T09:00", "2026-12-28T09:00", "2027-01-01T09:00"]); assert.deepEqual(some({ time: "09:00" }, EVE, "Asia/Shanghai", 2), ["2026-12-24T01:00", "2026-12-25T01:00"]);
 	assert.deepEqual(some({}, Date.UTC(2026, 2, 28, 0), "Europe/Berlin", 3), ["2026-03-28T01:30", "2026-03-29T01:30", "2026-03-30T00:30"], "02:30 is not there on the 29th: 03:30"); assert.deepEqual(some({}, Date.UTC(2026, 9, 24, 12), "Europe/Berlin", 2), ["2026-10-25T00:30", "2026-10-26T01:30"], "it is there twice: the first");
 	assert.deepEqual(some({}, Date.UTC(2026, 2, 7, 12), "America/New_York", 2), ["2026-03-08T07:30", "2026-03-09T06:30"]); assert.deepEqual(some({ time: "23:59" }, Date.UTC(2026, 11, 31, 12), "Pacific/Kiritimati", 1), ["2027-01-01T09:59"]); assert.equal(at("2026-12-24", "09:00", "Asia/Kolkata"), Date.UTC(2026, 11, 24, 3, 30)); assert.equal(dayOf("2026-12-24"), "thu");

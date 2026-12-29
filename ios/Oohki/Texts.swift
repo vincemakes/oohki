@@ -71,6 +71,7 @@ enum Texts {
 	static func daily(_ time: String) -> String { "Every day at \(time)" }
 	static func weekdays(_ time: String) -> String { "Every weekday at \(time)" }
 	static func onDays(_ days: String, _ time: String) -> String { "\(days) at \(time)" }
+	static func until(_ often: String, _ day: String) -> String { "\(often), until \(day)" }
 	static func once(_ day: String, _ time: String) -> String { "Once, \(day) at \(time)" }
 	static let newBot = "New bot", newBotMore = "It has its own conversation, its own memory and its own folder.", job = "Its job", jobHint = "In a word: Writer, Tester", does = "What is it there for?", doesHint = "Say it in your own words", colour = "Colour", team = "Team", create = "Create"
 	static let ideas: [(job: String, colour: Colour, does: String)] = [("Writer", .coral, "Drafts and edits what I write. Plain words, short sentences."), ("Builder", .blue, "Works on my code. Small changes, and it runs the tests."), ("Reader", .violet, "Reads long things for me and says what matters in them."), ("Ledger", .green, "Looks after bills, receipts and sums. Never guesses a number.")]

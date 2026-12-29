@@ -9,7 +9,7 @@ import { inStretch, type Turn } from "./turns.ts";
 
 const DAY = 86_400_000;
 export const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
-export type When = Pick<Schedule, "time" | "days" | "date">;
+export type When = Pick<Schedule, "time" | "days" | "date" | "until">;
 
 /** The clock on the wall there. */
 const wall = (at: number, zone: string): string => new Intl.DateTimeFormat("sv-SE", { timeZone: zone, dateStyle: "short", timeStyle: "short" }).format(at);
@@ -19,18 +19,20 @@ export function at(date: string, time: string, zone: string): number {
 	const [before, after] = [meant - ahead(meant - DAY), meant - ahead(meant + DAY)];
 	return wall(before, zone) !== `${date} ${time}` && wall(after, zone) === `${date} ${time}` ? after : before;
 }
+const isDay = (date: string): boolean => { const d = Date.parse(`${date}T00:00Z`); return !Number.isNaN(d) && new Date(d).toISOString().slice(0, 10) === date; };
 export const dayOf = (date: string): string => DAYS[(new Date(`${date}T00:00Z`).getUTCDay() + 6) % 7]!;
 /** Every time after this one, the next first. */
-export function* timesOf({ time, days, date }: When, from: number, zone: string): Generator<number> {
+export function* timesOf({ time, days, date, until }: When, from: number, zone: string): Generator<number> {
 	if (date !== null) { const once = at(date, time, zone); if (once > from) yield once; return; }
 	for (let d = Date.parse(`${day(from, zone)}T00:00Z`); ; d += DAY) {
 		const date = new Date(d).toISOString().slice(0, 10), then = at(date, time, zone);
+		if (until !== null && date > until) return;
 		if (then > from && (!days.length || days.includes(dayOf(date)))) yield then;
 	}
 }
 
 const WEEK = DAYS.slice(0, 5).join();
-const inWords = ({ time, days, date }: When): string => date !== null ? `once, on ${date} at ${time}` : `${!days.length || days.length === DAYS.length ? "every day" : days.join() === WEEK ? "every weekday" : `every ${days.join(", ")}`} at ${time}`;
+const inWords = ({ time, days, date, until }: When): string => date !== null ? `once, on ${date} at ${time}` : `${!days.length || days.length === DAYS.length ? "every day" : days.join() === WEEK ? "every weekday" : `every ${days.join(", ")}`} at ${time}${until === null ? "" : ` until ${until}`}`;
 
 /** How often it is looked whether something is due. A timer that is set for tomorrow stands still while the Mac sleeps, and knows nothing of a clock that is moved. */
 const LOOK = 60_000;
@@ -51,8 +53,8 @@ const parts = (news: string | null | undefined): { readonly id: number; readonly
 
 export interface Run { readonly line: number; readonly at: number; readonly state: Turn["state"]; readonly missed: number; readonly quiet: boolean }
 /** One as it would be after a yes. `was`: the one that is changed. */
-export interface Plan extends Pick<Schedule, "title" | "task" | "time" | "days" | "date" | "state"> { readonly was?: Schedule; readonly next: number }
-type Given = { number?: number; title?: string; task?: string; time?: string; days?: string[]; date?: string; state?: "on" | "paused" | "removed" };
+export interface Plan extends Pick<Schedule, "title" | "task" | "time" | "days" | "date" | "until" | "state"> { readonly was?: Schedule; readonly next: number }
+type Given = { number?: number; title?: string; task?: string; time?: string; days?: string[]; date?: string; until?: string; state?: "on" | "paused" | "removed" };
 
 export interface Hub {
 	readonly lines: Lines;
@@ -108,7 +110,7 @@ export class Schedules {
 			// One at a time. What could not go on is tried again now, and that is the run of this time.
 			const last = lines.runsOf(s.id, 1)[0];
 			if (due === undefined || last && isLive(last) && last.state !== "failed") continue;
-			const done: Schedule = { ...s, upto: due, state: s.date === null ? "on" : "over" };
+			const done: Schedule = { ...s, upto: due, state: next === undefined ? "over" : "on" };
 			if (last?.state === "failed") { lines.setSchedule(done); again(s.bot); continue; }
 			// It was slept through, and the next is nearer: the same work is not done twice in a row.
 			if (next !== undefined && now - due > next - now) continue;
@@ -159,18 +161,18 @@ export class Schedules {
 	#stands(s: Schedule): string { const next = this.next(s); return `${inWords(s)}${s.state === "on" ? next === undefined ? "" : `. Next: ${clock(next, this.#hub.zone)}.` : `, ${s.state}.`}`; }
 
 	/** Why it cannot be like this, or what a yes would be to. */
-	plan(bot: string, { number, title, task, time, days, date, state }: Given): Plan | string {
+	plan(bot: string, { number, title, task, time, days, date, until, state }: Given): Plan | string {
 		const { now, zone } = this.#hub, was = number === undefined ? undefined : this.get(number);
 		if (number !== undefined && (was?.bot !== bot || was.state === "removed")) return `There is no schedule ${number}.`;
 		const called = title === undefined && was ? was.title : one(title, 80), what = task === undefined && was ? was.task : String(task ?? "").trim();
 		if (!called || !what) return "It needs a title and a task.";
 		const [, hours = "", minutes = ""] = /^(\d{1,2}):(\d\d)$/.exec(time?.trim() ?? was?.time ?? "") ?? [];
 		if (!minutes || Number(hours) > 23 || Number(minutes) > 59) return "Say at what time, as HH:MM.";
-		if (date && days?.length) return "Either a date, for once, or days of the week, not both.";
-		const on = date || (days ? null : was?.date ?? null), day = Date.parse(`${on}T00:00Z`);
-		if (on !== null && (Number.isNaN(day) || new Date(day).toISOString().slice(0, 10) !== on)) return `There is no such day: ${on}. Write it as YYYY-MM-DD.`;
-		const wanted = { title: called, task: what, time: `${hours.padStart(2, "0")}:${minutes}`, days: on === null ? DAYS.filter((d) => (days ?? was?.days ?? []).includes(d)) : [], date: on }, next = this.next(wanted);
-		if (next === undefined) return `That has passed: it is ${clock(now(), zone)} now.`;
+		if (date && (days?.length || until)) return "Either a date, for once, or days of the week and a last day, not both.";
+		const on = date || (days || until ? null : was?.date ?? null), last = on !== null ? null : until === undefined ? was?.until ?? null : until || null, never = [on, last].find((d) => d !== null && !isDay(d));
+		if (never) return `There is no such day: ${never}. Write it as YYYY-MM-DD.`;
+		const wanted = { title: called, task: what, time: `${hours.padStart(2, "0")}:${minutes}`, days: on === null ? DAYS.filter((d) => (days ?? was?.days ?? []).includes(d)) : [], date: on, until: last }, next = this.next(wanted);
+		if (next === undefined) return `${last === null ? "That has passed" : `There is no such time any more until ${last}`}: it is ${clock(now(), zone)} now.`;
 		return { ...wanted, state: state === "on" || !was || was.state === "over" ? "on" : was.state, next, ...(was ? { was } : {}) };
 	}
 	/** Whole, with what came of it lately. */
@@ -191,6 +193,7 @@ export class Schedules {
 						number: { type: "integer", description: "Of one there is." }, title: string("A few words of the person's language."),
 						task: string("What to do each time, with every condition they set, and when they want to hear of it. You will not see this conversation then."),
 						time: string("HH:MM on their clock."), days: { type: "array", items: { type: "string", enum: [...DAYS] }, description: "Every day if left out." }, date: string("YYYY-MM-DD, for once."),
+						until: string("YYYY-MM-DD, its last day; empty for one that goes on."),
 						state: { type: "string", enum: ["on", "paused", "removed"] },
 					},
 				},

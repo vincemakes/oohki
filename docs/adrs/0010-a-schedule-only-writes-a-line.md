@@ -19,7 +19,8 @@ it, or it says every day that there is nothing to say.
    time, another task and going on after a pause want a yes too. To pause or to end one does not. What the person does in
    the list is their yes.
 3. **Once on a date, every day, or on chosen days of the week, at a minute of the person's clock.** Where the clock is
-   moved, a time that is there twice is done once, and one that is not there is done as much later.
+   moved, a time that is there twice is done once, and one that is not there is done as much later. What comes again can have a
+   last day (added on 2026-12-29: "every morning until Sunday" had become a card for each morning).
 4. **What was slept through is made up for once**, and the run is told how many there were. It is left out when the next
    one is nearer than the missed one, or the same work would be done twice in a row.
 5. **One run at a time.** While one is under way, or waits for the person, no second is begun. One that could not go on is

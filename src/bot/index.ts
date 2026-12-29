@@ -3,7 +3,7 @@ export { AlreadyRunningError, type Check, type Goal, type Post, type Problem, ty
 export { named } from "./named.ts";
 export { kindOf, picturesIn } from "./pictures.ts";
 export type { Fact } from "./memory.ts";
-export { at, DAYS, isNothing, LATE, type Schedules } from "./schedule.ts";
+export { at, DAYS, isNothing, LATE, type Schedules, type When } from "./schedule.ts";
 export { MOST_FOR_GOAL, RUNS, type Plan, type Team, type TeamOptions, type Words } from "./team.ts";
 export type { BotTool } from "./tools.ts";
 export { brought, CLOSED, orCut, textIn, type Meanwhile, type Shown, type Step, type Turn } from "./turns.ts";

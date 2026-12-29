@@ -12,10 +12,14 @@ const WEEK = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 /** The fourth of January 2027 is a Monday. */
 const dayName = (day: string): string => new Date(2027, 0, 4 + WEEK.indexOf(day)).toLocaleDateString(t.lang, { weekday: "long" });
 /** "Every weekday at 09:00". */
-export function rhythm({ time, days, date }: PageWhen): string {
-	const s = t.times;
-	if (date !== null) { const [y, m, d] = date.split("-").map(Number) as [number, number, number]; return s.once(new Date(y, m - 1, d).toLocaleDateString(t.lang, { weekday: "long", day: "numeric", month: "long", year: "numeric" }), time); }
-	return !days.length ? s.daily(time) : days.join() === WEEK.slice(0, 5).join() ? s.weekdays(time) : s.some(new Intl.ListFormat(t.lang).format(days.map(dayName)), time);
+export function rhythm({ time, days, date, until }: PageWhen): string {
+	const s = t.times, day = (of: string): Date => { const [y, m, d] = of.split("-").map(Number) as [number, number, number]; return new Date(y, m - 1, d); };
+	if (date !== null) return s.once(day(date).toLocaleDateString(t.lang, { weekday: "long", day: "numeric", month: "long", year: "numeric" }), time);
+	const often = !days.length ? s.daily(time) : days.join() === WEEK.slice(0, 5).join() ? s.weekdays(time) : s.some(new Intl.ListFormat(t.lang).format(days.map(dayName)), time);
+	if (until === undefined) return often;
+	// Short, for it stands in a list too. The year only where one could take it for another.
+	const last = day(until);
+	return s.until(often, last.toLocaleDateString(t.lang, { weekday: "short", day: "numeric", month: "short", ...(last.getTime() - Date.now() > 300 * 86_400_000 ? { year: "numeric" } : {}) }));
 }
 
 /** Before the yes: what will be done, how often, and what a yes to that means. */

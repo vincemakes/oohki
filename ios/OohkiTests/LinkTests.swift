@@ -197,7 +197,7 @@ struct MadeTests {
 }
 struct AboutTests {
 	private func about() throws -> About { try JSONDecoder().decode(About.self, from: Data(#"{"kept":[{"n":2,"quote":"Short words.","said":"2026-12-24"}],"times":[],"providers":[{"source":"claude","name":"Claude Code","models":[{"id":"default","name":"Opus 5.5","efforts":["low","high"]},{"id":"sonnet","name":"Sonnet 5.5","efforts":["low"]}]},{"source":"other","address":"http://a/v1","name":"a","models":[{"id":"small"}]}]}"#.utf8)) }
-	private func time(_ days: [String], date: String? = nil, next: Double? = 1, paused: Bool = false) -> About.Time { About.Time(id: 1, title: "t", time: "09:00", days: days, date: date, next: next, paused: paused) }
+	private func time(_ days: [String], date: String? = nil, until: String? = nil, next: Double? = 1, paused: Bool = false) -> About.Time { About.Time(id: 1, title: "t", time: "09:00", days: days, date: date, until: until, next: next, paused: paused) }
 	@Test func aModelIsFoundWhereItComesFrom() throws {
 		let a = try about(); #expect(a.offer(of: Runs(source: "other", address: "http://a/v1", model: "small"))?.title == "small"); #expect(a.offer(of: Runs(source: "other", address: "http://b/v1", model: "small")) == nil)
 		#expect(a.name(of: Runs(source: "claude", model: "default")) == "Opus 5.5"); #expect(a.name(of: Runs(source: "gone", model: "x")) == "x")
@@ -212,6 +212,7 @@ struct AboutTests {
 	@Test func itSaysHowOften() {
 		var c = Calendar(identifier: .gregorian); c.locale = Locale(identifier: "en_US")
 		#expect(time([]).rhythm(c) == "Every day at 09:00"); #expect(time(["mon", "tue", "wed", "thu", "fri"]).rhythm(c) == "Every weekday at 09:00"); #expect(time(["fri", "sun"]).rhythm(c) == "Fri, Sun at 09:00"); #expect(time([], date: "2026-12-31").rhythm(c).hasPrefix("Once, "))
+		let last = time([], until: "2027-01-03").rhythm(c); #expect(last.hasPrefix("Every day at 09:00, until ") && last.contains("3"))
 		#expect(time([], date: "2026-12-01", next: nil, paused: true).isOver); #expect(!time([], paused: true).isOver)
 	}
 	@Test func aNewBotHasAColourOfItsOwn() { #expect(Colour.free(of: [.ink, .blue]) == .coral); #expect(Colour.free(of: Colour.each) == .blue) }
