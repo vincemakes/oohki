@@ -31,4 +31,4 @@ one chief leads all of them.
 - One field more in a tool that only a chief has, some 60 tokens.
 - A chief that forgets to name the old goal leaves it open, as before. Now it can be seen before the yes.
 - One goal takes the place of one. Any other is ended with `end_goal` or with Stop.
-- Whether a real model names the old goal when it should has not been measured.
+- A real model named the right one of two open goals the one time it was tried, on 2026-12-29. That is no measurement.
