@@ -2,7 +2,7 @@
 
 - Status: **Proposed** (only the owner marks an ADR accepted)
 - Date: 2026-12-23
-- Changed: it is given few tools from the start and fetches the rest (0034)
+- Changed: it is given few tools from the start and fetches the rest (0034); Codex can be what a Bot runs on (0035)
 
 ## Context
 
@@ -71,4 +71,3 @@ cannot simply be used as an address (0006, point 9). But the program can be run 
 - That it asks through its output, and takes tools over the same pipe, is what its own SDK uses and is not in its handbook. It
   was seen to work with version 2.1.303, with a stand-in for the model. If it changes, a line fails; it does not go on
   without asking.
-- Codex can be handed work, and cannot be what a Bot runs on yet.

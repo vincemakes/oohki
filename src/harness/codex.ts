@@ -4,17 +4,17 @@ import path from "node:path";
 import type { Ask, Doing, End, Harness, Job, Run, Trouble, Used } from "./harness.ts";
 import { find, from, guarded, masked, passedOn, temporary, text, type Guarded } from "./process.ts";
 
-const MISSING: Trouble = { code: "missing", message: "Codex is not installed on this computer, or Oohki cannot find it." };
-const SIGNED_OUT: Trouble = { code: "signed_out", message: "Codex is not signed in. The person signs in themselves: open a terminal, type codex, and follow what it says." };
+export const MISSING: Trouble = { code: "missing", message: "Codex is not installed on this computer, or Oohki cannot find it." };
+export const SIGNED_OUT: Trouble = { code: "signed_out", message: "Codex is not signed in. The person signs in themselves: open a terminal, type codex, and follow what it says." };
 /** Said when it wants to ask the person something that yes and no do not answer. */
 const NOBODY = "Nobody can be asked during this run. Choose what is sensible and go on; or end here and say what you need to know, and you will be told and can go on.";
 
-type Message = Record<string, any>;
+export type Message = Record<string, any>;
 /** What comes back for a question, by the person's answer. */
 type Reply = (yes: boolean) => object;
 
 /** The app-server, begun and greeted. `hear` gets everything but the answers to `call`. */
-function serve(found: { readonly program: string; readonly path: string }, env: NodeJS.ProcessEnv, { args = [], cwd, more = {}, hear = () => {} }: { readonly args?: readonly string[]; readonly cwd: string; readonly more?: Readonly<Record<string, string>>; readonly hear?: (m: Message) => void }) {
+export function serve(found: { readonly program: string; readonly path: string }, env: NodeJS.ProcessEnv, { args = [], cwd, more = {}, hear = () => {} }: { readonly args?: readonly string[]; readonly cwd: string; readonly more?: Readonly<Record<string, string>>; readonly hear?: (m: Message) => void }) {
 	const waiting = new Map<number, (m: Message) => void>();
 	let last = 0;
 	const to = guarded(found.program, ["app-server", ...args], { cwd, env: { ...passedOn(env), PATH: found.path, ...more }, hear: (m) => {
@@ -35,6 +35,17 @@ function serve(found: { readonly program: string; readonly path: string }, env: 
 		return Boolean(account) || !requiresOpenaiAuth;
 	};
 	return { to, call, greet };
+}
+
+/** What each of its requests took. That is said again without anything new, and at the beginning for what was used before. */
+export function counting(): (p: Message) => Omit<Used, "steps"> | undefined {
+	const counted = new Map<string, number>(), n = (v: unknown): number => typeof v === "number" ? v : 0;
+	return (p) => {
+		const { total = {}, last: u = {} } = p["tokenUsage"] ?? {};
+		if (counted.get(p["threadId"]) === n(total.totalTokens)) return undefined;
+		counted.set(p["threadId"], n(total.totalTokens));
+		return { read: n(u.inputTokens) - n(u.cachedInputTokens), kept: n(u.cachedInputTokens), written: n(u.outputTokens) };
+	};
 }
 
 /** `program`: another one than the one that is found. */
@@ -61,7 +72,7 @@ export function codex({ env = process.env, program }: { readonly env?: NodeJS.Pr
 			return undefined;
 		},
 		start: (job, hear) => {
-			const asks = new Map<string, { readonly id: unknown; readonly reply: Reply }>(), changes = new Map<string, readonly Message[]>(), counted = new Map<string, number>();
+			const asks = new Map<string, { readonly id: unknown; readonly reply: Reply }>(), changes = new Map<string, readonly Message[]>(), count = counting();
 			let line: ReturnType<typeof serve> | undefined, over = false, stopping = false, cutting = false, thread = job.session, turn: string | undefined, last: Message | undefined, says = "", refused = "", problem: Trouble | undefined, used: Used = { steps: 0, read: 0, kept: 0, written: 0 }, ended = (): void => {}, closing: NodeJS.Timeout | undefined;
 			const gone = new Promise<void>((done) => { ended = done; });
 			const say = (heard: Parameters<typeof hear>[0]): void => { if (!over && !cutting) hear(heard); };
@@ -87,11 +98,8 @@ export function codex({ env = process.env, program }: { readonly env?: NodeJS.Pr
 						return;
 					case "serverRequest/resolved": if (asks.delete(String(p["requestId"]))) say({ type: "settled", id: String(p["requestId"]) }); return;
 					case "thread/tokenUsage/updated": {
-						const { total = {}, last: u = {} } = p["tokenUsage"] ?? {}, n = (v: unknown): number => typeof v === "number" ? v : 0;
-						// Said again without anything new, and at the beginning for what was used before.
-						if (counted.get(p["threadId"]) === n(total.totalTokens)) return;
-						counted.set(p["threadId"], n(total.totalTokens));
-						if (turn) used = { steps: used.steps + 1, read: used.read + n(u.inputTokens) - n(u.cachedInputTokens), kept: used.kept + n(u.cachedInputTokens), written: used.written + n(u.outputTokens) };
+						const u = count(p);
+						if (u && turn) used = { steps: used.steps + 1, read: used.read + u.read, kept: used.kept + u.kept, written: used.written + u.written };
 						return;
 					}
 					// It may go on by itself.
@@ -147,7 +155,7 @@ export function codex({ env = process.env, program }: { readonly env?: NodeJS.Pr
 	};
 }
 
-const toml = (values: Readonly<Record<string, string>>): string => `{${Object.entries(values).map(([k, v]) => `${JSON.stringify(k)}=${JSON.stringify(v)}`).join(",")}}`;
+export const toml = (values: Readonly<Record<string, string>>): string => `{${Object.entries(values).map(([k, v]) => `${JSON.stringify(k)}=${JSON.stringify(v)}`).join(",")}}`;
 
 /** What it may do without asking, by whose ground it is on. Said for this run only, it goes before all settings, and none are
  *  written. That the folder is not trusted has to be said: otherwise it writes into the person's settings that it is, and what
@@ -175,9 +183,9 @@ const STAYS = "\n\n(From Oohki: no command runs outside your sandbox. One that n
 /** In a folder it does not trust, it does not look at this by itself. */
 const customs = (folder: string): string => fs.existsSync(path.join(folder, "AGENTS.md")) ? "\n\n(From Oohki: AGENTS.md in this folder says how they work here. Read it first.)" : "";
 
-/** Without the shell around it, where that can be told for certain. */
-const WRAPPED = /^\S*\/(?:zsh|bash|sh) -l?c (?:'([^']*)'|"((?:[^"\\$`]|\\["\\$`])*)"|([\w./-]+))$/;
-const bare = (command: string): string => { const [, plain, quoted, word] = WRAPPED.exec(command) ?? []; return plain ?? quoted?.replace(/\\(.)/g, "$1") ?? word ?? command; };
+/** Without the shell around it, where that can be told for certain: one word, which may be put together of quoted pieces. */
+const WRAPPED = /^\S*\/(?:zsh|bash|sh) -l?c ((?:'[^']*'|"(?:[^"\\$`]|\\["\\$`])*"|[\w.\/-])+)$/, PIECE = /'([^']*)'|"((?:[^"\\$`]|\\["\\$`])*)"/g;
+export const bare = (command: string): string => WRAPPED.exec(command)?.[1]!.replace(PIECE, (_, plain?: string, quoted?: string) => plain ?? quoted!.replace(/\\(.)/g, "$1")) ?? command;
 
 function doing(item: Message, folder: string): Doing | undefined {
 	switch (item["type"]) {
@@ -193,7 +201,7 @@ function doing(item: Message, folder: string): Doing | undefined {
 }
 
 /** One side of a change. Of a changed file it gives the places, of a new or a gone one all of it. */
-function side(changes: readonly Message[], sign: "+" | "-", folder: string): string | undefined {
+export function side(changes: readonly Message[], sign: "+" | "-", folder: string): string | undefined {
 	const parts = changes.flatMap((c) => {
 		const kind = c["kind"]?.type, diff = text(c["diff"]), lines = kind === "update" ? diff.split("\n").filter((l) => l[0] === " " || l[0] === sign).map((l) => l.slice(1)).join("\n") : (kind === "add") === (sign === "+") ? diff : undefined;
 		return lines === undefined ? [] : [changes.length > 1 ? `${from(folder, text(c["path"]))}\n${lines}` : lines];
@@ -202,7 +210,7 @@ function side(changes: readonly Message[], sign: "+" | "-", folder: string): str
 }
 
 /** Without `ask`: answered without the person. Undefined: nothing that is known. */
-function questionOf(id: string, method: string, p: Message, changes: readonly Message[], folder: string): { readonly ask?: Ask; readonly reply: Reply } | undefined {
+export function questionOf(id: string, method: string, p: Message, changes: readonly Message[], folder: string): { readonly ask?: Ask; readonly reply: Reply } | undefined {
 	const decision: Reply = (yes) => ({ decision: yes ? "accept" : "decline" });
 	switch (method) {
 		case "item/commandExecution/requestApproval": {
@@ -230,7 +238,7 @@ function questionOf(id: string, method: string, p: Message, changes: readonly Me
 	}
 }
 
-function endOf(last: Message | undefined, { says, stopping, refused, problem, code, complained, why: ended }: { readonly why?: string | undefined; readonly says: string; readonly stopping: boolean; readonly refused: string; readonly problem: Trouble | undefined; readonly code: number | null; readonly complained: string }): Omit<End, "used"> {
+export function endOf(last: Message | undefined, { says, stopping, refused, problem, code, complained, why: ended }: { readonly why?: string | undefined; readonly says: string; readonly stopping: boolean; readonly refused: string; readonly problem: Trouble | undefined; readonly code: number | null; readonly complained: string }): Omit<End, "used"> {
 	if (last?.["status"] === "completed") return { how: "done", says };
 	if (stopping) return { how: "stopped", says: "" };
 	if (ended) return { how: "failed", says: "", problem: { code: "ended", message: ended } };

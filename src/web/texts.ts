@@ -30,13 +30,17 @@ const en = {
 		network: "The model service could not be reached.",
 		rate_limit: "The model service asks for a longer pause.",
 		overloaded: "The model service is overloaded.",
-		missing: "Claude Code is not installed on this computer, or Oohki cannot find it. Your line is kept.",
-		signed_out: "Claude Code is not signed in. Open a terminal, type claude, sign in there, and try again.",
-		limit: "Your plan with Claude Code has reached its limit. Your line is kept.",
-		ended: "Claude Code ended before it was done. Your line is kept.",
-		other: "Claude Code could not go on. Your line is kept.",
 	} as Readonly<Record<string, string>>,
 	problemElse: "The model service answered with an error. Your line is kept.",
+	/** Of a Bot that runs on a program of this computer. */
+	problemBy: {
+		missing: (by) => `${by} is not installed on this computer, or Oohki cannot find it. Your line is kept.`,
+		signed_out: (by) => `${by} is not signed in. Open a terminal, start it there, sign in, and try again.`,
+		limit: (by) => `Your plan with ${by} has reached its limit. Your line is kept.`,
+		ended: (by) => `${by} ended before it was done. Your line is kept.`,
+		other: (by) => `${by} could not go on. Your line is kept.`,
+	} as Readonly<Record<string, (by: string) => string>>,
+	program: "The program it runs on",
 	hideSide: "Hide the list", showSide: "Show the list", news: "something is new", details: "Details", about: (name: string) => `About ${name}`,
 	chief: "Chief", bots: "Bots", unread: "New", search: "Search", foundNone: "Nothing found.", toBot: (name: string) => `You, to ${name}`,
 	settings: { title: "Settings", back: "Back to Oohki", version: (number: string) => `Oohki ${number}`, parts: { general: "General", models: "Models", services: "Services", skills: "Skills", phone: "Phone", limits: "Limits" },
@@ -105,6 +109,7 @@ const en = {
 		anySite: "Yes, to any site", anySiteWhy: "To any site is for all your Bots, until you change it in Settings.",
 		remember: (name: string) => `${name} wants to keep this`,
 		rememberWhy: "You did not say this just now. The Bot puts words of its own to it, or it changes or brings back something from before.",
+		rememberLong: "It stands in a long text that you sent, and may not be your own words.",
 		forget: (name: string) => `${name} wants to forget this`,
 		forgetWhy: "It always asks before it forgets.",
 		hire: (name: string, bot: string) => `${name} suggests a new bot: ${bot}`,
@@ -255,7 +260,7 @@ const en = {
 		who: "Who runs on what", usual: "Default", all: "For every Bot without a model of its own", titleOf: (name: string) => `What ${name} runs on`,
 		search: "Search models", noProvider: "No model is connected yet.", plan: "Plan default", asPlan: (name: string) => `${name} (plan default)`, effort: "Effort",
 		/** The first: nothing is chosen. */
-		efforts: { "": "Default", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" } as Readonly<Record<string, string>>,
+		efforts: { "": "Default", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max", ultra: "Ultra" } as Readonly<Record<string, string>>,
 	},
 };
 export const t = en;

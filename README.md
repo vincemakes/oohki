@@ -9,11 +9,12 @@ sleeps; when it starts again, it catches up and continues.
 > Status: v0.1.0, early. A chief and as many Bots beside it as you want, each with its own conversation, memory and folder; a
 > window to talk to them; and hands: files, commands, web pages, and your own Claude Code or Codex for longer work.
 > They can work on a goal of yours together, and do things at a set time. They search the web only when they run on
-> Claude Code. It has not been used with a real model for long.
+> Claude Code or Codex. It has not been used with a real model for long.
 
 ## Try it
 
-Node 22.18 or later, and something to run on: a key for a model, a model on your own computer, or your own Claude Code.
+Node 22.18 or later, and something to run on: a key for a model, a model on your own computer, or your own
+Claude Code or Codex.
 
 ```bash
 npm install
@@ -64,9 +65,9 @@ Models come from the providers you connect in the settings, under Models: a make
 service with many makers for one key (OpenRouter, Command Code, OpenCode), a model on your own computer, or any address that
 speaks OpenAI's API. The same page says who runs on what: there is a default, and each Bot can have a model of its own.
 
-A Bot, the chief too, can also run on your own Claude Code instead of a model with a key. It is the program as you installed
-it, signed in by you; Oohki does not see your sign-in. The Bot keeps its role, its memory and its cards. It counts against your
-plan, and when that has reached its limit the Bot stops and says so.
+A Bot, the chief too, can also run on your own Claude Code or Codex instead of a model with a key. It is the program as you
+installed it, signed in by you; Oohki does not see your sign-in. The Bot keeps its role, its memory and its cards, also when
+you put it on another. It counts against your plan, and when that has reached its limit the Bot stops and says so.
 
 In the settings you can connect services that speak the [Model Context Protocol](https://modelcontextprotocol.io), by
 their address or as a program on your computer: issues, notes, a calendar. All your Bots can use them then. What only reads

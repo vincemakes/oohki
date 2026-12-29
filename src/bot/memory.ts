@@ -13,7 +13,7 @@ export interface Fact {
 	readonly line?: number | undefined;
 }
 
-/** Lines longer than this are pasted material as often as speech: nothing in them counts as said by the person. */
+/** A line longer than this is pasted material as often as speech: whether what stands in it is theirs, only they can say. No sentence is longer. */
 const SPEECH = 500;
 
 /** Where a sentence ends. As escapes: the full stop, "!" and "?" of Chinese and Japanese, which no space follows, and their closing quotes and bracket. */
@@ -22,15 +22,16 @@ const END = /[.!?]["')\]]?(?=\s|$)|[\u3002\uff01\uff1f\u2026]["'\u300d\u300f\uff
 /** The WHOLE sentences of `line` that these words are in: "Do not book it." must not be kept as "book it." Undefined: they are
  *  not in it, or in several, and nobody can say which was meant. */
 export function wholeIn(line: string, words: string): string | undefined {
-	if (!words || line.length > SPEECH) return undefined;
+	if (!words) return undefined;
 	const ends = [0, ...[...line.matchAll(END)].map((m) => m.index + m[0].length)], all = new Set<string>();
 	for (let i = line.indexOf(words); i >= 0; i = line.indexOf(words, i + 1)) all.add(line.slice(ends.findLast((e) => e <= i), ends.find((e) => e >= i + words.length)).trim());
-	return all.has(words) ? words : all.size === 1 ? [...all][0] : undefined;
+	const whole = all.has(words) ? words : all.size === 1 ? [...all][0]! : "";
+	return whole && whole.length <= SPEECH ? whole : undefined;
 }
 
-/** The last of their lines that has these words, and the sentence. What they have said just now comes first, then one that is the whole of these words. */
-export function sentenceIn<L extends { readonly text: string; readonly now: boolean }>(lines: readonly L[], words: string): L & { readonly whole: string } | undefined {
-	const all = lines.flatMap((l) => { const whole = wholeIn(l.text, words.trim()); return whole === undefined ? [] : [{ ...l, whole }]; });
+/** The last of their lines that has these words, and the sentence. One that they surely typed comes before a `long` one, then what they have said just now, then one that is the whole of these words. */
+export function sentenceIn<L extends { readonly text: string; readonly now: boolean }>(lines: readonly L[], words: string): L & { readonly whole: string; readonly long: boolean } | undefined {
+	const found = lines.flatMap((l) => { const whole = wholeIn(l.text, words.trim()); return whole === undefined ? [] : [{ ...l, whole, long: l.text.length > SPEECH }]; }), typed = found.filter((l) => !l.long), all = typed.length ? typed : found;
 	return all.findLast((l) => l.now) ?? all.findLast((l) => l.whole === words.trim()) ?? all.at(-1);
 }
 

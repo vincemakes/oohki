@@ -53,7 +53,7 @@ test("asked again, each says what it has now; one that refuses is still there wi
 test("what was chosen before services were kept for themselves is connected; an address that has a name now goes by it, with the key it had", async (t) => {
 	const s = await service(KEY, () => "ok"), home = newHome(), a = await app({ home }), at = "https://api.commandcode.ai/provider/v1"; standsFor(t, "https://api.commandcode.ai/provider", s.at); await a.ask("hire", { name: "Mia", does: "", colour: "blue" }); await a.close(); await a.keys.set(`other ${at}`, KEY);
 	const { providers: _, ...old } = JSON.parse(fs.readFileSync(settings(home), "utf8")); fs.writeFileSync(settings(home), JSON.stringify({ ...old, model: { source: "claude", model: "opus", effort: "high" }, models: { mia: { source: "other", address: at, model: "kimi-k3", window: 9_000, price: [1, 1, 2] } } }));
-	const c = talker(), b = await app({ home, keys: a.keys, claude: c.claude }); assert.deepEqual(b.oohki.model, { source: "claude", model: "opus", effort: "high" }); assert.deepEqual(b.oohki.who("mia").model, { source: "commandcode", model: "kimi-k3" });
+	const c = talker(), b = await app({ home, keys: a.keys, runners: [c.runner] }); assert.deepEqual(b.oohki.model, { source: "claude", model: "opus", effort: "high" }); assert.deepEqual(b.oohki.who("mia").model, { source: "commandcode", model: "kimi-k3" });
 	assert.deepEqual(b.oohki.providers[1], { source: "commandcode", name: "Command Code", models: [{ id: "kimi-k3" }] }); assert.deepEqual(b.oohki.money.guessed, []); assert.equal(await say(b, "hi", "mia"), "ok"); assert.equal(s.heard.at(-1)!.key, `Bearer ${KEY}`); await b.close(); s.close();
 });
 

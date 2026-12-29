@@ -30,6 +30,9 @@ session, but every request then carries tens of thousands of tokens, and what th
   fall out of what is retold; `recall` still finds them, if the model thinks of looking. Whether real models do is not
   measured.
 - Pasted text of up to 500 characters counts as said by the person. The fact is shown when it is kept, with an undo.
+  A sentence out of a longer line is kept only with their yes: whether it is theirs, only they can say. (Changed on
+  29 December 2026. Until then nothing in a longer line could be kept, and a chief that was told a rule in one put the
+  same card to them again and again, each time with other words of it.)
 - A forgotten fact is out of what the Bot is told, not out of the conversation: the line itself is still there to be
   found.
 - Searching reads all of the Bot's logs once per process. Fine for months of talk by estimate; not measured for years.

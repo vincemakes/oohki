@@ -2,18 +2,20 @@
 import type { Words } from "../bot/index.ts";
 import type { PageModel, PageOffer } from "./api.ts";
 
-/** One of a service that is connected. */
-export interface There { readonly runs: PageModel; readonly offer: PageOffer }
+/** One of a service that is connected, or of a program: `of`, by its name. */
+export interface There { readonly runs: PageModel; readonly offer: PageOffer; readonly of?: string | undefined }
 /** So many are named when what was asked for is not there: some services have hundreds. */
 const NAMED = 30;
 
 const bare = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 const nameOf = ({ id, name }: PageOffer): string => name ?? id;
 const isUsual = ({ id }: PageOffer): boolean => id === "default";
+/** What a person may call it: "Opus 5.5", "Claude Opus 5.5". With the program alone they mean what they have there. */
+const callsOf = ({ offer, of }: There): string[] => [offer.id, nameOf(offer), ...(of === undefined ? [] : [of, of.split(" ")[0]!].flatMap((p) => [`${p} ${nameOf(offer)}`, ...(isUsual(offer) ? [p] : [])]))].map(bare);
 
 /** `now`: what it runs on so far. A text: why it cannot be, for the chief. */
 export function meant({ model, effort }: Words, now: PageModel | undefined, there: readonly There[]): PageModel | string {
-	const called = bare(model ?? ""), fits = there.filter(({ runs, offer }) => model === undefined ? runs.source === now?.source && runs.model === now.model : [offer.id, nameOf(offer), `claude ${nameOf(offer)}`].some((n) => bare(n) === called));
+	const called = bare(model ?? ""), fits = there.filter((x) => model === undefined ? x.runs.source === now?.source && x.runs.model === now.model : callsOf(x).includes(called));
 	// By its own name rather than as the one that the plan comes with: that is another one some day.
 	const found = fits.find(({ offer }) => !isUsual(offer)) ?? fits[0];
 	if (!found) {

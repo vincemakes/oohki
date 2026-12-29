@@ -39,7 +39,7 @@ test("a team can be given another name or none; chiefs stay, and after a restart
 });
 
 test("each chief has its own goal and its own card: what is chosen on one is not lost to the other, and each goal is stopped for itself", async () => {
-	const s = talker(), a = await connected(does, { claude: s.claude }), p = await a.page(), on = (model: string) => ({ source: "claude", model }); await a.ask("models", {}); await a.ask("team", HOME); const goals = () => p.events.findLast((e) => e.type === "goals" || e.type === "state")!.goals;
+	const s = talker(), a = await connected(does, { runners: [s.runner] }), p = await a.page(), on = (model: string) => ({ source: "claude", model }); await a.ask("models", {}); await a.ask("team", HOME); const goals = () => p.events.findLast((e) => e.type === "goals" || e.type === "state")!.goals;
 	const begin = plan({ tool: "begin_goal", input: GOAL }), one = await cardOf(p, (await a.ask("say", { text: begin })).id), two = await cardOf(p, (await a.ask("say", { bot: "nest", text: begin })).id);
 	assert.ok((await a.ask("connect", { bot: "oohki", card: one.card!, name: "Builder", ...on("opus") })).ok); assert.ok((await a.ask("connect", { bot: "nest", card: two.card!, name: "Builder", ...on("sonnet") })).ok); assert.deepEqual((await a.page()).state().bots.slice(0, 2).map((b) => b.turns[0]!.steps[0]!.plan!.team[0]!.model!.model), ["opus", "sonnet"]);
 	assert.deepEqual((await Promise.all([a.ask("answer", { bot: "nest", card: two.card!, yes: true }), a.ask("answer", { bot: "oohki", card: one.card!, yes: true })])).map((x) => x.ok), [true, true]); await until(() => goals().length === 2);
@@ -70,7 +70,7 @@ test("a team that is deleted takes its Bots along; every page sees it go, and it
 });
 
 test("work that goes from one team to another is seen on both sides, on Claude Code too: what it is, whose it was, its files and the goal that goes along", async () => {
-	const s = talker(), a = await connected(does, { claude: s.claude, reveal: () => {} }), p = await a.page(); await a.ask("team", HOME); await a.ask("nameTeam", { team: "oohki", name: "Studio" });
+	const s = talker(), a = await connected(does, { runners: [s.runner], reveal: () => {} }), p = await a.page(); await a.ask("team", HOME); await a.ask("nameTeam", { team: "oohki", name: "Studio" });
 	await a.ask("connect", { bot: "nest", source: "claude", model: "default" }); const begin = await a.ask("say", { bot: "nest", text: `Go.\n${todo({ ours: "begin_goal", input: { ...GOAL, team: [{ name: "Cook", does: "cooks" }] } })}` }); await a.ask("answer", { bot: "nest", card: (await cardOf(p, begin.id)).card!, yes: true }); await ended(p, begin.id); await a.oohki.bots.quiet();
 	const cook = a.oohki.faces().find((f) => f.name === "Cook")!.id, given = await a.ask("say", { bot: "nest", text: `Go on.\n${todo({ ours: "give_task", input: { to: "Cook", title: "Soup", task: `Look.\n${plan({ tool: "read_file", input: { path: newHome() } })}`, goal: 1 } })}` }); await ended(p, given.id); await until(() => a.oohki.bots.turns(cook)[0]?.state === "waiting");
 	fs.writeFileSync(path.join(a.oohki.bots.teamOf("nest")!.folder(1), "looked.md"), "x"); fs.writeFileSync(path.join(a.oohki.bots.filesOf("nest"), "own.md"), "y"); const input = { to: "Oohki", title: "A shelf", task: "Twelve were looked at.", goal: 1, files: ["looked.md", "own.md"] }, step = todo({ ours: "give_task", input }).split("\n").at(-1)!;

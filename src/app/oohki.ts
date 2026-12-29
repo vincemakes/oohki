@@ -6,15 +6,17 @@ import { createHmac, randomBytes } from "node:crypto";
 import { defineTool } from "@vincemakes/kiso-core";
 import { Bots, canBox, RUNS, isNothing, LATE, MOST_FOR_GOAL, NoModelError, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type BotTool, type Plan, type Post, type Task, type Team, type Turn, type Words } from "../bot/index.ts";
 import { claudeCode } from "../harness/claude.ts";
-import { claudeBot, MODELS, type ClaudeBot, type Model } from "../harness/claude-bot.ts";
+import { claudeBot } from "../harness/claude-bot.ts";
 import { codex } from "../harness/codex.ts";
+import { codexBot } from "../harness/codex-bot.ts";
+import type { Model, Runner } from "../harness/talk.ts";
 import type { Harness } from "../harness/harness.ts";
 import { nodeHere } from "../harness/process.ts";
 import { Works, type Look as Before, type Work } from "../harness/works.ts";
 import { COLOURS, type Answers, type Colour, type PageBot, type PageChat, type PageEnd, type PageFace, type PageFile, type PageFound, type PageGiven, type PageGoal, type PageHand, type PageHolds, type RoomLimits, type Limits, type PageMade, type PageModel, type PageMoney, type PageNamed, type PagePost, type PageProvider, type PageRunning, type PageStep, type PageTask, type PageTeam, type PageTime, type PageTurn, type PageWho, type PageWork } from "./api.ts";
 import type { Keys } from "./keys.ts";
 import { find, openers, sorted, thingsIn, titleOf, type Found, type Openers, type Thing } from "./made.ts";
-import { CLAUDE, connection, isFree, listModels, ModelError, nameOf, placeOf, type Listed, type Place } from "./models.ts";
+import { connection, isFree, isProgram, listModels, ModelError, nameOf, placeOf, type Listed, type Place } from "./models.ts";
 import { namesIn } from "./names.ts";
 import { Phones } from "./phones.ts";
 import { isPriced } from "./prices.ts";
@@ -75,9 +77,9 @@ export class Oohki {
 	/** The phones that may come in. */
 	readonly phones: Phones;
 	readonly #harnesses: readonly Harness[];
-	readonly #claude: ClaudeBot | null;
-	/** What Claude Code offers. */
-	#offers: readonly Model[] = MODELS;
+	readonly #runners: readonly Runner[];
+	/** What each of them offers, as soon as it has said so. */
+	readonly #offers = new Map<string, readonly Model[]>();
 	/** Why one of those that are connected did not say what it has, by the name of its key. */
 	readonly #troubles = new Map<string, NonNullable<PageProvider["problem"]>>();
 	readonly #choosers = new Set<() => void>();
@@ -97,7 +99,7 @@ export class Oohki {
 	readonly #openers: Openers;
 	#settings: Settings;
 
-	constructor({ home, keys, reveal = process.platform === "darwin" ? (folder) => { spawn("/usr/bin/open", [folder], { stdio: "ignore" }); } : undefined, harnesses = [claudeCode(), codex()], claude = claudeBot(), stage, openers: open = openers, patience, way = wayIn, ...rest }: { readonly home: string; readonly keys: Keys; /** The programs a Bot can hand work to. */ readonly harnesses?: readonly Harness[]; /** A Bot can run on it. Null: none can. */ readonly claude?: ClaudeBot | null; readonly reveal?: ((folder: string) => void) | undefined; /** Where Bots try the pages they make. */ readonly stage?: Stage; /** How a file is opened for the person. */ readonly openers?: Openers; /** For tests: with a service. */ readonly patience?: ServicesOptions["patience"]; /** How a phone gets here. */ readonly way?: (port: number) => Promise<Way> } & Pick<BotsOptions, "now" | "pauseMs" | "person" | "hosts">) {
+	constructor({ home, keys, reveal = process.platform === "darwin" ? (folder) => { spawn("/usr/bin/open", [folder], { stdio: "ignore" }); } : undefined, harnesses = [claudeCode(), codex()], runners = [claudeBot(), codexBot()], stage, openers: open = openers, patience, way = wayIn, ...rest }: { readonly home: string; readonly keys: Keys; /** The programs a Bot can hand work to. */ readonly harnesses?: readonly Harness[]; /** Those that a Bot can run on. */ readonly runners?: readonly Runner[]; readonly reveal?: ((folder: string) => void) | undefined; /** Where Bots try the pages they make. */ readonly stage?: Stage; /** How a file is opened for the person. */ readonly openers?: Openers; /** For tests: with a service. */ readonly patience?: ServicesOptions["patience"]; /** How a phone gets here. */ readonly way?: (port: number) => Promise<Way> } & Pick<BotsOptions, "now" | "pauseMs" | "person" | "hosts">) {
 		this.reveal = reveal;
 		this.#openers = open;
 		fs.mkdirSync(home, { recursive: true, mode: 0o700 });
@@ -115,7 +117,7 @@ export class Oohki {
 		this.room = new Room({ home, limits: { ...roomFor(), ...this.#settings.room }, busy: () => this.bots.busy || this.works.busy });
 		this.room.watch(() => { if (!this.room.full) this.bots.goOn(); });
 		this.#harnesses = harnesses;
-		this.#claude = claude;
+		this.#runners = runners;
 		this.services = new Services({ keys, kept: this.#settings.services ?? [], keep: (services) => this.#keep({ ...this.#settings, services }), changed: () => this.bots.reconnected(), agreed: (session, call) => this.bots.agreed(session, call), filesOf: (bot) => this.bots.filesOf(bot), patience });
 		this.skills = new Skills(home, () => this.bots.reconnected());
 		this.bots = new Bots({
@@ -226,11 +228,11 @@ export class Oohki {
 
 	/** Of every Bot that has none of its own. */
 	get model(): PageModel | null { return shown(this.#settings.model); }
-	/** Where models come from now. Claude Code is one of them without being connected: the person has signed in there. */
+	/** Where models come from now. The programs are among them without being connected: the person has signed in there. */
 	get providers(): PageProvider[] {
 		const troubled = (account: string): Pick<PageProvider, "problem"> => { const problem = this.#troubles.get(account); return problem ? { problem } : {}; };
 		return [
-			...(this.#claude ? [{ source: CLAUDE.id, name: CLAUDE.label, models: this.#offers, ...troubled(CLAUDE.id) }] : []),
+			...this.#runners.map((r) => ({ source: r.id, name: r.name, program: true as const, models: this.#offered(r), ...troubled(r.id) })),
 			...(this.#settings.providers ?? []).map(({ source, address, models }) => { const place = placeOf(source, address); return { source, ...(address === undefined ? {} : { address }), name: nameOf(place), models: models.map(({ id, name }) => ({ id, ...(name ? { name } : {}) })), ...troubled(place.account) }; }),
 		];
 	}
@@ -241,16 +243,20 @@ export class Oohki {
 		if (JSON.stringify(this.providers) !== before) for (const w of this.#choosers) w();
 	}
 	watchProviders(w: () => void): () => void { this.#choosers.add(w); return () => { this.#choosers.delete(w); }; }
-	/** Another version of Claude Code has other models. */
+	#runner(source: string): Runner | undefined { return this.#runners.find((r) => r.id === source); }
+	#offered({ id, first }: Runner): readonly Model[] { return this.#offers.get(id) ?? first; }
+	/** Another version of a program has other models. */
 	async #ask(): Promise<void> {
-		const now = await this.#claude?.models().catch(() => undefined);
-		await this.#telling(() => { if (now) this.#offers = now; });
+		await Promise.all(this.#runners.map(async (r) => {
+			const now = await r.models().catch(() => undefined);
+			await this.#telling(() => { if (now) this.#offers.set(r.id, now); });
+		}));
 	}
 	/** Asks each of them again what it has. */
 	async lookAtModels(): Promise<void> {
 		const troubled = (account: string, { code, message }: { readonly code?: string; readonly message?: string } = {}): Promise<void> => this.#telling(() => { if (code && message) this.#troubles.set(account, { code, message }); else this.#troubles.delete(account); });
 		await Promise.all([
-			this.#ask(), this.#claude?.trouble().then((trouble) => troubled(CLAUDE.id, trouble)),
+			this.#ask(), ...this.#runners.map((r) => r.trouble().then((trouble) => troubled(r.id, trouble))),
 			...(this.#settings.providers ?? []).map(async ({ source, address }) => {
 				const place = placeOf(source, address);
 				try { const models = await listModels(place, await this.#keys.get(place.account)); if (this.#at(place)) await this.#telling(() => { this.#troubles.delete(place.account); this.#provided(place, models); }); } catch (e) { if (!(e instanceof ModelError)) throw e; await troubled(place.account, e); }
@@ -270,7 +276,7 @@ export class Oohki {
 	}
 	/** Takes one away, with its key. Returns the Bots that ran on it: they go on with what the others use. */
 	async withdraw(source: string, address: string | undefined): Promise<string[]> {
-		const place = placeOf(source, address), its = (m: PageModel | null | undefined): boolean => !!m && m.source !== CLAUDE.id && placeOf(m.source, m.address).account === place.account;
+		const place = placeOf(source, address), its = (m: PageModel | null | undefined): boolean => !!m && !isProgram(m.source) && placeOf(m.source, m.address).account === place.account;
 		if (its(this.#settings.model)) throw new ModelError("in_use", "The default runs on it. Choose another default first.");
 		await this.#keys.remove(place.account);
 		const { providers = [], models = {}, cast = {}, picks = {} } = this.#settings, had = this.#at(place), left = (of: By<PageModel>): By<PageModel> => Object.fromEntries(Object.entries(of).filter(([, m]) => !its(m)));
@@ -310,9 +316,10 @@ export class Oohki {
 	async #connect(bot: string, stretch: { readonly id: string; readonly at: number }): Promise<Connection> {
 		const chosen = this.#chosen(bot);
 		if (!chosen) throw new NoModelError();
-		if (chosen.source === CLAUDE.id) {
-			if (!this.#claude) throw new NoModelError("Claude Code cannot be used here.");
-			return { model: chosen.model, windowTokens: 200_000, ...this.#claude.talk(stretch, this.bots.placeOf(bot), chosen.model, chosen.effort, () => this.skills.all) };
+		if (isProgram(chosen.source)) {
+			const runner = this.#runner(chosen.source);
+			if (!runner) throw new NoModelError("The program it runs on cannot be used here.");
+			return { model: chosen.model, windowTokens: 200_000, ...runner.talk(stretch, this.bots.placeOf(bot), chosen.model, chosen.effort, () => this.skills.all) };
 		}
 		const place = placeOf(chosen.source, chosen.address), listed = this.#listed(place, chosen.model), key = await this.#keys.get(place.account);
 		if (!key && place.source.key === "needed") throw new NoModelError("The key for this model is not in the keychain.");
@@ -329,7 +336,7 @@ export class Oohki {
 	}
 	/** What the chief was told for a Bot, of what is connected. */
 	#meant(bot: string | undefined, words: Words): PageModel | string {
-		return meant(words, bot === undefined ? this.#settings.model : this.#chosen(bot), this.providers.flatMap(({ source, address, models }) => models.map((offer) => ({ runs: { source, model: offer.id, ...(address === undefined ? {} : { address }) }, offer }))));
+		return meant(words, bot === undefined ? this.#settings.model : this.#chosen(bot), this.providers.flatMap(({ source, address, name, program, models }) => models.map((offer) => ({ runs: { source, model: offer.id, ...(address === undefined ? {} : { address }) }, offer, of: program && name }))));
 	}
 	/** For a chief: the person says what a Bot runs on, and need not look for where that is chosen. */
 	#puts(chief: string): BotTool {
@@ -346,7 +353,7 @@ export class Oohki {
 					if (typeof runs === "string") return no(runs);
 					this.#choose(runs, id);
 					this.#changed(id);
-					const name = runs.source === CLAUDE.id ? this.#offers.find((o) => o.id === runs.model)?.name : undefined;
+					const runner = this.#runner(runs.source), name = runner && this.#offered(runner).find((o) => o.id === runs.model)?.name;
 					return { content: `${this.who(id).name} runs on ${name ?? runs.model}${runs.effort ? `, effort ${runs.effort},` : ""} from its next line on.`, isError: false };
 				},
 			}),
@@ -383,9 +390,10 @@ export class Oohki {
 
 	/** What was chosen, once it is sure that the place has it. A good key is kept. */
 	async #known({ source, address, model, effort }: PageModel, key: string | undefined): Promise<PageModel> {
-		if (source === CLAUDE.id && this.#claude) {
+		const runner = this.#runner(source);
+		if (runner) {
 			// Whether it is there and signed in, too.
-			const trouble = await this.#claude.trouble(), offer = this.#offers.find((o) => o.id === model);
+			const trouble = await runner.trouble(), offer = this.#offered(runner).find((o) => o.id === model);
 			if (trouble) throw new ModelError(trouble.code, trouble.message);
 			if (!offer) throw new ModelError("no_model", `There is no model "${model}" there.`);
 			if (effort !== undefined && !offer.efforts.includes(effort)) throw new ModelError("no_effort", `${offer.name} does not know the effort "${effort}".`);
@@ -420,12 +428,12 @@ export class Oohki {
 	#change(settings: Settings): void {
 		const before = new Map(this.bots.list().map(({ id }) => [id, this.#chosen(id)?.source]));
 		this.#keep(settings);
-		// Claude Code remembers what it was told, and nothing of what was said to a model meanwhile.
-		this.bots.reconnected([...before].flatMap(([id, was]) => { const now = this.#chosen(id)?.source; return was !== now && (was === CLAUDE.id || now === CLAUDE.id) ? [id] : []; }));
+		// A program remembers what it was told, and nothing of what was said to another one or to a model meanwhile.
+		this.bots.reconnected([...before].flatMap(([id, was]) => { const now = this.#chosen(id)?.source; return was !== now && [was, now].some((s) => s !== undefined && isProgram(s)) ? [id] : []; }));
 	}
 
 	get money(): PageMoney {
-		const used = this.bots.list().flatMap((b) => this.#chosen(b.id) ?? []).filter((c) => { if (c.source === CLAUDE.id) return false; const place = placeOf(c.source, c.address); return !isPriced(c.model) && !isFree(place) && !this.#listed(place, c.model).price; });
+		const used = this.bots.list().flatMap((b) => this.#chosen(b.id) ?? []).filter((c) => { if (isProgram(c.source)) return false; const place = placeOf(c.source, c.address); return !isPriced(c.model) && !isFree(place) && !this.#listed(place, c.model).price; });
 		return { ...this.spending.sum, limits: this.spending.limits, guessed: [...new Set(used.map((c) => c.model))] };
 	}
 	/** What had stopped at the limit goes on when there is room again. */
@@ -603,6 +611,11 @@ export class Oohki {
 		const goes = what === "goal" ? this.#team.goal(n)?.title : undefined;
 		return goes === undefined ? undefined : { said: goes, goes, ...(how === "alone" || how === "over" ? { byItself: how } : {}) };
 	}
+	/** A card to keep something has the sentence as it would be kept. */
+	#quoted(bot: string, { tool, input, state }: Turn["steps"][number]): Pick<PageStep, "inLong"> & Partial<Pick<PageStep, "input">> {
+		const said = tool === "remember" && state === "waiting" ? this.bots.sentence(bot, String(input["quote"])) : undefined;
+		return said ? { input: { ...input, quote: said.whole }, ...(said.long ? { inLong: true } : {}) } : {};
+	}
 	/** What a card to begin a goal asks for, how one stood when it was ended, and what goes over to another team. */
 	#aim(bot: string, { tool, input, state, card, execution }: Turn["steps"][number]): Pick<PageStep, "plan" | "ended" | "sets" | "hands"> {
 		if (tool === "give_task" && this.bots.chiefs.length > 1 && this.#leads(bot)) {
@@ -657,8 +670,8 @@ export class Oohki {
 		if (tool === "stop_task" && Array.isArray(input["what"]) && input["what"].length) return { place: input["what"].map((w) => { const [, kind, id] = /^(task|work) (\d+)$/i.exec(String(w).trim()) ?? []; return (kind?.toLowerCase() === "task" ? this.#team.task(Number(id))?.title : this.works.get(Number(id))?.title) ?? String(w); }).join(", ") };
 		if (tool === "hire_bot") return { place: String(input["name"] ?? "") };
 		if (tool === "end_goal") return { place: this.#team.goal(Number(input["goal"]))?.title ?? "" };
-		// What Claude Code does beside files and commands.
-		const about = OF_CLAUDE[tool];
+		// What a program does beside files and commands.
+		const about = OF_PROGRAMS[tool];
 		if (about) return { place: String(input[about] ?? "") };
 		const changes = tool === "run" && Array.isArray(input["changes"]) ? input["changes"].map((p) => this.bots.place(bot, String(p)).shown) : [];
 		if (changes.length) return { changes };
@@ -681,21 +694,21 @@ export class Oohki {
 			const change = step.execution && (step.tool === "remember" || step.tool === "forget") ? this.bots.memoryChange(step.execution) : undefined;
 			const about = step.state === "waiting" ? this.bots.fact(bot, Number(step.input["fact"] ?? step.input["replaces"]))?.quote : undefined;
 			return {
-				...step, ...(about ? { concerns: about } : {}), ...(step.tool === "remember" && step.state === "waiting" ? { input: { ...step.input, quote: this.bots.sentence(bot, String(step.input["quote"])) ?? step.input["quote"] } } : {}), ...this.#placed(bot, turn.id, step), ...this.#aim(bot, step),
+				...step, ...(about ? { concerns: about } : {}), ...this.#quoted(bot, step), ...this.#placed(bot, turn.id, step), ...this.#aim(bot, step),
 				...(change && step.state === "done" ? { memory: { undone: change.undone, undoable: change.undoable, ...(change.added ? { added: change.added.quote + (change.added.note ? ` (${change.added.note})` : "") } : {}), ...(change.removed ? { removed: change.removed.quote } : {}) } } : {}),
 			};
 		}) };
 	}
 }
 
-/** Which word of its input says what a step of Claude Code's is about. */
-const OF_CLAUDE: Readonly<Record<string, string>> = { search_web: "query", helper: "title", reach: "host", use_tool: "tool" };
+/** Which word of its input says what a step of a program's own is about. */
+const OF_PROGRAMS: Readonly<Record<string, string>> = { search_web: "query", helper: "title", reach: "host", use_tool: "tool" };
 /** The place, as it is written down with a choice. */
 const by = ({ source, at }: Place): { readonly source: string; readonly address?: string } => ({ source: source.id, ...(source.address === undefined ? {} : { address: at }) });
 /** From when a service was known only by what was chosen there, and each choice had in it what the service said of the model. */
 function withProviders(settings: Settings): Settings {
 	const providers = new Map<string, Provided>(), known = <M extends PageModel>(old: M): PageModel => {
-		if (old.source === CLAUDE.id) return old;
+		if (isProgram(old.source)) return old;
 		const { source, address, model, window, price } = old as PageModel & Omit<Listed, "id">, place = placeOf(source, address), had = providers.get(place.account)?.models ?? [];
 		if (!had.some((m) => m.id === model)) providers.set(place.account, { ...by(place), models: [...had, { id: model, ...(window ? { window } : {}), ...(price ? { price } : {}) }] });
 		return { ...by(place), model };

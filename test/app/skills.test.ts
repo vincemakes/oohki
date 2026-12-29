@@ -62,7 +62,7 @@ test("a hundred of them take no more of a request than a tool may say, and each 
 });
 
 test("a Bot on Claude Code reads them its own way, keeps them by the same card, and has a new one with the next line", async () => {
-	const c = talker(), a = await app({ claude: c.claude }), p = await a.page(); await a.ask("connect", { source: "claude", model: "default" }); brought(a, "letters", "---\ndescription: Letters\n---\nShort."); await a.ask("skills", {});
+	const c = talker(), a = await app({ runners: [c.runner] }), p = await a.page(); await a.ask("connect", { source: "claude", model: "default" }); brought(a, "letters", "---\ndescription: Letters\n---\nShort."); await a.ask("skills", {});
 	const { id } = await a.ask("say", { text: todo({ skill: "letters" }, { ours: "keep_skill", input: WEEKLY }) }), card = (await until(() => p.turns.get(id)?.steps.find((x) => x.card), 15_000))!; assert.equal(card.place, "weekly-report"); await a.ask("answer", { card: card.card!, yes: true });
 	const t = await until(() => { const now = p.turns.get(id); return now?.state === "done" ? now : undefined; }, 15_000); assert.deepEqual(t.steps.map((x) => [x.tool, x.state]), [["read_skill", "done"], ["keep_skill", "done"]]); assert.equal(a.oohki.skills.read("weekly-report"), HOW); assert.equal(t.steps[0]!.place, "letters");
 	const next = await a.ask("say", { text: todo({ skill: "weekly-report" }, { skill: "nothing" }) }), u = await until(() => { const now = p.turns.get(next.id); return now?.state === "done" ? now : undefined; }, 15_000); assert.deepEqual(u.steps.map((x) => x.state), ["done", "failed"]);
