@@ -37,4 +37,7 @@ question (0028) puts no card down.
 - What was picked on a card for a goal is not carried over to the next one.
 - In the team chat a yes without a name goes to the chief, as all words do. "@Builder yes" answers a card of Builder's.
 - A page or phone that does not say which card was in view has its yes read as words. The Bot then asks once more.
+- A yes from the phone to a card that wants Face ID (0031) is given with the button. The phone names no such card with what is
+  written, so a yes written there is words. That is a rule and not a gap: nobody gets around Face ID by typing.
+- A yes that is written to a card for an upload (0036) is for that one upload. "From now on" is only ever a button.
 - Whether a real model answers first, and asks again only when it has to, **has not been tried**.
