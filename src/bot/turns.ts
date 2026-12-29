@@ -85,6 +85,7 @@ export const textIn = (content: unknown): string => typeof content === "string" 
 
 /** The answer to a card when nobody gives one. */
 export const NOT_THERE = "The person did not answer. Go on without it or another way, and say at the end what you need from them.";
+export const GONE = "Oohki has no such tool any more, so nothing was done. Go on another way, or tell the person what is missing.";
 
 /** What a tool answers with when it is cut off by a stop. */
 export const CUT_OFF = "Stopped.";
@@ -137,7 +138,7 @@ export function readTurn(line: Line, events: readonly Event[]): Turn {
 				break;
 			}
 			case "permission_requested": { const s = steps.get(e.callId); if (s) { s.state = "waiting"; s.card = full(e.decisionId); } break; }
-			case "permission_decided": { const s = list.find((x) => x.card === full(e.decisionId)); if (s) { s.state = e.decision === "approved" ? "running" : "refused"; if (e.decision === "approved") s.agreed = true; else if (e.reason === NOT_THERE) s.unanswered = true; delete s.card; } break; }
+			case "permission_decided": { const s = list.find((x) => x.card === full(e.decisionId)); if (s) { s.state = e.decision === "approved" ? "running" : e.reason === GONE ? "failed" : "refused"; if (e.decision === "approved") s.agreed = true; else if (e.reason === NOT_THERE) s.unanswered = true; delete s.card; } break; }
 			case "permission_expired": { const s = list.find((x) => x.card === full(e.decisionId)); if (s) { s.state = "stopped"; delete s.card; } break; }
 			case "tool_execution_started": { const s = steps.get(e.callId); if (s) s.execution = full(e.executionId); break; }
 			case "tool_execution_resolved": { const s = steps.get(e.callId); if (s) s.state = e.resolution === "abandoned" ? "unknown" : "done"; break; }
