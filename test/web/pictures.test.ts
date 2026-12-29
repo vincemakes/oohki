@@ -43,7 +43,7 @@ test("what a Bot shows stands under its words, and opens large; what is not show
 });
 
 test("a line that is only a picture has no words of ours in it; the picture opens large, and is there after a reload", async () => {
-	const { page, a, box, waits, paste, file, end } = await open(); await paste(await held(page, [file(await drawn(page, 900, 600))])); await waits.waitFor(); await box.press("Enter"); const shot = page.getByRole("button", { name: "See it larger" }); await shot.locator("img").waitFor(); await a.oohki.bots.quiet(); assert.equal(await page.locator(".me").count(), 0); assert.equal(await page.getByText("(a picture)").count(), 0);
+	const { page, box, waits, paste, file, end } = await open(); await paste(await held(page, [file(await drawn(page, 900, 600))])); await waits.waitFor(); await box.press("Enter"); const shot = page.getByRole("button", { name: "See it larger" }); await shot.locator("img").waitFor(); const thread = page.locator(".thread"); await thread.getByText("Seen.").waitFor(); assert.equal(await page.locator(".me").count(), 0); assert.equal(await thread.getByText("(a picture)").count(), 0);
 	for (const close of [() => page.keyboard.press("Escape"), () => page.getByRole("button", { name: "Close" }).click()]) { await shot.click(); const large = page.getByRole("dialog", { name: "A picture" }); await large.waitFor(); const { width, height } = (await large.locator("img").boundingBox())!; assert.ok(width > 800 && height < 700, `${width} x ${height}`); await close(); await large.waitFor({ state: "detached" }); }
 	await page.reload(); await shot.locator("img").waitFor(); assert.equal((await shot.boundingBox())!.height, 148); await end();
 });
