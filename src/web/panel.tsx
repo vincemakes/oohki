@@ -97,7 +97,7 @@ function agreed(turns: readonly PageTurn[]): { readonly step: PageStep; readonly
 const reach = ({ tool, input }: PageStep): string => tool === "begin_goal" ? (["team", "folders", "sites"] as const).flatMap((k) => Array.isArray(input[k]) && input[k].length ? [t.cameWith[k](input[k].length)] : []).join(", ") : "";
 
 function Access({ web, bot, goals, asking, stuck, go }: { /** Any site is open to all Bots. */ readonly web: boolean; readonly bot: PageBot; /** Those it is in on. */ readonly goals: readonly PageGoal[]; readonly asking: readonly PageTurn[]; readonly stuck: readonly PageWork[]; readonly go: Go }): ReactNode {
-	const { open, sites } = bot.holds, yes = agreed(bot.turns), closes = open.length + (web ? 0 : sites.length) > 0, lent = goals.flatMap((g) => [...g.folders, ...g.sites]).length;
+	const { open, sites, uploads } = bot.holds, yes = agreed(bot.turns), closes = open.length + (web ? 0 : sites.length) + uploads.length > 0, lent = goals.flatMap((g) => [...g.folders, ...g.sites]).length;
 	const row = (icon: IconName, name: string, more: string, close: () => Promise<unknown>): ReactNode => <div key={name} className="item"><span className="ic"><Icon name={icon} /></span><span className="what"><b title={name}>{plain(name)}</b><small>{more}</small></span><button className="btn" aria-label={t.closeIt(name)} onClick={() => void close().catch(() => {})}>{t.close}</button></div>;
 	return (
 		<>
@@ -105,6 +105,7 @@ function Access({ web, bot, goals, asking, stuck, go }: { /** Any site is open t
 			<Head>{t.opened}</Head>
 			{open.map((folder) => row("folder", folder, t.openedMore, () => ask("close", { bot: bot.id, folder })))}
 			{web ? <Item icon={<Icon name="web" />} title={t.anySite} more={t.anySiteMore} /> : sites.map((site) => row("web", site, t.sitesMore, () => ask("close", { bot: bot.id, site })))}
+			{uploads.map((name) => row("send", name, t.uploadsMore, () => ask("close", { bot: bot.id, upload: name })))}
 			{goals.map((g) => <Fragment key={g.id}>
 				{g.folders.map((f) => <Item key={f} icon={<Icon name="folder" />} title={plain(f)} more={t.lentRead} />)}
 				{!web && g.sites.length > 0 && <details className="time"><summary className="item"><span className="ic"><Icon name="web" /></span><span className="what"><b>{t.lentSites(g.sites.length)}</b><small>{t.lentRead}</small></span></summary><div><p>{g.sites.map(plain).join(", ")}</p></div></details>}
