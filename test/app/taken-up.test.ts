@@ -48,7 +48,7 @@ test("a home of 0.1.0, one hour later: all of it is there, and what was under wa
 	for (const [bot, was] of Object.entries(seen.turns)) for (const w of was) if (ended(w.state)) { const { id, at, said, state, reply, steps } = c.turn(bot, w.id); assert.deepEqual({ id, at, said, state, reply, steps: steps.map((s) => [s.tool, s.state]) }, w); }
 	const old = seen.turns["tester"]!.flatMap((w) => w.steps.map(([tool]) => tool)); assert.ok(old.includes("upload"));
 	assert.deepEqual(oohki.goals().filter((g) => g.state !== "open").map((g) => [g.id, g.title, g.state]), [[1, "Cards", "done"], [2, "Songs", "stopped"]]);
-	assert.deepEqual(oohki.teams.map((x) => [x.id, x.name]), seen.teams); for (const [bot, held] of Object.entries(seen.holds)) assert.deepEqual(JSON.parse(JSON.stringify(oohki.holds(bot))), held, bot);
+	assert.deepEqual(oohki.teams.map((x) => [x.id, x.name]), seen.teams); for (const [bot, held] of Object.entries(seen.holds)) assert.deepEqual(JSON.parse(JSON.stringify(oohki.holds(bot))), { ...held, uploads: [] }, bot);
 	assert.deepEqual(oohki.bots.facts("oohki").map((f) => f.quote), ["I prefer coffee now.", "My sister is called Ada."]); assert.equal(fs.readdirSync(path.join(c.root, "oohki/pictures/oohki")).length, 1);
 	assert.deepEqual(oohki.money.limits, { day: 7, month: 70 }); assert.ok(oohki.money.month >= seen.money.month, "what was spent counts");
 
