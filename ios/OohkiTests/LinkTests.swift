@@ -158,3 +158,21 @@ struct LookTests {
 		#expect(light < 0.1)
 	}
 }
+
+struct MadeTests {
+	private func thing(_ path: String, _ at: Double, goal: Int? = 1) -> Thing { Thing(bot: nil, goal: goal, path: path, title: path, at: at, kind: .page, by: Hand(bot: "oohki", name: "Oohki", colour: .ink), aim: nil) }
+	@Test func whatWasMadeStandsByItsDayTheNewestFirst() {
+		var utc = Calendar(identifier: .gregorian); utc.timeZone = .gmt
+		let day = 86_400_000.0, all = Things(made: [thing("a", day * 3 + 1), thing("b", day + 5), thing("c", day * 3 + 9)], papers: [thing("d", day * 2)], more: .init(made: 0, papers: 0)), days = all.days(utc)
+		#expect(days.map { $0.made.map(\.path) } == [["c", "a"], [], ["b"]]); #expect(days.map { $0.papers.count } == [0, 1, 0])
+	}
+	@Test func aComputerSaysWhatWasMade() throws {
+		let all = try JSONDecoder().decode(Things.self, from: Data(#"{"made":[{"goal":3,"path":"games/night","title":"Night","at":5,"kind":"page","by":{"bot":"oohki","name":"Oohki","colour":"ink"},"for":"Six games"}],"papers":[],"more":{"made":0,"papers":2}}"#.utf8))
+		#expect(all.made[0].aim == "Six games"); #expect(all.made[0].which.place(of: "games/night/dist/index.html") == "thing/goal/3/games/night/dist/index.html"); #expect(Which(bot: "builder", path: "x").place(of: "x") == "thing/bot/builder/x")
+	}
+	@Test(arguments: [("index.html", "thing/goal/3/g/index.html"), ("js/a%20b.js", "thing/goal/3/g/js/a b.js"), ("about/", "thing/goal/3/g/about/index.html"), ("%2e%2e/secret.md", nil), ("a/%2e%2e/%2e%2e/x", nil), (".env", nil), ("..%2Fsecret.md", nil)])
+	func aPageHasWhatLiesBesideItOrBelow(_ asked: String, _ gets: String?) { #expect(PageFiles.place(of: URL(string: "oohki-page://page/\(asked)")!, in: "thing/goal/3/g") == gets) }
+	@Test func aPageHasNoOtherAddress() { for no in ["https://page/x", "oohki-page://other/x", "file:///etc/hosts"] { #expect(PageFiles.place(of: URL(string: no)!, in: "thing/goal/3/g") == nil) } }
+	@Test func aFileOfValuesIsATable() { #expect(Rows.read("a,b\r\n\"x, y\",\"say \"\"hi\"\"\"\n\n1,\n", by: ",") == [["a", "b"], ["x, y", "say \"hi\""], ["1", ""]]) }
+	@Test func onlyWhatOpensHereIsOffered() { #expect([Named(said: "a", path: "a", how: "window"), Named(said: "b", path: "b", how: "folder"), Named(said: "c", path: "c")].map(\.opens) == [true, false, false]) }
+}

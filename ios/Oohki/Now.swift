@@ -6,13 +6,17 @@ struct GoalID: Hashable { let id: Int }
 /// The first level: below are the pages, and Oohki.
 struct Home: View {
 	let go: (Place) -> Void, goal: (GoalID) -> Void
-	private enum Tab: CaseIterable { case chat, now }
+	private enum Tab: CaseIterable {
+		case chat, now, made
+		var icon: String { switch self { case .chat: "bubble.left"; case .now: "waveform.path.ecg"; case .made: "square.grid.2x2" } }
+		var name: String { switch self { case .chat: Texts.chat; case .now: Texts.now; case .made: Texts.made } }
+	}
 	@Environment(Link.self) private var link
 	@State private var tab = Tab.chat
 	@State private var open = false
 
 	var body: some View {
-		Group { switch tab { case .chat: ChatPage(go: go); case .now: NowPage(go: go, goal: goal) { open = true } } }
+		Group { switch tab { case .chat: ChatPage(go: go); case .now: NowPage(go: go, goal: goal) { open = true }; case .made: MadePage() } }
 			.safeAreaInset(edge: .bottom, spacing: 0) { bar }
 			.sheet(isPresented: $open) { ForYou { open = false; go($0) } }
 	}
@@ -20,8 +24,8 @@ struct Home: View {
 		HStack {
 			HStack(spacing: 2) { ForEach(Tab.allCases, id: \.self) { t in
 				Button { tab = t } label: {
-					VStack(spacing: 4) { Image(systemName: t == .chat ? "bubble.left" : "waveform.path.ecg").font(.system(size: 18, weight: .medium)).frame(height: 22); Text(t == .chat ? Texts.chat : Texts.now).font(.system(size: 12, weight: .medium)) }
-						.foregroundStyle(tab == t ? Color.ink : .mute).frame(width: 92, height: 56).background(tab == t ? Color(0xededeb, 0x303030) : .clear, in: Capsule()).contentShape(Capsule())
+					VStack(spacing: 4) { Image(systemName: t.icon).font(.system(size: 18, weight: .medium)).frame(height: 22); Text(t.name).font(.system(size: 12, weight: .medium)) }
+						.foregroundStyle(tab == t ? Color.ink : .mute).frame(width: 80, height: 56).background(tab == t ? Color(0xededeb, 0x303030) : .clear, in: Capsule()).contentShape(Capsule())
 				}.buttonStyle(Press()).accessibilityAddTraits(tab == t ? .isSelected : [])
 			} }.padding(4).lifted()
 			Spacer()
@@ -206,6 +210,8 @@ struct GoalPage: View {
 	@State private var own: Question?
 	@State private var stops = false
 	@State private var wrong: String?
+	@State private var made: Things?
+	@State private var opened: Thing?
 	var body: some View {
 		let goal = link.known.goals.first { $0.id == id }
 		ScrollView { if let goal { parts(of: goal).padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 24) } }
@@ -213,6 +219,9 @@ struct GoalPage: View {
 			.safeAreaInset(edge: .top, spacing: 0) { HStack { RoundButton(icon: "chevron.left", name: Texts.back) { dismiss() }; Spacer() }.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 10).background { VStack(spacing: 0) { Color.ground; LinearGradient(colors: [.ground, .ground.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 20) }.ignoresSafeArea() } }
 			.answering($own) { if let goal, let chief = link.known.bot(goal.chief) { foot(goal, chief) } }
 			.onChange(of: goal == nil) { _, gone in if gone { dismiss() } }
+			// Looked for again whenever somebody is done with something.
+			.task(id: "\(goal?.tasks.count { !$0.isOpen } ?? 0) \(link.state == .open)") { if let now = await link.things(of: id) { made = now } }
+			.fullScreenCover(item: $opened) { Opened(which: $0.which, title: $0.title) }
 	}
 	@ViewBuilder private func parts(of goal: Goal) -> some View {
 		let known = link.known, away = link.state == .lost, doing = away ? [] : known.doing(goal), asked = link.asked(of: goal), over = goal.tasks.filter { !$0.isOpen }
@@ -223,6 +232,7 @@ struct GoalPage: View {
 			if goal.rests { VStack(alignment: .leading, spacing: 12) { Text(goal.next(asked: !asked.isEmpty)).font(.of(15)).foregroundStyle(Color.mute); Further(goal: goal, strong: asked.isEmpty) } }
 			if !asked.isEmpty { title(Texts.questions(asked.count)); ForEach(asked) { q in Asked(question: q, words: { own = q }) { link.answer($0, q) } } }
 			if !doing.isEmpty { title(Texts.rightNow); ForEach(doing) { d in Button { go(.bot(d.bot)) } label: { AtWork(doing: d) }.buttonStyle(Press()) } }
+			if let some = made.map({ $0.made.isEmpty ? $0.papers : $0.made }), !some.isEmpty { title(Texts.made); VStack(spacing: 0) { ForEach(some.prefix(6)) { t in if t != some.first { Rectangle().fill(Color.line).frame(height: 1) }; MadeRow(thing: t) { opened = t } } }.padding(.horizontal, 18).background(Color.soft, in: RoundedRectangle(cornerRadius: 22)) }
 			if !goal.doneWhen.isEmpty { title(Texts.doneWhen); ForEach(goal.doneWhen, id: \.self) { Point(icon: "circle", text: $0) } }
 			if !over.isEmpty { title(Texts.doneSoFar); ForEach(over.suffix(12).reversed()) { Point(icon: $0.state == "done" ? "checkmark" : "minus", text: $0.title) } }
 		}.frame(maxWidth: .infinity, alignment: .leading)
