@@ -218,7 +218,8 @@ export class Team {
 		const conditions = Array.isArray(doneWhen) ? doneWhen.map((c) => one(c, 300)).filter(Boolean) : [], named = Array.isArray(team) ? team : [];
 		if (!one(title, 80) || !String(what ?? "").trim()) return "A goal needs a title, and what the person wants.";
 		if (!conditions.length || conditions.length > MOST_CONDITIONS) return `Say by what one can tell that it is reached: one to ${MOST_CONDITIONS} conditions that can be told to be met or not.`;
-		if (hours !== undefined && !(Number.isInteger(hours) && hours >= 1 && hours <= MOST_HOURS)) return `A goal with a time goes on for 1 to ${MOST_HOURS} hours.`;
+		const minutes = Math.round(Number(hours) * 60);
+		if (hours !== undefined && !(minutes >= 1 && minutes <= MOST_HOURS * 60)) return `The hours of a goal are more than 0, and ${MOST_HOURS} at most.`;
 		const instead = old === undefined ? null : this.#goal(Number(old)) ?? null;
 		if (old !== undefined && !instead) return `There is no goal ${one(old, 20)}.`;
 		const asked = Array.isArray(sites) ? sites.map((s) => one(s, 200)).filter(Boolean) : [], open = asked.map((s) => siteOf(/^https?:/i.test(s) ? s : `https://${s}`)), strangest = asked.find((_, i) => open[i] === undefined);
@@ -234,7 +235,7 @@ export class Team {
 		if (new Set(bots.map((b) => b.name.toLowerCase())).size < bots.length) return "One of them is named twice.";
 		const cannot = bots.flatMap((b) => { const why = b.runs && this.#with.runs?.(b.bot, b.runs); return why ? [`${b.name}: ${why}`] : []; })[0];
 		if (cannot !== undefined) return cannot;
-		return { instead, title: one(title, 80), what: String(what).trim().slice(0, 2_000), doneWhen: conditions, hours: hours ?? null, sites: [...new Set(open as string[])], folders: [...new Set(wants.flatMap(({ is }) => "full" in is ? [is.full] : []))], team: bots };
+		return { instead, title: one(title, 80), what: String(what).trim().slice(0, 2_000), doneWhen: conditions, hours: hours === undefined ? null : minutes / 60, sites: [...new Set(open as string[])], folders: [...new Set(wants.flatMap(({ is }) => "full" in is ? [is.full] : []))], team: bots };
 	}
 
 	/** End it and everything that is done for it. The chief hears of it when it is next spoken to. */
@@ -429,7 +430,7 @@ export class Team {
 						title: string("A few words of the person's language."), what: string("What they want, with every condition they set, in their words."),
 						done_when: { type: "array", items: { type: "string" }, minItems: 1, maxItems: MOST_CONDITIONS, description: "Conditions, each one that can be told to be met or not." },
 						team: { type: "array", minItems: 1, maxItems: MOST_BOTS, items: { type: "object", required: ["name"], additionalProperties: false, properties: { name: string("Of a Bot there is, or a new one: its job, in a word if it can be."), does: string("Of a new one: what it is there for, also after this goal."), ...(this.#with.runs ? RUNS : {}) } }, description: "Who works on it, as few as it takes. You lead it and are not one of them." },
-						hours: number("Only when they gave a time for it: how long you all go on without them. Then there is no limit to the tasks."),
+						hours: { type: "number", description: "Only when they gave a time for it: how long you all go on without them. Then there is no limit to the tasks." },
 						...(this.#hub.web() ? {} : { sites: { type: "array", items: { type: "string" }, description: "What is read or loaded from again and again, such as registry.npmjs.org. After the yes these are not asked for." } }),
 						folders: { type: "array", items: { type: "string" }, description: "Folders of theirs, from ~ or /, that you all have to read in for it. After the yes these are open to all of you until it ends: do not ask for them one by one before." },
 						instead_of: number("The goal of yours that this one takes the place of, when the person now wants something else than that. It ends with the yes, and you all go on in its folder too. Every other goal stays open."),

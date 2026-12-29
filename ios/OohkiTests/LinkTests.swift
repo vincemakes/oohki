@@ -213,6 +213,7 @@ struct AboutTests {
 		var c = Calendar(identifier: .gregorian); c.locale = Locale(identifier: "en_US")
 		#expect(time([]).rhythm(c) == "Every day at 09:00"); #expect(time(["mon", "tue", "wed", "thu", "fri"]).rhythm(c) == "Every weekday at 09:00"); #expect(time(["fri", "sun"]).rhythm(c) == "Fri, Sun at 09:00"); #expect(time([], date: "2026-12-31").rhythm(c).hasPrefix("Once, "))
 		let last = time([], until: "2027-01-03").rhythm(c); #expect(last.hasPrefix("Every day at 09:00, until ") && last.contains("3"))
+		#expect([0.5, 1, 1.5, 2.5, 72].map(Texts.hours) == ["30 minutes", "1 hour", "90 minutes", "2.5 hours", "72 hours"])
 		#expect(time([], date: "2026-12-01", next: nil, paused: true).isOver); #expect(!time([], paused: true).isOver)
 	}
 	@Test func aNewBotHasAColourOfItsOwn() { #expect(Colour.free(of: [.ink, .blue]) == .coral); #expect(Colour.free(of: Colour.each) == .blue) }

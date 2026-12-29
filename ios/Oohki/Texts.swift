@@ -53,7 +53,7 @@ enum Texts {
 	static let why = "Why", what = "What", doneWhen = "Done when", who = "Who", reads = "May read", takes = "Time", when = "When", file = "Files", replaces = "This takes the place of a file that is there.", instead = "About", all = "Show all of it", address = "Address"
 	static let takesPlace = "Takes the place of", staysOpen = "Stays open beside it"
 	static func endsFor(_ title: String) -> String { "\(title)\nThat one ends with your yes. What was made for it stays." }
-	static func hours(_ n: Double) -> String { n == 1 ? "1 hour" : "\(Int(n)) hours" }
+	static func hours(_ n: Double) -> String { n == 1 ? "1 hour" : n < 2 ? "\(Int((n * 60).rounded())) minutes" : "\(n.formatted(.number.precision(.fractionLength(0...1)))) hours" }
 	/// As in src/web/texts.ts.
 	static let rememberWhy = "You did not say this just now. The Bot puts words of its own to it, or it changes or brings back something from before.", rememberLong = "It stands in a long text that you sent, and may not be your own words."
 	static let tooLate = "This card is gone", tooLateMore = "It was answered or put down before your answer arrived. Nothing was done with your answer."
