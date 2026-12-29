@@ -52,7 +52,7 @@ struct CardView: View {
 		func add(_ name: String, _ text: String?) { if let text, !text.isEmpty { out.append((name, text)) } }
 		if let p = s.plan {
 			add(Texts.what, p.what); add(Texts.doneWhen, p.doneWhen.map { "\u{2022} \($0)" }.joined(separator: "\n")); add(Texts.takes, p.hours.map(Texts.hours)); add(Texts.who, p.team.map { $0.does.isEmpty ? $0.name : "\($0.name): \($0.does)" }.joined(separator: "\n"))
-			add(Texts.reads, (p.folders + p.sites).joined(separator: "\n")); add(Texts.uploads, p.repos.map { $0.isPrivate == false ? "\($0.name) (public)" : $0.name }.joined(separator: "\n"))
+			add(Texts.reads, (p.folders + p.sites).joined(separator: "\n"))
 			return out
 		}
 		if let t = s.sets { add(Texts.what, t.task); add(Texts.when, ([t.date ?? t.days.joined(separator: ", "), t.time].filter { !$0.isEmpty }).joined(separator: " ")); return out }

@@ -722,8 +722,6 @@ export class Bots {
 		// What names its own time may be a little early.
 		return { ...problem, tries, again: again !== undefined && again > at ? again + 60_000 : at + waits[Math.min(tries, waits.length) - 1]! };
 	}
-	/** The repositories that are open to a Bot. */
-	repos(botId: string): readonly string[] { return this.teamOf(this.#bot(botId).id)?.repos(botId) ?? []; }
 	#lentSites(bot: string): readonly string[] { return this.teamOf(bot)?.sites(bot) ?? []; }
 
 	/** Bring one line to its end, from wherever it stands. The log says where that is. Returns what stopped it, if something did. */

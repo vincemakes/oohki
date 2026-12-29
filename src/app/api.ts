@@ -19,8 +19,6 @@ export interface PageStep extends Step {
 	readonly changes?: readonly string[];
 	/** The goal that a waiting card is about: what a yes begins. */
 	readonly plan?: PagePlan;
-	/** The repository that something would be uploaded to. */
-	readonly repo?: PageRepo;
 	/** What a waiting card would have it do at a set time; `was`: until now. */
 	readonly sets?: PageWhen & { readonly title: string; readonly task: string; readonly was?: PageWhen };
 	/** The goal that was ended here, and how it stood. */
@@ -55,17 +53,15 @@ export interface PageGiven { readonly by: PageHand; readonly title: string; read
 export interface PageParcel { readonly title: string; readonly task: string; readonly goal?: string }
 /** A task and whose it is. `line`: where it is worked on. `state`: `waiting` and `failed` want the person. */
 export interface PageTask extends PageHand { readonly id: number; readonly title: string; readonly state: PageTurn["state"]; readonly line?: number; readonly says?: string; readonly names?: readonly PageNamed[]; /** Why it did not go on, as a code; */ readonly problem?: string; /** and when it is tried again without them. */ readonly again?: number }
-/** A repository on GitHub. `isPrivate`: as GitHub said when the card was made. */
-export interface PageRepo { readonly name: string; readonly isPrivate?: boolean }
 /** `fresh`: the yes makes this Bot, in this colour. `model`: what one that is there has of its own. */
-export interface PagePlan { readonly title: string; readonly what: string; readonly doneWhen: readonly string[]; readonly most: number; /** With a time they are not counted. */ readonly hours: number | null; readonly sites: readonly string[]; readonly repos: readonly PageRepo[]; /** To read in. */ readonly folders: readonly string[]; readonly team: readonly { readonly name: string; readonly job: string; readonly does: string; readonly colour: string; readonly fresh: boolean; readonly model?: PageModel }[] }
+export interface PagePlan { readonly title: string; readonly what: string; readonly doneWhen: readonly string[]; readonly most: number; /** With a time they are not counted. */ readonly hours: number | null; readonly sites: readonly string[]; /** To read in. */ readonly folders: readonly string[]; readonly team: readonly { readonly name: string; readonly job: string; readonly does: string; readonly colour: string; readonly fresh: boolean; readonly model?: PageModel }[] }
 export interface PageEnd { readonly id: number; readonly title: string; readonly state: Goal["state"]; readonly doneWhen: readonly string[]; readonly checks: readonly Check[]; readonly names?: readonly PageNamed[]; /** What they were asked for it and never answered. */ readonly unanswered?: readonly Pick<PageQuestion, "ask" | "note">[] }
 /** What the chief wants to know of the person, and goes on without. `note`: what it suggests, and what is done until there is an answer. */
 export interface PageQuestion { readonly id: number; readonly ask: string; readonly note: string; readonly choices: readonly string[] }
 /** One that the chief has seen answered in what they said. `open`: they can still say that it was not. */
 export interface PageSettled { readonly id: number; readonly ask: string; readonly answer: string; readonly open: boolean }
 /** What several Bots work on. `rests`: nothing goes on for it until the person says something. `used`: tasks so far, of `most`, or as many as it takes `until` then. */
-export interface PageGoal extends Pick<Goal, "id" | "title" | "what" | "doneWhen" | "state" | "line" | "at" | "most" | "until"> { readonly rests: boolean; /** Whose it is. */ readonly chief: string; readonly used: number; /** Who is in on it, without the chief. */ readonly team: readonly string[]; /** What is open to them until it ends: to read in, to read from, and to upload to. */ readonly folders: readonly string[]; readonly sites: readonly string[]; readonly repos: readonly string[]; readonly tasks: readonly PageTask[]; /** Put to the person, and not answered. */ readonly questions: readonly PageQuestion[]; readonly endedAt?: number }
+export interface PageGoal extends Pick<Goal, "id" | "title" | "what" | "doneWhen" | "state" | "line" | "at" | "most" | "until"> { readonly rests: boolean; /** Whose it is. */ readonly chief: string; readonly used: number; /** Who is in on it, without the chief. */ readonly team: readonly string[]; /** What is open to them until it ends: to read in, to read from, and to upload to. */ readonly folders: readonly string[]; readonly sites: readonly string[]; readonly tasks: readonly PageTask[]; /** Put to the person, and not answered. */ readonly questions: readonly PageQuestion[]; readonly endedAt?: number }
 
 /** One thing in the team chat. `to`: whom the person asked, and the line that each of them got. */
 export type PagePost = { readonly id: number; readonly at: number } & (

@@ -10,5 +10,5 @@ export { brought, NOT_THERE, orCut, textIn, type Meanwhile, type Shown, type Ste
 export { search } from "./recall.ts";
 export { writeWhole } from "./files.ts";
 export { day } from "./prompt.ts";
-export { repoOf, siteOf } from "./web.ts";
+export { siteOf } from "./web.ts";
 export { canBox, runBoxed } from "./box.ts";
