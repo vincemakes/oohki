@@ -2,6 +2,7 @@
 
 - Status: **Proposed** (only the owner marks an ADR accepted)
 - Date: 2026-12-24
+- Changed: the tool and the repositories of a goal are taken out for now (0034)
 
 ## Context
 

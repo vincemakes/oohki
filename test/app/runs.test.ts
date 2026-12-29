@@ -19,6 +19,12 @@ test("one Bot runs on Claude Code, the others on the model of all; it stays so, 
 	assert.equal((await again.ask("share", { bot })).ok, true); await until(() => q.events.some((e) => e.type === "bot" && e.bot.id === bot && e.bot.model === null)); assert.equal(again.oohki.who(bot).model, null); await again.close();
 });
 
+test("a new Bot that they named a model for has it from its first line; one that is not there is said before they are asked", async () => {
+	const s = talker(), hire = (model: string) => ({ tool: "hire_bot", input: { name: "Painter", does: "Draws.", model, effort: "high" } }), a = await connected((m) => { const n = m.slice(m.findLastIndex((x) => x.role === "user")).filter((x) => x.role === "tool").length; return [hire("Opus 9"), hire("Fable 5.1")][n] ?? "ok"; }, { claude: s.claude }), p = await a.page(); await a.ask("models", {});
+	const { id } = await a.ask("say", { text: "Go." }), card = await until(() => p.turns.get(id)?.steps.find((x) => x.card)); await a.ask("answer", { card: card.card!, yes: true }); const { steps } = await ended(p, id); assert.deepEqual(steps.map((x) => x.state), ["failed", "done"]);
+	assert.deepEqual(a.oohki.who("painter").model, { source: "claude", model: "fable", effort: "high" }); await a.close();
+});
+
 test("what Claude Code offers is as it says itself: after an update the page has the new versions, and what was chosen by a short name is the newest", async () => {
 	const s = talker(), a = await app({ claude: s.claude }), p = await a.page(), said = () => p.events.flatMap((e) => e.type === "providers" ? [e.providers[0]!.models.map((x) => x.name)] : []), hard = { supportedEffortLevels: ["low", "high"] };
 	await a.ask("models", {}); assert.ok((await a.ask("connect", { ...CLAUDE, model: "opus", effort: "max" })).ok); const before = said().length;

@@ -2,6 +2,7 @@
 
 - Status: **Proposed** (only the owner marks an ADR accepted)
 - Date: 2026-12-25
+- Changed: the tool for Xcode and its box are taken out for now (0034). That nothing leaves the sandbox stays
 
 ## Context
 
