@@ -11,14 +11,19 @@ struct TalkPage: View {
 	@Environment(\.dismiss) private var dismiss
 	@AppStorage("seen") private var seen = Data()
 	@State private var asking = false
+	@State private var at = ScrollPosition(edge: .bottom)
+	@State private var follows = true
 
+	/// How much there is, and how much of it can be seen.
+	private struct Room: Equatable { var content: CGFloat; var seen: CGFloat }
 	private var to: Unsent.To { switch place { case .bot(let id): .bot(id); case .team(let id): .team(id) } }
 	private var bot: Bot? { if case .bot(let id) = place { link.known.bot(id) } else { nil } }
 	private var team: Team? { if case .team(let id) = place { link.known.teams.first { $0.id == id } } else { nil } }
 
 	var body: some View {
 		ScrollView {
-			LazyVStack(spacing: 14) {
+			// Not a lazy one: that only guesses how high it is, and the end is then not where it looks for it.
+			VStack(spacing: 14) {
 				if bot?.more ?? team?.chat.more ?? false { Button(Texts.older) { asking = true; Task { if let bot { await link.older(of: bot) } else if let team { await link.older(of: team) }; asking = false } }.font(.of(14, weight: .medium)).foregroundStyle(Color.mute).padding(8).disabled(asking || link.state != .open) }
 				if let bot { lines(of: bot) }
 				if let team { posts(of: team) }
@@ -26,9 +31,13 @@ struct TalkPage: View {
 			}
 			.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
 		}
+		.scrollPosition($at)
+		// Whoever is at the end stays there: when more is said, and when the keyboard takes half of the room. Only a finger leaves it.
+		.onScrollPhaseChange { _, now, scroll in let g = scroll.geometry; follows = now == .idle ? g.contentSize.height + g.contentInsets.bottom - g.contentOffset.y - g.containerSize.height < 40 : follows && now == .animating }
+		.onScrollGeometryChange(for: Room.self) { Room(content: $0.contentSize.height, seen: $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom) } action: { _, _ in if follows { at.scrollTo(edge: .bottom) } }
 		.defaultScrollAnchor(.bottom).defaultScrollAnchor(.top, for: .alignment).scrollDismissesKeyboard(.interactively).scrollIndicators(.hidden).background(Color.ground)
 		.safeAreaInset(edge: .top, spacing: 0) { head }
-		.safeAreaInset(edge: .bottom, spacing: 0) { Composer(place: place, name: team == nil ? Texts.message(bot?.name ?? "") : Texts.messageAll, seeing: { InView.shared.one(bot.map { link.known.answerable([$0]) } ?? team.flatMap { link.known.answerable(link.known.members(of: $0.id), chat: true) }) }) { link.say($0, $1, to: to, card: $2) } }
+		.safeAreaInset(edge: .bottom, spacing: 0) { Composer(place: place, name: team == nil ? Texts.message(bot?.name ?? "") : Texts.messageAll, seeing: { InView.shared.one(bot.map { link.known.answerable([$0]) } ?? team.flatMap { link.known.answerable(link.known.members(of: $0.id), chat: true) }) }) { link.say($0, $1, to: to, card: $2); follows = true; at.scrollTo(edge: .bottom) } }
 		.toolbar(.hidden, for: .navigationBar)
 		.onChange(of: bot?.turns.last?.id, initial: true) { if let bot { Seen.note(link.known.bots, open: bot.id, in: &seen) } }
 		.onChange(of: bot == nil && team == nil) { _, gone in if gone { dismiss() } }
