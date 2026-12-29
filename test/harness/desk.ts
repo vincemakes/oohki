@@ -23,3 +23,6 @@ export function desk({ home: root = newHome(), yes, env = {}, by = "claude", har
 export const ended = (d: Desk, id = 1) => until(() => { const w = d.works.get(id); return w && w.state !== "running" && d.bots.turns("nest").some((t) => t.news === `work ${id}` && t.state === "done") ? w : undefined; }, 12_000);
 /** The stand-in has done a step and has noted it. Cut off between the two, it would do the step again. */
 export const noted = (d: Desk) => until(() => fs.readdirSync(d.stand.home).some((f) => /^session-.*\.json$/.test(f) && /"done":[1-9]/.test(d.stand.text(f))), 20_000);
+
+/** The first of what is under way. */
+export const running = (d: Desk) => until(() => d.works.of("nest")[0]);
