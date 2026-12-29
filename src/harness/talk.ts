@@ -3,7 +3,7 @@
 // after another, and what it may not do by itself becomes a card there. Oohki's own tools are offered to it over the same pipe.
 import { randomUUID } from "node:crypto";
 import type { Adapter, ImageContentBlock, Message, ToolResult } from "@vincemakes/kiso-core";
-import { brought, NOT_THERE, orCut, picturesIn, siteOf, textIn, type BotTool, type Place, type Problem, type Program, type Word } from "../bot/index.ts";
+import { brought, CLOSED, orCut, picturesIn, siteOf, textIn, type BotTool, type Place, type Problem, type Program, type Word } from "../bot/index.ts";
 import type { Trouble } from "./harness.ts";
 import { find, text, type Guarded } from "./process.ts";
 
@@ -180,7 +180,7 @@ export abstract class Talk implements Adapter, Program {
 	 *  when. Before it has begun there is nothing to do: it begins with all that was said. */
 	hear(line: string, pictures: readonly ImageContentBlock[]): Word {
 		const to = this.#over ? undefined : this.to, id = to ? this.#say(line, pictures) : "";
-		return { isRead: () => !!to && !this.words.has(id), takeBack: () => this.#takeBack(id) };
+		return { isRead: () => !!to && !this.words.has(id), waits: () => this.words.has(id), takeBack: () => this.#takeBack(id) };
 	}
 	#say(line: string, pictures: readonly ImageContentBlock[] = []): string {
 		const id = randomUUID(), said = { line, pictures };
@@ -240,7 +240,7 @@ export abstract class Talk implements Adapter, Program {
 		const last = messages.findLast((m) => m.role !== "user"), c = last?.role === "tool" ? this.calls.get(last.callId) : undefined, wish = c?.wish;
 		if (!wish || last?.role !== "tool") return;
 		c!.wish = undefined;
-		if (!wish.give) { wish.deny(textIn(last.content).includes(NOT_THERE) ? NOT_THERE : SAID_NO); return; }
+		if (!wish.give) { wish.deny(Object.keys(CLOSED).find((why) => textIn(last.content).includes(why)) ?? SAID_NO); return; }
 		await this.hold();
 		wish.give(textIn(last.content), last.isError);
 	}

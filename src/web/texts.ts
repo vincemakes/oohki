@@ -13,7 +13,7 @@ const en = {
 	starts: ["Have a look at a folder of mine and tell me what is in it", "Remember that I like short answers", "Write a packing list for a weekend at the sea and save it"],
 	older: "Show earlier", latest: "Show the latest",
 	placeholder: (name: string) => `Message ${name}`, send: "Send",
-	queued: "Waits for the lines before it", soon: "Read as soon as this step is done", afterCard: "Read when you have answered the card", takeBack: "Take back",
+	queued: "Waits for the lines before it", soon: "Read as soon as this step is done", takeBack: "Take back",
 	stop: "Stop", stopKey: "Stop (Esc)", stopped: "You stopped this.",
 	/** Of a question that nothing waits for. */
 	reply: "Reply", replyTo: (question: string) => `Reply to: ${question}`, ownWords: "In your own words", settled: "Settled:",
@@ -164,7 +164,7 @@ const en = {
 		title: "Team chat", nothing: "Nothing said yet", placeholder: "Message the team", here: "In the team chat",
 		more: (chief: string) => `Name a Bot with @ and it answers here. Without a name it goes to ${chief}. The others read it when they are next asked.`,
 		toChief: (chief: string) => `Goes to ${chief}. Name others with @.`, goes: (names: readonly string[]) => `Goes to ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]}.`,
-		for: (goal: string) => `For \u201c${goal}\u201d`, waits: (name: string) => `${name} reads this after what it is at now`, soon: (name: string) => `${name} reads this as soon as its step is done`, afterCard: (name: string) => `${name} reads this when you have answered its card`, read: (name: string) => `${name} has read this and goes on`, open: (name: string) => `Open the conversation with ${name}`,
+		for: (goal: string) => `For \u201c${goal}\u201d`, waits: (name: string) => `${name} reads this after what it is at now`, soon: (name: string) => `${name} reads this as soon as its step is done`, read: (name: string) => `${name} has read this and goes on`, open: (name: string) => `Open the conversation with ${name}`,
 		pieces: (n: number) => n === 1 ? "One piece of work" : `${n} pieces of work`, done: "done", since: "done since then", notDone: "not finished", left: (n: number) => `${n} not finished`, began: (by: string, title: string) => `${by} began \u201c${title}\u201d`, ended: (title: string, how: string) => `\u201c${title}\u201d: ${how}`,
 	},
 	/** What several Bots do together. */
@@ -237,9 +237,9 @@ const en = {
 	lines: (n: number) => `${n} lines. Scroll to see them all.`,
 	/** A step that is not done, or not yet. `what`: "read ~/a.txt"; `doing`: "reading ~/a.txt". */
 	step: {
-		waiting: (what) => `Wants to ${what}`, next: (what) => `Will ${what}`, refused: (what) => `Did not ${what}. You said no`, unanswered: (what) => `Did not ${what}. You did not answer`, failed: (what) => `Tried to ${what}. Did not work`, stopped: (_, doing) => `Did not finish ${doing}`,
+		waiting: (what) => `Wants to ${what}`, next: (what) => `Will ${what}`, refused: (what) => `Did not ${what}. You said no`, unanswered: (what) => `Did not ${what}. You did not answer`, instead: (what) => `Did not ${what}. You wrote instead`, failed: (what) => `Tried to ${what}. Did not work`, stopped: (_, doing) => `Did not finish ${doing}`,
 		unknown: (what) => `Tried to ${what}. Nobody knows whether this happened: Oohki went down in the middle of it. Please check.`,
-	} as Readonly<Record<"waiting" | "next" | "refused" | "unanswered" | "failed" | "stopped" | "unknown", (what: string, doing: string) => string>>,
+	} as Readonly<Record<"waiting" | "next" | "refused" | "unanswered" | "instead" | "failed" | "stopped" | "unknown", (what: string, doing: string) => string>>,
 	gone: "Oohki is not running. This page comes back by itself when it is.",
 	picture: {
 		add: "Add a picture", drop: "Let go to add it", leave: "Leave it out", see: "See it larger", one: "A picture", play: "Play it", film: "A video", close: "Close",

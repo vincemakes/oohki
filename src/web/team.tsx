@@ -51,15 +51,12 @@ const By = ({ hand, chief, line, state = "idle", go, children }: { readonly hand
 );
 
 /** Whether what was said has been read. Of what is at its end nothing is told: the answer does. */
-type Read = "waits" | "soon" | "afterCard" | "read";
+type Read = "waits" | "soon" | "read";
 function readBy(bots: readonly PageBot[]): ReadonlyMap<number, Read> {
 	const how = new Map<number, Read>();
-	for (const { turns } of bots) {
-		const asks = turns.some((x) => x.state === "waiting");
-		for (const { id, state, soon, meanwhile } of turns) {
-			if (state === "queued") how.set(id, !soon ? "waits" : asks ? "afterCard" : "soon");
-			if (state === "working" || state === "waiting") for (const m of meanwhile ?? []) how.set(m.line, "read");
-		}
+	for (const { turns } of bots) for (const { id, state, soon, meanwhile } of turns) {
+		if (state === "queued") how.set(id, soon ? "soon" : "waits");
+		if (state === "working" || state === "waiting") for (const m of meanwhile ?? []) how.set(m.line, "read");
 	}
 	return how;
 }
@@ -109,7 +106,7 @@ export function TeamChat({ known, choose, settings, go }: { readonly known: OfTe
 				return (
 					<Fragment key={turn.id}>{turn.timed && <div className="sys"><Due timed={turn.timed} /></div>}<By hand={{ ...bot, bot: bot.id }} chief={bot === chief} line={turn.id} state={state === "working" ? "working" : "ask"} go={go}>
 						{state === "working" && <div className="sys busy" role="status"><i className="dots"><b /><b /><b /></i><span>{doing(turn)}</span><Do what={() => ask("stop", { bot: bot.id, line: turn.id })}>{t.stop}</Do></div>}
-						{steps.filter((s) => s.card).map((s) => <Fragment key={s.id}>{staysBefore(s) && !isAnswer(turn, s) && <Said names={turn.names} shows={turn.shows}>{s.before!}</Said>}<Told step={s} line={turn.id} bot={bot.id} name={bot.name} canReveal={canReveal} go={go} /></Fragment>)}
+						{steps.filter((s) => s.card || s.instead).map((s) => <Fragment key={s.id}>{staysBefore(s) && !isAnswer(turn, s) && <Said names={turn.names} shows={turn.shows}>{s.before!}</Said>}<Told step={s} line={turn.id} bot={bot.id} name={bot.name} canReveal={canReveal} go={go} /></Fragment>)}
 						{problem && <Trouble problem={problem} bot={bot.id} line={turn.id} own={turn.news === undefined || !!turn.given || !!turn.timed} choose={() => choose(bot)} settings={settings} />}
 					</By></Fragment>
 				);

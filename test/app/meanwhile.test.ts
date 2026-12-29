@@ -9,17 +9,17 @@ import { chatOf, connected, ended, lastIsResult, lastSaid } from "./page.ts";
 
 const LOOK = { tool: "read_file", input: { path: newHome() } };
 
-test("it waits for the card, is then seen in the line it was read in and nowhere else, and is found there", async () => {
+test("it puts the card down, is seen in the line it was read in and nowhere else, and is found there", async () => {
 	const a = await connected((m) => lastSaid(m).includes("Look") && !lastIsResult(m) ? LOOK : "All done."), p = await a.page(), { id } = await a.ask("say", { text: "Look." }), { card } = await until(() => p.turns.get(id)?.steps.find((s) => s.card));
-	const more = (await a.ask("say", { text: "Mind the zebra." })).id; await until(() => p.turns.get(more)?.soon); assert.equal(p.turns.get(more)!.state, "queued"); await a.ask("answer", { card: card!, yes: false }); const end = await ended(p, id);
+	const more = (await a.ask("say", { text: "Mind the zebra." })).id, end = await ended(p, id); assert.deepEqual([end.steps[0]!.state, end.steps[0]!.instead], ["refused", true]); assert.equal((await a.ask("answer", { card: card!, yes: true })).ok, false);
 	assert.deepEqual(end.meanwhile, [{ line: more, said: "Mind the zebra.", steps: 1 }]); assert.equal(end.reply, "All done."); await until(() => !p.turns.has(more)); assert.equal("readIn" in end, false);
 	const again = await a.page(); assert.deepEqual([...again.turns.keys()], [id]); assert.deepEqual((await a.ask("find", { text: "zebra" })).found.map((f) => [f.line, f.byBot]), [[id, false]]); await a.close();
 });
 
 test("in the team chat too: who has read it is known while they are at it, and there is one answer", async () => {
 	const a = await connected((m) => lastSaid(m).includes("Look") && !lastIsResult(m) ? LOOK : "All done."), p = await a.page(); await a.ask("hire", { name: "Builder", does: "builds", colour: "blue" });
-	const { ids: [id] } = await a.ask("post", { text: "@Builder Look." }), { card } = await until(() => p.turns.get(id!)?.steps.find((s) => s.card)), { ids: [more] } = await a.ask("post", { text: "@Builder And be quick." }), alone = (await a.ask("say", { bot: "builder", text: "Between us." })).id;
-	await until(() => p.turns.get(more!)?.soon); assert.equal(p.turns.get(alone)!.soon, undefined, "it is answered where it was said"); await a.ask("answer", { bot: "builder", card: card!, yes: false }); const end = await ended(p, id!); await ended(p, alone);
+	const { ids: [id] } = await a.ask("post", { text: "@Builder Look." }), { card } = await until(() => p.turns.get(id!)?.steps.find((s) => s.card)), alone = (await a.ask("say", { bot: "builder", text: "Between us." })).id;
+	await until(() => p.turns.get(alone)); assert.equal(p.turns.get(alone)!.soon, undefined, "it is answered where it was said"); assert.equal(p.turns.get(id!)!.steps[0]!.card, card, "and the card is not of there"); const { ids: [more] } = await a.ask("post", { text: "@Builder And be quick." }), end = await ended(p, id!); await ended(p, alone);
 	assert.deepEqual(end.meanwhile, [{ line: more, said: "@Builder And be quick.", steps: 1, chat: true }]); const { posts } = a.oohki.chat(20); assert.deepEqual(posts.map((x) => x.kind), ["said", "said", "answer"]); await a.close();
 });
 

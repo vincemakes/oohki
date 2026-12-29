@@ -6,7 +6,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import type { Turn } from "../../src/bot/index.ts";
 import { isThere } from "../../src/harness/process.ts";
-import { BLUE, cardOf, newHome, RED, until } from "../bot/scripted.ts";
+import { BLUE, newHome, RED, until } from "../bot/scripted.ts";
 import { brain, type Brain } from "./brain.ts";
 import { todo } from "./stand.ts";
 
@@ -26,13 +26,6 @@ test("it is read right after the step, answered before the work goes on, and the
 test("with calls at once it is read when all of them are done; the answer is found all the same", async () => {
 	const b = brain(), go = b.stand.at("go"), id = b.bots.say("nest", todo({ atOnce: [{ run: "one" }, { run: "two", takes: go }, { run: "three" }] }, { run: "four" }, { says: "All done." })); await until(() => b.bots.turn(id)!.steps[1]?.execution); b.bots.say("nest", "Make it blue."); await came(b, 2); fs.writeFileSync(go, ""); await b.bots.quiet();
 	const t = b.bots.turn(id)!; assert.deepEqual(saidAfter(t), ["Yes: Make it blue."]); assert.equal(t.steps.find((s) => s.before === "Yes: Make it blue.")!.input["command"], "four"); assert.equal(t.steps.length, 4); await b.close();
-});
-
-test("while a card waits it is read after the yes or the no, also when the card is for a tool of Oohki's own", async () => {
-	for (const [step, yes] of [["run", true], ["run", false], ["ours", true], ["ours", false]] as const) {
-		const b = brain(), docs = path.join(b.person, "Docs"); fs.mkdirSync(docs); const id = b.bots.say("nest", todo(step === "run" ? { run: "x", ruled: true } : { ours: "open_folder", input: { path: docs, why: "x" } }, { run: "two" }, { says: "All done." })), card = await cardOf(b.bots), word = b.bots.say("nest", "Make it blue."); assert.equal(b.bots.turn(word)!.soon, true); await came(b, 2); await b.bots.answer("nest", card, yes); await b.bots.quiet();
-		const t = b.bots.turn(id)!; assert.deepEqual([saidAfter(t), t.meanwhile![0]!.steps, t.reply, t.steps[0]!.state], [["Yes: Make it blue."], 1, "All done.", yes ? "done" : "refused"]); assert.deepEqual(heard(b), ["Please.", "amid: Make it blue."]); await b.close();
-	}
 });
 
 test("it had just ended when the word came: it is answered all the same, and nothing hangs", async () => {

@@ -20,20 +20,21 @@ const tested = (tests: unknown): unknown => { const { only, file } = (tests ?? {
 const small = (words: string): string => words[0]!.toLowerCase() + words.slice(1);
 const NAMED = new Set(["hand_over", "begin_goal", "end_goal", "ask_person", "close_question", "stop_task", "recall", "remember", "forget"]);
 /** One step in one line. `waits`: the person is asked about another one first. `short`: a file by its name, a page by its site. `asked`: only what it was to do. */
-export function says({ tool, input, state, unanswered, place, site, memory, concerns }: PageStep, { waits = false, short = false, asked = false } = {}): string {
+export function says({ tool, input, state, unanswered, instead, place, site, memory, concerns }: PageStep, { waits = false, short = false, asked = false } = {}): string {
 	const words = t.did[tool === "close_question" ? input["answer"] ? "settle_question" : "drop_question" : tool === "stop_task" && place === undefined ? "stop_all" : tool], [done, todo, doing] = words ?? t.did["use_tool"]!;
 	const all = place === undefined ? str(memory?.added ?? memory?.removed ?? input["quote"] ?? concerns ?? input["query"] ?? input["command"] ?? tested(input["tests"])).split("\n")[0]! : plain(place), brief = !short ? all : (tool === "run" || tool === "xcode") && input["command"] !== undefined ? called(str(input["command"])) : site !== undefined ? plain(site) : /^((read|write|edit)_file|try_page)$/.test(tool) ? all.split("/").findLast(Boolean) ?? all : all;
 	const kept = short ? cut(brief, BRIEF - wide(doing) - 1) : brief, what = !words ? tool : NAMED.has(tool) && kept ? `\u201c${kept}\u201d` : kept;
 	const said = (words: string): string => `${words} ${what}`.trimEnd();
 	if (asked) return said(todo);
-	return state === "done" ? said(done) : state === "running" && !waits ? said(doing) : t.step[state === "running" ? "next" : unanswered ? "unanswered" : state](said(small(todo)), said(small(doing)));
+	return state === "done" ? said(done) : state === "running" && !waits ? said(doing) : t.step[state === "running" ? "next" : unanswered ? "unanswered" : instead ? "instead" : state](said(small(todo)), said(small(doing)));
 }
 
 /** Only on the way to an answer: it changed nothing of the person's, and nobody has to know of it to understand the answer. What
  *  they are asked stands with the goal. */
 const LOOKS = new Set(["read_file", "open_folder", "run", "xcode", "read_page", "recall", "search_web", "reach", "helper", "use_tool", "try_page", "see_service", "read_skill", "ask_person", "close_question"]), isOnTheWay = (s: PageStep): boolean => LOOKS.has(s.tool) && !s.changes || s.tool === "use_service" && !s.agreed;
-/** The steps that belong into the conversation: what asks the person, what has come of the work, and what nobody knows the end of. */
-export const isTold = (s: PageStep): boolean => !!(s.card || s.memory || s.ended) || s.state === "unknown" || s.state === "done" && !isOnTheWay(s);
+/** The steps that belong into the conversation: what asks the person, what has come of the work, what nobody knows the end of, and
+ *  where a card stood that they wrote something to. */
+export const isTold = (s: PageStep): boolean => !!(s.card || s.memory || s.ended || s.instead) || s.state === "unknown" || s.state === "done" && !isOnTheWay(s);
 
 /** More than a word on the way: this may be the answer itself. In bytes, for one letter can be a whole word. */
 export const isLong = (text: string): boolean => /\n\s*\S/.test(text) || new TextEncoder().encode(text).length > 160;
@@ -71,7 +72,8 @@ export function doing(turn: PageTurn): string {
 	const { steps, reply, trying } = turn, now = steps.slice(Math.max(0, steps.findLastIndex((s) => !s.with))), said = now[0] && !isAnswer(turn, now[0]) ? now[0].before : undefined;
 	if (trying) return t.trying;
 	if (isLong(reply)) return t.writing;
-	if (!now.length) return t.thinking;
+	// After a card they wrote something to, it reads that: it is no more at what it had asked for.
+	if (!now.length || now.some((s) => s.instead) && !now.some((s) => s.state === "running")) return t.thinking;
 	const own = said && !isLong(said) ? bare(said).split(/[.,;:!?\u2026](?:\s|$)|[\uff0c\u3002\uff1b\uff1a\uff01\uff1f]/)[0]!.trim() : "";
 	return own && wide(own) <= BRIEF ? own : says({ ...(now.find((s) => s.state === "running") ?? now.at(-1)!), state: "running" }, { short: true });
 }

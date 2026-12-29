@@ -7,7 +7,7 @@ import type { Event } from "@vincemakes/kiso-core";
 import type { BotTool } from "../../src/bot/index.ts";
 import type { Line } from "../../src/bot/lines.ts";
 import { bring, readTurn } from "../../src/bot/turns.ts";
-import { aFolder, cardOf, gate, newHome, scripted, set, textOf, until, type Asked, type Call, type Script } from "./scripted.ts";
+import { gate, newHome, scripted, set, textOf, until, type Asked, type Call, type Script } from "./scripted.ts";
 import { begin, BUILDER, crew, give, plan, type Crew } from "./team.ts";
 
 /** A step that is done once the test says so. */
@@ -26,18 +26,6 @@ test("two lines said while a step is done are read right after it, together, and
 	open(); await bots.quiet(); assert.equal(log.length, 2); assert.deepEqual(log[1]!.results, []); const [, more] = words(log[1]!); assert.match(more!, /^Make it blue\.\n\n\(From Oohki: line 2, said at Wed 23 Dec, 09:00, while you were at work\. [^]+\)\n\nAnd round\.\n\n\(From Oohki: line 3, /);
 	const all = bots.turns("nest"); assert.equal(all.length, 1); assert.deepEqual(all[0]!.meanwhile, [{ line: blue, said: "Make it blue.", steps: 1 }, { line: round, said: "And round.", steps: 1 }]); assert.equal(all[0]!.reply, "did: Make it blue."); assert.equal(all[0]!.said, "Build it."); const read = bots.turn(blue)!; assert.deepEqual([read.readIn, read.state, read.said, read.reply, read.soon], [id, "done", "Make it blue.", "did: Make it blue.", undefined]);
 	assert.equal(bots.drop(blue), false, "what was read is not taken back"); bots.say("nest", "Next."); await bots.quiet(); assert.deepEqual(bots.turns("nest").map((t) => t.said), ["Build it.", "Next."]); await bots.close();
-});
-
-test("while a card waits nothing is read before the person has answered it, be it with yes or no", async () => {
-	for (const yes of [true, false]) {
-		const { look, opened } = aFolder(), { bots, log } = set(({ line, step }) => line === "Look there." && !step ? look : `did: ${line}`); bots.say("nest", "Look there."); const card = await cardOf(bots), id = bots.say("nest", "Hurry."); assert.equal(bots.turn(id)!.soon, true); await new Promise((r) => setTimeout(r, 30)); assert.equal(log.length, 1); assert.equal(bots.turn(id)!.readIn, undefined);
-		await bots.answer("nest", card, yes); await bots.quiet(); assert.equal(bots.turn(id)!.readIn, 1); assert.equal(opened(bots), yes); assert.equal(log.length, 2); await bots.close();
-	}
-});
-
-test("a normal quit while a card waits and a line behind it: after the next start it is brought at once, and read after the yes", async () => {
-	const { look } = aFolder(), script: Script = ({ line, step }) => line === "Look there." && !step ? look : `did: ${line}`, one = set(script); one.bots.say("nest", "Look there."); const card = await cardOf(one.bots), id = one.bots.say("nest", "Hurry."); await one.bots.close(50);
-	const two = set(script, { home: one.home }); assert.equal(two.bots.turn(id)!.soon, undefined); two.bots.start(); await until(() => two.bots.turn(id)!.soon); await two.bots.answer("nest", card, true); await two.bots.quiet(); assert.equal(two.bots.turn(id)!.readIn, 1); assert.equal(two.bots.turns("nest").length, 1); await two.bots.close();
 });
 
 test("what was not read when the person stops the work is done next, by itself", async () => {
