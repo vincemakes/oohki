@@ -55,7 +55,7 @@ oohki-avatar { --body:var(--pc); --eyes:var(--pe); flex:none; }
 @media (hover:none) { .quiet { opacity:1; } .row .end { padding-right:26px; } .row time { visibility:visible !important; } }
 .ways { min-width:148px; padding:5px; border:0; border-radius:13px; background:var(--up); color:var(--ink); box-shadow:var(--float); } .ways button { width:100%; height:36px; display:flex; align-items:center; gap:10px; padding:0 12px 0 10px; border:0; border-radius:9px; background:none; font-size:13px; text-align:left; } .ways button:hover, .ways button:focus-visible { background:var(--hover); } .ways .icon { width:16px; height:16px; color:var(--mute); }
 @supports (position-area:block-end) { .ways { inset:auto; margin:4px; position-area:inline-end span-block-end; position-try-fallbacks:flip-block, block-end span-inline-start, block-start span-inline-start; } }
-.leads .what em { margin-left:6px; font-size:11px; font-weight:400; color:var(--mute); border:1px solid var(--line); border-radius:6px; padding:0 5px; } .list > .add { margin-top:12px; }
+.leads .what em { margin-left:6px; font-size:11px; font-weight:400; color:var(--mute); border:1px solid var(--edge); border-radius:6px; padding:0 5px; } .list > .add { margin-top:12px; }
 .lines path { fill:var(--pc); } .lines path:last-child { fill:none; stroke:var(--ink); stroke-width:1.8; }
 .none { padding:14px 10px; font-size:13px; color:var(--mute); }
 /* A line with an icon that leads somewhere else. */
