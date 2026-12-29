@@ -119,6 +119,11 @@ struct CardTests {
 		let all = CardView.details(s).map { "\($0.name)=\($0.text)" }
 		for part in ["Command=rm -r build", "Why=too old", "New thing=a: 1\nYes", "About=build", "=\(Texts.replaces)"] { #expect(all.contains(part), "\(part) in \(all)") }
 	}
+	/// A yes that ends another goal says so here too.
+	@Test func aGoalInPlaceOfAnotherSaysWhichOneEnds() throws {
+		let of = { (more: String) in CardView.details(try JSONDecoder().decode(Step.self, from: Data(#"{"id":1,"tool":"begin_goal","state":"running","words":"Wants to begin","card":"c","plan":{\#(more)"title":"Apps","what":"w","doneWhen":[],"hours":null,"most":24,"sites":[],"folders":[],"team":[]}}"#.utf8))).map { "\($0.name)=\($0.text)" } }
+		#expect(try of(#""instead":"Games","beside":["Music","Shops"],"#) == ["Takes the place of=Games\nThat one ends with your yes. What was made for it stays.", "Stays open beside it=Music\nShops", "What=w"]); #expect(try of("") == ["What=w"])
+	}
 }
 
 struct MarksTests {

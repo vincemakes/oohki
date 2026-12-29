@@ -84,6 +84,9 @@ and which Bots work on it. After your yes they give each other tasks, tell each 
 themselves, for up to 24 tasks; then it waits for you. You see who is on what, and can stop it at any time. What needs
 your yes otherwise still does. Several Bots use more of your model or your plan than one.
 
+There can be several goals at once. When you want something else than before, say so: the new goal takes the place of the
+old one, and goes on from what was made for that. What you say yes to names the goal that ends and those that stay open.
+
 What only you can decide, and nobody has to wait for, stands with the goal as a question: what the chief suggests, and what
 they do until you answer. Pick one of its choices, reply in your own words, or say it in passing in the conversation; there
 you see what was taken as your answer, and can take that back. When only questions are left, it says that it needs you.

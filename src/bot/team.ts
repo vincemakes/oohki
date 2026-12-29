@@ -101,7 +101,7 @@ const number = (description: string) => ({ type: "integer", description });
 const one = (text: unknown, most: number): string => String(text ?? "").replace(/\s+/g, " ").trim().slice(0, most);
 const short = (text: string, most: number): string => text.length > most ? `${text.slice(0, most)}\u2026` : text;
 const ENDED: Readonly<Record<Exclude<Task["state"], "open">, string>> = { done: "is done", stopped: "was stopped", limit: "ended before it was finished" };
-const REACHED: Readonly<Record<Goal["state"], string>> = { open: "is open", done: "was reached", missed: "ended without being reached", stopped: "was stopped by the person" };
+const REACHED: Readonly<Record<Goal["state"], string>> = { open: "is open", done: "was reached", missed: "ended without being reached", stopped: "was stopped by the person", replaced: "has ended, for another took its place" };
 
 type Give = { to?: string; title?: string; task?: string; goal?: number; instead_of?: number; files?: unknown[] };
 /** Why nothing goes on for a task. `theirs`: a yes of the person's is all that is missing, and they have been called for it. `again`: when it is tried again by itself. `lasts`: it does not mend by itself, also when it is tried again. `says`: what its Bot has answered so far. */
@@ -118,10 +118,10 @@ const LASTING = new Set(["quota", "auth", "no_model", "signed_out", "missing"]);
 /** Of what a Bot runs on. */
 export const RUNS = { model: string("What it runs on. Only when the person named a model for it, as they wrote it."), effort: string("How hard it thinks: low, medium, high, xhigh or max. Only when they said so.") };
 const NO_YES: Still = { why: "it waits for the person's yes", theirs: true };
-type Begin = { title?: string; what?: string; done_when?: unknown[]; team?: { name?: string; does?: string; model?: string; effort?: string }[]; hours?: number; sites?: unknown[]; folders?: unknown[] };
+type Begin = { title?: string; what?: string; done_when?: unknown[]; team?: { name?: string; does?: string; model?: string; effort?: string }[]; hours?: number; sites?: unknown[]; folders?: unknown[]; instead_of?: number };
 type End = { goal?: number; checks?: { met?: boolean; how?: string; file?: string }[] };
 /** A goal as it would be begun. */
-export interface Plan { readonly title: string; readonly what: string; readonly doneWhen: readonly string[]; /** How long they go on by themselves, if there is a time. */ readonly hours: number | null; readonly sites: readonly string[]; /** To read in, whole paths. */ readonly folders: readonly string[]; readonly team: readonly { readonly name: string; readonly does: string; readonly bot?: string; readonly runs?: Words }[] }
+export interface Plan { /** The one whose place it takes. */ readonly instead: Goal | null; readonly title: string; readonly what: string; readonly doneWhen: readonly string[]; /** How long they go on by themselves, if there is a time. */ readonly hours: number | null; readonly sites: readonly string[]; /** To read in, whole paths. */ readonly folders: readonly string[]; readonly team: readonly { readonly name: string; readonly does: string; readonly bot?: string; readonly runs?: Words }[] }
 
 export class Team {
 	readonly #with: TeamOptions;
@@ -167,8 +167,13 @@ export class Team {
 	asked(bot: string): string { return bot === this.#with.chief ? mayAnswer(this.#openTo(bot).flatMap((g) => this.questions(g.id))) : ""; }
 
 	folder(goal: number): string { return path.join(this.#goals, String(goal)); }
-	/** The folders of the goals it is in on, also when they have ended: what was made is still there. */
-	shared(bot: string): Shared[] { return this.goals().filter((g) => bot === this.#with.chief || g.team.includes(bot)).map((g) => ({ dir: this.folder(g.id), name: g.title })); }
+	/** The folders of the goals it is in on, also when they have ended: what was made is still there. With one come those whose place it took. */
+	shared(bot: string): Shared[] {
+		const all = this.goals(), its = new Set(all.filter((g) => bot === this.#with.chief || g.team.includes(bot)).map((g) => g.id));
+		// The older one has the lower number, so that one pass from the end finds them all.
+		for (const g of all.toReversed()) if (its.has(g.id) && g.instead !== null) its.add(g.instead);
+		return all.filter((g) => its.has(g.id)).map((g) => ({ dir: this.folder(g.id), name: g.title }));
+	}
 	/** The goals that are open and that it is in on. What the person agreed to with one is open to it until that ends, whatever it is asked
 	 *  and by whom: what they tell one Bot themselves, and what that gives on, is for the goal too, and nobody says so. */
 	#openTo(bot: string): Goal[] { return this.goals().filter((g) => g.state === "open" && (bot === this.#with.chief || g.team.includes(bot))); }
@@ -182,8 +187,8 @@ export class Team {
 		for (let id = from.task; id !== null; ) { const task = this.#hub.lines.task(id)!; above.push(task); id = task.asked ? null : this.#hub.lines.get(task.line)!.from.task; }
 		return above;
 	}
-	/** The person has stopped this goal, or it is another team's now. */
-	#left(id: number): boolean { const goal = this.goal(id); return !!goal && (goal.state === "stopped" || !this.#goal(id)); }
+	/** The person has stopped this goal or wants another in its place, or it is another team's now. */
+	#left(id: number): boolean { const goal = this.goal(id); return !!goal && (goal.state === "stopped" || goal.state === "replaced" || !this.#goal(id)); }
 	/** Nobody wants the end of this line here any more: its goal or its task was stopped, or what led to it was taken back. */
 	over(line: Line): boolean {
 		const { lines } = this.#hub, { goal } = line.from;
@@ -209,11 +214,13 @@ export class Team {
 	}
 
 	/** Why it cannot be begun like this, or what a yes would be to. */
-	plan({ title, what, done_when: doneWhen, team, hours, sites, folders }: Begin): Plan | string {
+	plan({ title, what, done_when: doneWhen, team, hours, sites, folders, instead_of: old }: Begin): Plan | string {
 		const conditions = Array.isArray(doneWhen) ? doneWhen.map((c) => one(c, 300)).filter(Boolean) : [], named = Array.isArray(team) ? team : [];
 		if (!one(title, 80) || !String(what ?? "").trim()) return "A goal needs a title, and what the person wants.";
 		if (!conditions.length || conditions.length > MOST_CONDITIONS) return `Say by what one can tell that it is reached: one to ${MOST_CONDITIONS} conditions that can be told to be met or not.`;
 		if (hours !== undefined && !(Number.isInteger(hours) && hours >= 1 && hours <= MOST_HOURS)) return `A goal with a time goes on for 1 to ${MOST_HOURS} hours.`;
+		const instead = old === undefined ? null : this.#goal(Number(old)) ?? null;
+		if (old !== undefined && !instead) return `There is no goal ${one(old, 20)}.`;
 		const asked = Array.isArray(sites) ? sites.map((s) => one(s, 200)).filter(Boolean) : [], open = asked.map((s) => siteOf(/^https?:/i.test(s) ? s : `https://${s}`)), strangest = asked.find((_, i) => open[i] === undefined);
 		if (strangest !== undefined) return `"${strangest}" is not a site on the web.`;
 		if (asked.length > MOST_SITES) return `Name ${MOST_SITES} sites at most.`;
@@ -227,20 +234,24 @@ export class Team {
 		if (new Set(bots.map((b) => b.name.toLowerCase())).size < bots.length) return "One of them is named twice.";
 		const cannot = bots.flatMap((b) => { const why = b.runs && this.#with.runs?.(b.bot, b.runs); return why ? [`${b.name}: ${why}`] : []; })[0];
 		if (cannot !== undefined) return cannot;
-		return { title: one(title, 80), what: String(what).trim().slice(0, 2_000), doneWhen: conditions, hours: hours ?? null, sites: [...new Set(open as string[])], folders: [...new Set(wants.flatMap(({ is }) => "full" in is ? [is.full] : []))], team: bots };
+		return { instead, title: one(title, 80), what: String(what).trim().slice(0, 2_000), doneWhen: conditions, hours: hours ?? null, sites: [...new Set(open as string[])], folders: [...new Set(wants.flatMap(({ is }) => "full" in is ? [is.full] : []))], team: bots };
 	}
 
 	/** End it and everything that is done for it. The chief hears of it when it is next spoken to. */
 	stop(id: number): boolean {
-		const { lines, now, changed } = this.#hub, goal = lines.goal(id);
+		const { lines, now } = this.#hub, goal = lines.goal(id);
 		if (goal?.state !== "open") return false;
 		// Written down first: should Oohki end now, nobody goes on with it.
 		lines.stopGoal(id, this.#with.chief, now());
+		this.#leave(goal);
+		return true;
+	}
+	/** What is under way for one that has just ended ends too. */
+	#leave(goal: Goal): void {
 		for (const l of this.#linesOf(goal)) this.#halt(l);
 		// It may have been begun for a task that is still open.
 		this.settle();
-		changed(goal.line);
-		return true;
+		this.#hub.changed(goal.line);
 	}
 
 	/** The person lets it go on. If it has used up its tasks, it gets as many again; if its time is over, a day more. */
@@ -421,21 +432,28 @@ export class Team {
 						hours: number("Only when they gave a time for it: how long you all go on without them. Then there is no limit to the tasks."),
 						...(this.#hub.web() ? {} : { sites: { type: "array", items: { type: "string" }, description: "What is read or loaded from again and again, such as registry.npmjs.org. After the yes these are not asked for." } }),
 						folders: { type: "array", items: { type: "string" }, description: "Folders of theirs, from ~ or /, that you all have to read in for it. After the yes these are open to all of you until it ends: do not ask for them one by one before." },
+						instead_of: number("The goal of yours that this one takes the place of, when the person now wants something else than that. It ends with the yes, and you all go on in its folder too. Every other goal stays open."),
 					},
 				},
 				idempotent: true,
 				execute: async (input, ctx) => {
 					const step = inStretch(ctx.sessionId!, ctx.executionId!), had = this.goals().find((g) => g.step === step), plan = had ? undefined : this.plan(input), line = lines.next(this.#with.chief);
 					if (typeof plan === "string") return no(plan);
-					let goal = had;
+					let goal = had, ended = "";
 					if (!goal) {
 						// It could not be begun when it was called, so they were not asked; and now it could.
 						if (!agreed(ctx.sessionId!, ctx.callId!)) return no("The person was not asked. Put it to them again.");
-						const { title, what, doneWhen, team, hours, sites, folders } = plan!;
-						goal = lines.beginGoal({ step, line: line!.id, title, what, doneWhen, team: team.map((b) => b.bot ?? this.#with.hire(b, this.#with.chief).id), at: now(), most: MOST_FOR_GOAL, until: hours === null ? null : now() + hours * HOUR, sites, folders });
+						const { title, what, doneWhen, team, hours, sites, folders, instead } = plan!, open = instead?.state === "open" ? lines.tasksFor(instead.id).filter((t) => t.state === "open") : [];
+						goal = lines.beginGoal({ step, line: line!.id, title, what, doneWhen, team: team.map((b) => b.bot ?? this.#with.hire(b, this.#with.chief).id), at: now(), most: MOST_FOR_GOAL, until: hours === null ? null : now() + hours * HOUR, sites, folders, instead: instead?.id ?? null });
+						if (instead?.state === "open") {
+							// What this very line has begun elsewhere was for the old one.
+							if (line!.from.goal === instead.id) this.#with.halt?.(line!.id);
+							this.#leave(instead);
+							ended = ` Goal ${instead.id} has ended for it${open.length ? `, and with it ${open.map((t) => `task ${t.id} (${this.#name(t.bot)}, "${t.title}")`).join(", ")}` : ""}.`;
+						}
 					}
 					fs.mkdirSync(this.folder(goal.id), { recursive: true });
-					return yes(`They said yes. Goal ${goal.id} is begun with ${goal.team.map((id) => this.#name(id)).join(", ")}. Its folder: ${this.folder(goal.id)}. ${looks(goal)}${goal.until === null ? `It may take ${goal.most} tasks.` : `You all have until ${clock(goal.until, this.#hub.zone)}. ${NOBODY}`}\n${LEAD}`);
+					return yes(`They said yes. Goal ${goal.id} is begun with ${goal.team.map((id) => this.#name(id)).join(", ")}. Its folder: ${this.folder(goal.id)}. ${looks(goal)}${goal.until === null ? `It may take ${goal.most} tasks.` : `You all have until ${clock(goal.until, this.#hub.zone)}. ${NOBODY}`}${ended}${goal.instead === null ? "" : ` What was made for goal ${goal.instead} stays in ${this.folder(goal.instead)}, where all who are in on goal ${goal.id} can go on with it.`}\n${LEAD}`);
 				},
 			}),
 			// What would be refused anyway is not worth a card.
