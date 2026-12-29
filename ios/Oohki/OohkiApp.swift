@@ -10,19 +10,23 @@ private struct Root: View {
 	@Environment(Link.self) private var link
 	@Environment(\.scenePhase) private var phase
 	@State private var offered: Invitation?
-	@State private var path: [Place] = []
+	@State private var path = NavigationPath()
 	@AppStorage("seen") private var seen = Data()
 
 	var body: some View {
 		ZStack {
 			if link.paired == nil || link.removed || offered != nil { PairPage(offered: $offered).transition(.opacity) } else {
-				NavigationStack(path: $path) { ChatPage(path: $path).navigationDestination(for: Place.self) { to in TalkPage(place: to) { path.append($0) } } }
+				NavigationStack(path: $path) {
+					Home { path.append($0) } goal: { path.append($0) }
+						.navigationDestination(for: Place.self) { to in TalkPage(place: to) { path.append($0) } }
+						.navigationDestination(for: GoalID.self) { id in GoalPage(id: id.id) { path.append($0) } }
+				}
 			}
 		}
 		.animation(.easeOut(duration: 0.25), value: link.paired)
 		.onOpenURL { if let invite = Invitation($0) { offered = invite } }
 		.onChange(of: phase, initial: true) { _, now in if now == .active { link.wake() } else if now == .background { link.rest() } }
 		.onChange(of: link.known.bots.map(\.id)) { Seen.note(link.known.bots, in: &seen) }
-		.onChange(of: link.paired) { _, now in if now == nil { path = []; seen = Data(); Drafts.shared.all = [:] } }
+		.onChange(of: link.paired) { _, now in if now == nil { path = NavigationPath(); seen = Data(); Drafts.shared.all = [:] } }
 	}
 }

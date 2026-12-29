@@ -172,7 +172,7 @@ class CodexTalk extends Talk {
 		const own = temporary(), known = skills(), told = known.length ? shelf(known) : undefined, line = this.#line = serve(found, env, { args: this.#held(found.path, own.folder), cwd: place.own, more: own.env, hear: (m) => { this.#hear(m); this.seen(); } });
 		let refused = "", problem: Trouble | undefined;
 		this.runs(line.to, ({ code, complained, why }) => {
-			if (told) fs.rmSync(told, { recursive: true, force: true });
+			told?.gone();
 			own.gone();
 			const end = endOf(this.#last, { says: "", stopping: this.stopping, refused, problem, code, complained, why });
 			this.lost = end.how === "lost";
@@ -180,7 +180,7 @@ class CodexTalk extends Talk {
 		});
 		const begin = async (): Promise<void> => {
 			if (!await line.greet()) { problem = SIGNED_OUT; line.to.close(); return; }
-			await this.#open(line, again, `${prompt}\n\n${TOLD}`, told);
+			await this.#open(line, again, `${prompt}\n\n${TOLD}`, told?.folder);
 			if (this.stopping) { line.to.end(); return; }
 			await this.#begin(inputOf(said));
 		};
@@ -335,8 +335,8 @@ class CodexTalk extends Talk {
 }
 
 /** Its own way to have something read when it is wanted: a line about each, and the rest on demand. By its real path, as Codex says it back. */
-function shelf(skills: readonly Skill[]): string {
-	const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "oohki-")));
+function shelf(skills: readonly Skill[]): ReturnType<typeof temporary> {
+	const made = temporary(fs.realpathSync(os.tmpdir())), dir = made.folder;
 	for (const { name, text } of skills) { fs.mkdirSync(path.join(dir, name)); fs.writeFileSync(path.join(dir, name, "SKILL.md"), text); }
-	return dir;
+	return made;
 }

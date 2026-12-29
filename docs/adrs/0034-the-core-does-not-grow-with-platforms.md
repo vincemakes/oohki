@@ -2,6 +2,7 @@
 
 - Status: **Proposed** (only the owner marks an ADR accepted)
 - Date: 2026-12-29
+- Changed: `upload` is back, as a folder beside the core (0036)
 - Changed: building with Xcode is back, as a folder beside the core (0037)
 
 ## Context
@@ -48,8 +49,8 @@ Four days of real work showed what else was wrong:
   1,100 for the others. The first use of any other tool costs one request more. What is fetched is added at the end, so the
   provider's cache holds.
 - Bots on a key have all tools from the start as before, until kiso can fetch them.
-- **Bots cannot put anything on GitHub and cannot build for an iPhone** until these come back. In a command they still have
-  git, in their own folders and without the person's sign-in.
+- **Bots cannot build for an iPhone** until that comes back. They can put things on GitHub again (0036). In a command they
+  still have git, in their own folders and without the person's sign-in.
 - A Bot on Claude Code may read what that program has put aside for it, and nothing of another Bot's. Commands find the
   person's node, though it lies in their home.
 - A new program to run on is an adapter, with no change to what a Bot is told. There is no system of plugins for Oohki.

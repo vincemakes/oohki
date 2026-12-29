@@ -19,7 +19,7 @@ import type { Passage } from "./recall.ts";
 import { isNothing, Schedules } from "./schedule.ts";
 import { Team, type TeamOptions } from "./team.ts";
 import { standardTools, type BotTool } from "./tools.ts";
-import { apart, bring, brought, CUT_OFF, inStretch, NO_WORDS, NOT_THERE, orCut, outcomeOf, readTurn, textIn, type Shown, type Turn } from "./turns.ts";
+import { apart, bring, brought, CUT_OFF, GONE, inStretch, NO_WORDS, NOT_THERE, orCut, outcomeOf, readTurn, textIn, type Shown, type Turn } from "./turns.ts";
 import { siteOf, webTools, type FetchOptions } from "./web.ts";
 
 export interface Bot {
@@ -168,6 +168,8 @@ export class Bots {
 	/** By session, where a program is in the place of a model. */
 	readonly #programs = new Map<string, Program>();
 	readonly #troubles = new Map<string, NonNullable<Connection["trouble"]>>();
+	/** What each stretch that is open can call. */
+	readonly #calls = new Map<string, ReadonlySet<string>>();
 	/** Stretches whose model is being asked again, and why. */
 	readonly #trying = new Map<string, string>();
 	/** Lines the person stopped before there was a run to stop. */
@@ -744,6 +746,7 @@ export class Bots {
 				const run = unfinished ? await this.#service.resume(session)
 					: outcome ? await this.#service.run(session, this.#timed(session, GO_ON), { source: "system" })
 					: await this.#service.run(session, this.#timed(session, line.text, [this.#fromChat(line), ...[this.#about(line), this.#pictures.told(line.pictures)].map((x) => x && `(From Oohki: ${x})`)], this.#pictures.given(line.pictures)), line.news === null ? {} : { source: "system" });
+				if (unfinished) await this.#settleGone(session);
 				this.#changed(line.id);
 				// It may have come while nobody was at it, and a card has waited since.
 				this.#bring(line.bot);
@@ -858,6 +861,11 @@ export class Bots {
 		}
 	}
 
+	/** Asked for before Oohki was exchanged for a version without this step: a yes could do nothing. */
+	async #settleGone(session: string): Promise<void> {
+		for (const c of await this.#service.pendingApprovals(session)) if (this.#calls.get(session)?.has(c.name) === false) await this.#service.approve(session, c.decisionId, false, GONE);
+	}
+
 	// ---- a stretch's agent ----------------------------------------------------
 
 	async #open(session: string) {
@@ -876,6 +884,7 @@ export class Bots {
 		if (program) this.#programs.set(session, program); else this.#programs.delete(session);
 		if (trouble) this.#troubles.set(session, trouble); else this.#troubles.delete(session);
 		const byName = new Map(tools.map((t) => [t.tool.name, t]));
+		this.#calls.set(session, new Set(byName.keys()));
 		const asking: KisoExtension = {
 			name: "oohki-asking",
 			// The model does not answer and is asked again, for up to three minutes. That is not in the log, so it is told from here.

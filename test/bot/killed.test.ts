@@ -48,3 +48,10 @@ test("while a command runs: it does not go on without Oohki", { skip: process.pl
 	const then = size(); await new Promise((r) => setTimeout(r, 400)); assert.equal(size(), then, "it is still running");
 	const s = after(home, () => "I will look first."); await s.bots.quiet(); assert.match(s.log[0]!.results[0]!, /not known whether it happened/); await s.bots.close();
 });
+
+test("while a card waits for a step that Oohki no longer has: nobody is asked for it, and the Bot hears that nothing was done", async () => {
+	const home = newHome(), post = { tool: { name: "post", description: "", parameters: { type: "object", properties: {} }, execute: async () => ({ content: "posted", isError: false as const }) } }, does: Script = ({ step }) => step ? "I say so." : { tool: "post", input: {} };
+	const old = set(does, { home, tools: () => [post] }); old.bots.say("nest", "Post it."); await cardOf(old.bots); await old.bots.close();
+	const s = set(does, { home }); s.bots.start(); await s.bots.quiet(); const [turn] = s.bots.turns("nest"), [step] = turn!.steps;
+	assert.deepEqual([turn!.state, turn!.reply, step!.state, step!.card], ["done", "I say so.", "failed", undefined]); assert.match(step!.result!, /no such tool any more, so nothing was done/); assert.match(s.log[0]!.results[0]!, /nothing was done/); assert.doesNotMatch(s.log[0]!.results[0]!, /partially/); await s.bots.close();
+});

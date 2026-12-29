@@ -2,7 +2,8 @@
 
 - Status: **Proposed** (only the owner marks an ADR accepted)
 - Date: 2026-12-24
-- Changed: the tool and the repositories of a goal are taken out for now (0034)
+- Changed: a goal names no repositories any more (0034). The tool is back beside the core, and a yes can hold from now on
+  (0036): points 1 and 2 are replaced by that, the others hold
 
 ## Context
 

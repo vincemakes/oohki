@@ -5,7 +5,7 @@ enum Place: Hashable { case bot(String), team(String) }
 
 struct ChatPage: View {
 	@Environment(Link.self) private var link
-	@Binding var path: [Place]
+	let go: (Place) -> Void
 	@AppStorage("seen") private var seen = Data()
 
 	var body: some View {
@@ -25,7 +25,7 @@ struct ChatPage: View {
 						if bot.isChief, members.count > 1 { row(.team(team.id)) { TeamRow(team: team, members: members) } }
 					}
 				}
-				if alone, let chief = known.bots.first, chief.turns.isEmpty { Starts { path.append(.bot(chief.id)); Drafts.put($0, in: .bot(chief.id)) }.padding(.leading, 66).padding(.top, 8) }
+				if alone, let chief = known.bots.first, chief.turns.isEmpty { Starts { go(.bot(chief.id)); Drafts.put($0, in: .bot(chief.id)) }.padding(.leading, 66).padding(.top, 8) }
 			}
 			.padding(.horizontal, 20).padding(.bottom, 40)
 		}
@@ -112,7 +112,7 @@ struct Faces: View {
 	}
 }
 
-private struct Starts: View {
+struct Starts: View {
 	let take: (String) -> Void
 	var body: some View {
 		VStack(alignment: .leading, spacing: 9) { ForEach(Texts.starts, id: \.self) { s in Button { take(s) } label: { Text(s).font(.of(16)).foregroundStyle(Color.ink).padding(.horizontal, 18).frame(height: 42).background(Color.soft, in: Capsule()) }.buttonStyle(Press()) } }
