@@ -124,7 +124,7 @@ export class Oohki {
 		this.room.watch(() => { if (!this.room.full) this.bots.goOn(); });
 		this.#harnesses = harnesses;
 		this.#runners = runners;
-		this.services = new Services({ keys, kept: this.#settings.services ?? [], keep: (services) => this.#keep({ ...this.#settings, services }), changed: () => this.bots.reconnected(), agreed: (session, call) => this.bots.agreed(session, call), filesOf: (bot) => this.bots.filesOf(bot), patience });
+		this.services = new Services({ keys, kept: this.#settings.services ?? [], keep: (services) => this.#keep({ ...this.#settings, services }), changed: () => this.bots.reconnected(), agreed: (session, call) => this.bots.agreed(session, call), filesOf: (bot) => this.bots.filesOf(bot), leads: (bot) => this.#leads(bot), patience });
 		this.skills = new Skills(home, () => this.bots.reconnected());
 		this.uploads = new Uploads({ ...github, home, reach: (bot, folder) => this.bots.reaches(bot, folder), teamOf: (bot) => this.bots.chiefOf(bot), agreed: (session, call) => this.bots.agreed(session, call), shut: (bot) => this.bots.placeOf(bot).shut });
 		this.bots = new Bots({
@@ -311,7 +311,7 @@ export class Oohki {
 	}
 
 	holds(bot: string): PageHolds {
-		return { kept: this.bots.facts(bot).map(({ n, quote, note, said }) => ({ n, quote, ...(note ? { note } : {}), said })), open: this.bots.opened(bot).map((d) => this.bots.place(bot, d).shown), sites: this.bots.sites(bot), uploads: this.uploads.open(bot), times: this.#times(bot) };
+		return { kept: this.bots.facts(bot).map(({ n, quote, note, said }) => ({ n, quote, ...(note ? { note } : {}), said })), open: this.bots.opened(bot).map((d) => this.bots.place(bot, d).shown), sites: this.bots.sites(bot), uploads: this.uploads.open(bot), services: this.services.open(bot), times: this.#times(bot) };
 	}
 
 	#times(bot: string): PageTime[] {
@@ -721,7 +721,7 @@ export class Oohki {
 		if (tool === "schedule") return { place: String(input["title"] ?? this.bots.times.get(Number(input["number"]))?.title ?? "") };
 		if (tool === "upload") { const name = repoOf(String(input["to"] ?? "")) ?? String(input["to"] ?? ""), repo = state === "waiting" ? this.uploads.known(name) : undefined; return { place: name, ...(repo ? { isPublic: !repo.isPrivate } : {}) }; }
 		if (tool === "see_service") return { place: String(input["service"] ?? "") };
-		if (tool === "use_service") return { place: `${String(input["service"] ?? "")}: ${String(input["tool"] ?? "")}` };
+		if (tool === "use_service") return { place: `${String(input["service"] ?? "")}: ${String(input["tool"] ?? "")}`, ...(state === "waiting" && this.services.isFirst(bot, input) ? { first: true } : {}) };
 		if (tool === "read_skill" || tool === "keep_skill") { const name = String(input["name"] ?? ""); return { place: name, ...(tool === "keep_skill" && state === "waiting" && this.skills.has(name) ? { replaces: true } : {}) }; }
 		if (tool === "ask_person") return { place: String(input["question"] ?? "") };
 		if (tool === "close_question") return { place: this.bots.question(Number(input["question"])) ?? "" };

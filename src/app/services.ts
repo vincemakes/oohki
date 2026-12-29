@@ -15,8 +15,8 @@ import { addressOf } from "./models.ts";
 import { begin, renew, type Signed, type SigningIn } from "./sign-in.ts";
 
 /** As it is in the settings, where no secret is. `reads`: the tools that only read, by the service's own word, when the person
- *  agreed to it. Not there: nobody has looked since then. */
-export interface Service { readonly id: string; readonly name: string; readonly address?: string; readonly command?: string; readonly on: boolean; readonly reads?: readonly string[] }
+ *  agreed to it. Not there: nobody has looked since then. `lets`: the Bots that may read there too, by the person's yes. */
+export interface Service { readonly id: string; readonly name: string; readonly address?: string; readonly command?: string; readonly on: boolean; readonly reads?: readonly string[]; readonly lets?: readonly string[] }
 /** What the keychain has of it. */
 interface Secret { readonly key?: string; readonly env?: Readonly<Record<string, string>>; readonly signed?: Signed }
 /** One that is on. Another one takes its place when it is switched off, so what comes late from before changes nothing. */
@@ -39,6 +39,8 @@ export interface ServicesOptions {
 	/** Whether the person has said yes to this very call. */
 	readonly agreed: (session: string, call: string) => boolean;
 	readonly filesOf: (bot: string) => string;
+	/** Whether it leads a team: for these the person has connected it. */
+	readonly leads: (bot: string) => boolean;
 	readonly patience?: Partial<typeof PATIENCE> | undefined;
 }
 
@@ -111,14 +113,24 @@ export class Services {
 		return { id: s.id };
 	}
 
-	/** Off, nothing of it runs and no Bot knows of it. Switched on, what only reads there is agreed to anew. */
+	/** Off, nothing of it runs and no Bot knows of it. Switched on, what only reads there, and who may, is agreed to anew. */
 	async turn(id: string, on: boolean): Promise<boolean> {
 		if (!this.#all.some((s) => s.id === id)) return false;
 		this.#drop(id);
-		this.#keep(this.#all.map((s) => { if (s.id !== id) return s; const { reads: _, ...rest } = s; return { ...rest, on }; }));
+		this.#keep(this.#all.map((s) => { if (s.id !== id) return s; const { reads: _, lets: __, ...rest } = s; return { ...rest, on }; }));
 		this.#with.changed();
 		this.#moved();
 		if (on) await this.#open(this.#get(id)!).catch(() => { /* seen on the page */ });
+		return true;
+	}
+
+	/** The services in which a Bot may read by a yes of its own, by their names. */
+	open(bot: string): string[] { return this.#all.filter((s) => s.lets?.includes(bot)).map((s) => s.name); }
+	/** It may read there from now on, or has to ask again. */
+	let(bot: string, name: string, on: boolean): boolean {
+		const s = this.#all.find((x) => x.name.toLowerCase() === name.trim().toLowerCase());
+		if (!s || !!s.lets?.includes(bot) === on) return false;
+		this.#keep(this.#all.map((x) => x === s ? { ...x, lets: [...(x.lets ?? []).filter((b) => b !== bot), ...(on ? [bot] : [])] } : x));
 		return true;
 	}
 
@@ -242,6 +254,13 @@ export class Services {
 
 	/** It asks unless it says that it only reads, and said so when the person agreed to it. */
 	#asks(s: Service, t: ServiceTool): boolean { return !(t.reads && s.reads?.includes(t.name)); }
+	/** Whoever leads reads there; any other Bot once the person has said so. What is private there was shown to nobody else. */
+	#may(s: Service, bot: string): boolean { return this.#with.leads(bot) || !!s.lets?.includes(bot); }
+	/** Of a call that waits for a yes: that is for reading there, now and from then on. */
+	isFirst(bot: string, { service, tool }: Readonly<Record<string, unknown>>): boolean {
+		const s = this.#all.find((x) => x.on && x.name.toLowerCase() === String(service).trim().toLowerCase()), t = s && this.#live.get(s.id)?.tools?.find((x) => x.name === tool);
+		return !!t && !this.#may(s, bot) && !this.#asks(s, t);
+	}
 	#named(name: unknown): Service {
 		const on = this.#all.filter((s) => s.on), s = on.find((x) => x.name.toLowerCase() === String(name).trim().toLowerCase());
 		if (!s) throw new ServiceError("no_service", `There is no service "${cut(String(name), 60)}". There is: ${on.map((x) => x.name).join(", ")}.`);
@@ -259,7 +278,7 @@ export class Services {
 		return e.code === "no_service" || e.code === "input" || e.code === "stopped" ? e.message : `${s.name}: ${e.message}${e.code === "sign" || e.code === "auth" ? " Only the person can sign in or give a key, in the settings, under Services: tell them." : ""}`;
 	}
 
-	async #find(given: Readonly<Record<string, unknown>>): Promise<Found> {
+	async #find(bot: string, given: Readonly<Record<string, unknown>>): Promise<Found> {
 		const service = this.#named(given["service"]), { link, live } = await this.#for(service), name = String(given["tool"]), input = (given["input"] ?? {}) as Found["input"];
 		let tool = live.tools!.find((t) => t.name === name);
 		// It may be new.
@@ -267,7 +286,8 @@ export class Services {
 		if (!tool) { const near = this.#like(live.tools!, name).slice(0, 5); throw new ServiceError("input", `${service.name} has no tool "${cut(name, 60)}".${near.length ? ` Did you mean ${near.map((t) => t.name).join(", ")}?` : ""} See see_service.`); }
 		const needs = tool.input["required"], missing = Array.isArray(needs) ? needs.filter((k) => typeof k === "string" && !Object.hasOwn(input, k)) : [];
 		if (missing.length) throw new ServiceError("input", `Not used: ${cut(missing.join(", "), 200)} is missing in the input. It wants: ${wants(tool)}`);
-		return { service, live, tool, input, asks: this.#asks(this.#get(service.id) ?? service, tool) };
+		const now = this.#get(service.id) ?? service;
+		return { service, live, tool, input, asks: this.#asks(now, tool) || !this.#may(now, bot) };
 	}
 	#like(tools: readonly ServiceTool[], words: string): ServiceTool[] {
 		return search(tools.map((t) => ({ from: t.name, text: `${t.name.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[^\p{L}\p{N}]+/gu, " ")} ${t.description}` })), words.replace(/([a-z])([A-Z])/g, "$1 $2")).map((p) => tools.find((t) => t.name === p.from)!);
@@ -324,7 +344,7 @@ export class Services {
 	}
 	/** None when no service is on. */
 	tools(bot: string): BotTool[] {
-		const names = this.#all.filter((s) => s.on).map((s) => s.name);
+		const names = this.#all.filter((s) => s.on).map((s) => s.name), leads = this.#with.leads(bot);
 		if (!names.length) return [];
 		return [{
 			tool: defineTool<{ service: string; find?: string }>({
@@ -339,18 +359,19 @@ export class Services {
 			asks: () => false,
 		}, {
 			tool: defineTool<{ service: string; tool: string; input?: Record<string, unknown> }>({
-				name: "use_service", description: "Use one tool of a connected service, as see_service shows it. The person is asked first when it may change something there.",
+				name: "use_service", description: `Use one tool of a connected service, as see_service shows it. The person is asked first when it may change something there${leads ? "" : ", and once before you read there"}.`,
 				parameters: { type: "object", required: ["service", "tool", "input"], additionalProperties: false, properties: { service: { type: "string", enum: names }, tool: string("Its name, as see_service shows it."), input: { type: "object", description: "What that tool wants, as see_service shows it. {} if it wants nothing." } } },
 				execute: async (given, ctx) => {
 					let found: Found;
-					try { found = await this.#find(given); } catch (e) { return no(this.#told(this.#all.find((s) => s.name.toLowerCase() === given.service.trim().toLowerCase())!, e)); }
+					try { found = await this.#find(bot, given); } catch (e) { return no(this.#told(this.#all.find((s) => s.name.toLowerCase() === given.service.trim().toLowerCase())!, e)); }
 					// It could not be looked at when it was called, so they were not asked; and now it could.
 					if (found.asks && !this.#with.agreed(ctx.sessionId!, ctx.callId!)) return no("The person was not asked, since the service was not there a moment ago. Use it again.");
 					return this.#use(bot, found, ctx.signal as AbortSignal | undefined);
 				},
 			}),
 			// What would be refused anyway is not worth a card.
-			asks: async (given) => { try { return (await this.#find(given)).asks; } catch (e) { if (e instanceof ServiceError) return false; throw e; } },
+			asks: async (given) => { try { return (await this.#find(bot, given)).asks; } catch (e) { if (e instanceof ServiceError) return false; throw e; } },
+			agreed: (given) => { if (this.isFirst(bot, given)) this.let(bot, String(given["service"]), true); },
 		}];
 	}
 }

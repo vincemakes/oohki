@@ -21,6 +21,8 @@ export interface PageStep extends Step {
 	readonly changes?: readonly string[];
 	/** Whether everybody can see what a yes to a waiting card would put there. */
 	readonly isPublic?: boolean;
+	/** A yes to a waiting card is for reading in this service from now on. */
+	readonly first?: true;
 	/** The goal that a waiting card is about: what a yes begins. */
 	readonly plan?: PagePlan;
 	/** What a waiting card would have it do at a set time; `was`: until now. */
@@ -101,12 +103,13 @@ export interface PageSource { readonly id: string; readonly label: string; reado
 export interface PageProvider { readonly source: string; readonly address?: string; readonly name: string; readonly program?: true; readonly models: readonly PageOffer[]; readonly problem?: { readonly code: string; readonly message: string } }
 /** A model that can be chosen. `name`: with its version, where the place says it. `efforts`: how hard it can be told to think, from the least to the most. */
 export interface PageOffer { readonly id: string; readonly name?: string; readonly efforts?: readonly string[] }
-/** What stays from line to line: the person's sentences the Bot keeps, the folders and sites that are open to it, where its team may upload to, and what it does at a set time. */
+/** What stays from line to line: the person's sentences the Bot keeps, the folders and sites that are open to it, where its team may upload to, the services it may read in, and what it does at a set time. */
 export interface PageHolds {
 	readonly kept: readonly { readonly n: number; readonly quote: string; readonly note?: string; /** The day they said it: "2026-12-24". */ readonly said: string }[];
 	readonly open: readonly string[];
 	readonly sites: readonly string[];
 	readonly uploads: readonly string[];
+	readonly services: readonly string[];
 	readonly times: readonly PageTime[];
 }
 /** How long what is kept can be, and the note to it. */
@@ -237,7 +240,7 @@ export interface Requests {
 	/** or have it kept again after that. */
 	"restore": To & { readonly fact: number };
 	/** Close a folder or a site that was opened to the Bot, or where its team may upload to. `line`: where it was opened, when it is closed from there. */
-	"close": To & { readonly line?: number } & ({ readonly folder: string; readonly site?: never; readonly upload?: never } | { readonly site: string; readonly folder?: never; readonly upload?: never } | { readonly upload: string; readonly folder?: never; readonly site?: never });
+	"close": To & { readonly line?: number } & ({ readonly folder: string; readonly site?: never; readonly upload?: never; readonly service?: never } | { readonly site: string; readonly folder?: never; readonly upload?: never; readonly service?: never } | { readonly upload: string; readonly folder?: never; readonly site?: never; readonly service?: never } | { readonly service: string; readonly folder?: never; readonly site?: never; readonly upload?: never });
 	/** Of what a Bot does at a set time: do it now, let it go on, pause it, or take it off. */
 	"time": To & { readonly id: number; readonly what: "run" | "on" | "pause" | "remove" };
 	/** Show the Bot's own folder. */

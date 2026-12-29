@@ -8,6 +8,7 @@ import type { PageService, PageStep, PageTurn } from "../../src/app/api.ts";
 import { talker, todo } from "../harness/stand.ts";
 import { newHome, until } from "../bot/scripted.ts";
 import { command, mcp, toolsOf } from "./mcp.ts";
+import { wants } from "../../src/web/said.ts";
 import { app, connected, lastSaid, type App, type Page } from "./page.ts";
 
 // Where programs are is asked of the shell: here of one that nobody has set up for themselves.
@@ -23,12 +24,13 @@ const plays = (m: { role: string; content: unknown }[], tools: string): string |
 	return next ? { tool: next[0], input: next[1] } : "That is all.";
 };
 /** Says it, answers the cards in turn, and waits for the end. A card that no answer is left for is one too many. */
-async function run(a: App, p: Page, calls: readonly Use[], ...answers: boolean[]): Promise<PageTurn> {
-	const { id } = await a.ask("say", { text: `do: ${JSON.stringify(calls)}` }), seen = new Set<string>();
+const run = (a: App, p: Page, calls: readonly Use[], ...answers: boolean[]): Promise<PageTurn> => runAs({}, a, p, calls, ...answers);
+async function runAs(who: { readonly bot?: string }, a: App, p: Page, calls: readonly Use[], ...answers: boolean[]): Promise<PageTurn> {
+	const { id } = await a.ask("say", { ...who, text: `do: ${JSON.stringify(calls)}` }), seen = new Set<string>();
 	for (;;) {
 		const t = await until(() => { const now = p.turns.get(id); return now && (now.state === "done" || now.state === "failed" || now.steps.some((s) => s.card && !seen.has(s.card))) ? now : undefined; }, 15_000), step = t.steps.find((s) => s.card && !seen.has(s.card));
 		if (!step) { assert.equal(answers.length, 0, "asked less often than expected"); return t; }
-		seen.add(step.card!); const yes = answers.shift(); assert.notEqual(yes, undefined, `asked without need: ${JSON.stringify(step.input)}`); await a.ask("answer", { card: step.card!, yes: yes! });
+		seen.add(step.card!); const yes = answers.shift(); assert.notEqual(yes, undefined, `asked without need: ${JSON.stringify(step.input)}`); await a.ask("answer", { ...who, card: step.card!, yes: yes! });
 	}
 }
 const states = (t: PageTurn): string[] => t.steps.map((s) => s.state), result = (t: PageTurn, i = 0): string => t.steps[i]!.result ?? "", services = (p: Page): readonly PageService[] => p.events.flatMap((e) => e.type === "services" || e.type === "state" ? [e.services] : []).at(-1)!;
@@ -76,6 +78,17 @@ test("what cannot be done is said without a card: a tool that is not there, an i
 	const t = await run(a, p, [use("create_isue", { title: "x" }), use("create_issue", { body: "x" }), use("create_issue", { title: "x" }, "Mail"), use("break"), use("report_1", {})]); assert.deepEqual(states(t), ["failed", "failed", "failed", "failed", "failed"]);
 	assert.match(result(t), /no tool "create_isue".*create_issue/s); assert.match(result(t, 1), /title.*"body"/s); assert.match(result(t, 2), /service must be equal to one of/); assert.match(result(t, 3), /The project is locked/); assert.match(result(t, 4), /team/); assert.deepEqual(s.used.map(([n]) => n), ["break"]);
 	p.close(); await a.close(); s.close();
+});
+
+test("whoever leads reads there at once; any other Bot asks once, the yes is for that Bot and lasts, and can be taken back", async () => {
+	const s = await mcp(), a = await connected(plays), p = await a.page(); await a.ask("addService", { name: "Issues", address: s.at }); const builder = { bot: (await a.ask("hire", { name: "Builder", does: "builds", colour: "blue" })).id }, writer = { bot: (await a.ask("hire", { name: "Writer", does: "writes", colour: "coral" })).id };
+	const open = (bot: string): readonly string[] => a.oohki.holds(bot).services, read = use("find_issues", { query: "x" });
+	assert.deepEqual(states(await runAs(builder, a, p, [see(), read], false)), ["done", "refused"]); assert.deepEqual(s.used, []); assert.deepEqual(open("builder"), [], "a no opens nothing");
+	const t = await runAs(builder, a, p, [read, read, use("create_issue", { title: "One" })], true, true); assert.deepEqual(states(t), ["done", "done", "done"]); assert.deepEqual(open("builder"), ["Issues"]); assert.deepEqual(open("writer"), []);
+	assert.deepEqual(states(await runAs(writer, a, p, [use("create_issue", { title: "Two" }), read], true, false)), ["done", "refused"], "a yes to one change opens nothing"); assert.deepEqual(states(await run(a, p, [read])), ["done"]);
+	// What the card says, in the words that a phone shows too.
+	const { id } = await a.ask("say", { ...writer, text: `do: ${JSON.stringify([read])}` }), card = await until(() => p.turns.get(id)?.steps.find((x) => x.card)); assert.equal(card.first, true); assert.equal(wants(p.turns.get(id)!), "Wants to read in Issues from now on"); await a.ask("answer", { ...writer, card: card.card!, yes: false });
+	assert.equal((await a.ask("close", { ...builder, service: "Issues" })).ok, true); assert.deepEqual(states(await runAs(builder, a, p, [read], true)), ["done"]); await a.ask("turnService", { id: a.oohki.services.page[0]!.id, on: true }); assert.deepEqual(open("builder"), [], "switched on anew, that is agreed to anew"); p.close(); await a.close(); s.close();
 });
 
 test("a secret is in the keychain and nowhere else: not in a file, a log, a request to the model or the page, even when the service repeats it", async () => {

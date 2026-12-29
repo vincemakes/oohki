@@ -75,6 +75,7 @@ const en = {
 	you: "You", on: "On it:", sayHi: "Say what you need",
 	/** What it waits for, in a few words. */
 	wants: { open_folder: (p) => `Wants to look into ${p}`, write_file: (p) => `Wants to write ${p}`, edit_file: (p) => `Wants to change ${p}`, run: () => "Wants to run a command", read_page: (p) => `Wants to read ${p}`, hand_over: (p) => `Wants to hand over \u201c${p}\u201d`, give_task: (p) => `Wants to hand over to ${p}`, begin_goal: (p) => `Wants to begin \u201c${p}\u201d`, upload: (p) => `Wants to upload to ${p}`, use_service: (p) => `Wants to use ${p}`, keep_skill: (p) => `Wants to keep how to do ${p}`, hire_bot: (p) => `Suggests a new bot: ${p}`, schedule: (p) => `Wants to put \u201c${p}\u201d on its schedule`, reach: (p) => `Wants to reach ${p}`, use_tool: (p) => `Wants to use \u201c${p}\u201d`, remember: () => "Wants to keep something", forget: () => "Wants to forget something" } as Readonly<Record<string, (place: string) => string>>,
+	wantsIn: (service: string) => `Wants to read in ${service} from now on`,
 	isPublic: (place: string) => `${place} (public)`,
 	wantsElse: () => "Wants your yes",
 	newBot: "New bot", newBotMore: "It has its own conversation, its own memory and its own folder. Of the others it sees only what they give it to do.",
@@ -95,7 +96,7 @@ const en = {
 	made: { title: "What was made", all: (n: number) => n === 1 ? "One more" : `${n} more`, papers: (n: number) => n === 1 ? "One document" : `${n} documents`, beyond: (n: number) => `${n} older ones are not listed.`, gone: "It is not there any more", opening: "Opening\u2026", wrong: "It did not start. Tell the bot.", how: { window: "Open it in a window of its own", program: "Open it", folder: "Show where it is" } as Readonly<Record<How, string>> },
 	waitsForYou: "Waits for you",
 	opened: "Open now", openedMore: "May read in it, and asks before it changes anything", openedHow: "Close one and it asks again.", openedNone: "Nothing. It asks when it needs a folder or a site, and you say yes or no.", close: "Close", closeIt: (what: string) => `Close ${what}`,
-	sitesMore: "May read any page there", uploadsMore: "The whole team may upload there", anySite: "Any public website", anySiteMore: "For all your Bots. Change it in Settings", lentRead: "To read, until the goal ends", lentSites: (n: number) => n === 1 ? "1 website" : `${n} websites`,
+	sitesMore: "May read any page there", uploadsMore: "The whole team may upload there", servicesMore: "May read there, and asks before it changes anything", anySite: "Any public website", anySiteMore: "For all your Bots. Change it in Settings", lentRead: "To read, until the goal ends", lentSites: (n: number) => n === 1 ? "1 website" : `${n} websites`,
 	saidYes: "You said yes", saidYesMore: "Older ones are in the conversation.", readSites: (n: number) => `Read ${n} websites`,
 	cameWith: { team: (n: number) => n === 1 ? "1 Bot" : `${n} Bots`, folders: (n: number) => n === 1 ? "1 folder" : `${n} folders`, sites: (n: number) => n === 1 ? "1 site" : `${n} sites` },
 	keeps: "What it remembers", youSaid: (day: string) => `You said this ${day}`, onDay: (day: string) => `on ${day}`, keepsHow: "These are your own words. Change or drop one here, or just say so.",
@@ -137,6 +138,8 @@ const en = {
 		always: "Yes, from now on",
 		service: (name: string, what: string) => `${name} wants to use ${what}`,
 		serviceWhy: "This may send, change or delete something there.",
+		serviceFirst: (name: string, service: string) => `${name} wants to read in ${service}`,
+		serviceFirstWhy: "A yes is for this Bot, from now on, until you close it again. What may change something there still asks each time.",
 		skill: (name: string, what: string, anew: boolean) => `${name} wants to ${anew ? "change" : "keep"} how to do this: ${what}`,
 		skillWhy: (anew: boolean) => `All your Bots will do it like this, so read it.${anew ? " It takes the place of the one that is there." : ""}`,
 		skillParts: { when: "When", how: "How" } as Readonly<Record<string, string>>,
@@ -151,7 +154,7 @@ const en = {
 	/** What the person has connected. */
 	services: {
 		title: "Services", none: "Mail, calendar, issues and more", connectOne: "Connect one",
-		why: "All your Bots can use what you connect here. What only reads, by the service\u2019s own word, they use without asking you. Everything else gets a card each time.",
+		why: "What you connect here is for the chief. What only reads, by the service\u2019s own word, it uses without asking you. Any other Bot asks once before it reads there. Everything else gets a card each time.",
 		has: (n: number, free: number) => `${n === 1 ? "One tool" : `${n} tools`}, ${free === n ? "used without asking" : free ? `${free} of them used without asking` : "asks each time"}.`,
 		states: { off: "Off.", idle: "On. Not used yet.", opening: "Connecting\u2026", sign: "Waits for you to sign in.", failed: "Not there." } as Readonly<Record<string, string>>,
 		more: (name: string) => `About ${name}`, reads: "without asking", asks: "asks each time",

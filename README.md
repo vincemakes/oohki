@@ -74,8 +74,9 @@ installed it, signed in by you; Oohki does not see your sign-in. The Bot keeps i
 you put it on another. It counts against your plan, and when that has reached its limit the Bot stops and says so.
 
 In the settings you can connect services that speak the [Model Context Protocol](https://modelcontextprotocol.io), by
-their address or as a program on your computer: issues, notes, a calendar. All your Bots can use them then. What only reads
-there, by the service's own word, they use without asking; anything else gets a card each time.
+their address or as a program on your computer: issues, notes, a calendar. The chief can use them then. What only reads there,
+by the service's own word, it uses without asking; any other Bot asks once before it reads there. Anything else gets a card
+each time.
 
 When a Bot has learnt how you want something done, it can suggest a skill: a file that says how, which all your Bots read
 when it is wanted. It is written after your yes. You see your skills in the settings, and can put your own there.

@@ -19,7 +19,7 @@ const left: Services[] = [], serves = async (...how: Parameters<typeof mcp>): Re
 after(async () => { for (const c of closes) c(); await Promise.all(left.map((s) => s.close())); });
 /** The services alone, with little patience. */
 function alone({ keys = new KeysUntilExit(), agreed = () => true, ...patience }: { keys?: Keys; agreed?: () => boolean; connect?: number; wait?: number; call?: number; again?: number; idle?: number } = {}) {
-	const folder = newHome(); let kept: unknown[] = []; const all = new Services({ keys, kept: [], keep: (now) => { kept = [...now]; }, changed: () => {}, agreed, filesOf: () => folder, patience }); left.push(all);
+	const folder = newHome(); let kept: unknown[] = []; const all = new Services({ keys, kept: [], keep: (now) => { kept = [...now]; }, changed: () => {}, agreed, filesOf: () => folder, leads: () => true, patience }); left.push(all);
 	const call = async (tool: "see_service" | "use_service", input: object, signal?: AbortSignal): Promise<{ text: string; failed: boolean; asked: boolean }> => { const t = all.tools("nest").find((x) => x.tool.name === tool)!, asked = await t.asks!(input as never, "s", "c"), r = await t.tool.execute(input as never, { sessionId: "s", executionId: "e", callId: "c", ...(signal ? { signal } : {}) } as never); return { text: String(r.content), failed: r.isError, asked }; };
 	return { all, folder, kept: () => kept, call, use: (tool: string, input: object = {}, signal?: AbortSignal) => call("use_service", { service: "Issues", tool, input }, signal) };
 }

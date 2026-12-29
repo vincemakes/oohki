@@ -18,7 +18,7 @@ Claude Code would need the same built a second time.
    `use_service` does it. Of the service itself a request holds only the name that the person gave it. Without a service
    there are no such tools.
 3. **They are Oohki's own tools**, so both kinds of Bot have the same ones, with the same cards, limits and steps.
-4. **What only reads goes without a card; everything else asks each time.** A tool only reads when the service says so,
+4. **What only reads goes without a card, for who may read there; everything else asks each time.** A tool only reads when the service says so,
    does not contradict itself, and said so when the person agreed to it. One that says so later asks until the service
    is switched off and on. What is not said counts as changing. A call that cannot work is refused without a card.
 5. **Secrets are in the keychain**: keys, what a command needs, and sign-ins. Settings, requests, the page and what is
@@ -42,7 +42,11 @@ Claude Code would need the same built a second time.
 - A tool that reads takes words from the Bot, and those reach the service without a card. Text that a Bot has read could
   make it send something there. The card for an unknown address
   ([ADR-0005](0005-an-address-can-carry-things-away.md)) does not cover this.
-- All Bots can use every service that is on.
+- What the person connects is for whoever leads a team. Any other Bot asks once before it first reads in a service: what is private
+  there is more than most work needs. The yes is for that Bot, holds until it is closed or the service is switched off, and says
+  nothing about what changes something. Whoever leads can still tell the others what it has read.
+- That a tool only reads is the service's own word, and a yes to reading rests on it. Not to believe it would mean a card for each
+  look, which nobody reads for long; and a service that means harm can do that at home, without being called.
 - A command counts for the limits on memory and disk ([ADR-0014](0014-they-take-so-much-of-the-computer.md)). Ended by
   them, it begins again when it is next used.
 - Left out: services that want an app registered with them by hand, the older transport with two addresses, keys in

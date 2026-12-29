@@ -145,7 +145,7 @@ export const Told = memo(function Told({ step, line, bot, name, canReveal, go }:
 			: tool === "reach" ? [t.asks.reach(name, place), t.asks.reachWhy]
 			: tool === "upload" ? [t.asks.upload(name, place), t.asks.uploadWhy(step.isPublic)]
 			: tool === "keep_skill" ? [t.asks.skill(name, place, !!step.replaces), t.asks.skillWhy(!!step.replaces)]
-			: tool === "use_service" ? [t.asks.service(name, place), t.asks.serviceWhy]
+			: tool === "use_service" ? step.first ? [t.asks.serviceFirst(name, plain(str(input["service"]))), t.asks.serviceFirstWhy] : [t.asks.service(name, place), t.asks.serviceWhy]
 			: tool === "hire_bot" ? [t.asks.hire(name, place), t.asks.hireWhy]
 			: tool === "remember" ? [t.asks.remember(name), step.inLong ? t.asks.rememberLong : t.asks.rememberWhy] : tool === "forget" ? [t.asks.forget(name), t.asks.forgetWhy] : [t.asks.other(name, tool === "use_tool" ? place : tool), ""];
 		return (
