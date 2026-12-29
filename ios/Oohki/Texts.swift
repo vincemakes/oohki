@@ -52,7 +52,13 @@ enum Texts {
 	static let faceID = "To approve this", noPasscode = "Set a passcode on this iPhone first. Without one, anybody who holds it could approve this."
 	static let why = "Why", what = "What", doneWhen = "Done when", who = "Who", reads = "May read", takes = "Time", when = "When", file = "Files", replaces = "This takes the place of a file that is there.", instead = "About", all = "Show all of it", address = "Address"
 	static func hours(_ n: Double) -> String { n == 1 ? "1 hour" : "\(Int(n)) hours" }
+	/// As in src/web/texts.ts.
+	static let rememberWhy = "You did not say this just now. The Bot puts words of its own to it, or it changes or brings back something from before.", rememberLong = "It stands in a long text that you sent, and may not be your own words."
 	static let gone = "It did not reach your computer. Try again."
+	static let made = "Made", open = "Open", share = "Share", onComputer = "Opens on your computer", nothingMade = "Nothing made yet", nothingMadeMore = "Games, pages and papers that the Bots make are here, to be opened.", notFetched = "It could not be fetched from your computer."
+	static func papers(_ n: Int) -> String { n == 1 ? "1 paper" : "\(n) papers" }
+	static func moreRows(_ n: Int) -> String { n == 1 ? "1 more row" : "\(n) more rows" }
+	static func older(_ n: Int) -> String { "\(n) more on your computer" }
 	static let today = "Today", yesterday = "Yesterday"
 }
 
@@ -60,6 +66,8 @@ enum Texts {
 enum When {
 	static func brief(_ at: Double) -> String { let d = Date(timeIntervalSince1970: at / 1000), c = Calendar.current; return c.isDateInToday(d) ? clock(d) : d > .now.addingTimeInterval(-6 * 86_400) ? d.formatted(.dateTime.weekday(.abbreviated)) : d.formatted(.dateTime.day().month(.abbreviated)) }
 	static func heading(_ at: Double) -> String { heading(Date(timeIntervalSince1970: at / 1000)) }
-	static func heading(_ d: Date) -> String { let c = Calendar.current; return "\(c.isDateInToday(d) ? Texts.today : c.isDateInYesterday(d) ? Texts.yesterday : d.formatted(.dateTime.day().month(.wide))) \(clock(d))" }
+	static func heading(_ d: Date) -> String { "\(day(d)) \(clock(d))" }
+	static func day(_ d: Date) -> String { let c = Calendar.current; return c.isDateInToday(d) ? Texts.today : c.isDateInYesterday(d) ? Texts.yesterday : d.formatted(.dateTime.day().month(.wide)) }
+	static func time(_ at: Double) -> String { clock(Date(timeIntervalSince1970: at / 1000)) }
 	private static func clock(_ d: Date) -> String { d.formatted(date: .omitted, time: .shortened) }
 }

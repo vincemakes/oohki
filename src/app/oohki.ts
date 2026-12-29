@@ -14,9 +14,9 @@ import type { Harness } from "../harness/harness.ts";
 import { nodeHere, noteTemporary } from "../harness/process.ts";
 import { Works, type Look as Before, type Work } from "../harness/works.ts";
 import { xcode } from "../xcode/index.ts";
-import { COLOURS, type Answers, type Colour, type PageBot, type PageChat, type PageEnd, type PageFace, type PageFile, type PageFound, type PageGiven, type PageGoal, type PageHand, type PageHolds, type RoomLimits, type Limits, type PageMade, type PageModel, type PageMoney, type PageNamed, type PagePost, type PageProvider, type PageRunning, type PageStep, type PageTask, type PageTeam, type PageTime, type PageTurn, type PageWho, type PageWork } from "./api.ts";
+import { COLOURS, type Answers, type Colour, type PageBot, type PageChat, type PageEnd, type PageFace, type PageFile, type PageFound, type PageGiven, type PageGoal, type PageHand, type PageHolds, type RoomLimits, type Limits, type PageMade, type PhoneMade, type PageModel, type PageMoney, type PageNamed, type PagePost, type PageProvider, type PageRunning, type PageStep, type PageTask, type PageTeam, type PageTime, type PageTurn, type PageWho, type PageWork } from "./api.ts";
 import type { Keys } from "./keys.ts";
-import { find, openers, sorted, thingsIn, titleOf, type Found, type Openers, type Thing } from "./made.ts";
+import { fileIn, find, openers, sorted, thingsIn, titleOf, type Found, type Openers, type Thing } from "./made.ts";
 import { connection, isFree, isProgram, listModels, ModelError, nameOf, placeOf, type Listed, type Place } from "./models.ts";
 import { named, unnamed } from "../bot/named.ts";
 import { namesIn } from "./names.ts";
@@ -61,7 +61,7 @@ const SAID = ["said", "answer", "begun", "ended"] as const satisfies readonly Po
 /** Of so many steps it is known where they were. */
 const WERE = 20_000;
 /** So many of the things that were made are listed, and of the papers beside them. */
-const MADE = 200, PAPERS = 40;
+const MADE = 200, PAPERS = 40, PAPERS_FAR = 200;
 /** Whose things: those made for a goal, or a Bot's. */
 type Of = Pick<PageFile, "bot" | "goal">;
 
@@ -612,6 +612,28 @@ export class Oohki {
 		const one = (title: string, of: Of, thing: Thing): PageMade => ({ ...of, path: thing.path, title, at: thing.at, ...this.#way(thing) });
 		return { made: made.map(({ title, of, thing }) => one(title, of, thing)), papers: papers.slice(0, PAPERS).map(({ of, thing }) => one(titleOf(thing), of, thing)), more: { made: left, papers: Math.max(0, papers.length - PAPERS) } };
 	}
+	/** As a phone lists it: for a goal, or whoever made it. */
+	async things(goal?: number): Promise<Answers["things"]> {
+		const goals = goal === undefined ? this.bots.chiefs.flatMap((id) => this.bots.teamOf(id)!.goals()) : [this.#team.goal(goal) ?? []].flat();
+		const places = [...goals.map((g) => ({ of: { goal: g.id, by: this.#hand(this.#leader(g)), for: g.title }, dir: this.#team.folder(g.id) })), ...(goal === undefined ? this.bots.list().map(({ id }) => ({ of: { bot: id, by: this.#hand(id) }, dir: this.bots.filesOf(id) })) : [])];
+		const { made, papers, left } = sorted((await Promise.all(places.map(async ({ dir, of }) => (await thingsIn(dir, this.#siteOf)).map((thing) => ({ of, thing }))))).flat(), MADE);
+		const one = (title: string, of: Omit<PhoneMade, "path" | "title" | "at" | "kind">, thing: Thing): PhoneMade => ({ ...of, path: thing.path, title, at: thing.at, kind: thing.site ? "site" : thing.page ? "page" : "file" });
+		return { made: made.map(({ title, of, thing }) => one(title, of, thing)), papers: papers.slice(0, PAPERS_FAR).map(({ of, thing }) => one(titleOf(thing), of, thing)), more: { made: left, papers: Math.max(0, papers.length - PAPERS_FAR) } };
+	}
+	/** By its real path. */
+	#dirOf({ bot, goal }: Of): string | undefined {
+		const dir = goal === undefined ? this.bots.list().some((b) => b.id === bot) ? this.bots.filesOf(bot!) : undefined : this.#team.goal(goal) && this.#team.folder(goal);
+		return dir && fs.existsSync(dir) ? fs.realpathSync.native(dir) : undefined;
+	}
+	/** What a phone would open. Undefined: it is not there, or nothing for it. "site": it needs its server. */
+	thing(of: Of, at: string): Answers["thing"] | "site" | undefined {
+		const dir = this.#dirOf(of), found = dir && find(dir, at, this.#siteOf); if (!found) return undefined;
+		if (found.site) return "site";
+		const file = path.relative(dir!, found.full);
+		return found.how === "folder" || fileIn(dir!, file) !== found.full ? undefined : { kind: found.how === "window" ? "page" : "file", path: file };
+	}
+	/** A file of what it has opened, by its real path. */
+	fileOf(of: Of, at: string): string | undefined { const dir = this.#dirOf(of); return dir && fileIn(dir, at); }
 	/** Whatever the page sends is looked for anew, in that folder only. */
 	async open({ bot, goal }: Of, at: string): Promise<Answers["open"]> {
 		const of = goal === undefined ? undefined : this.#team.goal(goal), dir = goal === undefined ? this.bots.filesOf(bot!) : of && this.#team.folder(goal), found = dir && find(dir, at, this.#siteOf), { how } = found ? this.#way(found) : {}, site = how === "window" && found ? found.site : undefined;

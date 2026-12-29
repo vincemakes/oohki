@@ -38,6 +38,8 @@ export interface PageFile { readonly bot?: string; readonly goal?: number; reado
 export interface PageNamed extends PageFile { readonly said: string }
 /** Something that was made. `at`: when it last changed. */
 export interface PageMade extends PageFile { readonly title: string; readonly at: number }
+/** The same for a phone, which opens it itself. A `site` has a server of its own and is seen on the computer only. `by`: whose it is; of a goal, who leads it, and `for` is the goal's title. */
+export interface PhoneMade extends Pick<PageMade, "bot" | "goal" | "path" | "title" | "at"> { readonly kind: "page" | "file" | "site"; readonly by: PageHand; readonly for?: string }
 
 /** `settled`: the questions that the chief has seen answered in it. `names`: the files that its answer names. `work`: that has ended, when this is where it was told. `given`: another Bot gave this to it. `handed`: another chief handed this over. `back`: what came of the tasks it gave, and which of them stand still. `goes`: the title of a goal that the person let go on here. `byItself`: a goal with a time went on without them, or its time was over. `timed`: it was time for this. `chat`: what comes of it is seen in the team chat too. */
 export type PageTurn = Omit<Turn, "steps" | "meanwhile" | "readIn"> & { readonly meanwhile?: readonly (Meanwhile & { readonly chat?: true; readonly pictures?: readonly string[]; readonly question?: string; readonly settled?: readonly PageSettled[] })[]; readonly settled?: readonly PageSettled[]; readonly chat?: true; readonly byItself?: "alone" | "over"; readonly steps: readonly PageStep[]; readonly names?: readonly PageNamed[]; readonly work?: PageWork; readonly given?: PageGiven; readonly handed?: PageParcel & { readonly by: PageHand; readonly files: readonly PageNamed[] }; readonly back?: readonly PageTask[]; readonly goes?: string; readonly timed?: PageTimed };
@@ -306,6 +308,10 @@ export interface Requests {
 	"made": To & { readonly goal?: number };
 	/** Open one of these, or show where it is. */
 	"open": To & { readonly goal?: number; readonly path: string };
+	/** For a phone: what was made for a goal, or all of it, */
+	"things": { readonly goal?: number };
+	/** and one of these, to be fetched from `thing/goal/3/<path>` or `thing/bot/<id>/<path>`. */
+	"thing": To & { readonly goal?: number; readonly path: string };
 }
 export interface Answers {
 	/** Or the line whose card was answered with it. */
@@ -367,6 +373,9 @@ export interface Answers {
 	"made": { readonly made: readonly PageMade[]; readonly papers: readonly PageMade[]; readonly more: { readonly made: number; readonly papers: number } };
 	/** `wrong`: it is there, and its server did not start. */
 	"open": { readonly ok: boolean; readonly wrong?: string };
+	"things": { readonly made: readonly PhoneMade[]; readonly papers: readonly PhoneMade[]; readonly more: Answers["made"]["more"] };
+	/** `path`: of the file itself. A page may have what lies beside it or below. */
+	"thing": { readonly kind: "page" | "file"; readonly path: string };
 }
 export type { Problem };
 export interface Refusal { readonly error: Problem }

@@ -84,6 +84,12 @@ enum LinkError: Error, Equatable {
 		try good(response, data)
 		return data
 	}
+	/// With what kind it is.
+	func file(_ to: URL, _ name: String, key: String) async throws(LinkError) -> (Data, String) {
+		guard let (data, response) = try? await session.data(for: request(to, name, key: key), delegate: self) else { throw .away }
+		try good(response, data)
+		return (data, (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "content-type") ?? "application/octet-stream")
+	}
 	/// Each thing that is said, until the line breaks.
 	func live(_ to: URL, key: String, hear: (Heard) -> Void) async throws(LinkError) {
 		do {
@@ -116,6 +122,8 @@ struct Unsent: Codable, Identifiable, Equatable {
 	private(set) var state = State.opening
 	private(set) var known = Known()
 	private(set) var unsent: [Unsent] = []
+	/// What was made, as it was last looked for. Nil: not yet.
+	private(set) var things: Things?
 	/// The computer does not know this phone any more.
 	private(set) var removed = false
 	/// When it was last heard from.
@@ -160,8 +168,8 @@ struct Unsent: Codable, Identifiable, Equatable {
 		rest()
 		Paired.forget()
 		try? FileManager.default.removeItem(at: folder.appending(path: "known.json")); try? FileManager.default.removeItem(at: folder.appending(path: "unsent.json"))
-		Shots.forget()
-		paired = nil; known = Known(); unsent = []; heard = nil; state = .opening
+		Shots.forget(); Portraits.shared.forget()
+		paired = nil; known = Known(); unsent = []; things = nil; heard = nil; state = .opening
 	}
 
 	/// Listens for as long as the app is seen, and comes back after every break.
@@ -199,6 +207,17 @@ struct Unsent: Codable, Identifiable, Equatable {
 	func picture(_ name: String) async throws(LinkError) -> Data {
 		guard let paired else { throw .away }
 		return try await Wire.shared.get(paired.address, "picture/\(name)", key: paired.key)
+	}
+	func things(of goal: Int? = nil) async -> Things? { (try? await ask("things", goal.map { ["goal": $0] } ?? [:])).flatMap { try? JSONDecoder().decode(Things.self, from: $0) } }
+	func look() async { if state == .open, let now = await things() { things = now } }
+	func thing(_ which: Which) async throws(LinkError) -> Opening {
+		let data = try await ask("thing", which)
+		guard let it = try? JSONDecoder().decode(Opening.self, from: data) else { throw .away }
+		return it
+	}
+	func file(_ at: String) async throws(LinkError) -> (Data, String) {
+		guard let paired else { throw .away }
+		return try await Wire.shared.file(paired.address, at, key: paired.key)
 	}
 	func older(of bot: Bot) async {
 		struct Page: Decodable { var turns: [Turn]; var more: Bool }

@@ -193,6 +193,7 @@ private struct OneTurn: View {
 		if !turn.reply.isEmpty || turn.state == "working" || turn.problem != nil {
 			Its(hand: bot.hand, state: turn.state == "working" ? .working : .idle) {
 				if !turn.reply.isEmpty { Said(text: turn.reply, shows: turn.shows) }
+				if turn.state != "working" { NamedFiles(names: turn.names, shown: turn.shows) }
 				if turn.state == "working" { Busy(bot: bot, turn: turn) }
 				if let p = turn.problem { Wrong(bot: bot, turn: turn, problem: p) }
 			}
@@ -217,7 +218,7 @@ private struct OneTurn: View {
 private struct StepView: View {
 	let step: Step
 	private var icon: String { switch step.state { case "done": "checkmark"; case "failed", "unknown": "exclamationmark"; case "refused", "stopped": "xmark"; default: "circle.dotted" } }
-	var body: some View { HStack(alignment: .firstTextBaseline, spacing: 9) { Image(systemName: icon).font(.of(11, weight: .bold)); Text(step.words).font(.of(14)).lineLimit(3) }.foregroundStyle(Color.mute).padding(.leading, 4) }
+	var body: some View { HStack(alignment: .firstTextBaseline, spacing: 9) { Image(systemName: icon).font(.of(11, weight: .bold)); Text(step.words).font(.of(14)).lineLimit(3).fixedSize(horizontal: false, vertical: true) }.foregroundStyle(Color.mute).padding(.leading, 4) }
 }
 private struct Given: View {
 	let given: Errand
@@ -294,7 +295,7 @@ private struct OnePost: View {
 	var body: some View {
 		switch post.kind {
 		case "said": Mine(text: post.text ?? "", pictures: post.pictures ?? [])
-		case "answer": if let by = post.hands.first { Its(hand: by, named: true, state: post.state == "stopped" ? .sleep : .idle) { if let t = post.text, !t.isEmpty { Said(text: t, shows: post.shows) }; if post.state == "stopped" { Note(Texts.stopped) } } }
+		case "answer": if let by = post.hands.first { Its(hand: by, named: true, state: post.state == "stopped" ? .sleep : .idle) { if let t = post.text, !t.isEmpty { Said(text: t, shows: post.shows) }; NamedFiles(names: post.names, shown: post.shows); if post.state == "stopped" { Note(Texts.stopped) } } }
 		case "work": HStack(spacing: 8) { HStack(spacing: -8) { ForEach(post.hands.prefix(4), id: \.bot) { Avatar(colour: $0.colour, state: .done, size: 22) } }; Text(Texts.pieces(post.done ?? 0, post.left ?? 0)).font(.of(14)).foregroundStyle(Color.mute) }.frame(maxWidth: .infinity)
 		case "begun": Note(Texts.began(post.hands.first?.name ?? "", post.title ?? ""))
 		case "ended": if let end = post.end { EndView(end: end) }

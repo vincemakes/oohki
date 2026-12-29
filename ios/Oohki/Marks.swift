@@ -2,17 +2,20 @@
 import SwiftUI
 
 struct Marks: View {
-	private enum Block { case text(String), heading(String), item(String, String, Int), code(String), rule }
+	private enum Block { case text(String), heading(String, Int), item(String, String, Int), code(String), table([[String]]), rule }
 	private let blocks: [Block]
-	init(_ text: String) { blocks = Marks.read(text) }
+	/// A paper has the whole screen, and headings that are seen when one looks for them.
+	private let paper: Bool
+	init(_ text: String, paper: Bool = false) { blocks = Marks.read(text); self.paper = paper }
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: 9) {
+		VStack(alignment: .leading, spacing: paper ? 12 : 9) {
 			ForEach(Array(blocks.enumerated()), id: \.offset) { _, b in
 				switch b {
-				case .text(let s): Text(Marks.inline(s))
-				case .heading(let s): Text(Marks.inline(s)).fontWeight(.semibold).padding(.top, 2)
-				case .item(let mark, let s, let deep): HStack(alignment: .firstTextBaseline, spacing: 8) { Text(mark).foregroundStyle(Color.mute).monospacedDigit(); Text(Marks.inline(s)) }.padding(.leading, CGFloat(deep) * 16)
+				case .text(let s): Text(Marks.inline(s)).fixedSize(horizontal: false, vertical: true)
+				case .heading(let s, let level): Text(Marks.inline(s)).font(.of(paper ? [28, 22, 18][min(level, 3) - 1] : 16, weight: paper && level < 3 ? .bold : .semibold)).fixedSize(horizontal: false, vertical: true).padding(.top, paper ? 8 : 2).accessibilityAddTraits(.isHeader)
+				case .table(let rows): Rows(rows: rows)
+				case .item(let mark, let s, let deep): HStack(alignment: .firstTextBaseline, spacing: 8) { Text(mark).foregroundStyle(Color.mute).monospacedDigit(); Text(Marks.inline(s)).fixedSize(horizontal: false, vertical: true) }.padding(.leading, CGFloat(deep) * 16)
 				case .code(let s): ScrollView(.horizontal, showsIndicators: false) { Text(s).font(.of(13, design: .monospaced)).padding(12) }.background(Color.ground.opacity(0.7), in: RoundedRectangle(cornerRadius: 12))
 				case .rule: Rectangle().fill(Color.line).frame(height: 1)
 				}
@@ -23,27 +26,32 @@ struct Marks: View {
 	}
 
 	private static func read(_ text: String) -> [Block] {
-		var out: [Block] = [], words: [String] = [], code: [String]?
+		var out: [Block] = [], words: [String] = [], code: [String]?, follows = false
 		func flush() { if !words.isEmpty { out.append(.text(words.joined(separator: "\n"))); words = [] } }
 		for line in text.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
 			let bare = line.trimmingCharacters(in: .whitespaces)
 			if bare.hasPrefix("```") { if let c = code { out.append(.code(c.joined(separator: "\n"))); code = nil } else { flush(); code = [] }; continue }
 			if code != nil { code!.append(line); continue }
-			if bare.isEmpty { flush(); continue }
-			if let m = bare.wholeMatch(of: /#{1,6}\s+(.+?)\s*#*/) { flush(); out.append(.heading(String(m.1))); continue }
+			if bare.isEmpty { flush(); follows = false; continue }
+			if let m = bare.wholeMatch(of: /(#{1,6})\s+(.+?)\s*#*/) { flush(); out.append(.heading(String(m.2), m.1.count)); continue }
 			if bare.wholeMatch(of: /(-{3,}|\*{3,}|_{3,})/) != nil { flush(); out.append(.rule); continue }
 			let deep = min(3, line.prefix { $0 == " " || $0 == "\t" }.reduce(0) { $0 + ($1 == "\t" ? 2 : 1) } / 2)
 			if let m = bare.wholeMatch(of: /[\-*+]\s+(.+)/) { flush(); out.append(.item("\u{2022}", String(m.1), deep)); continue }
 			if let m = bare.wholeMatch(of: /(\d{1,3})[.)]\s+(.+)/) { flush(); out.append(.item("\(m.1).", String(m.2), deep)); continue }
-			// A table stays as it was written, line under line.
-			if bare.hasPrefix("|") { flush(); if case .code(let had)? = out.last, had.hasPrefix("|") { out[out.count - 1] = .code("\(had)\n\(bare)") } else { out.append(.code(bare)) }; continue }
+			if bare.hasPrefix("|") {
+				flush()
+				let isRule = bare.wholeMatch(of: /[|:\-\s]+/) != nil, cells = bare.dropFirst().dropLast(bare.hasSuffix("|") && bare.count > 1 ? 1 : 0).replacing("\\|", with: "\u{1}").split(separator: "|", omittingEmptySubsequences: false).map { $0.replacing("\u{1}", with: "|").trimmingCharacters(in: .whitespaces) }
+				if case .table(let had)? = out.last, follows { if !isRule { out[out.count - 1] = .table(had + [cells]) } } else if !isRule { out.append(.table([cells])) }
+				follows = true; continue
+			}
+			follows = false
 			words.append(bare)
 		}
 		if let c = code { out.append(.code(c.joined(separator: "\n"))) }
 		flush()
 		return out
 	}
-	private static func inline(_ s: String) -> AttributedString {
+	static func inline(_ s: String) -> AttributedString {
 		var a = (try? AttributedString(markdown: s.replacing(/!\[([^\]]*)\]\(/) { "[\($0.1.isEmpty ? "picture" : $0.1)](" }, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
 		for run in a.runs {
 			if run.link != nil { a[run.range].underlineStyle = .single }
@@ -64,5 +72,32 @@ struct Marks: View {
 	/// The words without the marks, in one line.
 	static func bare(_ s: String) -> String {
 		String(s.prefix(400)).replacing(/!?\[([^\]]*)\]\([^)]*\)/) { String($0.1) }.replacing(/(?m)^\s*(#+|[\-*>]|\d+\.)\s+/, with: "").replacing(/[*_`]{1,3}/, with: "").replacing(/\s+/, with: " ").trimmingCharacters(in: .whitespaces)
+	}
+}
+
+/// A table, its first row the names of the columns. It is as wide as it needs to be, and moves by itself.
+struct Rows: View {
+	static let most = 300
+	let rows: [[String]]
+	var body: some View {
+		ScrollView(.horizontal, showsIndicators: false) {
+			Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 22, verticalSpacing: 0) {
+				ForEach(Array(rows.prefix(Rows.most).enumerated()), id: \.offset) { i, row in
+					if i > 0 { Rectangle().fill(Color.line).frame(height: 1).gridCellUnsizedAxes(.horizontal) }
+					GridRow { ForEach(Array(row.enumerated()), id: \.offset) { Text(Marks.inline($1)).font(.of(15, weight: i == 0 ? .semibold : nil)).frame(maxWidth: 260, alignment: .leading).fixedSize(horizontal: false, vertical: true) } }.padding(.vertical, 9)
+				}
+			}.textSelection(.enabled)
+		}
+		if rows.count > Rows.most { Text(Texts.moreRows(rows.count - Rows.most)).font(.of(14)).foregroundStyle(Color.mute) }
+	}
+	/// Values with a sign between them. One in quotes may hold that sign, and lines.
+	static func read(_ text: String, by sign: Character) -> [[String]] {
+		var rows: [[String]] = [], row: [String] = [], cell = "", quoted = false, last: Character?
+		for c in text {
+			if c == "\"" { if !quoted, last == "\"" { cell.append(c) }; quoted.toggle() } else if quoted { cell.append(c) } else if c == sign { row.append(cell); cell = "" } else if c.isNewline { rows.append(row + [cell]); row = []; cell = "" } else { cell.append(c) }
+			last = c
+		}
+		if !cell.isEmpty || !row.isEmpty { rows.append(row + [cell]) }
+		return rows.filter { $0 != [""] }
 	}
 }

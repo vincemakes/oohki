@@ -33,6 +33,8 @@ struct Step: Codable, Hashable, Identifiable {
 	var replaces: Bool?
 	var changes: [String]?
 	var concerns: String?
+	/// Of a sentence to keep: it stands in a long text of theirs.
+	var inLong: Bool?
 	var plan: Plan?
 	var sets: Sets?
 	var hands: Parcel?
@@ -69,6 +71,7 @@ struct Turn: Codable, Hashable, Identifiable {
 	var doing: String?
 	var shows: [Shown]?
 	var settled: [Settled]?
+	var names: [Named]?
 
 	var isBusy: Bool { state == "working" || state == "waiting" }
 	var card: Step? { steps.first { $0.card != nil } }
@@ -115,8 +118,9 @@ struct Post: Codable, Hashable, Identifiable {
 	var title: String?
 	var end: End?
 	var shows: [Shown]?
+	var names: [Named]?
 
-	enum Keys: String, CodingKey { case shows, id, at, kind, text, pictures, to, goal, by, line, state, timed, done, left, title, end }
+	enum Keys: String, CodingKey { case names, shows, id, at, kind, text, pictures, to, goal, by, line, state, timed, done, left, title, end }
 	init(from decoder: Decoder) throws {
 		let c = try decoder.container(keyedBy: Keys.self)
 		id = try c.decode(Int.self, forKey: .id); at = try c.decode(Double.self, forKey: .at); kind = try c.decode(String.self, forKey: .kind)
@@ -124,7 +128,7 @@ struct Post: Codable, Hashable, Identifiable {
 		goal = try c.decodeIfPresent(String.self, forKey: .goal); line = try c.decodeIfPresent(Int.self, forKey: .line); state = try c.decodeIfPresent(String.self, forKey: .state)
 		timed = try c.decodeIfPresent(Timed.self, forKey: .timed); done = try c.decodeIfPresent(Int.self, forKey: .done); left = try c.decodeIfPresent(Int.self, forKey: .left)
 		title = try c.decodeIfPresent(String.self, forKey: .title); end = try c.decodeIfPresent(End.self, forKey: .end)
-		shows = try c.decodeIfPresent([Shown].self, forKey: .shows)
+		shows = try c.decodeIfPresent([Shown].self, forKey: .shows); names = try c.decodeIfPresent([Named].self, forKey: .names)
 		// Of what was done there are several, of all else there is one.
 		if let many = try? c.decode([Hand].self, forKey: .by) { hands = many } else { hands = try c.decodeIfPresent(Hand.self, forKey: .by).map { [$0] } ?? [] }
 	}
@@ -132,7 +136,7 @@ struct Post: Codable, Hashable, Identifiable {
 		var c = encoder.container(keyedBy: Keys.self)
 		try c.encode(id, forKey: .id); try c.encode(at, forKey: .at); try c.encode(kind, forKey: .kind); try c.encodeIfPresent(text, forKey: .text); try c.encodeIfPresent(pictures, forKey: .pictures)
 		try c.encodeIfPresent(to, forKey: .to); try c.encodeIfPresent(goal, forKey: .goal); try c.encode(hands, forKey: .by); try c.encodeIfPresent(line, forKey: .line); try c.encodeIfPresent(state, forKey: .state)
-		try c.encodeIfPresent(timed, forKey: .timed); try c.encodeIfPresent(done, forKey: .done); try c.encodeIfPresent(left, forKey: .left); try c.encodeIfPresent(title, forKey: .title); try c.encodeIfPresent(end, forKey: .end); try c.encodeIfPresent(shows, forKey: .shows)
+		try c.encodeIfPresent(timed, forKey: .timed); try c.encodeIfPresent(done, forKey: .done); try c.encodeIfPresent(left, forKey: .left); try c.encodeIfPresent(title, forKey: .title); try c.encodeIfPresent(end, forKey: .end); try c.encodeIfPresent(shows, forKey: .shows); try c.encodeIfPresent(names, forKey: .names)
 	}
 }
 struct Chat: Codable, Hashable { var posts: [Post]; var more: Bool }
