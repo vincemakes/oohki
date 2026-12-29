@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { HOUR, until, type Call } from "./scripted.ts";
 import { begin, crew, give, plan, WAIT, type Crew } from "./team.ts";
 
-const stop = (...what: string[]): Call => ({ tool: "stop_task", input: what.length ? { what } : {} }), waits = (name: string): Call => give(name, plan([WAIT]));
+const stop = (...what: string[]): Call => ({ tool: "stop_task", input: { what: what.length ? what : ["all"] } }), waits = (name: string): Call => give(name, plan([WAIT]));
 const states = (c: Crew): string[] => [1, 2, 3].flatMap((n) => c.bots.team!.task(n)?.state ?? []);
 /** Builder and Writer are both at work for a goal. */
 async function busy(options: Parameters<typeof crew>[0] = {}, more: object = {}): Promise<Crew> {
@@ -49,6 +49,11 @@ test("what the person asked another Bot directly is theirs to stop, and is named
 	const ended: number[] = [], c = crew({ works: (bot) => bot === "chief" && !ended.length ? [{ id: 4, title: "Tidy up", line: undefined, stop: () => ended.push(4) }] : [] }); c.bots.say("writer", plan([WAIT])); await until(() => c.bots.turns("writer")[0]!.steps[0]?.execution);
 	await c.bots.say("chief", plan([stop(), stop()])); await until(() => c.bots.turns("chief")[0]!.state === "done"); assert.deepEqual(ended, [4]); assert.equal(c.bots.turns("writer")[0]!.state, "working");
 	assert.match(steps(c, 0)[0]!, /^Stopped: work 4 \("Tidy up"\)\..* Still at work on what the person asked of them directly: Writer\. They stop that themselves\.$/); assert.match(steps(c, 0)[1]!, /^Nothing was under way\./); await c.bots.stop("writer", c.bots.turns("writer")[0]!.id); await c.bots.quiet(); await c.bots.close();
+});
+
+test("what is to be stopped is said: nothing named stops nothing, and what is under way is told", async () => {
+	const c = await busy(); await c.bots.say("chief", plan([{ tool: "stop_task", input: { what: [] } }, stop("all")])); await until(() => c.bots.turns("chief")[1]?.state === "done"); assert.match(steps(c)[0]!, /^Nothing is stopped: say what, or all\. Under way: task 1 \(Builder, [^)]+\), task 2 \(Writer, [^)]+\)\.$/);
+	assert.match(steps(c)[1]!, /^Stopped: task 1 .*, task 2 /); await c.bots.close();
 });
 
 test("only a chief has it, and it asks nobody", async () => {

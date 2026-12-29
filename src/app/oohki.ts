@@ -726,7 +726,7 @@ export class Oohki {
 		if (tool === "ask_person") return { place: String(input["question"] ?? "") };
 		if (tool === "close_question") return { place: this.bots.question(Number(input["question"])) ?? "" };
 		// By their names: the person has never seen the numbers.
-		if (tool === "stop_task" && Array.isArray(input["what"]) && input["what"].length) return { place: input["what"].map((w) => { const [, kind, id] = /^(task|work) (\d+)$/i.exec(String(w).trim()) ?? []; return (kind?.toLowerCase() === "task" ? this.#team.task(Number(id))?.title : this.works.get(Number(id))?.title) ?? String(w); }).join(", ") };
+		if (tool === "stop_task" && Array.isArray(input["what"]) && input["what"].length && !input["what"].some((w) => /^\s*all\s*$/i.test(String(w)))) return { place: input["what"].map((w) => { const [, kind, id] = /^(task|work) (\d+)$/i.exec(String(w).trim()) ?? []; return (kind?.toLowerCase() === "task" ? this.#team.task(Number(id))?.title : this.works.get(Number(id))?.title) ?? String(w); }).join(", ") };
 		if (tool === "hire_bot") return { place: String(input["name"] ?? "") };
 		if (tool === "end_goal") return { place: this.#team.goal(Number(input["goal"]))?.title ?? "" };
 		// What a program does beside files and commands.

@@ -505,20 +505,21 @@ export class Team {
 			tool: defineTool<{ what?: unknown[] }>({
 				name: "stop_task",
 				description: "Stop work that you gave to others, at once, also in the middle of a step. When the person says stop or pause, do this before you answer. What has been made stays. A goal stays open, and nobody goes on with it until the person wants that.",
-				parameters: { type: "object", additionalProperties: false, properties: { what: { type: "array", items: { type: "string" }, description: "As Oohki calls it: task 12, or work 3 for what you handed over. Everything under way if left out." } } },
+				parameters: { type: "object", required: ["what"], additionalProperties: false, properties: { what: { type: "array", items: { type: "string" }, description: "As Oohki calls it: task 12, or work 3 for what you handed over. Or all, for everything under way." } } },
 				idempotent: true,
 				execute: async ({ what }) => {
-					const named = (Array.isArray(what) ? what : []).map((w) => one(w, 40).toLowerCase().replace(/^#?(?=\d+$)/, "task ")).filter(Boolean), isNamed = (kind: string, id: number): boolean => !named.length || named.includes(`${kind} ${id}`), under = this.#open(), handed = this.#with.works?.(chief) ?? [];
+					const words = (Array.isArray(what) ? what : []).map((w) => one(w, 40).toLowerCase().replace(/^#?(?=\d+$)/, "task ")).filter(Boolean), all = words.includes("all"), named = all ? [] : words, isNamed = (kind: string, id: number): boolean => all || named.includes(`${kind} ${id}`), under = this.#open(), handed = this.#with.works?.(chief) ?? [];
 					const says = (t: Task): string => `task ${t.id} (${this.#name(t.bot)}, "${t.title}")`, saysWork = (w: { readonly id: number; readonly title: string }): string => `work ${w.id} ("${w.title}")`;
 					const works = handed.filter((w) => isNamed("work", w.id)), missing = named.filter((n) => !under.some((t) => n === `task ${t.id}`) && !handed.some((w) => n === `work ${w.id}`));
-					if (named.length && missing.length === named.length) return no(`Nothing is stopped: ${missing.join(", ")} is not under way.${under.length + handed.length ? ` Under way: ${[...under.map(says), ...handed.map(saysWork)].join(", ")}.` : " Nothing is."}`);
+					// Left out by mistake, it must not end what the person wants to go on.
+					if (!all && missing.length === named.length) return no(`Nothing is stopped: ${named.length ? `${missing.join(", ")} is not under way` : "say what, or all"}.${under.length + handed.length ? ` Under way: ${[...under.map(says), ...handed.map(saysWork)].join(", ")}.` : " Nothing is."}`);
 					for (const w of works) w.stop();
 					for (const t of under) if (isNamed("task", t.id) && lines.task(t.id)!.state === "open") this.#drop(t, "");
 					// With a task goes what was given on for it.
-					const ended = under.filter((t) => lines.task(t.id)!.state !== "open"), rest = this.#pause(named.length ? [...ended.map((t) => t.goal), ...works.map((w) => w.line === undefined ? null : lines.get(w.line)!.from.goal)] : this.goals().map((g) => g.id));
+					const ended = under.filter((t) => lines.task(t.id)!.state !== "open"), rest = this.#pause(!all ? [...ended.map((t) => t.goal), ...works.map((w) => w.line === undefined ? null : lines.get(w.line)!.from.goal)] : this.goals().map((g) => g.id));
 					lines.report(ended.filter((t) => t.asked || t.by === chief));
 					// Reports that wait to be read would have the chief go on. They are read here.
-					const unread = rest.flatMap((g) => this.#linesOf(g)).filter((l) => l.bot === chief && l.news !== null && isLive(l) && l.id !== lines.next(chief)?.id), direct = named.length ? [] : this.#hub.bots().filter((b) => { const at = b.id === chief ? undefined : lines.next(b.id); return at && !this.over(at); });
+					const unread = rest.flatMap((g) => this.#linesOf(g)).filter((l) => l.bot === chief && l.news !== null && isLive(l) && l.id !== lines.next(chief)?.id), direct = !all ? [] : this.#hub.bots().filter((b) => { const at = b.id === chief ? undefined : lines.next(b.id); return at && !this.over(at); });
 					for (const l of unread) this.#halt(l);
 					this.settle();
 					for (const g of rest) changed(g.line);
