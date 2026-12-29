@@ -3,6 +3,7 @@
 - Status: **Proposed** (only the owner marks an ADR accepted)
 - Date: 2026-12-29
 - Changed: `upload` is back, as a folder beside the core (0036)
+- Changed: building with Xcode is back, as a folder beside the core (0037)
 
 ## Context
 

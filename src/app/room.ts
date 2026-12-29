@@ -31,6 +31,15 @@ const REST = { least: 60_000, times: 20 };
 export interface Process { readonly pid: number; readonly parent: number; readonly group: number; readonly size: number; readonly spent: number; readonly says: string }
 /** `of`: the program that it was begun by. `box`: the first of what Oohki itself began. */
 type Command = Process & { readonly of: number | undefined; readonly box: number };
+/** What runs for the Bots and is no process of theirs, for the system has begun it. Whoever can tell it from the person's own looks for it. */
+export interface Outside {
+	/** What there is of it now. `rows`: all that runs. `commands`: what of it the Bots run. */
+	look(rows: readonly Process[], commands: readonly Process[]): Promise<readonly Apart[]>;
+	/** Nobody looks for a while: no Bot is at work. */
+	rest(): void;
+}
+/** One such thing. `size`: the memory it holds. */
+export interface Apart { readonly size: number; readonly parts: readonly Process[]; readonly end: (why: string) => void }
 /** Empty when it cannot be seen. */
 const running = (): Promise<Process[]> => new Promise((done) => execFile("/bin/ps", ["-axwwo", "pid=,ppid=,pgid=,rss=,time=,command="], { maxBuffer: 64e6 }, (_, out) => done(out.split("\n").flatMap((l) => { const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+([\d:.-]+)\s+(.*)/.exec(l); return m ? [{ pid: Number(m[1]), parent: Number(m[2]), group: Number(m[3]), size: Number(m[4]) * 1024, spent: secondsIn(m[5]!), says: m[6]! }] : []; }))));
 /** `1-02:03:04`, `62:03.45`. */
@@ -65,6 +74,8 @@ export class Room {
 	/** What each had had of the processor at the look before. */
 	#had: { readonly at: number; readonly by: ReadonlyMap<number, number> } | undefined;
 	readonly #pace: Pace;
+	readonly #outside = new Set<Outside>();
+	#apart: readonly Apart[] = [];
 	/** The disk is counted again at this time, or when much of it has gone since. */
 	#next = 0;
 	#left = Number.POSITIVE_INFINITY;
@@ -79,6 +90,8 @@ export class Room {
 	}
 	start(): void { let beats = 0; this.#beat ??= setInterval(() => { if (++beats % (BEAT / SOON) === 0 || this.#pace.share < 1) void this.look(); }, SOON).unref(); void this.look(true); }
 	async close(): Promise<void> { clearInterval(this.#beat); await this.#looking; this.#pace.hold([], 1); }
+	/** From now on this counts too. Said again it is the same. */
+	counts(o: Outside): void { this.#outside.add(o); }
 	/** Told when what is taken is another. */
 	watch(w: () => void): () => void { this.#watchers.add(w); return () => { this.#watchers.delete(w); }; }
 
@@ -98,12 +111,13 @@ export class Room {
 	look(all = false): Promise<void> { return this.#looking ??= this.#look(all).catch(() => { /* looked at again */ }).finally(() => { this.#looking = undefined; }); }
 	async #look(all: boolean): Promise<void> {
 		const before = JSON.stringify(this.page);
-		if (all || this.#with.busy() || this.#groups.size) {
+		if (all || this.#with.busy() || this.#groups.size || this.#apart.length) {
 			const commands = await this.#processes();
 			await this.#files(commands);
 		} else {
 			this.#memory = this.#cores = 0;
 			this.#had = undefined;
+			for (const o of this.#outside) o.rest();
 			this.#pace.hold([], 1);
 		}
 		if (JSON.stringify(this.page) !== before) for (const w of this.#watchers) w();
@@ -128,24 +142,27 @@ export class Room {
 		// Whoever began it is gone: a server that was started to try something, and forgotten.
 		const left = mine.filter((r) => r.of !== undefined && !programs.has(r.of)), rest = mine.filter((r) => !left.includes(r));
 		for (const r of left) this.#with.end(r.pid);
-		const most = this.limits.memory === null ? Number.POSITIVE_INFINITY : this.limits.memory * GB, commands = rest.filter((r) => !isProgram(r));
-		this.#memory = rest.reduce((sum, r) => sum + r.size, 0);
-		this.#slow(rows, commands, rest.filter(isProgram));
+		const most = this.limits.memory === null ? Number.POSITIVE_INFINITY : this.limits.memory * GB, commands = rest.filter((r) => !isProgram(r)), why = `what runs for all Bots took more than the ${this.limits.memory} GB of memory that the person allows. Run less at once.`;
+		const apart = this.#apart = (await Promise.all([...this.#outside].map((o) => o.look(rows, commands)))).flat();
+		this.#memory = [...rest, ...apart].reduce((sum, { size }) => sum + size, 0);
+		this.#slow(rows, commands, [...rest.filter(isProgram), ...apart.flatMap((a) => a.parts)]);
 		// A program that is ended breaks off a Bot's line, so it is its commands first.
 		for (const r of [...commands, ...rest.filter(isProgram)].filter((r) => r.size >= SMALL).sort((a, b) => Number(isProgram(a)) - Number(isProgram(b)) || b.size - a.size)) {
-			if (this.#memory <= most) break;
+			// Without what runs apart a Bot goes on, without its program it does not.
+			if (this.#memory <= most || isProgram(r) && apart.length) break;
 			if (isProgram(r)) programs.get(r.pid)!.ended(`What runs for your Bots took more than the ${this.limits.memory} GB of memory that you allow.`);
-			else this.#tell(r, `Oohki ended this command: what runs for all Bots took more than the ${this.limits.memory} GB of memory that the person allows. Run less at once.`);
+			else this.#tell(r, `Oohki ended this command: ${why}`);
 			this.#with.end(r.pid);
 			this.#memory -= r.size;
 		}
+		if (this.#memory > most) for (const a of apart) a.end(why);
 		return commands;
 	}
 
 	/** Whoever began it reads this in its result. */
 	#tell({ of, box }: Command, why: string): void { if (of === undefined) boxes.get(box)?.(why); else programs.get(of)?.lost(why); }
 
-	/** Over the processor that is allowed, commands get as much less as it takes. `others`: a Bot's program counts, but is left alone. */
+	/** Over the processor that is allowed, commands get as much less as it takes. `others`: a Bot's program, and what runs apart, count but are left alone. */
 	#slow(rows: readonly Process[], commands: readonly Process[], others: readonly Process[]): void {
 		const at = this.#with.now(), had = this.#had, most = this.limits.cores, { share } = this.#pace;
 		if (had && at - had.at < SOON / 2) return;

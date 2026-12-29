@@ -45,3 +45,10 @@ test("Node, kiso and its own files are fine, and the app may use the Bot layer",
 	});
 	assert.deepEqual(layerProblems(root), []);
 });
+
+test("the Bot layer names no platform that apps are built for (ADR 0034)", () => {
+	const dir = path.join(import.meta.dirname, "../src/bot"), named = fs.readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts")).flatMap((f) => fs.readFileSync(path.join(dir, f), "utf8")
+		// Where Apple's git and python are is asked of a program with this name.
+		.replaceAll("/usr/bin/xcode-select", "").match(/xcode|xcrun|simctl|simulator|swift|iphone|ipad|\bios\b|android|gradle/gi) ?? []);
+	assert.deepEqual(named, []);
+});
