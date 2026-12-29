@@ -97,8 +97,9 @@ const PATH = string("In your folder, or a full path, also from ~.");
 /** What a command prints when the box holds it back. */
 const MET = /Operation not permitted|\bEPERM\b|resolve host|ENOTFOUND|EAI_AGAIN|nodename nor servname/i;
 
-/** What a command has come to. */
-function told({ output, end, loose, lost = "" }: Ran, seconds: number, limits = ""): ToolResult {
+/** What a command has come to. `limit`: what is said when it seems to have met one. */
+export function told({ output, end, loose, lost = "" }: Ran, seconds: number, limit = ""): ToolResult {
+	const limits = MET.test(output) ? limit : "";
 	if (end === 0) return yes([output || "Done. It printed nothing.", lost, limits].filter(Boolean).join("\n"));
 	const why = end === "time" ? `Stopped: it took longer than ${seconds} second${seconds === 1 ? "" : "s"}.` : end === "stopped" ? CUT_OFF : end === "broken" ? "It was cut off." : `exit ${end}`, rest = loose ? "Something it started may still be running, held to what this command was allowed." : "";
 	return { content: [why, lost, rest, output, limits].filter(Boolean).join("\n"), isError: true };
@@ -170,8 +171,7 @@ export function handTools(reach: Reach, scratch: string, agreed: (session: strin
 			if (shut !== undefined) return shutOff(shut);
 			const ran = await runBoxed(command, { own: reach.mine(), look: reach.look(), change: changes.map((p) => reach.full(p)), shut: reach.shut, network, person: reach.person, scratch, programs, seconds, signal: ctx.signal });
 			// What the system says to a command does not tell whose rule it met, or that there is a way.
-			const limits = MET.test(ran.output) ? `(If that was a limit of yours: it writes in your folder and in what changes names, and reads there and in opened folders. read_file asks the person to open one.${network ? "" : " Without network it has no internet."})` : "";
-			return told(ran, seconds, limits);
+			return told(ran, seconds, `(If that was a limit of yours: it writes in your folder and in what changes names, and reads there and in opened folders. read_file asks the person to open one.${network ? "" : " Without network it has no internet."})`);
 		},
 	});
 

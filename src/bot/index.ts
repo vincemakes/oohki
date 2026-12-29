@@ -11,4 +11,5 @@ export { search } from "./recall.ts";
 export { writeWhole } from "./files.ts";
 export { day } from "./prompt.ts";
 export { siteOf } from "./web.ts";
-export { boxes, canBox, runBoxed } from "./box.ts";
+export { boxes, canBox, developerFolder, runBoxed, type Boxed, type Ran } from "./box.ts";
+export { told } from "./hands.ts";
