@@ -143,7 +143,7 @@ export function handTools(reach: Reach, scratch: string, agreed: (session: strin
 
 	const openFolder = defineTool<{ path: string; why: string }>({
 		name: "open_folder",
-		description: "Ask the person to open one of their folders to you, for reading. They get a card. It stays open until they close it.",
+		description: "Ask the person to open one of their folders to you, for reading. They get a card. It stays open until they close it, so ask for the smallest one that holds what you need.",
 		parameters: { type: "object", required: ["path", "why"], additionalProperties: false, properties: { path: string("Its full path, or from ~."), why: string("What for, in a few words of their language.") } },
 		idempotent: true,
 		execute: async ({ path: p }) => {

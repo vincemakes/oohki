@@ -27,7 +27,7 @@ export function crew({ next = () => "seen", bots: with_ = [CHIEF, BUILDER, WRITE
 	};
 	const home = options.home ?? newHome(), s = set(script, {
 		...options, home, tools: (b) => [wait, ...tools(b)],
-		...(alone ? {} : { team: { chief: "chief", does: (id) => ({ builder: "builds", writer: "writes" })[id] ?? "", hire: ({ name, does }, chief) => { const id = name.toLowerCase(); return s.bots.create({ id: s.bots.isFree(id) ? id : `${id}-of-${chief}`, name, role: does, team: chief }); }, ...(awaits ? { awaits } : {}), ...(asks ? { asks } : {}), ...(halt ? { halt } : {}), ...(note ? { note } : {}), ...(named ? { named } : {}) } }),
+		...(alone ? {} : { team: { chief: "chief", does: (id) => ({ builder: "builds", writer: "writes" })[id] ?? "", hire: ({ name, does }, chief) => { const id = name.toLowerCase(); return s.bots.create({ id: s.bots.isFree(id) ? id : `${id}-of-${chief}`, name, role: does, team: chief }); }, ...(awaits ? { awaits } : {}), ...(asks ? { asks } : {}), ...(halt ? { halt } : {}), ...(works ? { works } : {}), ...(note ? { note } : {}), ...(named ? { named } : {}) } }),
 	});
 	// The one that every other test begins with.
 	if (s.bots.list().some((b) => b.id === "nest")) s.bots.dismiss("nest");

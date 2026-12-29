@@ -43,7 +43,7 @@ export interface TeamOptions {
 	/** Who begins goals and finds Bots for them. */
 	readonly chief: string;
 	/** Make a Bot for this chief's team. The person has said yes. */
-	readonly hire: (who: { readonly name: string; readonly does: string }, chief: string) => Bot;
+	readonly hire: (who: { readonly name: string; readonly does: string } & Words, chief: string) => Bot;
 	/** What a Bot is there for. */
 	readonly does: (bot: string) => string;
 	/** What it was made as. The person may call it something else since. */
@@ -212,7 +212,7 @@ export class Team {
 	plan({ title, what, done_when: doneWhen, team, hours, sites, folders }: Begin): Plan | string {
 		const conditions = Array.isArray(doneWhen) ? doneWhen.map((c) => one(c, 300)).filter(Boolean) : [], named = Array.isArray(team) ? team : [];
 		if (!one(title, 80) || !String(what ?? "").trim()) return "A goal needs a title, and what the person wants.";
-		if (!conditions.length || conditions.length > MOST_CONDITIONS) return `Say by what one can tell that it is reached: one to ${MOST_CONDITIONS} conditions that can be checked.`;
+		if (!conditions.length || conditions.length > MOST_CONDITIONS) return `Say by what one can tell that it is reached: one to ${MOST_CONDITIONS} conditions that can be told to be met or not.`;
 		if (hours !== undefined && !(Number.isInteger(hours) && hours >= 1 && hours <= MOST_HOURS)) return `A goal with a time goes on for 1 to ${MOST_HOURS} hours.`;
 		const asked = Array.isArray(sites) ? sites.map((s) => one(s, 200)).filter(Boolean) : [], open = asked.map((s) => siteOf(/^https?:/i.test(s) ? s : `https://${s}`)), strangest = asked.find((_, i) => open[i] === undefined);
 		if (strangest !== undefined) return `"${strangest}" is not a site on the web.`;
@@ -220,11 +220,10 @@ export class Team {
 		const wants = Array.isArray(folders) ? folders.map((f) => String(f ?? "").trim()).filter(Boolean).map((f) => ({ f, is: this.#hub.folder(this.#with.chief, f) })) : [], shut = wants.flatMap(({ f, is }) => "never" in is ? [`${one(f, 200)}: ${is.never}`] : [])[0];
 		if (shut !== undefined) return shut;
 		if (wants.length > MOST_FOLDERS) return `Name ${MOST_FOLDERS} folders at most.`;
-		if (!named.length || named.length > MOST_BOTS) return `Say who works on it: one to ${MOST_BOTS} Bots.`;
-		const bots = named.map((w): Plan["team"][number] => { const bot = this.find(w?.name), does = one(w?.does, 400), model = one(w?.model, 80) || undefined, effort = one(w?.effort, 20) || undefined, runs = this.#with.runs && (model ?? effort) !== undefined ? { runs: { model, effort } } : {}; return bot ? { name: bot.name, does: this.#with.does(bot.id), bot: bot.id, ...runs } : { name: one(w?.name, 30), does, ...runs }; });
+		const bots = named.filter((w) => this.find(w?.name)?.id !== this.#with.chief).map((w): Plan["team"][number] => { const bot = this.find(w?.name), does = one(w?.does, 400), model = one(w?.model, 80) || undefined, effort = one(w?.effort, 20) || undefined, runs = this.#with.runs && (model ?? effort) !== undefined ? { runs: { model, effort } } : {}; return bot ? { name: bot.name, does: this.#with.does(bot.id), bot: bot.id, ...runs } : { name: one(w?.name, 30), does, ...runs }; });
+		if (!bots.length || bots.length > MOST_BOTS) return `Say who works on it beside you: one to ${MOST_BOTS} Bots.`;
 		const strange = bots.find((b) => !b.bot && (!b.name || !b.does));
 		if (strange) return `There is no Bot "${strange.name}" yet. To have one made, say what it is there for.`;
-		if (bots.some((b) => b.bot === this.#with.chief)) return "You lead it, so you are not one of those who do it.";
 		if (new Set(bots.map((b) => b.name.toLowerCase())).size < bots.length) return "One of them is named twice.";
 		const cannot = bots.flatMap((b) => { const why = b.runs && this.#with.runs?.(b.bot, b.runs); return why ? [`${b.name}: ${why}`] : []; })[0];
 		if (cannot !== undefined) return cannot;
@@ -409,8 +408,8 @@ export class Team {
 					type: "object", required: ["title", "what", "done_when", "team"], additionalProperties: false,
 					properties: {
 						title: string("A few words of the person's language."), what: string("What they want, with every condition they set, in their words."),
-						done_when: { type: "array", items: { type: "string" }, description: `Up to ${MOST_CONDITIONS} conditions, each one that can be checked.` },
-						team: { type: "array", items: { type: "object", required: ["name"], additionalProperties: false, properties: { name: string("Of a Bot there is, or a new one: its job, in a word if it can be."), does: string("Of a new one: what it is there for, also after this goal."), ...(this.#with.runs ? RUNS : {}) } }, description: "As few as it takes, without you. One of them checks and does not only make." },
+						done_when: { type: "array", items: { type: "string" }, minItems: 1, maxItems: MOST_CONDITIONS, description: "Conditions, each one that can be told to be met or not." },
+						team: { type: "array", minItems: 1, maxItems: MOST_BOTS, items: { type: "object", required: ["name"], additionalProperties: false, properties: { name: string("Of a Bot there is, or a new one: its job, in a word if it can be."), does: string("Of a new one: what it is there for, also after this goal."), ...(this.#with.runs ? RUNS : {}) } }, description: "Who works on it, as few as it takes. You lead it and are not one of them." },
 						hours: number("Only when they gave a time for it: how long you all go on without them. Then there is no limit to the tasks."),
 						...(this.#hub.web() ? {} : { sites: { type: "array", items: { type: "string" }, description: "What is read or loaded from again and again, such as registry.npmjs.org. After the yes these are not asked for." } }),
 						folders: { type: "array", items: { type: "string" }, description: "Folders of theirs, from ~ or /, that you all have to read in for it. After the yes these are open to all of you until it ends: do not ask for them one by one before." },
@@ -441,10 +440,10 @@ export class Team {
 		return {
 			tool: defineTool<End>({
 				name: "end_goal",
-				description: "End a goal, reached or not. Say of each condition, in order, whether it is met and how that was checked. What nobody has checked is not met.",
+				description: "End a goal, reached or not. Say of each condition, in order, whether it is met and what shows it.",
 				parameters: {
 					type: "object", required: ["goal", "checks"], additionalProperties: false,
-					properties: { goal: number("Its number."), checks: { type: "array", items: { type: "object", required: ["met", "how"], additionalProperties: false, properties: { met: { type: "boolean" }, how: string("What was looked at and seen, or why it is not met."), file: string("One that shows it.") } } } },
+					properties: { goal: number("Its number."), checks: { type: "array", items: { type: "object", required: ["met", "how"], additionalProperties: false, properties: { met: { type: "boolean" }, how: string("What shows it, or why it is not met."), file: string("One that shows it.") } } } },
 				},
 				idempotent: true,
 				execute: async ({ goal: id, checks }) => {
@@ -458,7 +457,7 @@ export class Team {
 					if (this.#linesOf(goal).some((l) => isLive(l) && !stuck.has(l.id) && l.id !== lines.next(this.#with.chief)?.id)) return no("Not ended: there is a report on it that you have not read yet. End your answer, and you are told.");
 					// What the chief handed over by itself is part of it too.
 					if (this.#linesOf(goal).some((l) => !stuck.has(l.id) && this.#with.awaits?.(l.id))) return no("Not ended: work that you handed over for it is still under way. You are told when that has ended.");
-					if (said.length !== goal.doneWhen.length || said.some((c) => !c.how)) return no(`Not ended. Say for each of its ${goal.doneWhen.length} conditions how it was checked: ${goal.doneWhen.map((c, i) => `${i + 1}. ${c}`).join(" ")}`);
+					if (said.length !== goal.doneWhen.length || said.some((c) => !c.how)) return no(`Not ended. Say of each of its ${goal.doneWhen.length} conditions whether it is met and what shows it: ${goal.doneWhen.map((c, i) => `${i + 1}. ${c}`).join(" ")}`);
 					const lost = said.find((c) => c.file && !file(this.#with.chief, path.resolve(this.folder(goal.id), c.file)));
 					if (lost) return no(`Not ended: there is no file ${lost.file} in the folder of the goal or where you can look.`);
 					const reached = said.every((c) => c.met), never = this.questions(goal.id), can = left.filter(({ is }) => is.theirs || is.again !== undefined);
@@ -517,22 +516,24 @@ export class Team {
 	}
 
 	#hire(): BotTool {
-		const known = (name: unknown): Bot | undefined => this.find(name);
+		const known = (name: unknown): Bot | undefined => this.find(name), runsOn = ({ model, effort }: Words): string | undefined => (model || effort) ? this.#with.runs?.(undefined, { model: model || undefined, effort: effort || undefined }) : undefined;
 		return {
-			tool: defineTool<Wanted & { why?: string }>({
+			tool: defineTool<Wanted & Words & { why?: string }>({
 				name: "hire_bot",
 				description: "Suggest another Bot to the person, when a kind of work comes again and again or a goal lacks somebody. They get a card.",
-				parameters: { type: "object", required: ["name", "does"], additionalProperties: false, properties: { name: string("Its job, in one word if it can be."), does: string("What it is there for, in the person's language."), why: string("Why now, in a few words.") } },
+				parameters: { type: "object", required: ["name", "does"], additionalProperties: false, properties: { name: string("Its job, in one word if it can be."), does: string("What it is there for, in the person's language."), why: string("Why now, in a few words."), ...(this.#with.runs ? RUNS : {}) } },
 				idempotent: true,
-				execute: async ({ name, does }, ctx) => {
+				execute: async ({ name, does, model, effort }, ctx) => {
 					const had = known(name);
 					if (had) return yes(`${had.name} is there.`);
 					if (!one(name, 30) || !one(does, 400)) return no("It needs a name, and what it is there for.");
+					const cannot = runsOn({ model, effort });
+					if (cannot) return no(cannot);
 					if (!this.#hub.agreed(ctx.sessionId!, ctx.callId!)) return no("The person was not asked. Suggest it again.");
-					return yes(`They said yes. ${this.#with.hire({ name: one(name, 30), does: one(does, 400) }, this.#with.chief).name} is there and can be given tasks.`);
+					return yes(`They said yes. ${this.#with.hire({ name: one(name, 30), does: one(does, 400), model, effort }, this.#with.chief).name} is there and can be given tasks.`);
 				},
 			}),
-			asks: ({ name, does }) => !known(name) && !!one(name, 30) && !!one(does, 400),
+			asks: ({ name, does, model, effort }) => !known(name) && !!one(name, 30) && !!one(does, 400) && !runsOn({ model, effort } as Words),
 		};
 	}
 
@@ -678,4 +679,4 @@ const NOBODY = "The person is away, so do not wait for an answer. A call that ne
 /** Of a goal for which everything under way was stopped. */
 const RESTS = "It rests: the person had the work on it stopped. Give nothing more for it until they want it to go on.";
 /** Told whenever the chief has to see what comes next, so that it need not be told with every line. */
-const LEAD = "Go on by yourself. Give the next tasks with give_task, several at once when they do not depend on each other, and end your answer: you are told when they have ended. Let another look at what one has made before you count on it. When each condition is met and checked, or cannot be met, use end_goal. What only the person can decide or do you put to them with ask_person as soon as it comes up, and go on with what does not depend on it. At the end tell them where it stands in a sentence or two; what is asked there already you do not repeat.";
+const LEAD = "Go on by yourself. Give the next tasks with give_task, several at once when they do not depend on each other, and end your answer: you are told when they have ended. What only the person can decide or do you put to them with ask_person as soon as it comes up, and go on with what does not depend on it. When each condition is met, or one cannot be, use end_goal. At the end tell them where it stands in a sentence or two; what is asked there already you do not repeat.";
