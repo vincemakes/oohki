@@ -187,10 +187,10 @@ pre del { color:var(--mute); } pre ins { text-decoration:none; font-weight:600; 
 .set.prov { min-height:54px; } .prov > .quiet { opacity:1; width:30px; height:30px; margin-right:-6px; border:0; border-radius:8px; background:none; display:grid; place-items:center; color:var(--mute); } .prov > .quiet:hover, .prov > .quiet[aria-expanded=true] { background:var(--hover); color:var(--ink); } .prov > .quiet .icon { width:16px; height:16px; } .set.one { min-height:48px; padding-block:6px; gap:11px; } .set.one .what b { display:inline; } .set.one .what .job { font-size:12.5px; } .form form > b { font-size:13.5px; font-weight:600; }
 .word { min-height:24px; padding:4px 19px 0; font-size:12.5px; color:var(--mute); }
 
-.hello { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:60px 28px 20px; }
+.hello { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; align-items:center; justify-content:safe center; text-align:center; padding:60px 28px 20px; }
 .shelf { width:min(420px, 100%); display:flex; justify-content:center; border-bottom:3px solid var(--ink); margin-bottom:26px; } .shelf oohki-avatar { position:relative; top:2px; }
 .hello h1, .shut h1 { font-size:26px; line-height:1.25; letter-spacing:-.03em; } .hello p, .shut p { color:var(--mute); font-size:14.5px; margin:7px auto 0; max-width:46ch; overflow-wrap:anywhere; }
-.starts { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:24px; max-width:640px; }
+.starts { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:24px; max-width:640px; } .starts .btn { height:auto; min-height:32px; padding-block:6px; border-radius:16px; white-space:normal; text-wrap:balance; }
 
 /* the team chat */
 .pair { display:inline-flex; } .pair > span { line-height:0; } .pair > span + span { margin-left:-9px; } .of { display:contents; }
