@@ -9,6 +9,9 @@ import { t } from "./texts.ts";
 
 /** What was typed and not sent, by whom it is for. */
 const drafts = new Map<string, string>(), waiting = new Map<string, readonly Ready[]>();
+/** The card they had before them when they began with it. */
+const before = new Map<string, string | undefined>();
+const inView = (): boolean => { const [card, all] = [".thread .stack .card:has(em.ask)", ".thread"].map((x) => document.querySelector(x)?.getBoundingClientRect()); return !!card && !!all && card.bottom > all.top && card.top < all.bottom; };
 /** Puts something into the box that is open. */
 export const typed = new EventTarget();
 
@@ -18,8 +21,10 @@ interface Props {
 	readonly label: string;
 	/** Of those who read it: its edge has them while one writes. */
 	readonly colours: readonly Colour[];
+	/** The only card that asks something there. */
+	readonly card: string | undefined;
 	/** `pictures`: in base64. */
-	readonly send: (text: string, pictures: readonly string[]) => Promise<unknown>;
+	readonly send: (said: { readonly text: string; readonly pictures: readonly string[]; readonly card?: string }) => Promise<unknown>;
 	/** What stops what is under way, if something is. */
 	readonly stop?: (() => void) | undefined;
 	/** It has been told to stop. */
@@ -40,8 +45,8 @@ function edge(colours: readonly Colour[]): CSSProperties | undefined {
 	return its.length ? { "--of": [...its, its[0]!].slice(0, Math.max(2, its.length)).join(", ") } as CSSProperties : undefined;
 }
 
-export function Composer({ id, known, label, colours, send, stop, stopping, peeker, hint, above, beside }: Props): ReactNode {
-	const [text, setText] = useState(drafts.get(id) ?? ""), [notSent, setNotSent] = useState(""), sending = useRef(false), box = useRef<HTMLTextAreaElement>(null);
+export function Composer({ id, known, label, colours, card, send, stop, stopping, peeker, hint, above, beside }: Props): ReactNode {
+	const [text, setText] = useState(drafts.get(id) ?? ""), write = (now: string): void => { if (!text.trim()) before.set(id, inView() ? card : undefined); setText(now); }, [notSent, setNotSent] = useState(""), sending = useRef(false), box = useRef<HTMLTextAreaElement>(null);
 	useEffect(() => { drafts.set(id, text); }, [id, text]);
 	const [pictures, setPictures] = useState(waiting.get(id) ?? []), [over, setOver] = useState(false), files = useRef<HTMLInputElement>(null), kept = useRef(pictures), coming = useRef(Promise.resolve());
 	const keep = (now: readonly Ready[]): void => { kept.current = now; waiting.set(id, now); setPictures(now); };
@@ -77,13 +82,14 @@ export function Composer({ id, known, label, colours, send, stop, stopping, peek
 		if (!text.trim() && !its.length) { sending.current = false; return; }
 		// Taken out of the box only when it is safe on the other side; what was typed meanwhile stays. At once: until the box is
 		// drawn without it, another Enter would send it again.
-		try { await send(text, its.map(inBase64)); flushSync(() => { setText((now) => now.startsWith(text) ? now.slice(text.length) : now); keep(kept.current.filter((p) => !its.includes(p))); setNotSent(""); }); } catch (e) { setNotSent(!(e instanceof RefusedError) ? t.notSent : e.code === "too_long" ? t.tooLong : e.code === "no_picture" ? t.picture.cannot : t.notSent); }
+		const seen = before.get(id);
+		try { await send({ text, pictures: its.map(inBase64), ...(seen === undefined ? {} : { card: seen }) }); before.delete(id); flushSync(() => { setText((now) => now.startsWith(text) ? now.slice(text.length) : now); keep(kept.current.filter((p) => !its.includes(p))); setNotSent(""); }); } catch (e) { setNotSent(!(e instanceof RefusedError) ? t.notSent : e.code === "too_long" ? t.tooLong : e.code === "no_picture" ? t.picture.cannot : t.notSent); }
 		sending.current = false;
 		box.current?.focus();
 	};
 	const put = (words: string): void => {
 		const b = box.current!, from = b.selectionStart, gap = from > 0 && words && !/\s/.test(text[from - 1]!) ? " " : "", at = from + gap.length + words.length;
-		flushSync(() => setText(text.slice(0, from) + gap + words + text.slice(b.selectionEnd)));
+		flushSync(() => write(text.slice(0, from) + gap + words + text.slice(b.selectionEnd)));
 		b.focus(); b.setSelectionRange(at, at);
 	};
 	return (
@@ -93,7 +99,7 @@ export function Composer({ id, known, label, colours, send, stop, stopping, peek
 			<form className={over ? "box over" : "box"} style={edge(colours)} onSubmit={(e) => { e.preventDefault(); void off(); }}>
 				{pictures.length > 0 && <div className="waits">{pictures.map((p) => <span key={p.key}><img src={p.url} alt={t.picture.one} /><button type="button" aria-label={t.picture.leave} title={t.picture.leave} onClick={() => { keep(kept.current.filter((x) => x !== p)); box.current?.focus(); }}><Icon name="close" /></button></span>)}</div>}
 				<textarea ref={box} rows={1} autoFocus value={text} placeholder={label} aria-label={label}
-					onChange={(e) => setText(e.target.value)}
+					onChange={(e) => write(e.target.value)}
 					// Cells of a table come as words and as a picture of them: the words are meant. With a file comes its name, with a picture from a page its place there.
 					onPaste={(e) => { const from = e.clipboardData, some = [...from.files]; if (some.length && !(from.getData("text/plain").trim() && from.getData("text/html"))) { e.preventDefault(); add(some); } }}
 					// While an input method is composing, Enter picks a word and must not send.

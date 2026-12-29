@@ -15,6 +15,9 @@ export function named<T extends { readonly name: string }>(text: string, bots: r
 	return [...found];
 }
 
+/** The text without them. */
+export const unnamed = (text: string, bots: readonly { readonly name: string }[]): string => bots.reduce((s, b) => s.replaceAll(new RegExp(`@${b.name.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}[\\s,:]*`, "gi"), ""), text);
+
 const BEFORE = new RegExp(`(${PARTED}|[./\\\\-])$`, "u");
 /** Whether a name stands in a text, also without the @. Not as a part of another word, of an address or of a path. */
 export function mentions(text: string, name: string): boolean {

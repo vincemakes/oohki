@@ -11,6 +11,7 @@ import { connects, RunsOn } from "./model.tsx";
 import { justNow, moodOf } from "./mood.ts";
 import { Delete } from "./more.tsx";
 import { Panel, type Tab } from "./panel.tsx";
+import { onlyCard } from "./said.ts";
 import { lastIn, lastOf, useSeen } from "./seen.ts";
 import { Settings, type Part } from "./settings.tsx";
 import { Figure, Side } from "./side.tsx";
@@ -93,7 +94,7 @@ function App(): ReactNode {
 					<button className="pill" title={t.about(bot.name)} aria-expanded={panel.shown} onClick={() => panel.show(!panel.shown)}><Figure mood={mood} size={24} /><b>{bot.name}</b>{several && <small>{nameOf(mine)}</small>}<span className={`stat ${mood}`} role="status"><i /><span>{panel.shown ? t[mood] : justNow(mood, bot)}</span></span></button>
 				</div>
 				{first ? <Hello bot={bot} chief={leads} /> : <Talk key={bot.id} bot={bot} goals={goals} line={at.line} canReveal={known.canReveal} choose={choose} settings={limits} go={goThere} />}
-				<Composer key={`to ${bot.id}`} id={bot.id} known={known} label={t.placeholder(bot.name)} colours={(leads ? mine.bots : [bot]).map((b) => b.colour)} send={(text, pictures) => ask("say", { bot: bot.id, text, pictures })} stop={stop} stopping={stopping === under?.id} peeker={!first && <Figure mood={mood} size={58} />}
+				<Composer key={`to ${bot.id}`} id={bot.id} known={known} label={t.placeholder(bot.name)} colours={(leads ? mine.bots : [bot]).map((b) => b.colour)} card={onlyCard([bot])} send={(said) => ask("say", { bot: bot.id, ...said })} stop={stop} stopping={stopping === under?.id} peeker={!first && <Figure mood={mood} size={58} />}
 					beside={<RunsOn key={bot.id} known={known} now={bot.model ?? known.model} whose={bot.name} {...(known.model || bot.model ? { own: !!bot.model, whom: { bot: bot.id } } : { whom: {} })} />} />
 			</main>}
 			{!all && !together && panel.shown && <Panel key={`of ${bot.id}`} known={mine} bot={bot} mood={mood} over={panel.over} tab={beside?.bot === bot.id ? beside.tab : "work"} setTab={(tab) => setBeside({ bot: bot.id, tab })} go={go} choose={choose} />}

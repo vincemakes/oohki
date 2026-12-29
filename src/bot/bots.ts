@@ -12,7 +12,7 @@ import type { KeptList } from "./files.ts";
 import { handTools, Reach } from "./hands.ts";
 import { Lines, type Handed, type Line, type Page, type Post, type Problem, type Stretch } from "./lines.ts";
 import { Memory, sentenceIn, showFact, type Fact } from "./memory.ts";
-import { named } from "./named.ts";
+import { named, unnamed } from "./named.ts";
 import { Pictures } from "./pictures.ts";
 import { clock, day, LAST_TURNS, writePrompt } from "./prompt.ts";
 import type { Passage } from "./recall.ts";
@@ -335,7 +335,7 @@ export class Bots {
 		if (!team) throw new Error("These Bots have no team chat.");
 		if (this.#closing) throw new Error("Oohki is closing.");
 		const line = wordsOf(text, pictures), to = named(line, this.#of(chief).sort((a, b) => Number(b.id === chief) - Number(a.id === chief)));
-		const title = to.reduce((s, b) => s.replaceAll(new RegExp(`@${b.name.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}[\\s,:]*`, "gi"), ""), line).replace(/\s+/g, " ").trim() || line.trim();
+		const title = unnamed(line, to).replace(/\s+/g, " ").trim() || line.trim();
 		const lines = this.#lines.say(to.length ? to.map((b) => b.id) : [chief], line, this.#now(), goal !== undefined && team.goals().some((g) => g.id === goal && g.state === "open") ? { id: goal, chief, title: title.length > 80 ? `${title.slice(0, 79)}\u2026` : title } : undefined, this.#pictures.keep(chief, pictures));
 		for (const l of lines) { this.#changed(l.id); this.#bring(l.bot); this.#wake(l.bot); }
 		return lines.map((l) => l.id);

@@ -1,5 +1,5 @@
 // A line and its steps in few words: beside its name, in a row of a list, and for whoever is not looking.
-import type { PageStep, PageTurn, Problem } from "../app/api.ts";
+import type { PageBot, PageStep, PageTurn, Problem } from "../app/api.ts";
 import { plain } from "./plain.ts";
 import { t } from "./texts.ts";
 
@@ -11,6 +11,12 @@ export const wants = (turn: PageTurn): string => {
 	const card = turn.steps.find((s) => s.card), place = plain(card?.site ?? card?.folder ?? card?.place ?? "");
 	return card ? (t.wants[card.folder ? "open_folder" : card.tool] ?? t.wantsElse)(place) : "";
 };
+
+/** The card in this conversation, when there is just one. `chat`: in the team chat. */
+export function onlyCard(bots: readonly PageBot[], chat = false): string | undefined {
+	const cards = bots.flatMap(({ turns, works }) => [...turns.flatMap((x) => !chat || x.chat ? x.steps.flatMap((s) => s.card ?? []) : []), ...works.flatMap((w) => !chat || w.chat ? w.asks.map(() => undefined) : [])]);
+	return cards.length === 1 ? cards[0] : undefined;
+}
 
 /** A value a tool was given, as it can be shown. */
 export const str = (v: unknown): string => typeof v === "string" ? plain(v) : v === undefined ? "" : JSON.stringify(v);

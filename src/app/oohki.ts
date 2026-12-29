@@ -17,6 +17,7 @@ import { COLOURS, type Answers, type Colour, type PageBot, type PageChat, type P
 import type { Keys } from "./keys.ts";
 import { find, openers, sorted, thingsIn, titleOf, type Found, type Openers, type Thing } from "./made.ts";
 import { connection, isFree, isProgram, listModels, ModelError, nameOf, placeOf, type Listed, type Place } from "./models.ts";
+import { named, unnamed } from "../bot/named.ts";
 import { namesIn } from "./names.ts";
 import { Phones } from "./phones.ts";
 import { isPriced } from "./prices.ts";
@@ -29,6 +30,7 @@ import { Skills } from "./skills.ts";
 import { LIMITS, Spending } from "./spending.ts";
 import { tryPage, type Stage } from "./stage.ts";
 import { wayIn, type Way } from "./way.ts";
+import { plainly } from "./yes.ts";
 
 /** The first of them, who is always there. The others are chiefs in the same way, each of its own team. */
 const CHIEF = { id: "oohki", name: "Oohki", role: "You are the person's own assistant and you run on their computer. Be brief, warm and exact." };
@@ -372,6 +374,15 @@ export class Oohki {
 		if (picked !== undefined) return picked;
 		const said = runs && this.#meant(bot, runs);
 		return (typeof said === "object" ? said : bot === undefined ? undefined : models?.[bot]) ?? null;
+	}
+	/** The card that a line is the answer to, as if they had pressed its button: when it says nothing but yes or no, and `card`, which
+	 *  they had before them since they began to write, is the only one there and is of who it is said to. `team`: said in the chat of that one. */
+	pressed(text: string, card: string | undefined, { bot, team }: { readonly bot: string; readonly team?: never } | { readonly bot?: never; readonly team: string }): { readonly bot: string; readonly line: number; readonly yes: boolean } | undefined {
+		if (card === undefined) return undefined;
+		const there = this.bots.list().filter((b) => team === undefined ? b.id === bot : this.bots.chiefOf(b.id) === team), to = team === undefined ? [] : named(text, there), who = team === undefined ? bot : to[0]?.id ?? team, yes = plainly(unnamed(text, to));
+		if (yes === undefined || to.length > 1) return undefined;
+		const open = there.flatMap(({ id }) => { const line = this.bots.lineOf(id), here = line !== undefined && (team === undefined || this.bots.inChat(line)); return [...(here ? this.bots.turn(line)!.steps.flatMap((s) => s.card ? [{ bot: id, line, card: s.card }] : []) : []), ...this.running(id).flatMap((w) => team === undefined || w.chat ? w.asks.map(() => undefined) : [])]; });
+		return open.length === 1 && open[0]?.card === card && open[0].bot === who ? { bot: who, line: open[0].line, yes } : undefined;
 	}
 	/** Answer a card. Returns which Bots run on something else with it. Undefined: the answer came too late. */
 	async answer(bot: string, card: string, yes: boolean): Promise<string[] | undefined> {
