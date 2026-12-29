@@ -48,6 +48,7 @@ words or drop it; from your next line on, the Bot goes by that.
 
 You need not wait until a Bot is done to say something. It reads it after the step it is at and goes on with that in mind;
 under your line you see when it will be read, and you can take it back until then. Stop, or Escape, ends what it is at.
+A card that asks for your yes keeps you from nothing: write what you like, and the card is put down and your words are read.
 
 You can send pictures along: paste them, drop them on the window or pick them with the plus. All Bots of that team can look
 at them later, except that a Bot on a model with a key sees only those that were sent to it. Bots show you
@@ -113,6 +114,11 @@ when, and after your yes it does that by itself, while your computer is awake an
 makes up for once. If you want to hear from it only when there is something new, say so. Beside the conversation you see
 when each is next and what came of it, and can run it now, pause it or remove it.
 
+There is an app for the iPhone too, in [`ios`](ios/README.md). It is not in the App Store: you build it with Xcode. No Bot
+runs on the phone; it talks to the Oohki on your computer, which has to be awake. There you talk to your Bots, answer what
+waits for you, see what is under way, and open what was made. In the settings, under Phone, you let a phone in with a code.
+It gets there through [Tailscale](https://tailscale.com), on both; nothing of Oohki is open to the internet.
+
 Models with a key cost money. In the settings you say how much may be spent in a day and in a month, for all Bots together;
 at first that is $5 and $50. Oohki looks at it before every request, and at the limit your line waits until you allow more.
 It counts with the prices the services list, so your bill can differ a little, and what is under way when the limit is
@@ -121,7 +127,7 @@ reached is still finished. What runs on a plan (Claude Code, Codex, OpenCode Go)
 ## Route
 
 1. **Oohki Local** (first): runs on your machine and proves the agent itself is useful.
-2. **Oohki Remote**: your phone or another browser controls the Oohki running at home.
+2. **Oohki Remote** (begun, with the app for the iPhone): your phone or another browser controls the Oohki running at home.
 3. **Oohki Cloud** (last): a second runner for the same agent, for when your computer is off.
 
 ## Built on kiso
