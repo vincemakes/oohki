@@ -93,13 +93,13 @@ function signalsStayIn(): Promise<boolean> {
 export type Ran = { readonly output: string; /** What it ended with, or why it did not. */ readonly end: number | "time" | "stopped" | "broken"; /** Nobody was left to end the rest: something may still run in the box. */ readonly loose?: boolean };
 
 /** Runs a command in `own[0]` with a temporary folder of its own. `scratch`: a folder of Oohki's for what commands need. */
-export async function runBoxed(command: string, box: Box & { readonly person: string; readonly scratch: string; readonly seconds: number; readonly signal?: ToolContext["signal"] | undefined; /** Told what it prints while it goes on. */ readonly heard?: (text: string) => void }): Promise<Ran> {
+export async function runBoxed(command: string, box: Box & { readonly person: string; readonly scratch: string; readonly seconds: number; readonly signal?: ToolContext["signal"] | undefined; /** Folders of the person's own node: Oohki may bring none. */ readonly programs?: (() => Promise<readonly string[]>) | undefined; /** Told what it prints while it goes on. */ readonly heard?: (text: string) => void }): Promise<Ran> {
 	if (!await signalsStayIn()) return { output: "Commands cannot be held on this system, so none is run.", end: "broken" };
 	const { scratch, person, seconds, signal, port, heard } = box;
-	const base = environment(scratch, person), temporary = fs.mkdtempSync(path.join(scratch, "run-"));
+	const theirs = await box.programs?.() ?? [], base = environment(scratch, person, theirs), temporary = fs.mkdtempSync(path.join(scratch, "run-"));
 	try {
 		if (signal?.aborted) return { output: "", end: "stopped" };
-		const child = start({ ...box, own: [...box.own, temporary], look: [...box.look, scratch] }, AROUND, [command], box.own[0]!, { ...base, TMPDIR: temporary, NPM_CONFIG_CACHE: path.join(temporary, "npm"), ...(port ? { PORT: String(port) } : {}) });
+		const child = start({ ...box, own: [...box.own, temporary], look: [...box.look, scratch, ...theirs] }, AROUND, [command], box.own[0]!, { ...base, TMPDIR: temporary, NPM_CONFIG_CACHE: path.join(temporary, "npm"), ...(port ? { PORT: String(port) } : {}) });
 		const line = child.stdio[3] as Duplex, out = child.stdout as Readable;
 		let first = "", last = "", left = 0, said = "", why: "time" | "stopped" | undefined, late: NodeJS.Timeout | undefined;
 		out.setEncoding("utf8").on("data", (s: string) => {
@@ -150,7 +150,7 @@ exec /usr/bin/mktemp -p "$TMPDIR" "$@"
 let developer: string | undefined;
 const developerFolder = (): string => developer ??= canBox ? spawnSync("/usr/bin/xcode-select", ["-p"], { encoding: "utf8" }).stdout.trim() : "";
 
-function environment(scratch: string, person: string): Record<string, string> {
+function environment(scratch: string, person: string, theirs: readonly string[]): Record<string, string> {
 	const own = path.join(scratch, "bin"), authorities = path.join(scratch, "certificates.pem");
 	fs.mkdirSync(own, { recursive: true });
 	writeWhole(path.join(own, "mktemp"), MKTEMP, 0o755);
@@ -162,7 +162,7 @@ function environment(scratch: string, person: string): Record<string, string> {
 	const system = readable.filter((d) => !/^\/(usr\/)?s?bin$/.test(d));
 	return {
 		...Object.fromEntries(Object.entries(process.env).filter(([n]) => PASSED_ON.test(n)) as [string, string][]),
-		PATH: [...new Set([own, path.join(NODE, "bin"), ...system, ...(developer ? [path.join(developer, "usr/bin")] : []), "/usr/bin", "/bin", "/usr/sbin", "/sbin"])].join(":"),
+		PATH: [...new Set([own, path.join(NODE, "bin"), ...theirs.filter((d) => path.basename(d) === "bin"), ...system, ...(developer ? [path.join(developer, "usr/bin")] : []), "/usr/bin", "/bin", "/usr/sbin", "/sbin"])].join(":"),
 		HOME: person, SSL_CERT_FILE: authorities,
 		// The person's own settings for these are shut, and a tool that cannot read its settings stops.
 		GIT_CONFIG_GLOBAL: "/dev/null", NPM_CONFIG_USERCONFIG: "/dev/null",

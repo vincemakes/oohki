@@ -9,6 +9,7 @@ import { claudeCode } from "../harness/claude.ts";
 import { claudeBot, MODELS, type ClaudeBot, type Model } from "../harness/claude-bot.ts";
 import { codex } from "../harness/codex.ts";
 import type { Harness } from "../harness/harness.ts";
+import { nodeHere } from "../harness/process.ts";
 import { Works, type Look as Before, type Work } from "../harness/works.ts";
 import { COLOURS, type Answers, type Colour, type PageBot, type PageChat, type PageEnd, type PageFace, type PageFile, type PageFound, type PageGiven, type PageGoal, type PageHand, type PageHolds, type RoomLimits, type Limits, type PageMade, type PageModel, type PageMoney, type PageNamed, type PagePost, type PageProvider, type PageRunning, type PageStep, type PageTask, type PageTeam, type PageTime, type PageTurn, type PageWho, type PageWork } from "./api.ts";
 import type { Keys } from "./keys.ts";
@@ -65,6 +66,8 @@ export class Oohki {
 	readonly spending: Spending;
 	/** What they take of this computer. */
 	readonly room: Room;
+	/** Where the person's node is, asked once. */
+	#node: Promise<readonly string[]> | undefined;
 	/** What the person has connected. */
 	readonly services: Services;
 	/** How the Bots do some things. */
@@ -117,7 +120,7 @@ export class Oohki {
 		this.skills = new Skills(home, () => this.bots.reconnected());
 		this.bots = new Bots({
 			home, ...rest, team: { chief: CHIEF.id, hire: (who, chief) => this.#cast(who, chief), does: (bot) => this.who(bot).does, job: (bot) => this.who(bot).job, named: (chief) => this.teams.find((x) => x.id === chief)?.name ?? "", runs: (bot, words) => { const m = this.#meant(bot, words); return typeof m === "string" ? m : undefined; }, awaits: (line) => this.works.awaits(line), asks: (line) => this.works.asks(line), halt: (line) => this.works.halt(line), works: (bot) => this.works.of(bot).filter((w) => !w.halted).map(({ id, title, line }) => ({ id, title, line, stop: () => { this.works.stop(bot, id, true); } })), note: () => this.room.tight },
-			limits: () => this.room.told, full: () => this.room.full, web: () => this.web,
+			programs: () => this.#node ??= nodeHere(process.env), limits: () => this.room.told, full: () => this.room.full, web: () => this.web,
 			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => [...(this.#leads(bot.id) ? [this.#puts(bot.id)] : []), ...(harnesses.length ? [this.works.tool(bot.id)] : []), ...(stage ? [tryPage({ bot: bot.id, reach: (given) => this.bots.reaches(bot.id, given)?.full, looks: path.join(this.bots.placeOf(bot.id).own, ".looks"), stage, ...(canBox ? { serving: this.#serving, opened: (...how) => this.#tried(bot.id, ...how) } : {}) })] : []), ...this.services.tools(bot.id), ...this.skills.tools()],
 		});
 		this.works = new Works({ home, harnesses, reach: (bot, folder) => this.bots.reaches(bot, folder), agreed: (session, call) => this.bots.agreed(session, call), tell: (bot, news, text, of) => this.bots.tell(bot, news, text, of), lineOf: (bot) => this.bots.lineOf(bot), web: (place) => this.web && siteOf(/^https?:/i.test(place) ? place : `https://${place}`) !== undefined, wanted: (line, folder) => this.bots.teamOf(this.bots.botOf(line) ?? this.bot)?.wanted(line, folder) ?? true });

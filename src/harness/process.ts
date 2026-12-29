@@ -48,6 +48,9 @@ export function nodeOn(where: string): readonly string[] {
 	return program ? ["bin", "lib"].map((d) => path.join(path.dirname(path.dirname(fs.realpathSync(program))), d)) : [];
 }
 
+/** The same of the person's own, wherever Oohki was started from. */
+export async function nodeHere(env: NodeJS.ProcessEnv): Promise<readonly string[]> { const here = nodeOn(env["PATH"] ?? ""); return here.length ? here : nodeOn(await shellPath(env)); }
+
 /** What it prints, whatever it ends with. Undefined when it takes too long or cannot be started. */
 export function printed(program: string, args: readonly string[], env: Record<string, string>, ms: number): Promise<string | undefined> {
 	return new Promise((done) => {

@@ -169,6 +169,12 @@ test("a command that ends what is around it gains nothing by it; and when someth
 	const both = await does(s, [run(`${away("b")} p=$PPID; while p=$((p + 1)); [ $p -lt $$ ]; do kill -9 $p 2>/dev/null; done; kill -9 $PPID; sleep 5`)]); assert.match(both.results[0]!, /may still be running/); await s.bots.close();
 });
 
+test("the person's own node is found and may be read, though it lies in their home; nothing beside it may", MAC, async () => {
+	const person = fs.realpathSync(newHome()), node = path.join(person, ".tools/node"); for (const d of ["bin", "lib"]) fs.mkdirSync(path.join(node, d), { recursive: true }); fs.writeFileSync(path.join(node, "bin/its-node"), "#!/bin/sh\ncat \"${0%/bin/*}/lib/words\"\n", { mode: 0o755 }); fs.writeFileSync(path.join(node, "lib/words"), "I am node"); fs.writeFileSync(path.join(node, "key"), SECRET);
+	const s = set2({ person, programs: async () => [path.join(node, "bin"), path.join(node, "lib")] }), r = await does(s, [run("its-node"), run(`cat ${path.join(node, "key")}`)]); assert.deepEqual(states(r), ["done", "failed"]); assert.match(r.results[0]!, /I am node/); assert.doesNotMatch(r.results[1]!, /4711/); await s.bots.close();
+	const without = set2({ person }), none = await does(without, [run("its-node")]); assert.match(none.results[0]!, /not found/); await without.bots.close();
+});
+
 test("temporary files are the command's own, and gone afterwards; other programs' are shut", MAC, async () => {
 	const shared = fs.realpathSync(execFileSync("/usr/bin/getconf", ["DARWIN_USER_TEMP_DIR"], { encoding: "utf8" }).trim()), theirs = execFileSync("/usr/bin/mktemp", { encoding: "utf8" }).trim(); fs.writeFileSync(theirs, SECRET);
 	const s = set2(), r = await does(s, [run("for f in \"$(mktemp)\" \"$(mktemp -d)\" \"$(mktemp -t name)\" \"$(mktemp -d -t name.XXXX)\" \"$(mktemp $TMPDIR/a.XXXX)\"; do case $f in $TMPDIR/*) echo own;; *) echo \"$f\";; esac; done; mktemp ./here.XXXX | cut -c1-7"), run(`cat ${theirs}`), run(`: >> ${theirs}`), run(`: >> ${shared}/xcrun_db`), run("git init -q g && cd g && git status --short 2>&1; echo hi > h.txt && textutil -convert docx h.txt && textutil -convert txt h.docx -output i.txt && cat i.txt")]);

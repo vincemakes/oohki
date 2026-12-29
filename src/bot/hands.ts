@@ -105,7 +105,7 @@ function told({ output, end, loose }: Ran, seconds: number, limits = ""): ToolRe
 }
 
 /** `scratch`: see `runBoxed`. `agreed`: whether the person said yes to this very call. */
-export function handTools(reach: Reach, scratch: string, agreed: (session: string, call: string) => boolean, web: () => boolean = () => false): BotTool[] {
+export function handTools(reach: Reach, scratch: string, agreed: (session: string, call: string) => boolean, web: () => boolean = () => false, programs?: () => Promise<readonly string[]>): BotTool[] {
 	/** Which version of a file the model has seen, by stretch and file. What it has not seen it cannot write over. */
 	const seen = new Map<string, string>(), key = (session: string | undefined, full: string): string => `${session} ${full}`;
 	const observedRevision = (session: string | undefined, full: string): string | undefined => seen.get(key(session, full));
@@ -168,7 +168,7 @@ export function handTools(reach: Reach, scratch: string, agreed: (session: strin
 		execute: async ({ command, changes = [], network = false, seconds = 60 }, ctx) => {
 			const shut = changes.find((p) => !reach.root(p));
 			if (shut !== undefined) return shutOff(shut);
-			const { output, end, loose } = await runBoxed(command, { own: reach.mine(), look: reach.look(), change: changes.map((p) => reach.full(p)), shut: reach.shut, network, person: reach.person, scratch, seconds, signal: ctx.signal });
+			const { output, end, loose } = await runBoxed(command, { own: reach.mine(), look: reach.look(), change: changes.map((p) => reach.full(p)), shut: reach.shut, network, person: reach.person, scratch, programs, seconds, signal: ctx.signal });
 			// What the system says to a command does not tell whose rule it met, or that there is a way.
 			const limits = MET.test(output) ? `(If that was a limit of yours: it writes in your folder and in what changes names, and reads there and in opened folders. read_file asks the person to open one.${network ? "" : " Without network it has no internet."})` : "";
 			return told({ output, end, ...(loose ? { loose } : {}) }, seconds, limits);
