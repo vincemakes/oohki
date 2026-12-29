@@ -65,6 +65,8 @@ export interface Place {
 	readonly opened: () => readonly string[];
 	/** Whether something is in its own folder or in an opened one. */
 	readonly reaches: (p: string) => boolean;
+	/** Whether it is in one that it works in. */
+	readonly works: (p: string) => boolean;
 	/** Sites that commands may reach without asking, for what the Bot does now. */
 	readonly sites: () => readonly string[];
 	/** They have opened the whole web. */
@@ -643,7 +645,7 @@ export class Bots {
 		const r = this.#reachOf(botId), by = r.root(given);
 		return by === undefined ? undefined : { full: r.full(given), by, own: r.mine().includes(by) };
 	}
-	placeOf(botId: string): Place { const r = this.#reachOf(botId); return { own: r.own, shared: () => r.mine().slice(1), shut: r.shut, opened: () => r.look(), sites: () => this.#lentSites(botId), web: () => this.#web, reaches: (p) => r.root(p) !== undefined, agreed: (session, call) => this.agreed(session, call) }; }
+	placeOf(botId: string): Place { const r = this.#reachOf(botId); return { own: r.own, shared: () => r.mine().slice(1), shut: r.shut, opened: () => r.look(), sites: () => this.#lentSites(botId), web: () => this.#web, reaches: (p) => r.root(p) !== undefined, works: (p) => r.mine().includes(r.root(p) ?? ""), agreed: (session, call) => this.agreed(session, call) }; }
 	/** A command of the Bot's that serves a page on this computer, in the Bot's box, until the signal. */
 	serve(botId: string, command: string, { port, signal, heard }: { readonly port: number; readonly signal: AbortSignal; readonly heard: (text: string) => void }): Promise<Ran> {
 		const r = this.#reachOf(botId);

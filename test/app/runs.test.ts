@@ -1,4 +1,4 @@
-// What a Bot runs on: one model for all, and for any Bot one of its own, which may be the person's own Claude Code.
+// What a Bot runs on: one model for all, and for any Bot one of its own, which may be the person's own Claude Code or Codex.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -17,6 +17,13 @@ test("one Bot runs on Claude Code, the others on the model of all; it stays so, 
 	const [call] = s.calls(); assert.equal(call!.args[call!.args.indexOf("--model") + 1], "sonnet"); assert.match(call!.role!, /You are Builder\./); assert.match(call!.role!, /They: My name is Ada\./, "it begins with what was said to the model"); await a.close();
 	const again = await app({ home: a.home, keys: a.keys, runners: [s.runner] }), q = await again.page(); assert.deepEqual(q.state().bots.map((b) => b.model), [null, { source: "claude", model: "sonnet" }]);
 	assert.equal((await again.ask("share", { bot })).ok, true); await until(() => q.events.some((e) => e.type === "bot" && e.bot.id === bot && e.bot.model === null)); assert.equal(again.oohki.who(bot).model, null); await again.close();
+});
+
+test("another runs on Codex; from one program to the other it is told what was said, and keeps what it knows", async () => {
+	const c = talker(), x = talker(undefined, "codex"), a = await app({ runners: [c.runner, x.runner] }), p = await a.page(), say = async (text: string) => (await ended(p, (await a.ask("say", { text })).id)).reply; await a.ask("models", {}); assert.deepEqual(a.oohki.providers.map((o) => [o.name, o.models[0]!.name]), [["Claude Code", "Opus 5.5"], ["Codex", "GPT-6.1-Terra"]]);
+	assert.ok((await a.ask("connect", CLAUDE)).ok); assert.equal(await say(`I like tea.\n${todo({ ours: "remember", input: { quote: "I like tea." } }, { says: "Kept." })}`), "Kept."); assert.ok((await a.ask("connect", { source: "codex", model: "gpt-6.1-sol", effort: "high" })).ok); assert.equal(await say("Who am I?"), "I heard: Who am I?"); assert.equal(await say("And now?"), "I heard: And now?");
+	const all = x.all("threads"), [turn] = x.all("turns"); assert.deepEqual(all.map((t) => t.method), ["thread/start", "thread/resume"]); assert.match(all[0].developerInstructions, /You: Kept\./); assert.match(all[0].developerInstructions, /I like tea\./); assert.deepEqual([turn.model, turn.effort], ["gpt-6.1-sol", "high"]);
+	assert.ok((await a.ask("connect", CLAUDE)).ok); assert.equal(await say("Back?"), "I heard: Back?"); assert.match(c.calls().at(-1)!.role!, /They: And now\?/); assert.ok(c.calls().at(-1)!.args.includes("--session-id"), "a conversation of its own"); await a.close();
 });
 
 test("a new Bot that they named a model for has it from its first line; one that is not there is said before they are asked", async () => {
@@ -62,4 +69,9 @@ test("signed out, not there, or not wanted: it is not connected, and it says why
 	const s = talker(), a = await app({ runners: [s.runner] }); fs.writeFileSync(s.at("signed-out"), ""); const out = await a.ask("connect", CLAUDE); assert.equal(out.error!.code, "signed_out"); assert.equal(a.oohki.model, null); fs.rmSync(s.at("signed-out"));
 	assert.equal((await a.ask("connect", { ...CLAUDE, model: "--dangerously-skip-permissions" })).error!.code, "no_model"); assert.equal((await a.ask("connect", { ...CLAUDE, bot: "nobody" })).status, 404); await a.close();
 	const none = await app(); assert.deepEqual((await none.page()).state().providers, []); assert.equal((await none.ask("connect", CLAUDE)).error!.code, "no_source"); await none.close();
+});
+
+test("the chief is told a program by its name, and a model with it or without", async () => {
+	const { meant } = await import("../../src/app/runs.ts"), of = "Codex", at = (model: string, name: string) => ({ runs: { source: "codex", model }, offer: { id: model, name, efforts: ["low", "high"] }, of }), there = [{ runs: { source: "claude", model: "opus" }, offer: { id: "opus", name: "Opus 5.6" }, of: "Claude Code" }, at("default", "GPT-6.1-Terra"), at("gpt-6.1-sol", "GPT-6.1-Sol"), at("gpt-6.1-terra", "GPT-6.1-Terra")];
+	for (const [said, model] of [["codex", "default"], ["GPT-6.1 Terra", "gpt-6.1-terra"], ["Codex GPT 6.1 Sol", "gpt-6.1-sol"]]) assert.deepEqual(meant({ model: said!, effort: "high" }, undefined, there), { source: "codex", model, effort: "high" }, said); assert.deepEqual(meant({ model: "Claude Opus 5.6" }, undefined, there), { source: "claude", model: "opus" });
 });

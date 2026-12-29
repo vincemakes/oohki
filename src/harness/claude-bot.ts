@@ -3,11 +3,11 @@ import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { siteOf, textIn, type Place } from "../bot/index.ts";
+import { siteOf, textIn } from "../bot/index.ts";
 import { claudeCode, endOf, HELD, MISSING, tidy, troubleIn } from "./claude.ts";
 import type { Trouble } from "./harness.ts";
-import { find, guarded, nodeOn, passedOn, temporary, text, type Guarded } from "./process.ts";
-import { Talk, USUAL, type Input, type Model, type Runner, type Said, type Signal, type Skill, type Stretch, type Told, type Wish } from "./talk.ts";
+import { guarded, nodeOn, passedOn, temporary, text, type Guarded } from "./process.ts";
+import { lookedFor, Talk, USUAL, type Input, type Model, type Runner, type Said, type Signal, type Talking, type Told, type Wish } from "./talk.ts";
 
 /** Its short names, until it has said itself what they stand for. */
 const MODELS: readonly Model[] = [USUAL, "opus", "sonnet", "haiku", "fable"].map((id) => ({ id, name: id, efforts: ["low", "medium", "high", "xhigh", "max"] }));
@@ -44,9 +44,7 @@ const inside = ({ line, pictures }: Said): string | object[] => pictures.length 
 
 /** `program`: another one than the one that is found. */
 export function claudeBot({ env = process.env, program }: { readonly env?: NodeJS.ProcessEnv; readonly program?: string } = {}): Runner {
-	let found: ReturnType<typeof find> | undefined;
-	/** Looked for once: a line should not wait for a shell to start. */
-	const where = async () => { if (program) return { program, path: env["PATH"] ?? "" }; const at = await (found ??= find("claude", env)); if (!at) found = undefined; return at; };
+	const where = lookedFor("claude", env, program);
 	return {
 		id: "claude", name: "Claude Code", first: MODELS,
 		trouble: claudeCode({ env, ...(program ? { program } : {}) }).trouble,
@@ -72,8 +70,6 @@ function modelsIn(told: unknown): readonly Model[] | undefined {
 	const named = (x: Record<string, unknown>): string => text((x["value"] === USUAL ? all.find((o) => o["value"] !== USUAL && o["resolvedModel"] === x["resolvedModel"])?.["displayName"] ?? x["resolvedModel"] : x["displayName"]) || x["value"]);
 	return all.length ? all.map((x) => ({ id: text(x["value"]), name: named(x), efforts: Array.isArray(x["supportedEffortLevels"]) ? x["supportedEffortLevels"].filter((e) => typeof e === "string") : [] })) : undefined;
 }
-
-interface Talking { readonly env: NodeJS.ProcessEnv; readonly where: () => ReturnType<typeof find>; readonly stretch: Stretch; readonly place: Place; readonly model: string; readonly effort?: string | undefined; readonly skills?: (() => readonly Skill[]) | undefined }
 
 class ClaudeTalk extends Talk {
 	readonly #with: Talking;

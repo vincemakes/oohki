@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import type { Adapter, ImageContentBlock, Message, ToolResult } from "@vincemakes/kiso-core";
 import { brought, NOT_THERE, orCut, picturesIn, siteOf, textIn, type BotTool, type Place, type Problem, type Program, type Word } from "../bot/index.ts";
 import type { Trouble } from "./harness.ts";
-import { text, type Guarded } from "./process.ts";
+import { find, text, type Guarded } from "./process.ts";
 
 export type Input = Readonly<Record<string, unknown>>;
 type Stream = Parameters<Adapter["stream"]>[0];
@@ -33,6 +33,15 @@ export interface Runner {
 	readonly talk: (stretch: Stretch, place: Place, model: string, effort?: string, skills?: () => readonly Skill[]) => { readonly adapter: Adapter; readonly program: Program };
 }
 export interface Stretch { readonly id: string; readonly at: number }
+/** What an adapter goes by. */
+export interface Talking { readonly env: NodeJS.ProcessEnv; readonly where: Where; readonly stretch: Stretch; readonly place: Place; readonly model: string; readonly effort?: string | undefined; readonly skills?: (() => readonly Skill[]) | undefined }
+
+type Where = () => ReturnType<typeof find>;
+/** Looked for once: a line should not wait for a shell to start. `program`: another one than the one that is found. */
+export function lookedFor(name: string, env: NodeJS.ProcessEnv, program: string | undefined): Where {
+	let found: ReturnType<Where> | undefined;
+	return async () => { if (program) return { program, path: env["PATH"] ?? "" }; const at = await (found ??= find(name, env)); if (!at) found = undefined; return at; };
+}
 
 /** What stands in for a Bot's hands: the program has its own. */
 const HANDS = new Set(["read_file", "write_file", "edit_file", "run", "read_page", "read_skill"]);
@@ -43,7 +52,7 @@ const LOOKS = new Set(["read_file", "read_page", "search_web", "read_skill"]);
 
 const NOT_DONE = "Oohki went down before this was done. Look at what is there before you do it again.";
 const ASIDE = "It goes on. What comes next is another step.";
-const SAID_NO = "The person said no.";
+export const SAID_NO = "The person said no.";
 /** Milliseconds. It asks as soon as it has said what it will do. */
 const SOON = 200;
 /** Of a result, in the log. The program has it whole. */
@@ -295,7 +304,7 @@ export abstract class Talk implements Adapter, Program {
 	protected wishes(id: string, told: Told, wish: Wish): void {
 		const c = this.calls.get(id);
 		if (c && !c.left && !c.begun) c.wish = wish;
-		else if (c) this.tell({ ...c, id: `${id}-${this.calls.size}`, aside: true, left: false, wish, of: c }, c);
+		else if (c) this.tell({ ...c, ...told, id: `${id}-${this.calls.size}`, aside: true, left: false, wish, of: c }, c);
 		else if (told.step === "reach") { const of = [...this.calls.values()].findLast((x) => !x.done && x.step !== "reach"); this.tell({ id, ...told, aside: true, wish, of }, of); }
 		else if (this.helpers.has(id)) this.tell({ id, ...told, aside: true, wish }, this.calls.get(this.helpers.get(id)!));
 		else {

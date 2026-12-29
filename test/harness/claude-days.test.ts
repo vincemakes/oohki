@@ -1,4 +1,4 @@
-// A Bot on Claude Code works for a goal that has a time: at the plan's limit, at a card and at a site it goes on without the person.
+// A Bot on Claude Code or Codex works for a goal that has a time: at the plan's limit, at a card and at a site it goes on without the person.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -10,8 +10,8 @@ const goal = (more: object, ...then: object[]): string => line({ ours: "begin_go
 const give = (...steps: object[]): object => ({ ours: "give_task", input: { to: "Builder", title: "Page", task: line(...steps) } });
 const team = { chief: "nest", does: () => "" }, first = (b: Brain) => b.bots.list().some((x) => x.id === "builder") ? b.bots.turns("builder")[0] : undefined;
 
-test("at the plan's limit it goes on when the program says there is more; the person's own line waits for them", async () => {
-	const resets = Math.floor(Date.now() / 1000) + 5 * 3600, b = brain({ team, yes: (s) => s.tool === "begin_goal" });
+for (const by of ["claude", "codex"] as const) test(`at the plan's limit it goes on when the program says there is more; the person's own line waits for them (${by})`, async () => {
+	const resets = Math.floor(Date.now() / 1000) + 5 * 3600, b = brain({ by, team, yes: (s) => s.tool === "begin_goal" });
 	const own = await b.say(line({ limit: "You've hit your limit", resets })); assert.deepEqual([own.problem!.code, own.problem!.again], ["limit", undefined]); b.bots.retry("nest"); await b.bots.quiet(); fs.rmSync(b.stand.at("limited"));
 	b.bots.say("nest", goal({ hours: 72 }, give({ limit: "You've hit your limit", resets }, { says: "Made." }))); await until(() => first(b)?.state === "failed", 20_000); const t = first(b)!;
 	assert.deepEqual([t.problem!.code, t.problem!.again], ["limit", resets * 1000 + 60_000]); await b.close();
