@@ -17,12 +17,13 @@ enum Owner {
 /// A question with yes and no.
 struct Choice<Details: View>: View {
 	let title: String, risky: Bool
+	var reason: String?
 	let answer: (Bool) async throws(LinkError) -> Void
 	@ViewBuilder var details: Details
 	@State private var wrong: String?
 	var body: some View {
 		VStack(alignment: .leading, spacing: 14) {
-			Text(title).font(.of(17, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+			VStack(alignment: .leading, spacing: 4) { Text(title).font(.of(17, weight: .semibold)); if let reason { Text(reason).font(.of(14)).foregroundStyle(Color.mute) } }.fixedSize(horizontal: false, vertical: true)
 			details
 			if let wrong { Text(wrong).font(.of(14, weight: .medium)) }
 			HStack(spacing: 8) {
@@ -42,10 +43,12 @@ struct CardView: View {
 	@Environment(Link.self) private var link
 	private struct Answer: Encodable { var bot: String; var card: String; var yes: Bool }
 	var body: some View {
-		Choice(title: step.words, risky: !harmless.contains(step.tool)) { yes throws(LinkError) in try await link.ask("answer", Answer(bot: bot.id, card: step.card ?? "", yes: yes)) } details: {
+		Choice(title: step.words, risky: !harmless.contains(step.tool), reason: CardView.reason(step)) { yes throws(LinkError) in try await link.ask("answer", Answer(bot: bot.id, card: step.card ?? "", yes: yes)) } details: {
 			VStack(alignment: .leading, spacing: 11) { ForEach(Array(CardView.details(step).enumerated()), id: \.offset) { _, d in Detail(name: d.name, text: d.text) } }
 		}
 	}
+	/// Why it is asked at all, where that is not plain.
+	static func reason(_ s: Step) -> String? { s.tool == "remember" ? s.inLong == true ? Texts.rememberLong : Texts.rememberWhy : nil }
 	/// Each with its name. What Oohki has not worked out is shown as it was given, so that nothing is agreed to unseen.
 	static func details(_ s: Step) -> [(name: String, text: String)] {
 		var out: [(name: String, text: String)] = []

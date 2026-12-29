@@ -159,6 +159,10 @@ struct LookTests {
 	}
 }
 
+struct KeepTests {
+	private func keeps(_ more: String) throws -> Step { try JSONDecoder().decode(Step.self, from: Data(#"{"id":1,"tool":"remember","state":"running","words":"Wants to keep something","card":"c"\#(more)}"#.utf8)) }
+	@Test func itSaysWhyKeepingSomethingIsAsked() throws { #expect(CardView.reason(try keeps("")) == Texts.rememberWhy); #expect(CardView.reason(try keeps(#","inLong":true"#)) == Texts.rememberLong) }
+}
 struct MadeTests {
 	private func thing(_ path: String, _ at: Double, goal: Int? = 1) -> Thing { Thing(bot: nil, goal: goal, path: path, title: path, at: at, kind: .page, by: Hand(bot: "oohki", name: "Oohki", colour: .ink), aim: nil) }
 	@Test func whatWasMadeStandsByItsDayTheNewestFirst() {

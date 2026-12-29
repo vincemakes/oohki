@@ -33,6 +33,8 @@ struct Step: Codable, Hashable, Identifiable {
 	var replaces: Bool?
 	var changes: [String]?
 	var concerns: String?
+	/// Of a sentence to keep: it stands in a long text of theirs.
+	var inLong: Bool?
 	var plan: Plan?
 	var sets: Sets?
 	var hands: Parcel?
