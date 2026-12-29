@@ -1,5 +1,5 @@
 // A line and its steps in few words: beside its name, in a row of a list, and for whoever is not looking.
-import type { PageStep, PageTurn } from "../app/api.ts";
+import type { PageStep, PageTurn, Problem } from "../app/api.ts";
 import { plain } from "./plain.ts";
 import { t } from "./texts.ts";
 
@@ -75,3 +75,6 @@ export function doing(turn: PageTurn): string {
 	const own = said && !isLong(said) ? bare(said).split(/[.,;:!?\u2026](?:\s|$)|[\uff0c\u3002\uff1b\uff1a\uff01\uff1f]/)[0]!.trim() : "";
 	return own && wide(own) <= BRIEF ? own : says({ ...(now.find((s) => s.state === "running") ?? now.at(-1)!), state: "running" }, { short: true });
 }
+
+/** Why something could not go on, where there are words for it. */
+export const whyNot = ({ code, by = t.program }: Problem): string | undefined => t.problemBy[code]?.(by) ?? t.problem[code];

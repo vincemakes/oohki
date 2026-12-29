@@ -28,7 +28,7 @@ function One({ of, known, rekey }: { readonly of: PageProvider; readonly known: 
 	return (
 		<li className="set prov"><span className="what"><b>{name}</b><small>{problem ? plain(problem.message) : about(of, known.sources)}</small></span>
 			{problem && /^(auth|no_key)$/.test(problem.code) && <button type="button" className="btn" onClick={rekey}>{m.newKey}</button>}
-			{source !== "claude" && <More of={name} ways={[{ icon: "change", says: m.changeKey, does: rekey }, { icon: "bin", says: m.remove, does: () => setAsks(true) }]} />}</li>
+			{!of.program && <More of={name} ways={[{ icon: "change", says: m.changeKey, does: rekey }, { icon: "bin", says: m.remove, does: () => setAsks(true) }]} />}</li>
 	);
 }
 

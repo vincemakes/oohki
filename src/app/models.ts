@@ -40,8 +40,8 @@ const SOURCES: readonly Source[] = [
 /** What can be connected. */
 export const SERVICES: readonly PageSource[] = SOURCES.map(({ id, label, many, pays, key, address }) => ({ id, label, ...(many ? { many } : {}), ...(pays ? { pays } : {}), key, ...(address === undefined ? {} : { address }) }));
 
-/** Not a service but a program, with the person's own sign-in. */
-export const CLAUDE = { id: "claude", label: "Claude Code" } as const;
+/** Not a service but a program on this computer, with the person's own sign-in. */
+export const isProgram = (source: string): boolean => source === "claude" || source === "codex";
 
 export class ModelError extends Error {
 	readonly code: string;

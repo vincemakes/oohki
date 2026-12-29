@@ -13,6 +13,8 @@ export type LineState = "queued" | "working" | "failed" | "read" | "done" | "dro
 export interface Problem {
 	readonly code: string;
 	readonly message: string;
+	/** The program that could not go on, when the Bot runs on one. */
+	readonly by?: string;
 	/** When it is tried again without the person; */
 	readonly again?: number;
 	/** and how often in a row it could not go on. */

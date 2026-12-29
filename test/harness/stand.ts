@@ -3,9 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { claudeCode } from "../../src/harness/claude.ts";
-import { claudeBot, type ClaudeBot } from "../../src/harness/claude-bot.ts";
+import { claudeBot } from "../../src/harness/claude-bot.ts";
 import { codex } from "../../src/harness/codex.ts";
 import type { Ask, End, Ground, Harness, Heard, Job, Run } from "../../src/harness/harness.ts";
+import type { Runner } from "../../src/harness/talk.ts";
 import { cleanEnv } from "../../scripts/check-names.ts";
 import { newHome } from "../bot/scripted.ts";
 
@@ -21,10 +22,10 @@ export function stand({ home = fs.realpathSync(newHome()), env = {}, by = "claud
 	return { home, at, text, harness: { claude: claudeCode, codex }[by]({ env: { ...process.env, ...env, HOME: home, PATH: `${bin}:${process.env["PATH"]}` } }), calls: () => text("calls.jsonl").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Call) };
 }
 /** The same for a Bot that runs on it: see talk.ts. */
-export function talker(home = fs.realpathSync(newHome())): Omit<Stand, "harness"> & { readonly claude: ClaudeBot; readonly all: (name: string) => any[] } {
+export function talker(home = fs.realpathSync(newHome())): Omit<Stand, "harness"> & { readonly runner: Runner; readonly all: (name: string) => any[] } {
 	const bin = path.join(home, "bin"), program = path.join(bin, "claude"), at = (name: string) => path.join(home, name), text = (name: string): string => fs.existsSync(at(name)) ? fs.readFileSync(at(name), "utf8") : "", all = (name: string) => text(name).split("\n").filter(Boolean).map((l) => JSON.parse(l) as never);
 	fs.mkdirSync(bin, { recursive: true }); fs.writeFileSync(program, `#!/bin/sh\nexec "${process.execPath}" "${path.join(import.meta.dirname, "talk.ts")}" "$@"\n`, { mode: 0o755 });
-	return { home, at, text, all, calls: () => all("calls.jsonl"), claude: claudeBot({ env: { ...process.env, HOME: home, PATH: `${bin}:${process.env["PATH"]}` } }) };
+	return { home, at, text, all, calls: () => all("calls.jsonl"), runner: claudeBot({ env: { ...process.env, HOME: home, PATH: `${bin}:${process.env["PATH"]}` } }) };
 }
 /** A task the stand-in understands. */
 export const todo = (...steps: object[]): string => `Please.\ndo: ${JSON.stringify(steps)}`;
