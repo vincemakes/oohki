@@ -15,6 +15,7 @@ struct Settled: Codable, Hashable, Identifiable { var id: Int; var ask: String; 
 struct Step: Codable, Hashable, Identifiable {
 	struct Plan: Codable, Hashable {
 		struct Member: Codable, Hashable { var name: String; var does: String; var colour: Colour; var fresh: Bool }
+		/** The goal that ends with the yes, and those that stay open beside this one. */ var instead: String?; var beside: [String]?
 		var title: String; var what: String; var doneWhen: [String]; var hours: Double?; var most: Int; var sites: [String]; var folders: [String]; var team: [Member]
 	}
 	struct Sets: Codable, Hashable { var title: String; var task: String; var time: String; var days: [String]; var date: String? }

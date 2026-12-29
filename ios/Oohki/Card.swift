@@ -86,6 +86,7 @@ struct CardView: View {
 		var out: [(name: String, text: String)] = []
 		func add(_ name: String, _ text: String?) { if let text, !text.isEmpty { out.append((name, text)) } }
 		if let p = s.plan {
+			add(Texts.takesPlace, p.instead.map(Texts.endsFor)); add(Texts.staysOpen, p.beside?.joined(separator: "\n"))
 			add(Texts.what, p.what); add(Texts.doneWhen, p.doneWhen.map { "\u{2022} \($0)" }.joined(separator: "\n")); add(Texts.takes, p.hours.map(Texts.hours)); add(Texts.who, p.team.map { $0.does.isEmpty ? $0.name : "\($0.name): \($0.does)" }.joined(separator: "\n"))
 			add(Texts.reads, (p.folders + p.sites).joined(separator: "\n"))
 			return out

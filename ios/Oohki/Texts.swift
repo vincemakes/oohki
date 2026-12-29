@@ -27,7 +27,7 @@ enum Texts {
 	static func from(_ name: String) -> String { "From \(name)" }
 	static func began(_ name: String, _ title: String) -> String { "\(name) began \u{201c}\(title)\u{201d}" }
 	static func over(_ title: String, _ state: String) -> String { "\u{201c}\(title)\u{201d}: \(ends[state] ?? state)" }
-	private static let ends = ["done": "reached", "missed": "ended, not reached", "stopped": "stopped"]
+	private static let ends = ["done": "reached", "missed": "ended, not reached", "stopped": "stopped", "replaced": "another took its place"]
 	static func pieces(_ done: Int, _ left: Int) -> String { [done > 0 ? "\(done) \(done == 1 ? "piece" : "pieces") of work done" : nil, left > 0 ? "\(left) not finished" : nil].compactMap { $0 }.joined(separator: ", ") }
 	static func questions(_ n: Int) -> String { n == 1 ? "1 question" : "\(n) questions" }
 	static func busy(_ n: Int) -> String { n == 1 ? "One at work" : "\(n) at work" }
@@ -51,6 +51,8 @@ enum Texts {
 	static let picture = "A picture", photos = "Add photos", leaveOut = "Leave it out", noPicture = "This picture could not be opened.", noFilm = "This video cannot be shown here.", noWords = "(a picture)"
 	static let faceID = "To approve this", noPasscode = "Set a passcode on this iPhone first. Without one, anybody who holds it could approve this."
 	static let why = "Why", what = "What", doneWhen = "Done when", who = "Who", reads = "May read", takes = "Time", when = "When", file = "Files", replaces = "This takes the place of a file that is there.", instead = "About", all = "Show all of it", address = "Address"
+	static let takesPlace = "Takes the place of", staysOpen = "Stays open beside it"
+	static func endsFor(_ title: String) -> String { "\(title)\nThat one ends with your yes. What was made for it stays." }
 	static func hours(_ n: Double) -> String { n == 1 ? "1 hour" : "\(Int(n)) hours" }
 	/// As in src/web/texts.ts.
 	static let rememberWhy = "You did not say this just now. The Bot puts words of its own to it, or it changes or brings back something from before.", rememberLong = "It stands in a long text that you sent, and may not be your own words."
