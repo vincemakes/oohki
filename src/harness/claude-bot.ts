@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import pkg from "../../package.json" with { type: "json" };
 import { siteOf, textIn } from "../bot/index.ts";
 import { claudeCode, endOf, HELD, MISSING, tidy, troubleIn } from "./claude.ts";
 import type { Trouble } from "./harness.ts";
@@ -135,10 +136,10 @@ class ClaudeTalk extends Talk {
 		if (signal?.aborted) throw new Error("stopped");
 		if (!found) { this.ends(MISSING); return; }
 		// In a file, for everybody on this computer sees how a program was started.
-		const told = fs.mkdtempSync(path.join(os.tmpdir(), "oohki-")), role = path.join(told, "role.md"), own = temporary(), known = skills();
+		const aside = temporary(os.tmpdir()), told = aside.folder, role = path.join(told, "role.md"), own = temporary(), known = skills();
 		fs.writeFileSync(role, `${prompt}\n\n${TOLD}`, { mode: 0o600 });
 		// Its own way to have something read when it is wanted: a line about each, and the rest on demand.
-		if (known.length) for (const [file, text] of [[".claude-plugin/plugin.json", JSON.stringify({ name: "oohki", version: "1.0.0", description: "How things are done here, agreed to by the person" })], ...known.map((s) => [`skills/${s.name}/SKILL.md`, s.text])] as [string, string][]) { fs.mkdirSync(path.dirname(path.join(told, file)), { recursive: true }); fs.writeFileSync(path.join(told, file), text); }
+		if (known.length) for (const [file, text] of [[".claude-plugin/plugin.json", JSON.stringify({ name: "oohki", version: pkg.version, description: "How things are done here, agreed to by the person" })], ...known.map((s) => [`skills/${s.name}/SKILL.md`, s.text])] as [string, string][]) { fs.mkdirSync(path.dirname(path.join(told, file)), { recursive: true }); fs.writeFileSync(path.join(told, file), text); }
 		this.#aside = own.folder;
 		this.#node = nodeOn(found.path); this.#settings = this.#held();
 		const to = guarded(found.program, [
@@ -149,7 +150,7 @@ class ClaudeTalk extends Talk {
 		// One of Oohki's tools may wait for the person as long as they like.
 		], { cwd: place.own, env: { ...passedOn(env), ...own.env, PATH: found.path, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", MCP_TOOL_TIMEOUT: "2000000000" }, hear: (m) => this.#hear(m) });
 		this.runs(to, ({ code, complained, why }) => {
-			fs.rmSync(told, { recursive: true, force: true });
+			aside.gone();
 			own.gone();
 			tidy(place.own);
 			const { how, problem } = endOf(this.#last, { stopping: this.stopping, trouble: this.#code, code, complained, why });
@@ -220,7 +221,7 @@ class ClaudeTalk extends Talk {
 		if (r["subtype"] !== "mcp_message") { this.to?.send({ type: "control_response", response: { subtype: "error", request_id: id, error: "not supported" } }); return; }
 		const { method, params, id: rpc } = r["message"] ?? {}, back = (result: object): void => this.#reply(id, { mcp_response: { jsonrpc: "2.0", id: rpc ?? 0, result } });
 		if (method === "tools/call") this.wishes(String(params?._meta?.["claudecode/toolUseId"] ?? id), { step: String(params?.name), input: params?.arguments ?? {} }, { id, allow: () => {}, deny: () => {}, give: (said, isError) => back({ content: [{ type: "text", text: said }], isError }) });
-		else if (method === "initialize") back({ protocolVersion: params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "oohki", version: "1" } });
+		else if (method === "initialize") back({ protocolVersion: params?.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "oohki", version: pkg.version } });
 		else if (method === "tools/list") back({ tools: this.offered.map(({ tool, first }) => ({ name: tool.name, description: tool.description, inputSchema: tool.parameters, ...(first ? { _meta: { "anthropic/alwaysLoad": true } } : {}) })) });
 		else back({});
 	}

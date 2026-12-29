@@ -1,6 +1,7 @@
 // Codex, through its app-server: requests, answers and news as lines of JSON, both ways.
 import fs from "node:fs";
 import path from "node:path";
+import pkg from "../../package.json" with { type: "json" };
 import type { Ask, Doing, End, Harness, Job, Run, Trouble, Used } from "./harness.ts";
 import { find, from, guarded, masked, passedOn, temporary, text, type Guarded } from "./process.ts";
 
@@ -29,7 +30,7 @@ export function serve(found: { readonly program: string; readonly path: string }
 	});
 	/** Whether there is anyone signed in. Who that is, it says too; that is not looked at. */
 	const greet = async (): Promise<boolean> => {
-		await call("initialize", { clientInfo: { name: "oohki", title: "Oohki", version: "0" }, capabilities: { experimentalApi: true } });
+		await call("initialize", { clientInfo: { name: "oohki", title: "Oohki", version: pkg.version }, capabilities: { experimentalApi: true } });
 		to.send({ method: "initialized" });
 		const { account, requiresOpenaiAuth } = await call("account/read", { refreshToken: false });
 		return Boolean(account) || !requiresOpenaiAuth;

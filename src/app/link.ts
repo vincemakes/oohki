@@ -1,6 +1,7 @@
 // One connection to a service that speaks the Model Context Protocol: over the web, or to a program on this computer. What comes
 // from there is somebody else's text: it is measured before it is read, and nothing that it asks of Oohki is done.
 import { Client, parseJSONRPCMessage, StreamableHTTPClientTransport, SdkError, SdkErrorCode, SdkHttpError, ProtocolError, extractWWWAuthenticateParams, type FetchLike, type JSONRPCMessage, type Transport } from "@modelcontextprotocol/client";
+import pkg from "../../package.json" with { type: "json" };
 import { guarded, masked, type Guarded } from "../harness/process.ts";
 import { isNear } from "./models.ts";
 
@@ -99,7 +100,7 @@ function trouble(e: unknown, program?: Program): ServiceError {
 export async function open(to: To, ms: number): Promise<Link> {
 	const program = "command" in to ? new Program(to) : undefined, transport = program ?? web(new URL((to as { address: string }).address), (to as { pass: Pass }).pass);
 	// It is offered nothing: no questions to the person, no use of the model, no folders.
-	const client = new Client({ name: "Oohki", version: "1.0.0" }, { logger: {}, listMaxPages: 40 });
+	const client = new Client({ name: "Oohki", version: pkg.version }, { logger: {}, listMaxPages: 40 });
 	let ended = (): void => {}; const over = new Promise<void>((r) => { ended = r; });
 	client.onclose = () => ended();
 	const close = async (): Promise<void> => { await client.close().catch(() => {}); };
