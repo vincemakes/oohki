@@ -9,6 +9,7 @@ import { kindOf } from "../bot/index.ts";
 import { LONGEST, MOST_BYTES, MOST_CORES, MOST_DOLLARS, MOST_GB, MOST_PICTURES, type Answers, type Colour, type LiveEvent, type PageTurn, type PhoneEvent, type Requests } from "./api.ts";
 import { forPhone, workForPhone } from "./far.ts";
 import { ServiceError } from "./link.ts";
+import { typeOf } from "./made.ts";
 import { ModelError, SERVICES } from "./models.ts";
 import { NotABotError, type For, type Oohki } from "./oohki.ts";
 import { PhoneError, Phones } from "./phones.ts";
@@ -27,7 +28,7 @@ const REST = 4;
 const FEW = 12, FAR_MS = 250, BEAT_MS = 20_000;
 /** All that a phone may ask for: to answer, to give a task, to look, and to stop. Whatever is not named here is refused, also what the
  *  page learns later: keys, services, skills, limits and what opens on this computer are for who sits at it. */
-export const PHONE_MAY: ReadonlySet<string> = new Set<keyof Requests>(["say", "post", "posts", "answer", "reply", "reopen", "allow", "retry", "further", "stop", "drop", "halt", "callOff", "older", "pieces", "find"]);
+export const PHONE_MAY: ReadonlySet<string> = new Set<keyof Requests>(["say", "post", "posts", "answer", "reply", "reopen", "allow", "retry", "further", "stop", "drop", "halt", "callOff", "older", "pieces", "find", "things", "thing"]);
 /** Of so many things that phones have sent it is known what came of them. */
 const SENT = 400;
 /** How a line stands that is not over yet. */
@@ -61,6 +62,8 @@ function sent({ text: t, pictures: p = [] }: { readonly text: unknown; readonly 
 	if (!words.trim() && !pictures.length) throw new Refused(400, "bad_request", "nothing in this line");
 	return [words, pictures];
 }
+/** Empty, which names no file, when it is written wrongly. */
+const decoded = (v: string): string => { try { return decodeURIComponent(v); } catch { return ""; } };
 const sure = (v: unknown): boolean => { if (typeof v !== "boolean") throw new Refused(400, "bad_request", "yes or no expected"); return v; };
 /** Null: no limit. Nothing at all is not a limit but a switch, and there is none. */
 const amount = (most: number) => (v: unknown): number | null => { if (v !== null && !(typeof v === "number" && v > 0 && v <= most)) throw new Refused(400, "bad_request", "an amount expected"); return v; };
@@ -158,6 +161,13 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		further: ({ goal }) => ({ ok: bots.teamOn(number(goal))?.further(number(goal)) ?? false }),
 		showGoal: ({ goal }) => ({ ok: oohki.showGoal(number(goal)) }),
 		made: ({ bot, goal }) => oohki.made(goal === undefined ? { bot: to(bot) } : { goal: number(goal) }),
+		things: ({ goal }) => oohki.things(goal === undefined ? undefined : number(goal)),
+		thing: ({ bot, goal, path: at }) => {
+			const it = oohki.thing(goal === undefined ? { bot: to(bot) } : { goal: number(goal) }, text(at));
+			if (it === "site") throw new Refused(409, "site", "It has a server of its own. Open it on your computer.");
+			if (!it) throw new Refused(404, "not_found", "This is not there any more.");
+			return it;
+		},
 		open: ({ bot, goal, path: at }) => oohki.open(goal === undefined ? { bot: to(bot) } : { goal: number(goal) }, text(at)),
 	};
 
@@ -340,6 +350,14 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			res.writeHead(200, { ...HEADERS, "content-type": it.type, "content-length": fs.statSync(it.file).size });
 			// Who leaves in the middle of it does not want the rest.
 			await pipeline(fs.createReadStream(it.file), res).catch(() => {});
+			return;
+		}
+		if (phone !== undefined && name.startsWith("thing/") && req.method === "GET") {
+			const [, kind, whose, at] = /^thing\/(goal|bot)\/([^/]+)\/(.+)$/.exec(name) ?? [], file = at === undefined ? undefined : oohki.fileOf(kind === "goal" ? { goal: Number(whose) } : { bot: decoded(whose!) }, decoded(at));
+			if (file === undefined) throw new Refused(404, "not_found", "nothing here");
+			if (file === "folder") throw new Refused(409, "folder", "a page is in there");
+			res.writeHead(200, { ...HEADERS, "content-type": typeOf(file), "content-length": fs.statSync(file).size });
+			await pipeline(fs.createReadStream(file), res).catch(() => {});
 			return;
 		}
 		if (phone !== undefined && !PHONE_MAY.has(name)) throw new Refused(403, "not_from_phone", "This can be done on the computer only.");

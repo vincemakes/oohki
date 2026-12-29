@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import type { PageTurn } from "../../src/app/api.ts";
+import type { Answers, PageTurn } from "../../src/app/api.ts";
 import { forPhone } from "../../src/app/far.ts";
 import { PHONE_MAY } from "../../src/app/server.ts";
 import { wayIn } from "../../src/app/way.ts";
@@ -57,8 +57,8 @@ test("the page's token opens nothing from outside, a phone's key nothing on this
 
 test("a phone may answer, give a task, look and stop: all else is refused here, also what comes later", async () => {
 	const a = await reachable(); await a.ask("phones", { on: true }); const phone = await paired(a.door.at, codeIn(await a.link()));
-	assert.deepEqual([...PHONE_MAY].sort(), ["allow", "answer", "callOff", "drop", "find", "further", "halt", "older", "pieces", "post", "posts", "reopen", "reply", "retry", "say", "stop"]);
-	for (const no of ["connect", "models", "share", "limit", "room", "web", "addService", "signIn", "turnService", "removeService", "checkServices", "skills", "skill", "removeSkill", "showSkills", "files", "show", "showGoal", "open", "close", "dismiss", "phones", "lookPhones", "pairPhone", "removePhone"])
+	assert.deepEqual([...PHONE_MAY].sort(), ["allow", "answer", "callOff", "drop", "find", "further", "halt", "older", "pieces", "post", "posts", "reopen", "reply", "retry", "say", "stop", "thing", "things"]);
+	for (const no of ["connect", "models", "share", "limit", "room", "web", "addService", "signIn", "turnService", "removeService", "checkServices", "skills", "skill", "removeSkill", "showSkills", "files", "show", "showGoal", "made", "open", "close", "dismiss", "phones", "lookPhones", "pairPhone", "removePhone"])
 		{ const r = await phone.ask(no, {}); assert.equal(r.status, 403, no); assert.equal(r.error!.code, "not_from_phone", no); }
 	const dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="; assert.equal((await phone.ask("say", { text: "see", pictures: [dot] })).status, 200);
 	const look = (key: string) => fetch(`${a.door.at}/api/picture/${a.oohki.bots.turns("oohki")[0]!.pictures![0]}`, { headers: { authorization: `Bearer ${key}` } }), seen = await look(phone.key);
@@ -76,6 +76,25 @@ test("a phone is sent little: the latest lines without what was done for them, w
 	await a.ask("say", { text: "keep" }); const card = await until(() => live.events.flatMap((e) => e.type === "turn" ? e.turn.steps : []).find((s) => s.card)); assert.equal(card.words, "Wants to keep something"); assert.equal(card.input!["quote"], "line 7", "of what waits for a yes all is seen");
 	assert.equal((await phone.ask("answer", { card: card.card, yes: false })).ok, true); await until(() => live.events.some((e) => e.type === "turn" && e.turn.said === "keep" && e.turn.state === "done"));
 	live.close(); await a.close();
+});
+
+test("a phone sees all that was made and fetches it file by file, but nothing outside of it, nothing hidden, and no site that needs a server", async () => {
+	const home = newHome(), shop = path.join(fs.realpathSync(home), "oohki/bots/oohki/files/shop"); fs.mkdirSync(shop, { recursive: true }); fs.writeFileSync(path.join(home, "oohki/sites.json"), JSON.stringify([{ folder: shop, bot: "oohki", command: "node server.js", path: "/", title: "Shop" }]));
+	const a = await reachable({ home }, (o) => connected(() => "ok", o)); await a.ask("phones", { on: true }); const phone = await paired(a.door.at, codeIn(await a.link())), its = path.join(fs.realpathSync(a.home), "oohki/bots/oohki/files"), out = newHome();
+	const put = (name: string, text: string): void => { const f = path.join(its, name); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
+	put("games/night/dist/index.html", "<title>Night</title>"); put("games/night/dist/js/a b.js", "1"); put("report.md", "# It"); put("run.command", "x"); put(".env", "KEY"); put("games/night/dist/.git/config", "x"); fs.writeFileSync(path.join(out, "secret.md"), "x"); fs.symlinkSync(out, path.join(its, "out")); fs.symlinkSync(path.join(its, ".env"), path.join(its, "notes.txt")); put("shop/server.js", "1");
+	fs.writeFileSync(path.join(a.home, "oohki/none"), "x");
+	const { made, papers, more } = await phone.ask("things", {}) as unknown as Answers["things"], by = { bot: "oohki", name: "Oohki", colour: "ink" };
+	assert.deepEqual([...made].sort((x, y) => x.title < y.title ? -1 : 1).concat(papers).map(({ at: _, ...x }) => x), [{ bot: "oohki", path: "games/night", title: "Night", kind: "page", by }, { bot: "oohki", path: "shop", title: "Shop", kind: "site", by }, { bot: "oohki", path: "report.md", title: "report.md", kind: "file", by }]); assert.deepEqual(more, { made: 0, papers: 0 }); assert.deepEqual((await phone.ask("things", { goal: 9 }))["made"], []);
+	assert.deepEqual(await phone.ask("thing", { bot: "oohki", path: "games/night" }), { status: 200, kind: "page", path: "games/night/dist/index.html" }); assert.deepEqual(await phone.ask("thing", { bot: "oohki", path: "report.md" }), { status: 200, kind: "file", path: "report.md" });
+	for (const no of ["run.command", "out/secret.md", "out", "../../none", ".env", "notes.txt", "gone.md", "/etc/hosts"]) assert.equal((await phone.ask("thing", { bot: "oohki", path: no })).status, 404, no);
+	const needs = await phone.ask("thing", { bot: "oohki", path: "shop" }); assert.equal(needs.status, 409); assert.equal(needs.error!.code, "site");
+	const get = (at: string, key = phone.key) => fetch(`${a.door.at}/api/thing/${at}`, { headers: { authorization: `Bearer ${key}` } }), page = await get("bot/oohki/games/night/dist/index.html"), script = await get("bot/oohki/games/night/dist/js/a%20b.js");
+	assert.equal(await page.text(), "<title>Night</title>"); assert.equal(page.headers.get("content-type"), "text/html; charset=utf-8"); assert.equal(script.headers.get("content-type"), "text/javascript; charset=utf-8"); assert.equal(await script.text(), "1");
+	for (const no of ["bot/oohki/out/secret.md", "bot/oohki/..%2F..%2Fnone", "bot/oohki/.env", "bot/oohki/notes.txt", "bot/oohki/games/night/dist/.git/config", "bot/oohki/gone", "bot/oohki/a%00b", "bot/oohki/%E0%A4%A", "bot/nobody/report.md", "goal/9/report.md", "goal/x/report.md", "report.md"]) assert.equal((await get(no)).status, 404, no);
+	const folder = await get("bot/oohki/games/night/dist"); assert.equal(folder.status, 409); assert.equal((await folder.json() as { error: { code: string } }).error.code, "folder", "what a page names from there on is in that folder"); assert.equal((await get("bot/oohki/games")).status, 404);
+	assert.equal((await get("bot/oohki/report.md", "nobody")).status, 401); assert.equal((await fetch(`${a.served.url}api/thing/bot/oohki/report.md`, { headers: { authorization: `Bearer ${a.oohki.token}` } })).status, 404, "the page of this computer opens it in its own way");
+	await a.close();
 });
 
 test("what was said in between stands where it was said, though a phone is told of fewer steps", () => {

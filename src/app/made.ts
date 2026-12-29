@@ -45,6 +45,19 @@ export function find(dir: string, given: string, siteOf: SiteOf = () => undefine
 }
 const decoded = (name: string): string => { try { return decodeURIComponent(name); } catch { return name; } };
 
+const TYPES: Readonly<Record<string, string>> = { html: "text/html", htm: "text/html", js: "text/javascript", mjs: "text/javascript", css: "text/css", json: "application/json", map: "application/json", webmanifest: "application/manifest+json", txt: "text/plain", md: "text/plain", csv: "text/csv", xml: "text/xml", svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", ico: "image/x-icon", woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf", mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", m4a: "audio/mp4", mp4: "video/mp4", webm: "video/webm", wasm: "application/wasm", pdf: "application/pdf" };
+/** What a file is sent as. */
+export const typeOf = (file: string): string => { const type = TYPES[path.extname(file).slice(1).toLowerCase()] ?? "application/octet-stream"; return /^text\/|json$|javascript$/.test(type) ? `${type}; charset=utf-8` : type; };
+/** A file of a page, by its path in this folder, which is a real one. "folder": a page is in there. What is hidden is not there, also not by a link to it. */
+export function fileIn(dir: string, at: string): string | undefined {
+	const hidden = (p: string): boolean => p.split("/").some((x) => x.startsWith("."));
+	if (hidden(at)) return undefined;
+	try {
+		const real = fs.realpathSync.native(path.join(dir, at)), is = inside(dir, real) && !hidden(path.relative(dir, real)) ? fs.statSync(real) : undefined;
+		return is?.isFile() ? real : is?.isDirectory() && fs.existsSync(path.join(real, "index.html")) ? "folder" : undefined;
+	} catch { return undefined; }
+}
+
 /** `at`: when it last changed; of a page with a folder of its own, the newest file in that. */
 export interface Thing extends Found { readonly title: string; readonly page: boolean; readonly at: number }
 /** So many files and folders are looked at. The nearest come first. */
