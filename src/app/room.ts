@@ -7,7 +7,6 @@ import os from "node:os";
 import { guards, programs } from "../harness/process.ts";
 import type { PageRoom, RoomLimits } from "./api.ts";
 import { Pace } from "./pace.ts";
-import { shut, sizes, Simulators, type Sizes } from "./simulators.ts";
 
 export const GB = 1e9;
 /** Until the person says otherwise: a quarter of the memory there is, but no less than a few programs need, and a third of the cores. */
@@ -49,10 +48,6 @@ export interface RoomOptions {
 	readonly free?: (folder: string) => number;
 	readonly end?: (pid: number) => void;
 	readonly tell?: (pid: number, to: "SIGSTOP" | "SIGCONT") => void;
-	readonly sizes?: Sizes;
-	readonly shut?: (simulator: string) => void;
-	/** Whether there can be simulators here at all. */
-	readonly phones?: boolean;
 	readonly now?: () => number;
 }
 
@@ -67,7 +62,6 @@ export class Room {
 	/** What each had had of the processor at the look before. */
 	#had: { readonly at: number; readonly by: ReadonlyMap<number, number> } | undefined;
 	readonly #pace: Pace;
-	readonly #simulators: Simulators;
 	/** The disk is counted again at this time, or when much of it has gone since. */
 	#next = 0;
 	#left = Number.POSITIVE_INFINITY;
@@ -76,9 +70,8 @@ export class Room {
 	limits: RoomLimits;
 
 	constructor(options: RoomOptions) {
-		this.#with = { look: running, count: sizeOf, free: freeAt, end: kill, tell, sizes, shut, phones: fs.existsSync("/Library/Developer/CoreSimulator"), now: Date.now, ...options };
+		this.#with = { look: running, count: sizeOf, free: freeAt, end: kill, tell, now: Date.now, ...options };
 		this.#pace = new Pace(this.#with.tell);
-		this.#simulators = new Simulators(this.#with);
 		this.limits = options.limits;
 	}
 	start(): void { let beats = 0; this.#beat ??= setInterval(() => { if (++beats % (BEAT / SOON) === 0 || this.#pace.share < 1) void this.look(); }, SOON).unref(); void this.look(true); }
@@ -92,7 +85,7 @@ export class Room {
 	/** For their instructions. */
 	get told(): string | undefined {
 		const { memory, disk, cores } = this.limits, most = [memory === null ? "" : `${memory} GB of memory`, cores === null ? "" : `${cores} core${cores === 1 ? "" : "s"} of the processor`, disk === null ? "" : `${disk} GB of disk`].filter(Boolean), last = most.pop();
-		return last && `What runs for you and the person's other Bots may take ${most.length ? `${most.join(", ")} and ${last}` : last} together. Over the memory the largest command is killed, over the processor all commands pause in turns and take longer, and over the disk every command that still writes is killed. So do not start more at once than you need, and when you are done with something delete what can be made again, such as node_modules.${this.#with.phones ? " Of iPhone simulators there is one at a time for all of you: a second one is shut down. Shut yours down when you are done with it." : ""}`;
+		return last && `What runs for you and the person's other Bots may take ${most.length ? `${most.join(", ")} and ${last}` : last} together. Over the memory the largest command is killed, over the processor all commands pause in turns and take longer, and over the disk every command that still writes is killed. So do not start more at once than you need, and when you are done with something delete what can be made again, such as node_modules.`;
 	}
 	/** When it gets tight. */
 	get tight(): string | undefined {
@@ -107,14 +100,13 @@ export class Room {
 	look(all = false): Promise<void> { return this.#looking ??= this.#look(all).catch(() => { /* looked at again */ }).finally(() => { this.#looking = undefined; }); }
 	async #look(all: boolean): Promise<void> {
 		const before = JSON.stringify(this.page);
-		if (all || this.#with.busy() || this.#groups.size || this.#simulators.any) {
+		if (all || this.#with.busy() || this.#groups.size) {
 			const commands = await this.#processes();
 			await this.#files(commands);
 		} else {
 			this.#memory = this.#cores = 0;
 			this.#had = undefined;
 			this.#pace.hold([], 1);
-			this.#simulators.rest();
 		}
 		if (JSON.stringify(this.page) !== before) for (const w of this.#watchers) w();
 	}
@@ -139,14 +131,12 @@ export class Room {
 		// Whoever began it is gone: a server that was started to try something, and forgotten.
 		const left = mine.filter((r) => r.of !== undefined && !programs.has(r.of)), rest = mine.filter((r) => !left.includes(r));
 		for (const r of left) this.#with.end(r.pid);
-		const most = this.limits.memory === null ? Number.POSITIVE_INFINITY : this.limits.memory * GB, commands = rest.filter((r) => !isProgram(r)), phones = await this.#simulators.look(rows, under, commands);
-		this.#memory = [...rest.map((r) => r.size), ...phones.map((s) => this.#simulators.sizeOf(s.id))].reduce((sum, size) => sum + size, 0);
-		this.#slow(rows, commands, [...rest.filter(isProgram), ...phones.flatMap((s) => s.parts)]);
+		const most = this.limits.memory === null ? Number.POSITIVE_INFINITY : this.limits.memory * GB, commands = rest.filter((r) => !isProgram(r));
+		this.#memory = rest.reduce((sum, r) => sum + r.size, 0);
+		this.#slow(rows, commands, rest.filter(isProgram));
 		// A program that is ended breaks off a Bot's line, so it is its commands first.
 		for (const r of [...commands, ...rest.filter(isProgram)].filter((r) => r.size >= SMALL).sort((a, b) => Number(isProgram(a)) - Number(isProgram(b)) || b.size - a.size)) {
 			if (this.#memory <= most) break;
-			// Without its simulator a Bot goes on, without its program it does not.
-			if (isProgram(r) && phones.length) { for (const s of phones) this.#simulators.end(s.id); break; }
 			programs.get(r.pid)?.(`What runs for your Bots took more than the ${this.limits.memory} GB of memory that you allow.`);
 			this.#with.end(r.pid);
 			this.#memory -= r.size;
@@ -154,7 +144,7 @@ export class Room {
 		return commands;
 	}
 
-	/** Over the processor that is allowed, commands get as much less as it takes. `others`: a Bot's program and a simulator count, but are left alone. */
+	/** Over the processor that is allowed, commands get as much less as it takes. `others`: a Bot's program counts, but is left alone. */
 	#slow(rows: readonly Process[], commands: readonly Process[], others: readonly Process[]): void {
 		const at = this.#with.now(), had = this.#had, most = this.limits.cores, { share } = this.#pace;
 		if (had && at - had.at < SOON / 2) return;
