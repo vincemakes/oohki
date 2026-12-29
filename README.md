@@ -55,6 +55,7 @@ pictures and videos the same way: under their words, large with a click, and as 
 The Bot works freely in a folder of its own, and reads any public website; in the settings you can have it ask for each
 site instead. It looks into a folder of yours once you have opened it, and asks each time before it changes something
 there. Its commands run in macOS's sandbox and never outside of it, whoever says yes; on other systems it has none yet.
+On a Mac with Xcode, a Bot on your own Claude Code or Codex can also build iPhone apps and test them in a simulator, without signing.
 
 If you have [Claude Code](https://code.claude.com) or [Codex](https://developers.openai.com/codex) and are signed in to it,
 a Bot can hand it a longer piece of work, after your yes: open a folder to the Bot and say what is to be done, and by
