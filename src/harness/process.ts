@@ -9,14 +9,35 @@ import type { Duplex, Readable, Writable } from "node:stream";
 const PASSED_ON = /^(PATH|HOME|USER|LOGNAME|SHELL|LANG|LC_.*|TZ|TERM|TMPDIR|XDG_\w+|(https?|all|no)_proxy|NODE_EXTRA_CA_CERTS|CLAUDE_CONFIG_DIR|CODEX_HOME)$/i;
 export const passedOn = (env: NodeJS.ProcessEnv): Record<string, string> => Object.fromEntries(Object.entries(env).filter(([n, v]) => v !== undefined && PASSED_ON.test(n)) as [string, string][]);
 
+/** The folders below that are there now, each with the note of it. */
+const made = new Map<string, string | undefined>();
+let notes: string | undefined;
+/** Oohki may be gone before a folder is. So each is noted here, in Oohki's own folder, and what is noted from before goes now. Only a
+ *  note tells for certain whose a folder is: others may choose such a name too. */
+export function noteTemporary(dir: string): void {
+	fs.mkdirSync(notes = dir, { recursive: true, mode: 0o700 });
+	for (const name of fs.readdirSync(dir)) {
+		const note = path.join(dir, name), folder = fs.readFileSync(note, "utf8"), there = fs.lstatSync(folder, { throwIfNoEntry: false });
+		if (made.has(folder)) continue;
+		if (/^oohki-\w{6}$/.test(name) && path.isAbsolute(folder) && path.basename(folder) === name && there?.isDirectory() && there.uid === process.getuid?.()) { made.set(folder, note); remove(folder); } else fs.rmSync(note, { force: true });
+	}
+}
+function forget(folder: string): void { const note = made.get(folder); made.delete(folder); if (note) fs.rmSync(note, { force: true }); }
+/** Nobody waits for it: there may be a lot in it, and somebody who still ends may add to it. */
+function remove(folder: string): void { fs.promises.rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 1_000 }).then(() => forget(folder)).catch(() => {}); }
+// What is still there when Oohki ends has nobody after this.
+process.on("exit", () => { for (const folder of [...made.keys()]) try { fs.rmSync(folder, { recursive: true, force: true }); forget(folder); } catch { /* its note stays, for the next start */ } });
+
 /** A temporary folder for one run of a program that works. The usual one is everybody's, and who tidies up there by name takes other
  *  people's work along. It is right under /tmp because Claude Code, told of a long path, takes the one that all its sessions share. */
-export function temporary(): { readonly folder: string; readonly env: Readonly<Record<string, string>>; readonly gone: () => void } {
-	const folder = fs.mkdtempSync(path.join(fs.realpathSync("/tmp"), "oohki-"));
-	// Nobody waits for it: there may be a lot in it, and somebody who still ends may add to it.
+export function temporary(under = fs.realpathSync("/tmp")): { readonly folder: string; readonly env: Readonly<Record<string, string>>; readonly gone: () => void } {
+	const folder = fs.mkdtempSync(path.join(under, "oohki-")), note = notes && path.join(notes, path.basename(folder));
+	// Without a note it stays only after a crash: no reason not to work.
+	try { if (note) fs.writeFileSync(note, folder, { mode: 0o600 }); } catch { /* the disk is full, say */ }
+	made.set(folder, note);
 	// npm keeps what it fetches in the person's home, which is shut, and then says that they must change the owner of it. Claude Code
 	// lets commands write in this part of the folder.
-	return { folder, env: { TMPDIR: folder, CLAUDE_CODE_TMPDIR: folder, NPM_CONFIG_CACHE: path.join(folder, `claude-${process.getuid?.()}`, "npm") }, gone: () => { fs.promises.rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 1_000 }).catch(() => {}); } };
+	return { folder, env: { TMPDIR: folder, CLAUDE_CODE_TMPDIR: folder, NPM_CONFIG_CACHE: path.join(folder, `claude-${process.getuid?.()}`, "npm") }, gone: () => remove(folder) };
 }
 
 function on(where: string, name: string): string | undefined {

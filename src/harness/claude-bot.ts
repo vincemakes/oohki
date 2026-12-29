@@ -135,7 +135,7 @@ class ClaudeTalk extends Talk {
 		if (signal?.aborted) throw new Error("stopped");
 		if (!found) { this.ends(MISSING); return; }
 		// In a file, for everybody on this computer sees how a program was started.
-		const told = fs.mkdtempSync(path.join(os.tmpdir(), "oohki-")), role = path.join(told, "role.md"), own = temporary(), known = skills();
+		const aside = temporary(os.tmpdir()), told = aside.folder, role = path.join(told, "role.md"), own = temporary(), known = skills();
 		fs.writeFileSync(role, `${prompt}\n\n${TOLD}`, { mode: 0o600 });
 		// Its own way to have something read when it is wanted: a line about each, and the rest on demand.
 		if (known.length) for (const [file, text] of [[".claude-plugin/plugin.json", JSON.stringify({ name: "oohki", version: "1.0.0", description: "How things are done here, agreed to by the person" })], ...known.map((s) => [`skills/${s.name}/SKILL.md`, s.text])] as [string, string][]) { fs.mkdirSync(path.dirname(path.join(told, file)), { recursive: true }); fs.writeFileSync(path.join(told, file), text); }
@@ -149,7 +149,7 @@ class ClaudeTalk extends Talk {
 		// One of Oohki's tools may wait for the person as long as they like.
 		], { cwd: place.own, env: { ...passedOn(env), ...own.env, PATH: found.path, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", MCP_TOOL_TIMEOUT: "2000000000" }, hear: (m) => this.#hear(m) });
 		this.runs(to, ({ code, complained, why }) => {
-			fs.rmSync(told, { recursive: true, force: true });
+			aside.gone();
 			own.gone();
 			tidy(place.own);
 			const { how, problem } = endOf(this.#last, { stopping: this.stopping, trouble: this.#code, code, complained, why });
