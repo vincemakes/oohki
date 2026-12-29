@@ -21,6 +21,13 @@ test("a yes is for one upload; the card says who can see it, also after a restar
 	await b.ask("answer", { card: second.card!, yes: false }); assert.deepEqual((await ended(q, id)).steps.map((s) => s.state), ["done", "done", "refused"]); assert.deepEqual(b.oohki.uploads.open("oohki"), []); await b.close(); a.service.close();
 });
 
+test("a yes that is written is for that one upload too, and never for those from now on, whatever they write", async () => {
+	const f = there(), a = await connected(does, { github: github(f) }), p = await a.page(), { id } = await a.ask("say", { text: plan(write("1"), upload("me/site", "a"), upload("me/site", "b")) }), first = await cardOf(p, id); assert.equal((await a.ask("say", { text: "Yes.", card: first.card! })).id, id);
+	const second = await until(() => p.turns.get(id)?.steps.find((s) => s.card && s.card !== first.card)); assert.deepEqual(f.holds("me/site"), { "a/index.html": "1" }); assert.deepEqual(a.oohki.uploads.open("oohki"), []);
+	assert.notEqual((await a.ask("say", { text: "Yes, from now on", card: second.card! })).id, id); const t = await ended(p, id); assert.deepEqual(t.steps.map((s) => [s.state, s.agreed, s.instead]), [["done", undefined, undefined], ["done", true, undefined], ["refused", undefined, true]]);
+	assert.deepEqual(f.holds("me/site"), { "a/index.html": "1" }); assert.deepEqual(a.oohki.uploads.open("oohki"), []); await a.close();
+});
+
 test("a repository that cannot be reached is no card, and the Bot is told why", async () => {
 	const f = there(), a = await connected(does, { github: github(f) }), p = await a.page(), { id } = await a.ask("say", { text: plan(upload("me/none")) }), t = await ended(p, id); assert.deepEqual([t.steps[0]!.state, t.steps[0]!.agreed], ["failed", undefined]); assert.match(t.steps[0]!.result!, /no repository me\/none/); await a.close();
 });
