@@ -11,6 +11,9 @@ export interface BotTool {
 	readonly asks?: (input: Readonly<Record<string, unknown>>, session: string, call: string) => boolean | Promise<boolean>;
 	/** Told of a yes, for one that holds longer than this call. The call itself may already be under way. */
 	readonly agreed?: (input: Readonly<Record<string, unknown>>) => void;
+	/** It would be missed if it were only named: a program that can fetch what is said of a tool when it is wanted has this one from
+	 *  the start. All of what is there from the start is paid for with every request. */
+	readonly first?: boolean;
 	/** Only for a program in the model's place: its own tools do not ask this. */
 	readonly forProgram?: true;
 }
@@ -99,8 +102,8 @@ export function standardTools(desk: Desk): BotTool[] {
 		// What they have said just now is kept at once, also with the Bot's words for it: they are there, see it, and can undo it.
 		// Of an older sentence only itself is: they may be away, and what a page wants would be kept in the Bot's words, put something
 		// else out of force, or be there again though they took it back. Whether a sentence means "forget this" code cannot tell.
-		{ tool: remember, asks: ({ quote, note, replaces }) => { const from = saidBy(String(quote)); return !!from && !from.now && (!!String(note ?? "").trim() || replaces !== undefined || memory.removed().some((f) => f.quote === from.whole)); } },
+		{ tool: remember, first: true, asks: ({ quote, note, replaces }) => { const from = saidBy(String(quote)); return !!from && !from.now && (!!String(note ?? "").trim() || replaces !== undefined || memory.removed().some((f) => f.quote === from.whole)); } },
 		{ tool: forget },
-		{ tool: recall, asks: () => false },
+		{ tool: recall, first: true, asks: () => false },
 	];
 }

@@ -315,6 +315,7 @@ export class Team {
 				execute: async (input, ctx) => { const other = this.goesTo(bot, input); return other ? this.#handOver(other, input, ctx) : this.#giveNow(bot, input, ctx); },
 			}),
 			// It does nothing by itself. Whatever the other does for it is asked for as always. But where work goes from one team to another, the person says.
+			first: chief,
 			asks: (input) => { const other = this.goesTo(bot, input); return !!other && !this.#isWanted(other) && typeof this.parcel(input) !== "string"; },
 		};
 	}
@@ -512,6 +513,7 @@ export class Team {
 					].join(" "));
 				},
 			}),
+			first: true,
 			asks: () => false,
 		};
 	}

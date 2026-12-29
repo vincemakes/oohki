@@ -312,7 +312,7 @@ export class Oohki {
 		if (!chosen) throw new NoModelError();
 		if (chosen.source === CLAUDE.id) {
 			if (!this.#claude) throw new NoModelError("Claude Code cannot be used here.");
-			return { model: chosen.model, windowTokens: 200_000, ...this.#claude.talk(stretch, this.bots.placeOf(bot), chosen.model, chosen.effort) };
+			return { model: chosen.model, windowTokens: 200_000, ...this.#claude.talk(stretch, this.bots.placeOf(bot), chosen.model, chosen.effort, () => this.skills.all) };
 		}
 		const place = placeOf(chosen.source, chosen.address), listed = this.#listed(place, chosen.model), key = await this.#keys.get(place.account);
 		if (!key && place.source.key === "needed") throw new NoModelError("The key for this model is not in the keychain.");

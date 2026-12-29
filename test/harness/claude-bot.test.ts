@@ -16,9 +16,11 @@ test("it runs as it is: its own tools and sign-in, the role in a file, none of t
 	const b = brain(), one = await b.say("Good morning"), two = await b.say("And again"); assert.equal(one.state, "done"); assert.equal(one.reply, "I heard: Good morning"); assert.equal(two.reply, "I heard: And again");
 	const [first, second] = b.stand.calls(), args = first!.args, after = (flag: string): string => args[args.indexOf(flag) + 1]!; assert.equal(b.stand.calls().length, 2); assert.equal(first!.cwd, b.bots.filesOf("nest"));
 	assert.match(first!.role!, /You are Nest\. You plan trips\./); assert.ok(!args.join(" ").includes("plan trips"), "seen by everybody on this computer"); assert.ok(!fs.existsSync(after("--append-system-prompt-file")));
-	assert.equal(after("--setting-sources"), ""); assert.equal(after("--allowedTools"), "mcp__oohki"); assert.ok(!args.includes("--model")); assert.ok(!args.some((a) => /skip-permissions|bypass/.test(a))); assert.equal(second!.args[second!.args.indexOf("--resume") + 1], after("--session-id"));
+	assert.equal(after("--setting-sources"), ""); assert.equal(after("--allowedTools"), "mcp__oohki,Skill"); assert.ok(!args.includes("--plugin-dir"), "there are no skills"); assert.ok(!args.includes("--model")); assert.ok(!args.some((a) => /skip-permissions|bypass/.test(a))); assert.equal(second!.args[second!.args.indexOf("--resume") + 1], after("--session-id"));
 	const s = JSON.parse(after("--settings")); assert.equal(s.sandbox.enabled, true); assert.equal(s.sandbox.failIfUnavailable, true); assert.equal(s.sandbox.allowUnsandboxedCommands, false); for (const p of [b.person, b.home]) assert.ok(s.sandbox.filesystem.denyRead.includes(p)); assert.ok(s.sandbox.filesystem.allowRead.includes(b.bots.filesOf("nest")));
-	const offered = b.stand.all("offered")[0].map((t: { name: string }) => t.name); assert.deepEqual(offered.sort(), ["forget", "open_folder", "recall", "remember", "schedule"]); assert.ok(!after("--disallowedTools").includes("WebFetch")); await b.close();
+	const offered = b.stand.all("offered")[0].map((t: { name: string }) => t.name); assert.deepEqual(offered.sort(), ["forget", "open_folder", "recall", "remember", "schedule"]); assert.equal(s.disableBundledSkills, true);
+	// All else that it has is there twice, needs a terminal, or outlasts the answer. What is there from the start is paid for with every request.
+	assert.equal(after("--tools"), "Agent,Bash,Edit,NotebookEdit,Read,Skill,ToolSearch,WebFetch,WebSearch,Write"); assert.deepEqual(b.stand.all("offered")[0].filter((t: { _meta?: object }) => t._meta).map((t: { name: string }) => t.name).sort(), ["recall", "remember"]); await b.close();
 });
 
 test("its commands have the person's node and npm, wherever those are, and not the one that Oohki itself runs on; what npm fetches goes with the run", async () => {
@@ -130,8 +132,14 @@ test("stopped while the program of the line before has not gone yet: that ends a
 	assert.equal((await b.say("And now?")).state, "done"); assert.ok(!isThere(pid)); assert.equal(b.stand.calls().length, 2); await b.close();
 });
 
+test("it may read what the program itself has put aside for it: a result that was too long, and this line's temporary files; not those of another Bot", async () => {
+	const b = brain(), projects = path.join(b.stand.home, ".claude/projects"), kept = path.join(projects, b.bots.filesOf("nest").replace(/[^a-zA-Z0-9]/g, "-"), "s/tool-results/1.txt"), other = path.join(projects, "-other/1.txt"); for (const f of [kept, other]) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, "all of it"); }
+	const go = b.stand.at("go"), line_ = b.say(line({ read: kept }, { read: other }, { write: path.join(path.dirname(kept), "2.txt"), content: "x" }, { wait: go }, { says: "ok" })); await until(() => b.stand.calls().length && b.stand.all("answers").length === 3); fs.writeFileSync(go, ""); const t = await line_;
+	assert.deepEqual(short(t.steps), ["read_file done", "read_file failed", "write_file failed"]); assert.ok(b.stand.all("settings.jsonl")[0].sandbox.filesystem.allowRead.includes(path.dirname(path.dirname(path.dirname(kept))))); await b.close();
+});
+
 test("a command that Oohki ended for all that runs says so, in its result and to the program", async () => {
-	const b = brain(), go = b.stand.at("go"), said = b.say(line({ run: "big", takes: go }, { run: "small" }, { says: "ok" })); const { pid } = await until(() => b.stand.calls()[0]); await until(() => b.stand.text("ran")); const why = "Oohki ended this command: too much.";
+	const b = brain(), go = b.stand.at("go"), said = b.say(line({ run: "big", takes: go }, { tool: "ToolSearch", input: { query: "select:mcp__oohki__schedule" } }, { run: "small" }, { says: "ok" })); const { pid } = await until(() => b.stand.calls()[0]); await until(() => b.stand.text("ran")); const why = "Oohki ended this command: too much.";
 	const { programs } = await import("../../src/harness/process.ts"); assert.ok(programs.get(pid)); programs.get(pid)!.lost(why); fs.writeFileSync(go, ""); const t = await said;
-	assert.match(t.steps[0]!.result!, /ok\nOohki ended this command: too much\.$/); assert.equal(t.steps[1]!.result, "ok", "it is said once"); assert.ok(b.stand.all("came").some((x) => x === `(From Oohki, not from the person.) ${why}`)); await b.close();
+	assert.match(t.steps[0]!.result!, /ok\nOohki ended this command: too much\.$/); assert.equal(t.steps[1]!.result, "ok", "it is said once"); assert.equal(t.steps.length, 2, "what it fetches of a tool is no step"); assert.ok(b.stand.all("came").some((x) => x === `(From Oohki, not from the person.) ${why}`)); await b.close();
 });

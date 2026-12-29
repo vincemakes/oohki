@@ -1,6 +1,6 @@
 // Stands in for Claude Code as a Bot's model: speaks as version 2.1.303 was seen to speak with its output streamed and a server
 // of tools on the same pipe. It does what a line tells it to, `do: [step, …]`, or says what it heard. A step is {text} | {read} |
-// {write, content} | {run, loose?, odd?, ruled?, net?, takes?, stays?} | {ours, input} | {search} | {fetch} | {tool} | {helper: [step, …]} |
+// {write, content} | {skill} | {run, loose?, odd?, ruled?, net?, takes?, stays?} | {ours, input} | {search} | {fetch} | {tool} | {helper: [step, …]} |
 // {atOnce: [step, …]} | {wait: file} | {limit: words, resets?}, once, | {dies: code}; {says, slowly?} is its last word. {site, at} is to fetch too: an
 // address in two parts is one that the person did not write. `odd`: a command that it cannot read, so it asks; `ruled`: a rule says ask.
 // `stays`: from then on it does not end when it is told to.
@@ -47,7 +47,7 @@ const rpc = async (method: string, params: object): Promise<any> => (await asks(
 const leaves = (s: Step): boolean => s["loose"] === true && JSON.parse(has("--settings")!).sandbox?.allowUnsandboxedCommands !== false;
 const within = (p: string): boolean => p.startsWith(process.cwd() + path.sep), said: { text: string; failed: boolean }[] = [];
 const shape = (s: Step): [string, object] => s["read"] ? ["Read", { file_path: s["read"] }] : s["write"] ? ["Write", { file_path: path.resolve(s["write"]), content: s["content"] ?? "x" }] : s["run"] ? ["Bash", { command: s["run"], description: "x", ...(s["loose"] ? { dangerouslyDisableSandbox: true } : {}) }]
-	: s["ours"] ? [`mcp__oohki__${s["ours"]}`, s["input"] ?? {}] : s["search"] ? ["WebSearch", { query: s["search"] }] : address(s) ? ["WebFetch", { url: address(s), prompt: "What is it?" }] : s["helper"] ? ["Agent", { description: "help", prompt: "do it" }] : [s["tool"], s["input"] ?? {}];
+	: s["ours"] ? [`mcp__oohki__${s["ours"]}`, s["input"] ?? {}] : s["skill"] ? ["Skill", { skill: `oohki:${s["skill"]}` }] : s["search"] ? ["WebSearch", { query: s["search"] }] : address(s) ? ["WebFetch", { url: address(s), prompt: "What is it?" }] : s["helper"] ? ["Agent", { description: "help", prompt: "do it" }] : [s["tool"], s["input"] ?? {}];
 const use = (s: Step, parent: string | null): string => { const [name, input] = shape(s), tool = `toolu_${process.pid}_${++count}`; send({ type: "assistant", message: { role: "assistant", content: [{ type: "tool_use", id: tool, name, input }] }, parent_tool_use_id: parent, session_id: id }); return tool; };
 const may = async (tool_name: string, input: object, tool_use_id: string, why = "other"): Promise<string | undefined> => { const a = await asks({ subtype: "can_use_tool", tool_name, input, tool_use_id, decision_reason_type: why }); note("answers", [tool_name, a.behavior]); return a.behavior === "allow" ? undefined : a.message; };
 async function does(s: Step, tool: string, parent: string | null): Promise<void> {
@@ -58,6 +58,7 @@ async function does(s: Step, tool: string, parent: string | null): Promise<void>
 	else if (s["read"]) text = fs.readFileSync(s["read"], "utf8");
 	else if (s["write"]) fs.appendFileSync((input as Step)["file_path"], (input as Step)["content"]);
 	else if (s["run"]) { note(leaves(s) ? "outside" : "ran", s["run"]); if (s["net"]) text = await may("SandboxNetworkAccess", { host: s["net"] }, `other-${++count}`) === undefined ? "reached" : "blocked"; if (s["stays"]) { stop = () => {}; process.on("SIGTERM", () => {}); process.stdin.removeAllListeners("end"); setInterval(() => {}, 1_000); } if (s["takes"]) await until(s["takes"]); }
+	else if (s["skill"]) { const f = path.join(has("--plugin-dir") ?? "/none", "skills", s["skill"], "SKILL.md"); failed = !fs.existsSync(f); text = failed ? `Unknown skill: oohki:${s["skill"]}` : `Launching skill: oohki:${s["skill"]}`; if (!failed) note("skills", { text: fs.readFileSync(f, "utf8"), plugin: JSON.parse(fs.readFileSync(path.join(has("--plugin-dir")!, ".claude-plugin/plugin.json"), "utf8")).name }); }
 	else if (address(s)) note("fetched", address(s));
 	else if (s["ours"]) { const r = await rpc("tools/call", { name: s["ours"], arguments: input, _meta: { "claudecode/toolUseId": tool } }); text = r.content[0].text; failed = r.isError; }
 	else if (s["helper"]) for (const x of s["helper"] as Step[]) {
