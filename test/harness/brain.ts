@@ -12,3 +12,8 @@ export function brain({ root = newHome(), yes, model = "default", by = "claude",
 	if (yes) bots.watch((line) => { const s = bots.turn(line)?.steps.find((x) => x.card && !asked.some((a) => a.card === x.card)); if (s) { asked.push(s); void bots.answer(bots.botOf(line)!, s.card!, yes(s)); } });
 	return { bots, home, person, stand, asked, say: async (text) => { const id = bots.say("nest", text); await bots.quiet(); return bots.turn(id)!; }, close: () => bots.close() };
 }
+
+/** A line that the stand-in understands, */
+export const line = (...steps: object[]): string => `Please.\ndo: ${JSON.stringify(steps)}`;
+/** and what came of it. */
+export const short = (steps: readonly Step[]): string[] => steps.map((s) => `${s.tool} ${s.state}`);
