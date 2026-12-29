@@ -4,7 +4,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
 import { defineTool } from "@vincemakes/kiso-core";
-import { Bots, canBox, isFile, RUNS, isNothing, LATE, MOST_FOR_GOAL, NoModelError, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type BotTool, type Plan, type Post, type Task, type Team, type Turn, type When, type Words } from "../bot/index.ts";
+import { Bots, canBox, isFile, RUNS, isNothing, LATE, mostFor, mostOf, NoModelError, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type BotTool, type Plan, type Post, type Task, type Team, type Turn, type When, type Words } from "../bot/index.ts";
 import { claudeCode } from "../harness/claude.ts";
 import { claudeBot } from "../harness/claude-bot.ts";
 import { codex } from "../harness/codex.ts";
@@ -535,8 +535,8 @@ export class Oohki {
 		return { ...this.#hand(t.bot), id: t.id, title: t.title, state, ...(line === undefined ? {} : { line }), ...(problem === undefined ? {} : { problem: problem.code, ...(problem.again === undefined ? {} : { again: problem.again }) }), ...said };
 	}
 	#goal(g: Goal): PageGoal {
-		const { id, title, what, doneWhen, state, line, at, most, until, endedAt } = g, tasks = this.#team.tasksFor(id), chief = this.#leader(g);
-		return { id, title, what, doneWhen, state, line, at, most, until, ...(endedAt === null ? {} : { endedAt }), rests: this.bots.teamOf(chief)!.rests(g), chief, used: tasks.length, team: g.team, folders: g.folders.map((f) => this.bots.place(chief, f).shown), sites: g.sites, tasks: tasks.map((t) => this.#task(t)), questions: state === "open" ? this.#team.questions(id).map(({ id, ask, note, choices }) => ({ id, ask, note, choices })) : [] };
+		const { id, title, what, doneWhen, state, line, at, until, endedAt } = g, tasks = this.#team.tasksFor(id), chief = this.#leader(g);
+		return { id, title, what, doneWhen, state, line, at, most: mostOf(g), until, ...(endedAt === null ? {} : { endedAt }), rests: this.bots.teamOf(chief)!.rests(g), chief, used: tasks.length, team: g.team, folders: g.folders.map((f) => this.bots.place(chief, f).shown), sites: g.sites, tasks: tasks.map((t) => this.#task(t)), questions: state === "open" ? this.#team.questions(id).map(({ id, ask, note, choices }) => ({ id, ask, note, choices })) : [] };
 	}
 	goals(): PageGoal[] { return this.bots.chiefs.flatMap((chief) => { const all = this.bots.teamOf(chief)!.goals(), over = all.filter((g) => g.state !== "open").slice(-ENDED); return all.filter((g) => g.state === "open" || over.includes(g)).map((g) => this.#goal(g)); }); }
 	/** Newest `limit` of what is said in a team's chat, or those before one of it, with the work that was done between them. */
@@ -692,7 +692,7 @@ export class Oohki {
 			const team = this.bots.teamOf(bot)!, plan = team.plan(input);
 			if (typeof plan === "string") return {};
 			const colours = this.#free(bot, plan.team.length), open = team.goals().filter((g) => g.state === "open"), instead = open.find((g) => g.id === plan.instead?.id), beside = open.filter((g) => g !== instead).map((g) => g.title);
-			return { plan: { ...(instead ? { instead: instead.title } : {}), ...(beside.length ? { beside } : {}), title: plan.title, what: plan.what, doneWhen: plan.doneWhen, most: MOST_FOR_GOAL, hours: plan.hours, sites: plan.sites, folders: plan.folders.map((f) => this.bots.place(bot, f).shown), team: plan.team.map((b) => { const { name, does, bot } = b, own = shown(this.#would(card, b)); return { name, job: bot === undefined ? name : this.who(bot).job, does, colour: bot === undefined ? colours.shift()! : this.who(bot).colour, fresh: !bot, ...(own ? { model: own } : {}) }; }) } };
+			return { plan: { ...(instead ? { instead: instead.title } : {}), ...(beside.length ? { beside } : {}), title: plan.title, what: plan.what, doneWhen: plan.doneWhen, most: mostFor(plan), hours: plan.hours, sites: plan.sites, folders: plan.folders.map((f) => this.bots.place(bot, f).shown), team: plan.team.map((b) => { const { name, does, bot } = b, own = shown(this.#would(card, b)); return { name, job: bot === undefined ? name : this.who(bot).job, does, colour: bot === undefined ? colours.shift()! : this.who(bot).colour, fresh: !bot, ...(own ? { model: own } : {}) }; }) } };
 		}
 		const g = tool === "end_goal" && state === "done" ? this.#team.goal(Number(input["goal"])) : undefined;
 		return g?.checks ? { ended: this.#end(g) } : {};

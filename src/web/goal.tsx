@@ -49,7 +49,7 @@ export function Aim({ plan, card, bot, name }: { readonly plan: PagePlan; readon
 	const g = t.goal, known = useSyncExternalStore(watch, look);
 	return (
 		<div className="card aim">
-			<header><b>{g.asks(name)}<small>{plan.hours === null ? g.means(plan.most) : g.meansFor(plan.hours)}</small></b><em className="ask">{t.needsYou}</em></header>
+			<header><b>{g.asks(name)}<small>{plan.hours === null ? g.means(plan.most) : g.meansFor(plan.hours, plan.most)}</small></b><em className="ask">{t.needsYou}</em></header>
 			<div className="body">
 				<p><b>{plain(plan.title)}</b></p><About text={plan.what} fold />
 				{(plan.instead !== undefined || plan.beside) && <><h4>{g.others}</h4><ul className="conditions">
@@ -75,7 +75,7 @@ export const Row = ({ task, go }: { readonly task: PageTask; readonly go: Go }):
 /** How it stands, in a few words. `stuck`: who leads it could not go on. */
 export const standing = ({ state, rests, tasks, used, most, until, questions: { length: asked } }: PageGoal, stuck = false): string => {
 	const g = t.goal, open = tasks.filter((x) => OPEN.has(x.state)), wants = open.filter(wantsThem).length, isOver = until !== null && until <= Date.now();
-	return state !== "open" ? g.states[state] : rests ? isOver ? g.isOver : until === null && used >= most ? g.usedUp(most) : asked ? g.questions(asked) : g.rests : [open.length ? g.busy(open.length) : stuck ? g.stuck : g.thinks, ...(wants ? [g.wants(wants)] : []), ...(asked ? [g.questions(asked)] : [])].join(" \u00b7 ");
+	return state !== "open" ? g.states[state] : rests ? isOver ? g.isOver : used >= most ? g.usedUp(most) : asked ? g.questions(asked) : g.rests : [open.length ? g.busy(open.length) : stuck ? g.stuck : g.thinks, ...(wants ? [g.wants(wants)] : []), ...(asked ? [g.questions(asked)] : [])].join(" \u00b7 ");
 };
 
 /** Those that were opened stay so while the page is there: one goes to a Bot from here and comes back. */
@@ -96,7 +96,7 @@ function Goal({ goal, halted, canReveal, settings, go, few = FEW }: { readonly f
 				{open.map((x) => <Row key={x.id} task={x} go={go} />)}
 				{over.toReversed().slice(0, few).map((x) => <Row key={x.id} task={x} go={go} />)}
 				<Made goal={id} few={MADE} head={made} />
-				<details><summary>{until === null ? g.more(used, most) : g.moreUntil(used, when(until))}</summary><About text={what} /><Conditions of={doneWhen} />{over.toReversed().slice(few).map((x) => <Row key={x.id} task={x} go={go} />)}</details>
+				<details><summary>{until === null ? g.more(used, most) : g.moreUntil(used, most, when(until))}</summary><About text={what} /><Conditions of={doneWhen} />{over.toReversed().slice(few).map((x) => <Row key={x.id} task={x} go={go} />)}</details>
 			</div>}
 			{whole && (rests || stuck.size > 0 || canReveal && used > 0) && <footer>
 				{rests && <Do acc={!questions.length} what={() => ask("further", { goal: id })}>{g.further}</Do>}

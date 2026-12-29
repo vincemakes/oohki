@@ -162,9 +162,9 @@ export interface Goal {
 	readonly instead: number | null;
 	readonly at: number;
 	readonly endedAt: number | null;
-	/** How many tasks it may take, */
+	/** How many tasks it may take, without those that come with its time. */
 	readonly most: number;
-	/** unless they gave it a time: until then it may take any number, and nobody is waited for. */
+	/** When they gave it a time: until then nobody is waited for. */
 	readonly until: number | null;
 	/** Sites that are read and loaded from for it without asking. */
 	readonly sites: readonly string[];

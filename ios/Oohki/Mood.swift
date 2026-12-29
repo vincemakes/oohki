@@ -55,7 +55,7 @@ extension Goal {
 	/// Something stands still until they say a word. A question alone does not.
 	func needsYou(halted: Bool) -> Bool { rests || halted || !waiting.isEmpty }
 	var isOver: Bool { until.map { $0 <= Date.now.timeIntervalSince1970 * 1000 } ?? false }
-	var isUsedUp: Bool { until == nil && used >= most }
+	var isUsedUp: Bool { used >= most }
 	/// How it stands, in a few words.
 	func standing(halted: Bool) -> String {
 		let open = tasks.count(where: \.isOpen), asked = questions.isEmpty ? nil : Texts.questions(questions.count)

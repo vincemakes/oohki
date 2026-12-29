@@ -12,11 +12,10 @@ const end = (...met: boolean[]): Call => ({ tool: "end_goal", input: { goal: 1, 
 const days = (next: (line: string, step: number) => string | Call | Promise<string | Call>, more: object = {}): Crew => crew({ next, ...more });
 const starts = async (c: Crew, more: object = {}, calls: readonly Call[] = [give("Builder", "Make it.")]): Promise<void> => { c.bots.say("chief", plan([begin({ hours: 72, ...more }), ...calls])); await c.yes(); await c.bots.quiet(); };
 
-test("until its time is over they are not counted, and then nothing more is given", async () => {
-	let n = 0; const c = days((line, step) => step ? "round" : /time is over/i.test(line) ? end(true, false) : give("Builder", `more ${++n}`)); const { now } = c.clock;
-	// Each round takes two hours and a half.
-	const stop = c.bots.watch(() => { const all = c.bots.team!.tasksFor(1).length; c.clock.now = now + all * 2.5 * HOUR; });
-	await starts(c); stop(); const g = c.goal(); assert.equal(g.until, now + 72 * HOUR); assert.equal(g.state, "missed"); assert.equal(c.bots.team!.tasksFor(1).length, 29, "more than the 24 that a goal without a time may take"); await c.bots.close();
+test("it may take more tasks for each hour that it has, and when its time is over nothing more is given", async () => {
+	const c = days((line, step) => !/time is over/i.test(line) ? "round" : [give("Builder", "One more"), end(true, false)][step] ?? "over"), { now } = c.clock, stop = c.bots.watch(() => { if (c.bots.turns("chief")[0]!.state === "done") c.clock.now = now + 73 * HOUR; });
+	await starts(c, {}, Array.from({ length: 30 }, (_, n) => give("Builder", `Part ${n}`))); stop(); const g = c.goal(); assert.equal(g.until, now + 72 * HOUR); assert.equal(g.state, "missed"); assert.equal(c.bots.team!.tasksFor(1).length, 30, "more than the 24 that a goal without a time may take, and none after its time");
+	assert.ok(c.bots.turns("chief").flatMap((t) => t.steps).some((s) => s.tool === "give_task" && s.state === "failed" && /time for goal 1 is over/.test(s.result!))); await c.bots.close();
 });
 
 test("the time must be one, and so must the sites", async () => {
