@@ -39,7 +39,7 @@ test("yes from now on: what waits for it in the team goes on, another team is st
 
 test("a Bot on Claude Code or Codex has it as well, and its card works as any other", async () => {
 	for (const [by, model] of [["claude", "opus"], ["codex", "gpt-6.1-sol"]] as const) {
-		const f = there(), s = talker(undefined, by), a = await app({ runners: [s.runner], github: github(f) }), p = await a.page(); assert.equal((await a.ask("connect", { source: by, model })).ok, true); const ours = (into: string) => ({ ours: "upload", input: upload("me/site", into).input });
+		const f = there(), s = talker(undefined, by), a = await app({ runners: [s.runner], github: github(f) }), p = await a.page(); await a.ask("models", {}); assert.equal((await a.ask("connect", { source: by, model })).ok, true); const ours = (into: string) => ({ ours: "upload", input: upload("me/site", into).input });
 		const { id } = await a.ask("say", { text: todo({ write: "index.html", content: "1" }, ours("a"), ours("b"), { says: "Both are up." }) }), card = await cardOf(p, id); assert.deepEqual([card.tool, card.place, card.isPublic], ["upload", "me/site", false], by); assert.equal((await a.ask("always", { card: card.card! })).ok, true); const t = await ended(p, id);
 		assert.deepEqual([t.reply, t.steps.map((x) => `${x.tool} ${x.state}`)], ["Both are up.", ["write_file done", "upload done", "upload done"]], by); assert.deepEqual(f.holds("me/site"), { "a/index.html": "1", "b/index.html": "1" });
 		if (by === "codex") assert.equal(s.all("threads")[0].dynamicTools[0].tools.find((x: { name: string }) => x.name === "upload").deferLoading, true); await a.close();
