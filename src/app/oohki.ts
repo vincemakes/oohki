@@ -683,8 +683,10 @@ export class Oohki {
 			return { sets: { title, task, time, days, date, next, ...(was ? { was: { time: was.time, days: was.days, date: was.date } } : {}) } };
 		}
 		if (tool === "begin_goal" && state === "waiting") {
-			const plan = this.bots.teamOf(bot)!.plan(input), colours = typeof plan === "string" ? [] : this.#free(bot, plan.team.length);
-			return typeof plan === "string" ? {} : { plan: { title: plan.title, what: plan.what, doneWhen: plan.doneWhen, most: MOST_FOR_GOAL, hours: plan.hours, sites: plan.sites, folders: plan.folders.map((f) => this.bots.place(bot, f).shown), team: plan.team.map((b) => { const { name, does, bot } = b, own = shown(this.#would(card, b)); return { name, job: bot === undefined ? name : this.who(bot).job, does, colour: bot === undefined ? colours.shift()! : this.who(bot).colour, fresh: !bot, ...(own ? { model: own } : {}) }; }) } };
+			const team = this.bots.teamOf(bot)!, plan = team.plan(input);
+			if (typeof plan === "string") return {};
+			const colours = this.#free(bot, plan.team.length), open = team.goals().filter((g) => g.state === "open"), instead = open.find((g) => g.id === plan.instead?.id), beside = open.filter((g) => g !== instead).map((g) => g.title);
+			return { plan: { ...(instead ? { instead: instead.title } : {}), ...(beside.length ? { beside } : {}), title: plan.title, what: plan.what, doneWhen: plan.doneWhen, most: MOST_FOR_GOAL, hours: plan.hours, sites: plan.sites, folders: plan.folders.map((f) => this.bots.place(bot, f).shown), team: plan.team.map((b) => { const { name, does, bot } = b, own = shown(this.#would(card, b)); return { name, job: bot === undefined ? name : this.who(bot).job, does, colour: bot === undefined ? colours.shift()! : this.who(bot).colour, fresh: !bot, ...(own ? { model: own } : {}) }; }) } };
 		}
 		const g = tool === "end_goal" && state === "done" ? this.#team.goal(Number(input["goal"])) : undefined;
 		return g?.checks ? { ended: this.#end(g) } : {};

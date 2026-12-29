@@ -33,6 +33,14 @@ test("the card says what a yes begins; then the Bot is there, its task is seen a
 	assert.equal((await a.ask("showGoal", { goal: 1 })).ok, true); assert.match(shown[0]!, /goals\/1$/); assert.equal((await a.ask("showGoal", { goal: 2 })).ok, false); assert.equal((await a.ask("dismiss", { bot: "builder" })).ok, false, "it is in on something that is open"); assert.deepEqual((await a.ask("find", { text: "belongs to all" })).found, []); await a.close();
 });
 
+test("the card says which goal ends with the yes and which stay open, and then the page shows it as that", async () => {
+	const a = await connected(does()), p = await a.page(), put = async (more: object) => { const { id } = await a.ask("say", { text: plan({ tool: "begin_goal", input: { ...GOAL, ...more } }) }), step = await cardOf(p, id); return { card: step.card!, says: [step.plan!.instead, step.plan!.beside] }; }, yes = async (card: string) => { await a.ask("answer", { card, yes: true }); await a.oohki.bots.quiet(); };
+	const one = await put({}); assert.deepEqual(one.says, [undefined, undefined], "nothing to say when there is no other"); await yes(one.card);
+	const two = await put({ title: "Music" }); assert.deepEqual(two.says, [undefined, ["Games"]]); await yes(two.card);
+	const three = await put({ title: "Apps", instead_of: 1 }); assert.deepEqual(three.says, ["Games", ["Music"]]); await yes(three.card);
+	assert.deepEqual(goalsOf(p).map((g) => [g.title, g.state]).sort(), [["Apps", "open"], ["Games", "replaced"], ["Music", "open"]]); await a.close();
+});
+
 test("let go on, ended with its conditions, and seen so also by a page that is opened later", async () => {
 	const a = await connected(does((round) => round < 2 ? "Shall I?" : { tool: "end_goal", input: { goal: 1, checks: [{ met: false, how: "There is none." }] } })), p = await a.page(), { id } = await a.ask("say", { text: plan(begin, give("Make it.")) }); await a.ask("answer", { card: (await cardOf(p, id)).card!, yes: true });
 	await goal(p, (g) => g.rests); assert.equal((await a.ask("further", { goal: 1 })).ok, true); assert.equal((await a.ask("further", { goal: 9 })).ok, false); assert.equal((await a.ask("further", { goal: "1" as never })).status, 400); await goal(p, (g) => g.state === "missed");

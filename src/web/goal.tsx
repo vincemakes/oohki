@@ -52,6 +52,10 @@ export function Aim({ plan, card, bot, name }: { readonly plan: PagePlan; readon
 			<header><b>{g.asks(name)}<small>{plan.hours === null ? g.means(plan.most) : g.meansFor(plan.hours)}</small></b><em className="ask">{t.needsYou}</em></header>
 			<div className="body">
 				<p><b>{plain(plan.title)}</b></p><About text={plan.what} fold />
+				{(plan.instead !== undefined || plan.beside) && <><h4>{g.others}</h4><ul className="conditions">
+					{plan.instead !== undefined && <li><Icon name="stopped" /><span>{plain(plan.instead)}<small>{g.ends}</small></span></li>}
+					{plan.beside?.map((x, i) => <li key={i}><Icon name="aim" /><span>{plain(x)}<small>{g.stays}</small></span></li>)}
+				</ul></>}
 				<h4>{g.reached}</h4><Conditions of={plan.doneWhen} />
 				<h4>{g.who}</h4><ul className="crew">{plan.team.map((b) => <li key={b.name} className={b.colour}><oohki-avatar size={22} /><span><span className="member"><b>{plain(b.name)}</b><Job of={b} />{b.fresh && <em>{g.fresh}</em>}<RunsOn known={known} now={b.model ?? known.model} own={!!b.model} whose={plain(b.name)} whom={{ bot, card, name: b.name }} /></span><small>{plain(b.does) || t.doesNothing}</small></span></li>)}</ul>
 				{plan.folders.length > 0 && <><h4>{g.folders}</h4><ul className="conditions">{plan.folders.map((f) => <li key={f}><Icon name="folder" /><span>{plain(f)}</span></li>)}</ul><p><small>{g.foldersWhy}</small></p></>}

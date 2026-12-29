@@ -154,8 +154,10 @@ export interface Goal {
 	readonly doneWhen: readonly string[];
 	/** The Bots that are in on it. */
 	readonly team: readonly string[];
-	/** `missed`: ended without all that was wanted. `stopped`: by the person. */
-	readonly state: "open" | "done" | "missed" | "stopped";
+	/** `missed`: ended without all that was wanted. `stopped`: by the person. `replaced`: they agreed to another in its place. */
+	readonly state: "open" | "done" | "missed" | "stopped" | "replaced";
+	/** The one that it took the place of, and goes on from what was made for that. */
+	readonly instead: number | null;
 	readonly at: number;
 	readonly endedAt: number | null;
 	/** How many tasks it may take, */
@@ -226,7 +228,7 @@ const taskOf = (r: Row): Task => ({
 });
 const goalOf = (r: Row): Goal => ({
 	id: r["id"] as number, step: r["step"] as string, line: r["line"] as number, title: r["title"] as string, what: r["what"] as string, doneWhen: JSON.parse(r["done_when"] as string) as string[], team: JSON.parse(r["team"] as string) as string[],
-	state: r["state"] as Goal["state"], at: r["at"] as number, endedAt: r["ended_at"] as number | null, most: r["most"] as number, until: r["until"] as number | null, paused: r["paused"] === 1, sites: JSON.parse(r["sites"] as string) as string[], folders: JSON.parse(r["folders"] as string) as string[], checks: r["checks"] === null ? null : JSON.parse(r["checks"] as string) as Check[],
+	state: r["state"] as Goal["state"], at: r["at"] as number, endedAt: r["ended_at"] as number | null, most: r["most"] as number, until: r["until"] as number | null, paused: r["paused"] === 1, instead: r["instead"] as number | null, sites: JSON.parse(r["sites"] as string) as string[], folders: JSON.parse(r["folders"] as string) as string[], checks: r["checks"] === null ? null : JSON.parse(r["checks"] as string) as Check[],
 });
 const scheduleOf = (r: Row): Schedule => ({
 	id: r["id"] as number, step: r["step"] as string, bot: r["bot"] as string, title: r["title"] as string, task: r["task"] as string, time: r["time"] as string, days: JSON.parse(r["days"] as string) as string[], date: r["date"] as string | null,
@@ -272,7 +274,7 @@ export class Lines {
 				CREATE TABLE IF NOT EXISTS counter (name TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT;
 				CREATE TABLE IF NOT EXISTS goal (
 					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, line INTEGER NOT NULL, title TEXT NOT NULL, what TEXT NOT NULL, done_when TEXT NOT NULL, team TEXT NOT NULL,
-					state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL, ended_at INTEGER, most INTEGER NOT NULL, checks TEXT, until INTEGER, sites TEXT NOT NULL DEFAULT '[]', folders TEXT NOT NULL DEFAULT '[]', paused INTEGER NOT NULL DEFAULT 0) STRICT;
+					state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL, ended_at INTEGER, most INTEGER NOT NULL, checks TEXT, until INTEGER, sites TEXT NOT NULL DEFAULT '[]', folders TEXT NOT NULL DEFAULT '[]', paused INTEGER NOT NULL DEFAULT 0, instead INTEGER) STRICT;
 				CREATE TABLE IF NOT EXISTS task (
 					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, goal INTEGER REFERENCES goal (id), root INTEGER NOT NULL, by TEXT NOT NULL, line INTEGER NOT NULL, bot TEXT NOT NULL, title TEXT NOT NULL, task TEXT NOT NULL,
 					state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL, ended_at INTEGER, says TEXT, told INTEGER NOT NULL DEFAULT 0, instead INTEGER) STRICT;
@@ -284,8 +286,8 @@ export class Lines {
 					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, goal INTEGER NOT NULL REFERENCES goal (id), ask TEXT NOT NULL, note TEXT NOT NULL, choices TEXT NOT NULL,
 					state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL, answer TEXT, line INTEGER) STRICT;
 				COMMIT;`);
-			// From before anything but the person could say a line, before Bots worked together, before the team chat, before a goal could have a time, before a Bot read one while it was at another, before a task could take the place of another, before a goal had folders to read in, before there were several teams, before one could hand over to another, before a line could have pictures, before one could answer a question, before an answer could have pictures, and before a goal could rest.
-			for (const [table, columns] of [["line", [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"], ["read_in", "INTEGER"], ["handed", "TEXT"], ["pictures", "TEXT"], ["question", "TEXT"], ["shows", "TEXT"]]], ["schedule", [["chat", "INTEGER NOT NULL DEFAULT 0"]]], ["goal", [["until", "INTEGER"], ["sites", "TEXT NOT NULL DEFAULT '[]'"], ["folders", "TEXT NOT NULL DEFAULT '[]'"], ["paused", "INTEGER NOT NULL DEFAULT 0"]]], ["task", [["instead", "INTEGER"]]], ["post", [["team", "TEXT"]]]] as const) {
+			// From before anything but the person could say a line, before Bots worked together, before the team chat, before a goal could have a time, before a Bot read one while it was at another, before a task could take the place of another, before a goal had folders to read in, before there were several teams, before one could hand over to another, before a line could have pictures, before one could answer a question, before an answer could have pictures, before a goal could rest, and before one could take the place of another.
+			for (const [table, columns] of [["line", [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"], ["read_in", "INTEGER"], ["handed", "TEXT"], ["pictures", "TEXT"], ["question", "TEXT"], ["shows", "TEXT"]]], ["schedule", [["chat", "INTEGER NOT NULL DEFAULT 0"]]], ["goal", [["until", "INTEGER"], ["sites", "TEXT NOT NULL DEFAULT '[]'"], ["folders", "TEXT NOT NULL DEFAULT '[]'"], ["paused", "INTEGER NOT NULL DEFAULT 0"], ["instead", "INTEGER"]]], ["task", [["instead", "INTEGER"]]], ["post", [["team", "TEXT"]]]] as const) {
 				const has = new Set((this.#db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).map((c) => c["name"]));
 				for (const [name, type] of columns) if (!has.has(name)) this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
 			}
@@ -444,11 +446,17 @@ export class Lines {
 	/** Every line that belongs to a task or serves a goal, also those taken back. */
 	linesOf(what: "task" | "goal", id: number): Line[] { return (this.#db.prepare(`SELECT * FROM line WHERE ${what} = ? ORDER BY id`).all(id) as Row[]).map(lineOf); }
 
-	beginGoal({ step, line, title, what, doneWhen, team, at, most, until, sites, folders }: Omit<Goal, "id" | "state" | "endedAt" | "checks" | "paused">): Goal {
+	/** `instead`: if that one is still open, it ends with this. */
+	beginGoal({ step, line, title, what, doneWhen, team, at, most, until, sites, folders, instead }: Omit<Goal, "id" | "state" | "endedAt" | "checks" | "paused">): Goal {
 		return this.#whole(() => {
-			const goal = goalOf(this.#db.prepare("INSERT INTO goal (step, line, title, what, done_when, team, at, most, until, sites, folders) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *").get(step, line, title, what, JSON.stringify(doneWhen), JSON.stringify(team), at, most, until, JSON.stringify(sites), JSON.stringify(folders)) as Row);
+			const { bot } = this.get(line)!, goal = goalOf(this.#db.prepare("INSERT INTO goal (step, line, title, what, done_when, team, at, most, until, sites, folders, instead) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *").get(step, line, title, what, JSON.stringify(doneWhen), JSON.stringify(team), at, most, until, JSON.stringify(sites), JSON.stringify(folders), instead) as Row);
+			if (instead !== null && this.goal(instead)!.state === "open") {
+				this.endGoal(instead, "replaced", null, at, bot);
+				this.#leaveTasks(instead, at);
+				// What the person wrote for it and nobody has read yet is read for this one.
+				this.#db.prepare("UPDATE line SET goal = ? WHERE goal = ? AND bot = ? AND news IS NULL AND state = 'queued'").run(goal.id, instead, bot);
+			}
 			this.serve(line, goal.id);
-			const { bot } = this.get(line)!;
 			this.#post("begun", goal.id, bot, bot, at);
 			return goal;
 		});

@@ -839,7 +839,7 @@ export class Bots {
 			return !lines.length || lines.some((l) => l.bot === bot) ? undefined : { id, at, byPerson, who: `the person to ${lines.map((l) => this.nameOf(l.bot)).join(", ")}`, text: this.#inFull(lines[0]!.text, lines[0]!.pictures), line: lines[0]!.id };
 		}
 		if (kind === "answer") { const text = this.answerOf(what, logs), timed = this.times.run(this.#lines.get(what)!.news ?? undefined)?.schedule.title; return text && by !== bot ? { id, at, byPerson, who: timed === undefined ? who : `${who} on the schedule "${timed}"`, text, line: what } : undefined; }
-		if (kind === "begun" || kind === "ended") { const goal = this.team!.goal(what)!; return { id, at, byPerson, who, text: `(the goal "${goal.title}" ${kind === "begun" ? "was begun" : { open: "is open", done: "was reached", missed: "ended without being reached", stopped: "was stopped" }[goal.state]})` }; }
+		if (kind === "begun" || kind === "ended") { const goal = this.team!.goal(what)!; return { id, at, byPerson, who, text: `(the goal "${goal.title}" ${kind === "begun" ? "was begun" : { open: "is open", done: "was reached", missed: "ended without being reached", stopped: "was stopped", replaced: "ended, for another took its place" }[goal.state]})` }; }
 		const task = this.team!.task(what)!;
 		if (task.by === bot || task.bot === bot) return undefined;
 		return kind === "given" ? { id, at, byPerson, who: `${who} to ${this.nameOf(task.bot)}`, text: `(a task) ${task.title}` } : { id, at, byPerson, who: `${who} on the task "${task.title}"`, text: task.says || `(${task.state})`, line: this.team!.linesOf(task.id).at(-1)?.id };
