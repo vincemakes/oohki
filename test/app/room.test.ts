@@ -31,7 +31,7 @@ test("over the memory that is allowed the largest command is ended, and not the 
 });
 
 test("whoever began the command that is ended is told why: a program that a Bot runs on, and a command in a box", { skip: !canBox }, async () => {
-	const p = await program({ commands: [300] }), home = newHome(), person = newHome(); let pid = 0; const ran = runBoxed(`echo $$; exec ${JSON.stringify(process.execPath)} -e ${JSON.stringify(holds(310))}`, { own: [home], look: [], change: [], shut: [], network: false, person, scratch: newHome(), seconds: 30, heard: (s) => { pid ||= Number(s); } }); await until(() => pid, 10_000); await new Promise((r) => setTimeout(r, 500));
+	const p = await program({ commands: [300] }), home = newHome(), person = newHome(); let pid = 0; const ran = runBoxed(`echo $$; exec ${JSON.stringify(process.execPath)} -e ${JSON.stringify(holds(310))}`, { own: [home], look: [], change: [], shut: [], network: false, person, scratch: newHome(), seconds: 30, heard: (s) => { pid ||= Number(/^\d+$/m.exec(s)?.[0] ?? 0); /* the shell may complain in the same piece */ } }); await until(() => pid, 10_000); await new Promise((r) => setTimeout(r, 500));
 	const r = room({ limits: { memory: 0.2, disk: null, cores: null } }); await until(async () => { await r.look(); return !isAlive(pid) && !isAlive(p.commands[0]!); }, 10_000); const why = "Oohki ended this command: what runs for all Bots took more than the 0.2 GB of memory that the person allows. Run less at once.";
 	assert.equal((await ran).lost, why); assert.equal(p.to.lost(), why); assert.equal(p.to.lost(), undefined, "once"); p.to.end(); await p.to.over;
 });
