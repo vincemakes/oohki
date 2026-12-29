@@ -127,10 +127,20 @@ export class Oohki {
 		this.services = new Services({ keys, kept: this.#settings.services ?? [], keep: (services) => this.#keep({ ...this.#settings, services }), changed: () => this.bots.reconnected(), agreed: (session, call) => this.bots.agreed(session, call), filesOf: (bot) => this.bots.filesOf(bot), leads: (bot) => this.#leads(bot), patience });
 		this.skills = new Skills(home, () => this.bots.reconnected());
 		this.uploads = new Uploads({ ...github, home, reach: (bot, folder) => this.bots.reaches(bot, folder), teamOf: (bot) => this.bots.chiefOf(bot), agreed: (session, call) => this.bots.agreed(session, call), shut: (bot) => this.bots.placeOf(bot).shut });
+		/** What they can do beside the core, each from a place of its own. One more is one more line: the core and the others do not know of it. */
+		const abilities: readonly ((bot: string) => readonly BotTool[])[] = [
+			(bot) => this.#leads(bot) ? [this.#puts(bot)] : [],
+			(bot) => harnesses.length ? [this.works.tool(bot)] : [],
+			(bot) => stage ? [tryPage({ bot, reach: (given) => this.bots.reaches(bot, given)?.full, looks: path.join(this.bots.placeOf(bot).own, ".looks"), stage, ...(canBox ? { serving: this.#serving, opened: (...how) => this.#tried(bot, ...how) } : {}) })] : [],
+			(bot) => this.uploads.tools(bot),
+			(bot) => this.services.tools(bot),
+			() => this.skills.tools(),
+			(bot) => xcode(bot, this.bots, this.room),
+		];
 		this.bots = new Bots({
 			home, ...rest, team: { chief: CHIEF.id, hire: (who, chief) => this.#cast(who, chief), does: (bot) => this.who(bot).does, job: (bot) => this.who(bot).job, named: (chief) => this.teams.find((x) => x.id === chief)?.name ?? "", runs: (bot, words) => { const m = this.#meant(bot, words); return typeof m === "string" ? m : undefined; }, awaits: (line) => this.works.awaits(line), asks: (line) => this.works.asks(line), halt: (line) => this.works.halt(line), works: (bot) => this.works.of(bot).filter((w) => !w.halted).map(({ id, title, line }) => ({ id, title, line, stop: () => { this.works.stop(bot, id, true); } })), note: () => this.room.tight },
 			programs: () => this.#node ??= nodeHere(process.env), there: (bot) => { const said = this.services.told(this.bots.chiefs.includes(bot)); return said ? [said] : []; }, full: () => this.room.full, web: () => this.web,
-			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: (bot) => [...(this.#leads(bot.id) ? [this.#puts(bot.id)] : []), ...(harnesses.length ? [this.works.tool(bot.id)] : []), ...(stage ? [tryPage({ bot: bot.id, reach: (given) => this.bots.reaches(bot.id, given)?.full, looks: path.join(this.bots.placeOf(bot.id).own, ".looks"), stage, ...(canBox ? { serving: this.#serving, opened: (...how) => this.#tried(bot.id, ...how) } : {}) })] : []), ...this.uploads.tools(bot.id), ...this.services.tools(bot.id), ...this.skills.tools(), ...xcode(bot.id, this.bots, this.room)],
+			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: ({ id }) => abilities.flatMap((of) => of(id)),
 		});
 		this.works = new Works({ home, harnesses, reach: (bot, folder) => this.bots.reaches(bot, folder), agreed: (session, call) => this.bots.agreed(session, call), tell: (bot, news, text, of) => this.bots.tell(bot, news, text, of), lineOf: (bot) => this.bots.lineOf(bot), web: (place) => this.web && siteOf(/^https?:/i.test(place) ? place : `https://${place}`) !== undefined, wanted: (line, folder) => this.bots.teamOf(this.bots.botOf(line) ?? this.bot)?.wanted(line, folder) ?? true });
 		// Not before the Bots are there: only then is it certain that no other Oohki is at work on this folder.
