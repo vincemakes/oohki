@@ -92,7 +92,7 @@ function signalsStayIn(): Promise<boolean> {
 	})();
 }
 
-/** Those that run now. Whoever ends something in one from outside says why. */
+/** Those that run now, by the process that Oohki began. Whoever ends something in one from outside says why. */
 export const boxes = new Map<number, (why: string) => void>();
 export type Ran = { readonly output: string; /** Why something in it was ended. */ readonly lost?: string; /** What it ended with, or why it did not. */ readonly end: number | "time" | "stopped" | "broken"; /** Nobody was left to end the rest: something may still run in the box. */ readonly loose?: boolean };
 
