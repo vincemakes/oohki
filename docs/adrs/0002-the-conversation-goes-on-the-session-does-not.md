@@ -22,7 +22,9 @@ session, but every request then carries tens of thousands of tokens, and what th
    them: whether a sentence means that, code cannot tell. So text from a page or a file cannot become a fact on its own.
 5. **A fact can be replaced, taken back, and that can be undone**, the newest change first, so that two facts that
    exclude each other never both hold. A sentence that was taken back is marked as such wherever its line is retold. A
-   change made by the person closes the stretch, so the next line is told right.
+   change made by the person closes the stretch, so the next line is told right. One sentence can take the place of
+   several, and several can be forgotten with one card; from four fifths full on, the Bot is told so when it keeps another. What
+   holds for all work is kept once for all Bots (0045).
 
 ## Consequences
 
@@ -33,6 +35,9 @@ session, but every request then carries tens of thousands of tokens, and what th
   A sentence out of a longer line is kept only with their yes: whether it is theirs, only they can say. (Changed on
   29 December 2026. Until then nothing in a longer line could be kept, and a chief that was told a rule in one put the
   same card to them again and again, each time with other words of it.)
+- Two spaces end a sentence, as a full stop does: some type no full stops, and a rule was kept together with the unrelated line
+  after it. Whoever types two spaces in the middle of one can have half of it kept, with the undo beside it. One space or a
+  comma ends nothing. (30 December 2026.)
 - A forgotten fact is out of what the Bot is told, not out of the conversation: the line itself is still there to be
   found.
 - Searching reads all of the Bot's logs once per process. Fine for months of talk by estimate; not measured for years.

@@ -229,6 +229,12 @@ struct AboutTests {
 		#expect([0.5, 1, 1.5, 2.5, 72].map(Texts.hours) == ["30 minutes", "1 hour", "90 minutes", "2.5 hours", "72 hours"])
 		#expect(time([], date: "2026-12-01", next: nil, paused: true).isOver); #expect(!time([], paused: true).isOver)
 	}
+	/// A computer that is older says nothing of who knows it.
+	@Test func whatIsKeptSaysWhetherAllKnowIt() throws {
+		let kept = try JSONDecoder().decode([About.Fact].self, from: Data(#"[{"n":10001,"quote":"a","said":"2026-12-30","all":true},{"n":1,"quote":"b","said":"2026-12-30"}]"#.utf8)); #expect(kept.map(\.all) == [true, nil])
+		var s = Step(id: 1, tool: "remember", state: "running", words: "", card: "c"); s.input = ["quote": .text("a"), "for_all": .yes(true), "replaces": .list([.number(1), .number(2)])]; s.concerns = "b\nc"
+		#expect(CardView.details(s).map(\.text) == ["b\nc", Texts.forAll, "a"])
+	}
 	@Test func aNewBotHasAColourOfItsOwn() { #expect(Colour.free(of: [.ink, .blue]) == .coral); #expect(Colour.free(of: Colour.each) == .blue) }
 }
 struct YesTests {

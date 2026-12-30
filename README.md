@@ -18,7 +18,7 @@
   </picture>
 </p>
 
-> Status: v0.3.0, early. It runs from the source; there is no download yet. It has not been used with a real model for long.
+> Status: v0.4.0, early. It runs from the source; there is no download yet. It has not been used with a real model for long.
 
 [What you can do](#what-you-can-do) · [Mac and iPhone](#mac-and-iphone) · [What it asks](#what-it-asks-and-what-stays-with-you) · [Start it](#start-it) · [Contributing](#contributing)
 
@@ -64,7 +64,7 @@ is put down and your words are read first.
 ### And also
 
 - **At a set time.** Every morning, on some days of the week, or once on a date.
-- **Remember.** It keeps your own sentences. You can change or drop each of them.
+- **Remember.** It keeps your own sentences. What holds for all your work, every Bot knows. You can change or drop each of them.
 - **Open what was made.** Pages, games, documents and pictures are listed beside the conversation, one click away.
 - **Send anything along.** Pictures, PDFs, Word, Excel, slides and other files.
 - **Connect services** that speak the [Model Context Protocol](https://modelcontextprotocol.io): issues, notes, a calendar.

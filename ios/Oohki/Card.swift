@@ -98,6 +98,9 @@ struct CardView: View {
 		var input = s.input ?? [:]
 		if s.tool == "upload", s.place != nil { input["to"] = nil; if let from = input.removeValue(forKey: "folder")?.shown { add(Texts.what, [".", "./", "/", ""].contains(from) ? Texts.wholeFolder : from) } }
 		add(Texts.instead, s.concerns); add(Texts.why, input["why"]?.shown)
+		// The numbers of what is kept say nothing to the person. What they stand for is above.
+		if s.concerns != nil { input["replaces"] = nil; input["facts"] = nil }
+		if case .yes(let all)? = input.removeValue(forKey: "for_all"), all { add("", Texts.forAll) }
 		for (k, v) in input.sorted(by: { $0.key < $1.key }) where k != "why" { add(k == "url" ? Texts.address : k.prefix(1).uppercased() + k.dropFirst().replacingOccurrences(of: "_", with: " "), v.shown) }
 		return out
 	}
