@@ -122,6 +122,7 @@ test("what comes of one that it has set itself does not set the next, not by ano
 	const next = set({ date: "2027-01-20" }), c = crew({ clock: { now: EVE }, next: (line, step) => step || !line.includes("Look at it") ? "ok" : next });
 	await c.say("chief", plan([set({ date: "2026-12-24", task: plan([next]) })])); c.clock.now += 12 * HOUR; c.bots.times.look(); await c.yes("chief", false); await c.bots.quiet(); assert.equal(c.bots.times.of("chief").length, 0);
 	await c.say("chief", plan([set({ date: "2026-12-25", task: plan([give("builder", "Look at it")]) })])); c.clock.now += DAY; c.bots.times.look(); await c.yes("chief", false); await c.bots.quiet(); assert.deepEqual(c.bots.times.of("chief"), []);
+	await c.say("chief", plan([set({ date: "2026-12-26", task: plan([{ tool: "schedule", input: { number: 3, date: "2027-01-20" } }]) })])); c.clock.now += DAY; c.bots.times.look(); await c.yes("chief", false); await c.bots.quiet(); assert.equal(c.bots.times.get(3)!.state, "over", "nor does it move itself on");
 	const t = await c.say("chief", plan([give("builder", "Look at it")])); assert.equal(t.state, "done"); assert.equal(c.bots.times.of("chief").length, 1, "in work of the person's it may"); await c.bots.close();
 });
 

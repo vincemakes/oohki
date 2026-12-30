@@ -688,9 +688,10 @@ export class Bots {
 	serve(botId: string, command: string, { port, signal, heard }: { readonly port: number; readonly signal: AbortSignal; readonly heard: (text: string) => void }): Promise<Ran> {
 		return runBoxed(command, { ...this.boxOf(botId), port, seconds: 86_400, signal, heard });
 	}
-	/** What a command of the Bot's prints that is watched. It reads what the Bot reads, and has the internet. */
+	/** What a command of the Bot's prints that is watched. It has the internet, and it does not see where the Bot works: a script in
+	 *  there could be another one by the next time, and the person has agreed to what stood on the card. */
 	async #print(botId: string, command: string, signal: AbortSignal): Promise<Printed> {
-		const seconds = 60, { output, end, lost } = await runBoxed(command, { ...this.boxOf(botId), network: true, seconds, signal });
+		const seconds = 60, { output, end, lost } = await runBoxed(command, { ...this.boxOf(botId), own: [], scratch: this.#scratch(".watch"), network: true, seconds, signal });
 		return end === 0 && lost === undefined ? { saw: output } : { why: [lost ?? (end === "time" ? `It took longer than ${seconds} seconds.` : typeof end === "number" ? `It ended with ${end}.` : "It did not end by itself."), output.slice(-1_000)].filter(Boolean).join("\n") };
 	}
 	/** A path as the Bot gave it, and as the person would write it; and the folder it is in, or is. */

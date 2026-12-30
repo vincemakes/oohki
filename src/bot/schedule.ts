@@ -178,7 +178,7 @@ export class Schedules {
 	/** What a command prints that is to be watched, or why it cannot be. It is run twice: what is never the same tells nothing. */
 	async #try(bot: string, command: string, stop: readonly AbortSignal[] = []): Promise<Printed> {
 		const signal = AbortSignal.any([this.#cut.signal, ...stop]), once = async (): Promise<Printed> => await this.#hub.print?.(bot, command, signal) ?? { why: "No command can be held on this computer." }, one = await once();
-		if ("why" in one) return { why: `The command does not work.\n${one.why}` };
+		if ("why" in one) return { why: `The command does not work. It sees opened folders only, and nothing of yours.\n${one.why}` };
 		if (one.saw.length > PRINTS) return { why: `It prints ${one.saw.length} characters. Let it print only what matters, ${PRINTS} at most.` };
 		const two = await once();
 		return "why" in two ? { why: `The second time the command did not work.\n${two.why}` } : one.saw === two.saw ? one : { why: `It prints something else each time, so it would call you each time. Leave out what always changes.\nFirst:\n${one.saw}\n\nThen:\n${short(two.saw)}` };
@@ -276,7 +276,7 @@ export class Schedules {
 		return {
 			tool: defineTool<Given>({
 				name: "schedule",
-				description: "Something you are to do later by yourself: once on a date, every day, on some days of the week, or when something has changed. You are told when it is due. Once needs no yes: they see it and can take it off. For the rest they get a card. With number you change one, giving only what is to be different; number alone shows it whole with its last runs.",
+				description: "Something you are to do later by yourself: once on a date, every day, on some days of the week, or when something has changed. You are told when it is due. Once is for what they asked for, or to see what came of your own work: it needs no yes, they see it and can take it off. For the rest they get a card. With number you change one, giving only what is to be different; number alone shows it whole with its last runs.",
 				parameters: {
 					type: "object", additionalProperties: false,
 					properties: {
@@ -284,7 +284,7 @@ export class Schedules {
 						task: string("What to do each time, with every condition they set, and when they want to hear of it. You will not see this conversation then."),
 						time: string("HH:MM on their clock."), days: { type: "array", items: { type: "string", enum: [...DAYS] }, description: "Every day if left out." }, date: string("YYYY-MM-DD, for once."),
 						until: string("YYYY-MM-DD, its last day; empty for one that goes on."),
-						watch: string("Instead of a time: a shell command that prints only what is looked out for, such as a price or the names of files. Oohki runs it by itself, with the internet, and you are told when it prints something else than before."),
+						watch: string("Instead of a time: a shell command that prints only what is looked out for, and the same as long as nothing has changed: below or above, a version, sorted names of files. Oohki runs it by itself, with the internet, and you are told when it prints something else than before. It sees opened folders and nothing of yours, so all it does stands in the command."),
 						every: { type: "integer", minimum: EVERY.least, maximum: EVERY.most, description: `With watch: minutes from one look to the next. ${EVERY.usual} if left out.` },
 						state: { type: "string", enum: ["on", "paused", "removed"] },
 					},
