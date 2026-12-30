@@ -22,7 +22,8 @@ only one: who wanted a goal to pause had to end it, or to write to the chief.
 3. **Each line has one button, also when it is closed.** At work it is "Stop": everything for it ends at once, and the goal
    rests, open, until the person lets it go on or something is given for it. At rest it is "End": it is over, and its folder
    stays.
-4. **Oohki works this out, not the page.** The page and the phone are told `rests` and `aside`, and show the same.
+4. **Oohki works this out, not the page.** The page and the phone are told `rests` and `aside`, and show the same. The
+   phone has less room: there a goal left aside stands under Now, and not above the conversation.
 
 ## Consequences
 

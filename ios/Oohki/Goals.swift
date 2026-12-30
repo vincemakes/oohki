@@ -2,8 +2,19 @@
 // what it waits for. A question stops nothing, and looks like it.
 import SwiftUI
 
+/// However many there are, they take the room of one: the next one looks in from the side.
+struct GoalLines: View {
+	let goals: [Goal], here: Place
+	let go: (Place) -> Void
+	var body: some View {
+		ScrollView(.horizontal, showsIndicators: false) {
+			HStack(spacing: 10) { ForEach(goals) { g in GoalLine(goal: g, here: here, go: go).containerRelativeFrame(.horizontal) { w, _ in goals.count > 1 ? w - 40 : w } } }.scrollTargetLayout()
+		}.scrollTargetBehavior(.viewAligned).scrollClipDisabled().scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+	}
+}
+
 /// In one row, so that what was said last stays in view however much is asked. It opens when there is something to do in it.
-struct GoalLine: View {
+private struct GoalLine: View {
 	let goal: Goal, here: Place
 	let go: (Place) -> Void
 	@Environment(Link.self) private var link

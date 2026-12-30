@@ -87,6 +87,12 @@ extension Known {
 	/// What they go on without. Of a goal that rests it belongs to what waits.
 	var asked: [Question] { goals.filter { !$0.isStill }.flatMap(\.questions) }
 
+	/// What stands above the conversation with who leads it: that which goes on or calls, and what needs them first. A goal at rest is among the others, under Now.
+	func above(_ chief: String) -> [Goal] {
+		let all = goals.filter { $0.chief == chief && $0.aside != true }, needs = { (g: Goal) in g.needsYou(halted: halted(chief)) }
+		return all.filter(needs) + all.filter { !needs($0) }
+	}
+
 	/// In the words of who is at it, as far as they are known here.
 	func doing(_ goal: Goal) -> [Doing] {
 		goal.tasks.filter(\.isOpen).map { t in Doing(bot: t.bot, name: t.name, colour: t.colour, what: bot(t.bot)?.turns.first { $0.id == t.line }?.doing ?? t.title) }

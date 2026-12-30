@@ -64,6 +64,12 @@ struct GoalTests {
 		let known = try goal(#","aside":true"#, questions: 1, rests: true), new = try goal(#","aside":false"#, rests: true); #expect(!known.needsYou(halted: true)); #expect(known.standing(halted: false) == "At rest \u{00b7} 1 question"); #expect(new.needsYou(halted: false))
 		let k = Known(bots: [bot("oohki", [])], goals: [known]); #expect(k.wants.isEmpty); #expect(k.mood(k.bots[0], open: true) == .ready); #expect(k.questions(for: k.bots[0]).isEmpty)
 	}
+	/// However many they had stopped or left, the conversation has its room.
+	@Test func aboveAConversationIsOnlyWhatGoesOnOrCalls() throws {
+		func one(_ id: Int, _ chief: String = "oohki", rests: Bool = false, aside: Bool = false) throws -> Goal { var g = try goal(#","aside":\#(aside)"#, rests: rests); g.id = id; g.chief = chief; return g }
+		let k = Known(bots: [bot("oohki", [])], goals: [try one(1, rests: true, aside: true), try one(2), try one(3, rests: true), try one(4, "nest"), try one(5, aside: true)])
+		#expect(k.above("oohki").map(\.id) == [3, 2]); #expect(k.above("nest").map(\.id) == [4]); #expect(k.above("builder").isEmpty)
+	}
 	/// The last ones that have ended come along. Here nothing is done with them.
 	@Test func aGoalThatWasStoppedIsGone() throws {
 		let open = try goal(); var stopped = try goal(questions: 1); stopped.state = "stopped"

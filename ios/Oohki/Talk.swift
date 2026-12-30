@@ -44,13 +44,14 @@ struct TalkPage: View {
 	}
 
 	private var head: some View {
-		VStack(spacing: 10) {
+		let goals = link.known.above(bot?.id ?? team?.id ?? "")
+		return VStack(spacing: 10) {
 			ZStack {
 				HStack { RoundButton(icon: "chevron.left", name: Texts.back) { dismiss() }; Spacer() }
 				Group { if let bot { NavigationLink(value: BotID(id: bot.id)) { title }.buttonStyle(Press()) } else { title } }.padding(.horizontal, 60)
 			}
 			if link.state == .lost { Away() }
-			ForEach(link.known.goals.filter { $0.chief == bot?.id ?? team?.id }) { GoalLine(goal: $0, here: place, go: go) }
+			if !goals.isEmpty { GoalLines(goals: goals, here: place, go: go) }
 		}
 		.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 10)
 		.background { VStack(spacing: 0) { Color.ground; LinearGradient(colors: [.ground, .ground.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 28) }.ignoresSafeArea() }
