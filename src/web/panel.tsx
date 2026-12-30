@@ -143,7 +143,7 @@ function Kept({ bot, fact: { n, quote, note, said }, drop }: { readonly bot: str
 	};
 	const key = (e: React.KeyboardEvent): void => {
 		if (e.nativeEvent.isComposing) return;
-		if (e.key === "Enter") { e.preventDefault(); void save().catch(() => {}); }
+		if (e.key === "Enter" && e.target instanceof HTMLTextAreaElement) { e.preventDefault(); void save().catch(() => {}); }
 		// Only the writing is left, not all that lies over the conversation.
 		if (e.key === "Escape") { e.stopPropagation(); setWords(undefined); }
 	};
