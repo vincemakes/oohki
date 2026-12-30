@@ -35,7 +35,8 @@ Both are schedules. There is no second machine, no other tool and no other place
 6. **It asks for a yes, and is tried before that.** The command is run twice. If it fails, prints more than 2,000 characters or
    prints two different things, the Bot hears why, and there is no card. Otherwise the card shows the command, how often, and what it
    prints now. This is no proof that a command is harmless, and gives it nothing: a Bot to whom the web is open can run the same with
-   `run`. Where it is not open, it is run only after the yes.
+   `run`. Where it is not open, it is run only after the yes. After the yes the Bot reads what was printed, and says so at once if that
+   is already what the person waits for.
 7. **The yes is for what stands on the card.** The command runs in a box (0004) of its own, in an empty folder that is gone afterwards.
    It has the internet and reads the folders that are open to the Bot now, and it does not see where Bots work. A script in there could
    be another one by the next day, with the same words on the card. So a Bot writes out all that is done, and to change that is to ask

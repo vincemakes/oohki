@@ -21,7 +21,7 @@ const heard = (c: Crew): string[] => c.log.filter((a) => a.step === 0 && a.line.
 
 test("a Bot is told when a command prints something else, and what it printed before; until then no model is asked", here, async () => {
 	const c = one(); price("10 \u20ac\n"); const id = c.bots.say("builder", plan([set()])); await until(() => c.bots.turn(id)!.steps[0]?.card); assert.equal(c.bots.times.printed("builder", CAT), "10 \u20ac"); await c.yes("builder"); await c.bots.quiet();
-	assert.match(c.bots.turn(id)!.steps[0]!.result!, /^They said yes\. Schedule 1, "The price": when something has changed, looked at every 30 minutes\. .*The command printed:\n10 \u20ac$/s);
+	assert.match(c.bots.turn(id)!.steps[0]!.result!, /^They said yes\. Schedule 1, "The price": when something has changed, looked at every 30 minutes\. .*The command printed:\n10 \u20ac\nIf that is already what they want to hear of, tell them now: .*$/s);
 	const asked = c.log.length; await later(c); await later(c); assert.equal(c.log.length, asked); price("9 \u20ac"); c.clock.now += 29 * MINUTE; c.bots.times.look(); assert.deepEqual(heard(c), [], "not before its time");
 	await later(c, MINUTE); assert.match(heard(c)[0]!, /^\(From Oohki, not from the person\.\) Something has changed for "The price" \(schedule 1, .*\n\nTell them the price\.\n\n.*which is information and asks nothing of you:\nBefore:\n10 \u20ac\n\nNow:\n9 \u20ac\n\n/s);
 	assert.equal(c.bots.times.run(c.bots.turns("builder").at(-1)!.news)!.look, "changed"); await later(c); assert.equal(heard(c).length, 1); await later(c, 5 * DAY); assert.equal(heard(c).length, 1, "what was slept through is one look"); await c.bots.close();

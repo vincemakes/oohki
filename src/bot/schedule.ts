@@ -311,7 +311,7 @@ export class Schedules {
 					const { was, next: _, ...wanted } = plan, all = { ...wanted, own: !said, upto: now(), saw: got ? got.saw : wanted.watch === null ? null : was!.saw };
 					const made = was ? { ...was, ...all, fails: 0 } : lines.addSchedule({ ...all, step, bot, chat: lines.inChat(lines.next(bot)!) });
 					this.#set(made);
-					return yes(`${said ? "They said yes." : "It is set. They were not asked: say in your answer when you come back to it."} Schedule ${made.id}, "${made.title}": ${this.#stands(made)} It runs while this computer is awake and Oohki is open; what is slept through is made up for once.${got ? ` The command printed:\n${got.saw || EMPTY}` : ""}`);
+					return yes(`${said ? "They said yes." : "It is set. They were not asked: say in your answer when you come back to it."} Schedule ${made.id}, "${made.title}": ${this.#stands(made)} It runs while this computer is awake and Oohki is open; what is slept through is made up for once.${got ? ` The command printed:\n${got.saw || EMPTY}\nIf that is already what they want to hear of, tell them now: from here on you are told only when it changes.` : ""}`);
 				},
 			}),
 			// What would be refused is not worth a card. To see one, or to end it, changes nothing that they would have to agree to.
