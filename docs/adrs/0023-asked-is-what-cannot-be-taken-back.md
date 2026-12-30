@@ -37,7 +37,7 @@ what it reads may have been written to fool it.
    that the person's company has set is asked each time all the same. After a restart nothing is left of such a yes.
 4. **What they have said just now is kept with the Bot's own words beside it.** They see it at once, with an undo. Beside
    an older sentence the Bot's words are still put to them, for by then it may be a page that speaks through the Bot.
-5. **Asked as before**: opening or changing a folder of theirs, an upload anywhere else, a schedule, a connected service
+5. **Asked as before**: opening or changing a folder of theirs, an upload anywhere else, a schedule unless it is for one single day (0046), a connected service
    that may change something, letting go of what is kept.
 6. **Never, whoever says yes**, for anything that stays in the sandbox: settings, keys and Oohki's own files (0004), and
    reading a page in their own network (0005).

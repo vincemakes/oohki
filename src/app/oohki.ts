@@ -327,8 +327,8 @@ export class Oohki {
 	#times(bot: string): PageTime[] {
 		const { times } = this.bots;
 		return times.of(bot).map((s) => {
-			const { id, title, task } = s, next = times.next(s);
-			return { id, title, task, ...whenOf(s), paused: s.state === "paused", ...(s.chat ? { chat: true } : {}), ...(next === undefined ? {} : { next }), runs: times.runs(id).map(({ line, at, state, quiet }) => ({ line, at, state, quiet })) };
+			const { id, title, task } = s, next = times.next(s, s.every === null ? undefined : s.upto);
+			return { id, title, task, ...whenOf(s), ...(s.watch === null ? {} : { command: s.watch }), paused: s.state === "paused", ...(s.chat ? { chat: true } : {}), ...(next === undefined ? {} : { next }), runs: times.runs(id).map(({ line, at, state, quiet }) => ({ line, at, state, quiet })) };
 		});
 	}
 
@@ -685,7 +685,7 @@ export class Oohki {
 		return said ? { input: { ...input, quote: said.whole }, ...(said.long ? { inLong: true } : {}) } : {};
 	}
 	/** What a card to begin a goal asks for, how one stood when it was ended, and what goes over to another team. */
-	#aim(bot: string, { tool, input, state, card, execution }: Turn["steps"][number]): Pick<PageStep, "plan" | "ended" | "sets" | "hands" | "back"> {
+	#aim(bot: string, { tool, input, state, card, execution }: Turn["steps"][number]): Pick<PageStep, "plan" | "ended" | "sets" | "watches" | "hands" | "back"> {
 		if (tool === "give_task" && this.bots.chiefs.length > 1 && this.#leads(bot)) {
 			const team = this.bots.teamOf(bot)!, parcel = card ? team.parcel(input) : undefined, to = card && team.goesTo(bot, input)?.id;
 			if (to !== undefined && parcel && typeof parcel !== "string") return { hands: { to: this.#hand(to), title: parcel.title, task: parcel.task, ...(parcel.goal ? { goal: parcel.goal.title } : {}), files: parcel.files.map((f) => { const along = parcel.goal && path.relative(team.folder(parcel.goal.id), f); return along && !along.startsWith("..") ? along : this.bots.place(bot, f).shown; }) } };
@@ -695,8 +695,8 @@ export class Oohki {
 		if (tool === "schedule" && state === "waiting") {
 			const plan = this.bots.times.plan(bot, input);
 			if (typeof plan === "string") return {};
-			const { title, task, next, was } = plan;
-			return { sets: { title, task, ...whenOf(plan), next, ...(was ? { was: whenOf(was) } : {}) } };
+			const { title, task, next, watch, was } = plan, all = { title, task, ...whenOf(plan), ...(was ? { was: whenOf(was) } : {}) }, prints = watch === null ? undefined : this.bots.times.printed(bot, watch);
+			return watch === null ? { sets: { ...all, next } } : { watches: { ...all, command: watch, ...(prints === undefined ? {} : { prints }) } };
 		}
 		const back = tool === "schedule" && state === "done" && execution ? this.bots.times.setIn(execution) : undefined;
 		if (back) { const { schedule: { id, title, state }, at } = back; return { back: { id, title, at, state } }; }
@@ -754,7 +754,7 @@ export class Oohki {
 	/** A line that was there because it was time. */
 	#timed({ news, at, reply }: Turn): Pick<PageTurn, "said" | "timed"> & { readonly reply?: string } | undefined {
 		const run = this.bots.times.run(news), quiet = isNothing(reply);
-		return run && { said: run.schedule.title, ...(quiet ? { reply: "" } : {}), timed: { title: run.schedule.title, due: run.due, late: run.due !== null && at - run.due > LATE, missed: run.missed, quiet } };
+		return run && { said: run.schedule.title, ...(quiet ? { reply: "" } : {}), timed: { title: run.schedule.title, due: run.due, late: run.due !== null && at - run.due > LATE, missed: run.missed, quiet, ...(run.look ? { look: run.look } : {}) } };
 	}
 
 	show(bot: string, turn: Turn): PageTurn {
@@ -789,7 +789,7 @@ function withProviders(settings: Settings): Settings {
 }
 const shown = (chosen: PageModel | null | undefined): PageModel | null => chosen ? { source: chosen.source, model: chosen.model, ...(chosen.address ? { address: chosen.address } : {}), ...(chosen.effort ? { effort: chosen.effort } : {}) } : null;
 
-const whenOf = ({ time, days, date, until }: When): PageWhen => ({ time, days, date, ...(until === null ? {} : { until }) });
+const whenOf = ({ time, days, date, until, every }: When): PageWhen => ({ time, days, date, ...(until === null ? {} : { until }), ...(every === null ? {} : { every }) });
 const sentWith = (all: readonly string[]): PageSent => { const files = all.filter(isFile), pictures = all.filter((n) => !isFile(n)); return { ...(pictures.length ? { pictures } : {}), ...(files.length ? { files } : {}) }; };
 
 /** The tools that are about one file or folder. */

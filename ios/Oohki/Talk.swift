@@ -190,7 +190,7 @@ private struct OneTurn: View {
 	let bot: Bot, turn: Turn
 	@Environment(Link.self) private var link
 	var body: some View {
-		if let t = turn.timed { Note(Texts.timed(t.title)) } else if let w = turn.work { Pieces(all: [(nil, "\(w.by): \(w.title)", w.state)]) } else if let g = turn.given ?? turn.handed { Given(given: g) } else if let back = turn.back { Pieces(all: back.map { (Hand(bot: $0.bot, name: $0.name, colour: $0.colour), $0.title, $0.state) }) } else if let title = turn.goes { Note(Texts.goes(title)) } else {
+		if let t = turn.timed { Note(Texts.timed(t.title, look: t.look)) } else if let w = turn.work { Pieces(all: [(nil, "\(w.by): \(w.title)", w.state)]) } else if let g = turn.given ?? turn.handed { Given(given: g) } else if let back = turn.back { Pieces(all: back.map { (Hand(bot: $0.bot, name: $0.name, colour: $0.colour), $0.title, $0.state) }) } else if let title = turn.goes { Note(Texts.goes(title)) } else {
 			Mine(text: turn.said, pictures: turn.pictures ?? [], files: turn.files ?? [], question: turn.question) {
 				if turn.state == "queued" {
 					HStack(spacing: 12) { Text(turn.soon == true ? Texts.soon : Texts.queued).foregroundStyle(Color.mute); Do { () throws(LinkError) in try await link.ask("drop", ["line": turn.id]) } label: { Text(Texts.takeBack) } }.font(.of(13, weight: .medium)).tint(.ink)

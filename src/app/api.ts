@@ -27,6 +27,8 @@ export interface PageStep extends Step {
 	readonly plan?: PagePlan;
 	/** What a waiting card would have it do at a set time; `was`: until now. */
 	readonly sets?: PageWhen & { readonly title: string; readonly task: string; readonly was?: PageWhen };
+	/** What a waiting card would have Oohki look out for by itself, and what the command prints now, when that is known. In a field of its own, so that whoever does not know it shows the call as it was given. */
+	readonly watches?: PageWhen & { readonly title: string; readonly task: string; readonly command: string; readonly prints?: string; readonly was?: PageWhen };
 	/** What the Bot has set itself here, and nobody was asked: when it comes back to it, and whether it still does. */
 	readonly back?: { readonly id: number; readonly title: string; readonly at: number; readonly state: "on" | "paused" | "over" | "removed" };
 	/** The goal that was ended here, and how it stood. */
@@ -51,12 +53,12 @@ export interface PageSent { readonly pictures?: readonly string[]; readonly file
 /** `settled`: the questions that the chief has seen answered in it. `names`: the files that its answer names. `work`: that has ended, when this is where it was told. `given`: another Bot gave this to it. `handed`: another chief handed this over. `back`: what came of the tasks it gave, and which of them stand still. `goes`: the title of a goal that the person let go on here. `byItself`: a goal went on without them, or its time was over; `last`: and nothing comes after it by itself. `timed`: it was time for this. `chat`: what comes of it is seen in the team chat too. */
 export type PageTurn = Omit<Turn, "steps" | "meanwhile" | "readIn" | "pictures"> & PageSent & { readonly meanwhile?: readonly (Meanwhile & PageSent & { readonly chat?: true; readonly question?: string; readonly settled?: readonly PageSettled[] })[]; readonly settled?: readonly PageSettled[]; readonly chat?: true; readonly byItself?: "alone" | "over"; readonly last?: true; readonly steps: readonly PageStep[]; readonly names?: readonly PageNamed[]; readonly work?: PageWork; readonly given?: PageGiven; readonly handed?: PageParcel & { readonly by: PageHand; readonly files: readonly PageNamed[] }; readonly back?: readonly PageTask[]; readonly goes?: string; readonly timed?: PageTimed };
 
-/** `time`: "09:00". `days`: "mon" and so on, none is every day. `date`: once, on this day. `next`: when that is, or would be if it is paused; not there when it has passed. */
-export interface PageWhen { readonly time: string; readonly days: readonly string[]; readonly date: string | null; /** The last day, of those that come again. */ readonly until?: string; readonly next?: number }
-/** What a Bot does at a set time, and what came of it lately, the newest first. `quiet`: there was nothing to tell. `chat`: what comes of it is said in the team chat. */
-export interface PageTime extends PageWhen { readonly id: number; readonly title: string; readonly task: string; readonly paused: boolean; readonly chat?: true; readonly runs: readonly { readonly line: number; readonly at: number; readonly state: PageTurn["state"]; readonly quiet: boolean }[] }
-/** `due`: null when the person wanted it at that moment. `missed`: how many before it were slept through. */
-export interface PageTimed { readonly title: string; readonly due: number | null; readonly late: boolean; readonly missed: number; readonly quiet: boolean }
+/** `time`: "09:00". `days`: "mon" and so on, none is every day. `date`: once, on this day. `every`: instead of all these, it is looked every so many minutes whether something has changed. `next`: when that is, or would be if it is paused; not there when it has passed. */
+export interface PageWhen { readonly time: string; readonly days: readonly string[]; readonly date: string | null; /** The last day, of those that come again. */ readonly until?: string; readonly every?: number; readonly next?: number }
+/** What a Bot does at a set time, and what came of it lately, the newest first. `command`: by which it is looked. `quiet`: there was nothing to tell. `chat`: what comes of it is said in the team chat. */
+export interface PageTime extends PageWhen { readonly id: number; readonly title: string; readonly task: string; readonly command?: string; readonly paused: boolean; readonly chat?: true; readonly runs: readonly { readonly line: number; readonly at: number; readonly state: PageTurn["state"]; readonly quiet: boolean }[] }
+/** `due`: null when the person wanted it at that moment. `missed`: how many before it were slept through. `look`: something had changed, or it could not be looked at. */
+export interface PageTimed { readonly title: string; readonly look?: "changed" | "blind"; readonly due: number | null; readonly late: boolean; readonly missed: number; readonly quiet: boolean }
 
 /** A Bot as it is named and coloured where another speaks of it. */
 export interface PageHand { readonly bot: string; readonly name: string; readonly colour: Colour }

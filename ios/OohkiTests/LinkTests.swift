@@ -239,6 +239,13 @@ struct AboutTests {
 		let back = { (state: String) in Step.Back(id: 1, title: "t", at: 2_000, state: state) }, before = Date(timeIntervalSince1970: 1), after = Date(timeIntervalSince1970: 3)
 		#expect(["on", "paused", "over", "removed"].map { back($0).waits(before) } == [true, true, false, false]); #expect(!back("on").waits(after)); #expect(back("removed").isOff)
 	}
+	/// What the computer would run by itself is agreed to by its command. An app that does not know this shows the call as it was given.
+	@Test func whatIsWatchedIsSeenWhole() throws {
+		let of = { (more: String) in try JSONDecoder().decode(Step.self, from: Data(#"{"id":1,"tool":"schedule","state":"waiting","words":"w","card":"c","watches":{"title":"t","task":"Tell them.","time":"","days":[],"date":null,"every":30,"command":"cat price"\#(more)}}"#.utf8)) }
+		let s = try of(#","prints":"10","until":"2027-01-03""#), all = CardView.details(s); #expect(all.map(\.text).enumerated().filter { $0.offset != 1 }.map(\.element) == ["Tell them.", "cat price", "10"]); #expect(all[1].text.hasPrefix("Looks every 30 minutes, until ")); #expect(CardView.reason(s) == Texts.watchesWhy); #expect(!s.isHarmless)
+		#expect(CardView.details(try of("")).count == 3); #expect(CardView.details(try of(#","prints":"""#)).last?.text == Texts.nothingPrinted); #expect([60, 90, 120].map(Texts.looks) == ["Looks every hour", "Looks every 90 minutes", "Looks every 2 hours"])
+		#expect([nil, "changed", "blind"].map { Texts.timed("t", look: $0) } == ["It was time for \u{201c}t\u{201d}", "Something changed for \u{201c}t\u{201d}", "Could not look for \u{201c}t\u{201d}"])
+	}
 	/// A computer that is older says nothing of who knows it.
 	@Test func whatIsKeptSaysWhetherAllKnowIt() throws {
 		let kept = try JSONDecoder().decode([About.Fact].self, from: Data(#"[{"n":10001,"quote":"a","said":"2026-12-30","all":true},{"n":1,"quote":"b","said":"2026-12-30"}]"#.utf8)); #expect(kept.map(\.all) == [true, nil])

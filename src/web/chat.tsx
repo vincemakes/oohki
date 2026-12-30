@@ -135,7 +135,7 @@ export const AnySite = (): ReactNode => <Do what={() => ask("web", { on: true })
 /** A step that belongs into the conversation. */
 export const Told = memo(function Told({ step, line, bot, name, canReveal, go }: { readonly go: Go; readonly step: PageStep; readonly canReveal: boolean; readonly line: number; readonly bot: string; readonly name: string }): ReactNode {
 	const { tool, input, card, memory } = step, inMemory = tool === "remember" || tool === "forget", about = eachOf(step.concerns);
-	if (card && step.sets) return <Timed step={step} card={card} bot={bot} name={name} />;
+	if (card && (step.sets || step.watches)) return <Timed step={step} card={card} bot={bot} name={name} />;
 	if (card && step.plan) return <Aim plan={step.plan} card={card} bot={bot} name={name} />;
 	if (step.hands) return <HandsOver hands={step.hands} card={card} bot={bot} name={name} go={go} />;
 	if (step.ended) return <GoalEnd end={step.ended} canReveal={canReveal} />;

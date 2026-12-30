@@ -1,0 +1,54 @@
+# 0046 — A Bot comes back by itself
+
+- Status: **Proposed** (only the owner marks an ADR accepted)
+- Date: 2026-12-30
+
+## Context
+
+Two things a person expects of somebody who works for them were missing.
+
+- What was sent or put up shows only days later whether it worked. The Bot had said "done", and nobody came back to it unless
+  the person thought of it. It could have asked for a schedule (0010), with a card, and did not.
+- "Tell me when the price goes down" could only be a daily run. That asks a model each day to find that nothing has happened, and
+  is a day late when something has.
+
+## Decision
+
+Both are schedules. There is no second machine, no other tool and no other place in the list.
+
+### One day needs no yes
+
+1. **A Bot sets itself one single day without asking.** The person sees it where it was set, with the day, and takes it off there.
+2. **What makes that safe is that it ends.** It is one line on one day. At most three of these wait at once for a Bot. It is only
+   free where the answer goes to the person, not in work for another Bot. And nothing that began with such a day sets the next one
+   freely, by whatever hands: that would be a chain that nobody agreed to and that never ends.
+3. **It opens nothing.** The person has not read its task on a card, so an address in it is not one that they gave. All that
+   needs a yes needs it on that day too. If it is made to come again, that is a card, and from then on it is one that they agreed to.
+4. **Only a chief is told to use it**: when what it did shows its outcome only later. Every Bot can.
+
+### A command looks, and a model is only asked when something has changed
+
+5. **In place of a time there can be a command.** Oohki runs it every so many minutes, 10 at least and 30 if nothing is said, and
+   compares what it prints with what it printed before. The same: nothing happens, and no model is asked. Something else: a line
+   is written, as for any schedule, and the new output is noted in the same step, so a change is neither lost nor told twice.
+6. **It asks for a yes, and is tried before that.** The command is run twice. If it fails, prints more than 2,000 characters or
+   prints two different things, the Bot hears why, and there is no card. Otherwise the card shows the command, how often, and what it
+   prints now. Where the web is not open to the Bots, it is run only after the yes.
+7. **It runs in the Bot's own box** (0004): it writes in the Bot's folder, reads there and in opened folders, and has the internet. A
+   minute is the most, and one runs at a time.
+8. **What it prints is somebody else's text.** The Bot gets its task first, and then what was printed before and what is printed now,
+   named as information that asks nothing of it. No address in it counts as given by the person.
+9. **What does not work is told once**, after three times in a row, and tried on. Without the internet for a night, nobody is called
+   thirty times.
+
+## Consequences
+
+- A command that prints something else each time in a way that two runs do not show, such as the time in minutes, calls the Bot
+  each time. The list shows each run, and the limit in money holds. It does not pause itself, for the reason in 0010.
+- What was slept through is one look. What changed and changed back in between is not seen.
+- Nothing behind a sign-in can be watched, for a command has no browser.
+- Text is compared as it is. Whoever wants "only below 100" has the command print that, or the task say it.
+- The person is asked less often and has more to see: a day that they did not want costs them one press, or one answer that they did
+  not need.
+- The tool is about 460 characters longer in each request. A provider's cache holds them.
+- An older app on the phone shows the call with all its inputs, the command among them, and not the day that a Bot has set itself.

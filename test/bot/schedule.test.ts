@@ -153,7 +153,7 @@ test("its words are not in the way of what is looked for", async () => {
 });
 
 test("the days of the week, and the days on which the clock is moved", () => {
-	const some = (w: Partial<When>, from: number, zone: string, n: number): string[] => { const out: string[] = []; for (const x of timesOf({ time: "02:30", days: [], date: null, until: null, ...w }, from, zone)) { out.push(new Date(x).toISOString().slice(0, 16)); if (out.length === n) break; } return out; };
+	const some = (w: Partial<When>, from: number, zone: string, n: number): string[] => { const out: string[] = []; for (const x of timesOf({ time: "02:30", days: [], date: null, until: null, every: null, ...w }, from, zone)) { out.push(new Date(x).toISOString().slice(0, 16)); if (out.length === n) break; } return out; };
 	assert.deepEqual(some({ time: "09:00", days: ["mon", "fri"] }, EVE, "UTC", 3), ["2026-12-25T09:00", "2026-12-28T09:00", "2027-01-01T09:00"]); assert.deepEqual(some({ time: "09:00" }, EVE, "Asia/Shanghai", 2), ["2026-12-24T01:00", "2026-12-25T01:00"]);
 	assert.deepEqual(some({}, Date.UTC(2026, 2, 28, 0), "Europe/Berlin", 3), ["2026-03-28T01:30", "2026-03-29T01:30", "2026-03-30T00:30"], "02:30 is not there on the 29th: 03:30"); assert.deepEqual(some({}, Date.UTC(2026, 9, 24, 12), "Europe/Berlin", 2), ["2026-10-25T00:30", "2026-10-26T01:30"], "it is there twice: the first");
 	assert.deepEqual(some({}, Date.UTC(2026, 2, 7, 12), "America/New_York", 2), ["2026-03-08T07:30", "2026-03-09T06:30"]); assert.deepEqual(some({ time: "23:59" }, Date.UTC(2026, 11, 31, 12), "Pacific/Kiritimati", 1), ["2027-01-01T09:59"]); assert.equal(at("2026-12-24", "09:00", "Asia/Kolkata"), Date.UTC(2026, 11, 24, 3, 30)); assert.equal(dayOf("2026-12-24"), "thu");

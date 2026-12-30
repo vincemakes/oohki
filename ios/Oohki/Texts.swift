@@ -22,7 +22,7 @@ enum Texts {
 	static let stopped = "You stopped this.", limit = "It ended before it was finished. Say \u{201c}go on\u{201d} to continue.", trying = "No answer from the model. Trying again\u{2026}"
 	static let noModel = "No model is connected yet. Choose one on your computer; your line is kept."
 	static let nothingYet = "Nothing has been said here yet."
-	static func timed(_ title: String) -> String { "It was time for \u{201c}\(title)\u{201d}" }
+	static func timed(_ title: String, look: String? = nil) -> String { "\(look == nil ? "It was time" : look == "blind" ? "Could not look" : "Something changed") for \u{201c}\(title)\u{201d}" }
 	static func comesBack(_ at: Date) -> String { "Comes back to it \(at.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())):" }
 	static func goes(_ title: String) -> String { "Goes on with \u{201c}\(title)\u{201d}" }
 	static func from(_ name: String) -> String { "From \(name)" }
@@ -70,6 +70,8 @@ enum Texts {
 	private static let efforts = ["": "Default", "low": "Low", "medium": "Medium", "high": "High", "xhigh": "Extra high", "max": "Max"]
 	static func effort(_ e: String) -> String { efforts[e] ?? e }
 	static func seeAll(_ n: Int) -> String { "See all \(n)" }
+	static func looks(_ every: Int) -> String { every == 60 ? "Looks every hour" : every % 60 == 0 ? "Looks every \(every / 60) hours" : "Looks every \(every) minutes" }
+	static let command = "Command", prints = "Prints now", nothingPrinted = "Nothing", watchesWhy = "Your computer runs the command by itself, with the internet. The Bot begins only when it prints something else."
 	static func daily(_ time: String) -> String { "Every day at \(time)" }
 	static func weekdays(_ time: String) -> String { "Every weekday at \(time)" }
 	static func onDays(_ days: String, _ time: String) -> String { "\(days) at \(time)" }
