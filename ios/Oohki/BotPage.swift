@@ -82,8 +82,8 @@ struct BotPage: View {
 		let bot = link.known.bot(id)
 		ScrollView { if let bot { parts(of: bot).padding(.horizontal, 20).padding(.bottom, 24) } }
 			.scrollIndicators(.hidden).background(Color.ground).toolbar(.hidden, for: .navigationBar)
-			.safeAreaInset(edge: .top, spacing: 0) { HStack { RoundButton(icon: "chevron.left", name: Texts.back) { dismiss() }; Spacer() }.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 10).background { VStack(spacing: 0) { Color.ground; LinearGradient(colors: [.ground, .ground.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 28) }.ignoresSafeArea() } }
-			.safeAreaInset(edge: .bottom, spacing: 0) { if let bot { foot(bot) } }
+			.head { HStack { RoundButton(icon: "chevron.left", name: Texts.back) { dismiss() }; Spacer() } }
+			.foot { if let bot { foot(bot) } }
 			.onChange(of: bot == nil) { _, gone in if gone { dismiss() } }
 			.task(id: "\(link.state == .open) \(bot?.turns.last { !$0.isBusy }?.id ?? 0)") { if link.state == .open, let now = try? await link.about(id) { about = now } }
 			.onChange(of: bot?.model) { wanted = nil }
@@ -166,7 +166,7 @@ struct BotPage: View {
 			}
 			Button { dismiss() } label: { Label(Texts.messageIt, systemImage: "bubble.left").font(.of(16, weight: .semibold)).foregroundStyle(Color.ground).frame(maxWidth: .infinity).frame(height: 54).background(Color.ink, in: Capsule()) }.buttonStyle(Press())
 		}
-		.animation(.snappy, value: lines.isEmpty).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 8).background { LinearGradient(colors: [.ground.opacity(0), .ground], startPoint: .top, endPoint: .center).ignoresSafeArea() }
+		.animation(.snappy, value: lines.isEmpty).padding([.horizontal, .bottom], 16).padding(.top, 6)
 	}
 }
 
@@ -271,7 +271,7 @@ struct Hire: View {
 			}.padding(20)
 		}
 		.scrollIndicators(.hidden).scrollDismissesKeyboard(.interactively).background(Color.ground)
-		.safeAreaInset(edge: .bottom, spacing: 0) { Button(Texts.create) { make(its, shade) }.buttonStyle(Pill(strong: true, wide: true)).disabled(!ready).opacity(ready ? 1 : 0.35).padding(.horizontal, 20).padding(.vertical, 10).background(Color.ground) }
+		.foot { Button(Texts.create) { make(its, shade) }.buttonStyle(Pill(strong: true, wide: true)).disabled(!ready).opacity(ready ? 1 : 0.35).padding([.horizontal, .bottom], 20).padding(.top, 8) }
 		.presentationDetents([.large]).presentationDragIndicator(.hidden).presentationCornerRadius(32)
 	}
 	private func field(_ name: String, @ViewBuilder _ what: () -> some View) -> some View {

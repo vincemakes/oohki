@@ -32,6 +32,19 @@ extension View {
 	func lifted(_ shape: some Shape = Capsule()) -> some View {
 		background { shape.fill(Color.up).shadow(color: .black.opacity(0.10), radius: 12, y: 4) }.overlay { shape.stroke(Color(0x000000, 0xffffff).opacity(0.06), lineWidth: 0.5) }
 	}
+	/// What stays at the head of a page. What is moved under it has faded before it gets there.
+	func head(@ViewBuilder _ what: () -> some View) -> some View {
+		safeAreaInset(edge: .top, spacing: 0) {
+			what().padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 16)
+				.background { VStack(spacing: 0) { Color.ground; LinearGradient(colors: [.ground, .ground.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 16) }.ignoresSafeArea() }
+		}
+	}
+	/// What floats at the foot of a page keeps as far from the edge of the screen as from its sides.
+	func foot(@ViewBuilder _ what: () -> some View) -> some View {
+		safeAreaInset(edge: .bottom, spacing: 0) {
+			what().background { VStack(spacing: 0) { LinearGradient(colors: [.ground.opacity(0), .ground], startPoint: .top, endPoint: .bottom).frame(height: 24); Color.ground }.padding(.top, -16).ignoresSafeArea() }
+		}.ignoresSafeArea(.container, edges: .bottom)
+	}
 }
 
 struct RoundButton: View {

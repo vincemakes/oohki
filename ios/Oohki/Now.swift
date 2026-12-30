@@ -14,10 +14,11 @@ struct Home: View {
 	@Environment(Link.self) private var link
 	@State private var tab = Tab.chat
 	@State private var open = false
+	@State private var own: Question?
 
 	var body: some View {
-		Group { switch tab { case .chat: ChatPage(go: go); case .now: NowPage(go: go, goal: goal) { open = true }; case .made: MadePage() } }
-			.safeAreaInset(edge: .bottom, spacing: 0) { bar }
+		Group { switch tab { case .chat: ChatPage(go: go); case .now: NowPage(own: $own, go: go, goal: goal) { open = true }; case .made: MadePage() } }
+			.answering($own) { bar }
 			.sheet(isPresented: $open) { ForYou { open = false; go($0) } }
 	}
 	private var bar: some View {
@@ -31,8 +32,7 @@ struct Home: View {
 			Spacer()
 			OohkiButton { open = true }
 		}
-		.padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 4)
-		.background { VStack(spacing: 0) { LinearGradient(colors: [.ground.opacity(0), .ground], startPoint: .top, endPoint: .bottom).frame(height: 32); Color.ground }.padding(.top, -16).ignoresSafeArea() }
+		.padding([.horizontal, .bottom], 20).padding(.top, 8)
 	}
 }
 
@@ -129,9 +129,9 @@ private struct Rests: View {
 }
 
 private struct NowPage: View {
+	@Binding var own: Question?
 	let go: (Place) -> Void, goal: (GoalID) -> Void, all: () -> Void
 	@Environment(Link.self) private var link
-	@State private var own: Question?
 	var body: some View {
 		let known = link.known, away = link.state == .lost, wants = away ? [] : known.wants, asked = link.asked, others = away ? [] : known.others
 		ScrollView {
@@ -154,7 +154,7 @@ private struct NowPage: View {
 				}
 			}.padding(.horizontal, 20).padding(.bottom, 24)
 		}
-		.scrollIndicators(.hidden).background(Color.ground).toolbar(.hidden, for: .navigationBar).answering($own)
+		.scrollIndicators(.hidden).background(Color.ground).toolbar(.hidden, for: .navigationBar)
 	}
 	private func title(_ text: String) -> some View { Text(text).font(.of(17, weight: .semibold)).padding(.top, 14).accessibilityAddTraits(.isHeader) }
 }
@@ -214,7 +214,7 @@ struct GoalPage: View {
 		let goal = link.known.goals.first { $0.id == id }
 		ScrollView { if let goal { parts(of: goal).padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 24) } }
 			.scrollIndicators(.hidden).background(Color.ground).toolbar(.hidden, for: .navigationBar)
-			.safeAreaInset(edge: .top, spacing: 0) { HStack { RoundButton(icon: "chevron.left", name: Texts.back) { dismiss() }; Spacer() }.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 10).background { VStack(spacing: 0) { Color.ground; LinearGradient(colors: [.ground, .ground.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 20) }.ignoresSafeArea() } }
+			.head { HStack { RoundButton(icon: "chevron.left", name: Texts.back) { dismiss() }; Spacer() } }
 			.answering($own) { if let goal, let chief = link.known.bot(goal.chief) { foot(goal, chief) } }
 			.onChange(of: goal == nil) { _, gone in if gone { dismiss() } }
 			// Looked for again whenever somebody is done with something.
@@ -246,7 +246,7 @@ struct GoalPage: View {
 			}.buttonStyle(Press())
 			Button { go(.bot(chief.id)) } label: { HStack(spacing: 10) { Avatar(colour: chief.colour, size: 28); Text(Texts.message(chief.name)).font(.of(17)).foregroundStyle(Color.mute); Spacer(minLength: 0) }.padding(.horizontal, 16).frame(height: 54).lifted() }.buttonStyle(Press())
 		}
-		.padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 8).background { LinearGradient(colors: [.ground.opacity(0), .ground], startPoint: .top, endPoint: .center).ignoresSafeArea() }
+		.padding([.horizontal, .bottom], 16).padding(.top, 6)
 	}
 }
 private struct Point: View {
