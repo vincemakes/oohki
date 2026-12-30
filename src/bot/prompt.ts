@@ -27,6 +27,10 @@ function fit<T>(items: readonly T[], show: (item: T) => string, chars: number, c
 	return out;
 }
 
+const line = (f: Fact): string => cut(showFact(f), FACTS.each, f.line);
+/** How much of the room for them these take: 1, and no more can be told. */
+export const fullness = (facts: readonly Fact[]): number => Math.max(facts.length / FACTS.count, facts.reduce((n, f) => n + line(f).length + 1, 0) / FACTS.chars);
+
 export interface Told {
 	readonly name: string;
 	readonly role: string;
@@ -58,7 +62,7 @@ const GONE = "[taken back, it no longer holds]";
 export function writePrompt({ name, role, files, opened, place, team, there = [], times, facts, last, lines, takenBack, now, timeZone }: Told): string {
 	const holding = (id: number, text: string): string => (takenBack.get(id) ?? []).reduce((t, gone) => t.replaceAll(gone, GONE), text);
 	const shown = new Set(last.flatMap((t) => [t.id, ...(t.meanwhile ?? []).map((m) => m.line)])), earlier = lines.filter((l) => !shown.has(l.id)).map((l) => ({ ...l, text: holding(l.id, l.text) })).filter((l) => l.text.replaceAll(GONE, "").trim());
-	const known = fit(facts, (f) => cut(showFact(f), FACTS.each, f.line), FACTS.chars, FACTS.count);
+	const known = fit(facts, line, FACTS.chars, FACTS.count);
 	const own = fit(earlier, (l) => `${day(l.at, timeZone)}: ${cut(l.text, OWN.each, l.id)}`, OWN.chars);
 	const time = new Intl.DateTimeFormat("en-GB", { timeZone, dateStyle: "full", timeStyle: "short" }).format(now);
 	return [
@@ -72,6 +76,7 @@ export function writePrompt({ name, role, files, opened, place, team, there = []
 		`${files} is your own folder: work there as you like. Their folders are shut to you and to your commands until they open one. Open now, for reading: ${opened.join(", ") || "none"}.`,
 		...(team ? [team] : []), ...there, ...(times ? [times] : []),
 		...(known.length ? [`What you keep about them (number, day, their words):\n${known.join("\n")}${known.length < facts.length ? `\n(${facts.length - known.length} older ones: use recall)` : ""}`] : []),
+		...(facts.length > 1 ? ["Where two of these do not agree, the newer one holds."] : []),
 		...(own.length ? [`What they said earlier, word for word:\n${own.join("\n")}`] : []),
 		...(last.length ? [`Just before this:\n${last.map((t) => `${t.news === undefined ? "They" : "Oohki told you"}: ${cut(holding(t.id, t.said), LAST.said, t.id)}${(t.meanwhile ?? []).map((m) => `\nThey, while you were at it: ${cut(holding(m.line, m.said), LAST.said, t.id)}`).join("")}\nYou: ${t.reply ? cut(t.reply, LAST.reply, t.id) : `(no answer: ${t.state})`}`).join("\n")}`] : []),
 	].join("\n\n");

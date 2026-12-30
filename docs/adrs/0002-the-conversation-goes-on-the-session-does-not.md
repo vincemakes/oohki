@@ -22,7 +22,8 @@ session, but every request then carries tens of thousands of tokens, and what th
    them: whether a sentence means that, code cannot tell. So text from a page or a file cannot become a fact on its own.
 5. **A fact can be replaced, taken back, and that can be undone**, the newest change first, so that two facts that
    exclude each other never both hold. A sentence that was taken back is marked as such wherever its line is retold. A
-   change made by the person closes the stretch, so the next line is told right.
+   change made by the person closes the stretch, so the next line is told right. One sentence can take the place of
+   several, and several can be forgotten with one card; from four fifths full on, the Bot is told so when it keeps another.
 
 ## Consequences
 

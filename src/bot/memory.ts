@@ -13,6 +13,9 @@ export interface Fact {
 	readonly line?: number | undefined;
 }
 
+/** The facts that a call would take out of force. One number, as it was asked for until several could be. */
+export const outBy = ({ replaces, facts, fact }: Readonly<Record<string, unknown>>): number[] => [...new Set([replaces ?? facts ?? fact ?? []].flat().map(Number))];
+
 /** A line longer than this is pasted material as often as speech: whether what stands in it is theirs, only they can say. No sentence is longer. */
 const SPEECH = 500;
 

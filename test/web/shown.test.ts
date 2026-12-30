@@ -21,7 +21,7 @@ test("the end stays in view while it grows; earlier lines load above without a j
 });
 
 test("Undo is offered only where it does something: at the newest of two changes, then at the one before", async () => {
-	const { page, a, say, end } = await set((m) => lastIsResult(m) ? "It is noted." : { tool: "remember", input: { quote: lastSaid(m), ...(lastSaid(m) === "Make it 9000." ? { replaces: 1 } : {}) } }), undo = page.getByRole("button", { name: "Undo" });
+	const { page, a, say, end } = await set((m) => lastIsResult(m) ? "It is noted." : { tool: "remember", input: { quote: lastSaid(m), ...(lastSaid(m) === "Make it 9000." ? { replaces: [1] } : {}) } }), undo = page.getByRole("button", { name: "Undo" });
 	await say("Budget is 8000."); await undo.waitFor(); await say("Make it 9000."); await until(async () => await page.locator(".thread").getByText("It is noted.").count() === 2 && await undo.count() === 1); await undo.click(); await page.locator(".thread").getByText("Undone").waitFor(); await until(async () => await undo.count() === 1); assert.deepEqual(a.oohki.bots.facts("oohki").map((f) => f.quote), ["Budget is 8000."]);
 	await undo.click(); await until(async () => await page.locator(".thread").getByText("Undone").count() === 2 && await undo.count() === 0); assert.deepEqual(a.oohki.bots.facts("oohki"), []); await end();
 });

@@ -632,11 +632,11 @@ export class Bots {
 
 	/** What a step changed in memory. `undoable`: it is still as the step left it. What was changed again since is undone from
 	 *  the newest change backwards, or two facts that exclude each other would both hold. */
-	memoryChange(execution: string): { readonly added?: Fact; readonly removed?: Fact; readonly undone: boolean; readonly undoable: boolean } | undefined {
+	memoryChange(execution: string): { readonly added?: Fact; readonly removed: readonly Fact[]; readonly undone: boolean; readonly undoable: boolean } | undefined {
 		const c = this.#lines.change(execution);
 		if (!c) return undefined;
-		const memory = this.#memoryOf(c.bot), added = c.added === null ? undefined : memory.find(c.added), removed = c.removed === null ? undefined : memory.find(c.removed);
-		return { ...(added ? { added: added.fact } : {}), ...(removed ? { removed: removed.fact } : {}), undone: c.undone, undoable: !c.undone && (c.added === null ? removed?.holds === false : added?.holds === true) };
+		const memory = this.#memoryOf(c.bot), added = c.added === null ? undefined : memory.find(c.added), removed = c.removed.flatMap((n) => memory.find(n) ?? []);
+		return { ...(added ? { added: added.fact } : {}), removed: removed.map((r) => r.fact), undone: c.undone, undoable: !c.undone && (c.added === null ? removed.some((r) => !r.holds) : added?.holds === true) };
 	}
 
 	undoMemory(execution: string): boolean {
@@ -644,7 +644,7 @@ export class Bots {
 		if (!c || !this.memoryChange(execution)!.undoable) return false;
 		const memory = this.#memoryOf(c.bot);
 		// If this stops half-way, both hold and it can be undone once more.
-		if (c.removed !== null) memory.restore(c.removed);
+		for (const n of c.removed) memory.restore(n);
 		if (c.added !== null) memory.remove(c.added);
 		this.#lines.undo(execution);
 		// The stretch under way was told otherwise; the next line begins one that is told right.

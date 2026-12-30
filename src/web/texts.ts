@@ -116,7 +116,7 @@ const en = {
 		remember: (name: string) => `${name} wants to keep this`,
 		rememberWhy: "You did not say this just now. The Bot puts words of its own to it, or it changes or brings back something from before.",
 		rememberLong: "It stands in a long text that you sent, and may not be your own words.",
-		forget: (name: string) => `${name} wants to forget this`,
+		forget: (name: string, many: boolean) => `${name} wants to forget ${many ? "these" : "this"}`,
 		forgetWhy: "It always asks before it forgets.",
 		hire: (name: string, bot: string) => `${name} suggests a new bot: ${bot}`,
 		hireWhy: "It gets its own conversation, memory and folder. You can let it go again.",
@@ -237,7 +237,7 @@ const en = {
 			signed_out: (by) => `${by} is not signed in. Open a terminal, start it there and sign in, then say that it can go on.`,
 		} as Readonly<Record<string, (by: string) => string>>,
 	},
-	insteadOf: "Instead of", itsNote: "Its note", itsWords: "In its words:",
+	insteadOf: "Instead of", insteadOfThese: "Instead of these", itsNote: "Its note", itsWords: "In its words:",
 	kept: "Kept", keptInstead: "Kept, instead of", forgot: "No longer kept", undo: "Undo", undone: "Undone",
 	/** What a step did; what it was to do, when it has not; and what it is doing. */
 	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Opening"], run: ["Ran", "Run", "Running"], xcode: ["Ran", "Run", "Running"], read_page: ["Read", "Read", "Reading"], try_page: ["Tried", "Try", "Trying"], hand_over: ["Handed over", "Hand over", "Handing over"], give_task: ["Gave", "Give", "Giving"], begin_goal: ["Began", "Begin", "Beginning"], end_goal: ["Ended", "End", "Ending"], read_skill: ["Read how to do", "Read how to do", "Reading how to do"], keep_skill: ["Kept how to do", "Keep how to do", "Keeping how to do"], see_service: ["Looked at", "Look at", "Looking at"], use_service: ["Used", "Use", "Using"], hire_bot: ["Added", "Add", "Adding"], ask_person: ["Asked you", "Ask you", "Asking you"], stop_task: ["Stopped", "Stop", "Stopping"], stop_all: ["Stopped all work", "Stop all work", "Stopping all work"], settle_question: ["Settled", "Settle", "Settling"], drop_question: ["Withdrew the question", "Withdraw the question", "Withdrawing the question"], set_model: ["Set", "Set", "Setting"], schedule: ["Schedule:", "Schedule", "Scheduling"], search_web: ["Searched the web for", "Search the web for", "Searching the web for"], helper: ["Had a helper:", "Get a helper:", "Working with a helper:"], reach: ["Reached", "Reach", "Reaching"], upload: ["Uploaded to", "Upload to", "Uploading to"], use_tool: ["Used", "Use", "Using"], recall: ["Looked back for", "Look back for", "Looking back for"], remember: ["Kept", "Keep", "Keeping"], forget: ["Forgot", "Forget", "Forgetting"] } as Readonly<Record<string, readonly [string, string, string]>>,

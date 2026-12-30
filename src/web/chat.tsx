@@ -20,6 +20,8 @@ import { Due, Timed } from "./times.tsx";
 import { Ended, HandOver, UnderWay } from "./work.tsx";
 
 const HOUR = 3_600_000;
+/** Several kept facts, each in a line of its own. */
+const eachOf = (facts: string | undefined): string[] => facts ? facts.split("\n") : [];
 type Go = (bot: string, line?: number) => void;
 
 /** It stopped at the limit of what may be spent. */
@@ -132,7 +134,7 @@ export function Trouble({ problem, bot, line, own, choose, settings }: { readonl
 export const AnySite = (): ReactNode => <Do what={() => ask("web", { on: true })}>{t.asks.anySite}</Do>;
 /** A step that belongs into the conversation. */
 export const Told = memo(function Told({ step, line, bot, name, canReveal, go }: { readonly go: Go; readonly step: PageStep; readonly canReveal: boolean; readonly line: number; readonly bot: string; readonly name: string }): ReactNode {
-	const { tool, input, card, memory } = step, inMemory = tool === "remember" || tool === "forget";
+	const { tool, input, card, memory } = step, inMemory = tool === "remember" || tool === "forget", about = eachOf(step.concerns);
 	if (card && step.sets) return <Timed step={step} card={card} bot={bot} name={name} />;
 	if (card && step.plan) return <Aim plan={step.plan} card={card} bot={bot} name={name} />;
 	if (step.hands) return <HandsOver hands={step.hands} card={card} bot={bot} name={name} go={go} />;
@@ -147,13 +149,13 @@ export const Told = memo(function Told({ step, line, bot, name, canReveal, go }:
 			: tool === "keep_skill" ? [t.asks.skill(name, place, !!step.replaces), t.asks.skillWhy(!!step.replaces)]
 			: tool === "use_service" ? step.first ? [t.asks.serviceFirst(name, plain(str(input["service"]))), t.asks.serviceFirstWhy] : [t.asks.service(name, place), t.asks.serviceWhy]
 			: tool === "hire_bot" ? [t.asks.hire(name, place), t.asks.hireWhy]
-			: tool === "remember" ? [t.asks.remember(name), step.inLong ? t.asks.rememberLong : t.asks.rememberWhy] : tool === "forget" ? [t.asks.forget(name), t.asks.forgetWhy] : [t.asks.other(name, tool === "use_tool" ? place : tool), ""];
+			: tool === "remember" ? [t.asks.remember(name), step.inLong ? t.asks.rememberLong : t.asks.rememberWhy] : tool === "forget" ? [t.asks.forget(name, about.length > 1), t.asks.forgetWhy] : [t.asks.other(name, tool === "use_tool" ? place : tool), ""];
 		return (
 			<div className="card">
 				<header><b>{title}{why && <small>{why}{toSite && ` ${t.asks.anySiteWhy}`}</small>}</b><em className="ask">{t.needsYou}</em></header>
 				<div className="body">
 					{tool === "remember" && <><q>{str(input["quote"])}</q>{str(input["note"]) && <p><small>{t.itsNote}</small> {str(input["note"])}</p>}</>}
-					{step.concerns && <p>{tool === "remember" && <small>{t.insteadOf} </small>}<q>{step.concerns}</q></p>}
+					{about.map((q, i) => <p key={i}>{tool === "remember" && i === 0 && <small>{about.length > 1 ? t.insteadOfThese : t.insteadOf} </small>}<q>{q}</q></p>)}
 					{str(input["why"]) && t.did[tool] && <p><small>{t.itsWords}</small> {str(input["why"])}</p>}
 					{step.folder ? step.place !== step.folder && <pre>{place}</pre> : !inMemory && <What tool={tool} input={input} />}
 					{lines > SEEN && <p><small>{t.lines(lines)}</small></p>}
@@ -163,10 +165,10 @@ export const Told = memo(function Told({ step, line, bot, name, canReveal, go }:
 		);
 	}
 	if (memory) {
-		const word = memory.added && memory.removed ? t.keptInstead : memory.added ? t.kept : t.forgot;
+		const gone = eachOf(memory.removed), word = !memory.added ? t.forgot : gone.length ? t.keptInstead : t.kept;
 		return (
 			<div className={`step ${memory.undone ? "undone" : ""}`}>
-				<Icon name="keep" /><span>{word} {memory.added && memory.removed && <><q>{memory.removed}</q>: </>}<q>{memory.added ?? memory.removed}</q></span>
+				<Icon name="keep" /><span>{word} {gone.map((q, i) => <Fragment key={i}>{i > 0 && ", "}<q>{q}</q></Fragment>)}{memory.added && <>{gone.length > 0 && ": "}<q>{memory.added}</q></>}</span>
 				{memory.undone ? <em>{t.undone}</em> : memory.undoable && <Do what={() => ask("undo", { line, execution: step.execution! })}>{t.undo}</Do>}
 			</div>
 		);

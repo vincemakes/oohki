@@ -4,7 +4,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
 import { defineTool } from "@vincemakes/kiso-core";
-import { Bots, canBox, isFile, RUNS, isNothing, LATE, mostFor, mostOf, NoModelError, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type BotTool, type Plan, type Post, type Task, type Team, type Turn, type When, type Words } from "../bot/index.ts";
+import { Bots, canBox, isFile, RUNS, isNothing, LATE, mostFor, mostOf, NoModelError, outBy, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type BotTool, type Plan, type Post, type Task, type Team, type Turn, type When, type Words } from "../bot/index.ts";
 import { claudeCode } from "../harness/claude.ts";
 import { claudeBot } from "../harness/claude-bot.ts";
 import { codex } from "../harness/codex.ts";
@@ -761,10 +761,10 @@ export class Oohki {
 		const { meanwhile, readIn: _, pictures = [], ...rest } = turn;
 		return { ...rest, ...sentWith(pictures), ...(meanwhile ? { meanwhile: meanwhile.map((m) => ({ ...m, ...(this.bots.inChat(m.line) ? { chat: true } : {}), ...sentWith(this.bots.picturesOf(m.line)), ...this.bots.answers(m.line) })) } : {}), ...(turn.news === undefined ? this.bots.answers(turn.id) : {}), ...(this.bots.inChat(turn.id) ? { chat: true } : {}), ...this.#named(bot, [turn.reply, ...turn.steps.map((s) => s.before ?? "")].join("\n"), this.#goalOf(turn.news)), ...(told ? { said: told.title, work: this.#work(told) } : turn.news === undefined ? {} : this.#timed(turn) ?? this.#together(bot, turn.news, turn)), steps: turn.steps.map((step): PageStep => {
 			const change = step.execution && (step.tool === "remember" || step.tool === "forget") ? this.bots.memoryChange(step.execution) : undefined;
-			const about = step.state === "waiting" ? this.bots.fact(bot, Number(step.input["fact"] ?? step.input["replaces"]))?.quote : undefined;
+			const about = step.state === "waiting" && (step.tool === "remember" || step.tool === "forget") ? outBy(step.input).flatMap((n) => this.bots.fact(bot, n)?.quote ?? []).join("\n") : "";
 			return {
 				...step, ...(about ? { concerns: about } : {}), ...this.#quoted(bot, step), ...this.#placed(bot, turn.id, step), ...this.#aim(bot, step),
-				...(change && step.state === "done" ? { memory: { undone: change.undone, undoable: change.undoable, ...(change.added ? { added: change.added.quote + (change.added.note ? ` (${change.added.note})` : "") } : {}), ...(change.removed ? { removed: change.removed.quote } : {}) } } : {}),
+				...(change && step.state === "done" ? { memory: { undone: change.undone, undoable: change.undoable, ...(change.added ? { added: change.added.quote + (change.added.note ? ` (${change.added.note})` : "") } : {}), ...(change.removed.length ? { removed: change.removed.map((f) => f.quote).join("\n") } : {}) } } : {}),
 			};
 		}) };
 	}

@@ -212,7 +212,7 @@ export interface MemoryChange {
 	readonly execution: string;
 	readonly bot: string;
 	readonly added: number | null;
-	readonly removed: number | null;
+	readonly removed: readonly number[];
 	readonly undone: boolean;
 }
 
@@ -239,7 +239,7 @@ const scheduleOf = (r: Row): Schedule => ({
 const questionOf = (r: Row): Question => ({ id: r["id"] as number, step: r["step"] as string, goal: r["goal"] as number, ask: r["ask"] as string, note: r["note"] as string, choices: JSON.parse(r["choices"] as string) as string[], state: r["state"] as Question["state"], at: r["at"] as number, answer: r["answer"] as string | null, line: r["line"] as number | null });
 const stretchOf = (r: Row): Stretch => ({ id: r["id"] as string, bot: r["bot"] as string, prompt: r["prompt"] as string, at: r["at"] as number, knew: r["knew"] as string | null, closed: r["closed"] === 1 });
 const postOf = (r: Row): Post => ({ id: r["id"] as number, kind: r["kind"] as Post["kind"], what: r["what"] as number, by: r["by"] as string | null, at: r["at"] as number, team: r["team"] as string | null ?? "" });
-const changeOf = (r: Row): MemoryChange => ({ execution: r["execution"] as string, bot: r["bot"] as string, added: r["added"] as number | null, removed: r["removed"] as number | null, undone: r["undone"] === 1 });
+const changeOf = (r: Row): MemoryChange => ({ execution: r["execution"] as string, bot: r["bot"] as string, added: r["added"] as number | null, removed: r["removed"] === null ? [] : [r["removed"] as number, ...JSON.parse(r["also"] as string) as number[]], undone: r["undone"] === 1 });
 
 export class AlreadyRunningError extends Error {
 	constructor() {
@@ -272,7 +272,7 @@ export class Lines {
 					session TEXT REFERENCES stretch (id), after INTEGER, upto INTEGER, ended_at INTEGER, problem TEXT, news TEXT, task INTEGER, goal INTEGER, root INTEGER, post INTEGER, heard INTEGER) STRICT;
 				CREATE INDEX IF NOT EXISTS line_of_bot ON line (bot, id);
 				CREATE TABLE IF NOT EXISTS memory_change (
-					execution TEXT PRIMARY KEY, bot TEXT NOT NULL, added INTEGER, removed INTEGER, undone INTEGER NOT NULL DEFAULT 0) STRICT;
+					execution TEXT PRIMARY KEY, bot TEXT NOT NULL, added INTEGER, removed INTEGER, undone INTEGER NOT NULL DEFAULT 0, also TEXT NOT NULL DEFAULT '[]') STRICT;
 				CREATE TABLE IF NOT EXISTS counter (name TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT;
 				CREATE TABLE IF NOT EXISTS goal (
 					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, line INTEGER NOT NULL, title TEXT NOT NULL, what TEXT NOT NULL, done_when TEXT NOT NULL, team TEXT NOT NULL,
@@ -288,8 +288,8 @@ export class Lines {
 					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, goal INTEGER NOT NULL REFERENCES goal (id), ask TEXT NOT NULL, note TEXT NOT NULL, choices TEXT NOT NULL,
 					state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL, answer TEXT, line INTEGER) STRICT;
 				COMMIT;`);
-			// From before anything but the person could say a line, before Bots worked together, before the team chat, before a goal could have a time, before a Bot read one while it was at another, before a task could take the place of another, before a goal had folders to read in, before there were several teams, before one could hand over to another, before a line could have pictures, before one could answer a question, before an answer could have pictures, before a goal could rest, before one could take the place of another, and before a schedule could have a last day.
-			for (const [table, columns] of [["line", [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"], ["read_in", "INTEGER"], ["handed", "TEXT"], ["pictures", "TEXT"], ["question", "TEXT"], ["shows", "TEXT"]]], ["schedule", [["chat", "INTEGER NOT NULL DEFAULT 0"], ["until", "TEXT"]]], ["goal", [["until", "INTEGER"], ["sites", "TEXT NOT NULL DEFAULT '[]'"], ["folders", "TEXT NOT NULL DEFAULT '[]'"], ["paused", "INTEGER NOT NULL DEFAULT 0"], ["instead", "INTEGER"]]], ["task", [["instead", "INTEGER"]]], ["post", [["team", "TEXT"]]]] as const) {
+			// From before anything but the person could say a line, before Bots worked together, before the team chat, before a goal could have a time, before a Bot read one while it was at another, before a task could take the place of another, before a goal had folders to read in, before there were several teams, before one could hand over to another, before a line could have pictures, before one could answer a question, before an answer could have pictures, before a goal could rest, before one could take the place of another, before a schedule could have a last day, and before several facts could go at once.
+			for (const [table, columns] of [["line", [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"], ["read_in", "INTEGER"], ["handed", "TEXT"], ["pictures", "TEXT"], ["question", "TEXT"], ["shows", "TEXT"]]], ["schedule", [["chat", "INTEGER NOT NULL DEFAULT 0"], ["until", "TEXT"]]], ["goal", [["until", "INTEGER"], ["sites", "TEXT NOT NULL DEFAULT '[]'"], ["folders", "TEXT NOT NULL DEFAULT '[]'"], ["paused", "INTEGER NOT NULL DEFAULT 0"], ["instead", "INTEGER"]]], ["task", [["instead", "INTEGER"]]], ["post", [["team", "TEXT"]]], ["memory_change", [["also", "TEXT NOT NULL DEFAULT '[]'"]]]] as const) {
 				const has = new Set((this.#db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).map((c) => c["name"]));
 				for (const [name, type] of columns) if (!has.has(name)) this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
 			}
@@ -623,7 +623,7 @@ export class Lines {
 	}
 
 	noteChange(change: Omit<MemoryChange, "undone">): void {
-		this.#db.prepare("INSERT OR REPLACE INTO memory_change (execution, bot, added, removed) VALUES (?, ?, ?, ?)").run(change.execution, change.bot, change.added, change.removed);
+		this.#db.prepare("INSERT OR REPLACE INTO memory_change (execution, bot, added, removed, also) VALUES (?, ?, ?, ?, ?)").run(change.execution, change.bot, change.added, change.removed[0] ?? null, JSON.stringify(change.removed.slice(1)));
 	}
 
 	change(execution: string): MemoryChange | undefined {

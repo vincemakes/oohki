@@ -4,8 +4,8 @@ import type { Look, Running, Work } from "../harness/works.ts";
 
 export interface PageStep extends Step {
 	/** What this step did to memory; `undone` once the person took it back, `undoable` while nothing has changed it since. */
-	readonly memory?: { readonly added?: string; readonly removed?: string; readonly undone: boolean; readonly undoable: boolean };
-	/** The kept fact a waiting card is about. */
+	readonly memory?: { readonly added?: string; /** Each in a line of its own. */ readonly removed?: string; readonly undone: boolean; readonly undoable: boolean };
+	/** The kept facts a waiting card is about, each in a line of its own. */
 	readonly concerns?: string;
 	/** Of a sentence to keep: it stands in a long text of theirs. */
 	readonly inLong?: true;

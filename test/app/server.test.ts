@@ -98,14 +98,14 @@ test("what cannot be a line is refused and nothing is kept", async () => {
 });
 
 test("a card about something kept shows what it is about", async () => {
-	const said = "I never fly at night.", a = await connected((m) => lastIsResult(m) ? "ok" : lastSaid(m) === said ? { tool: "remember", input: { quote: said } } : lastSaid(m).startsWith("Dear") ? { tool: "remember", input: { quote: "fly by day" } } : { tool: "forget", input: { fact: 1 } }), p = await a.page();
+	const said = "I never fly at night.", a = await connected((m) => lastIsResult(m) ? "ok" : lastSaid(m) === said ? { tool: "remember", input: { quote: said } } : lastSaid(m).startsWith("Dear") ? { tool: "remember", input: { quote: "fly by day" } } : { tool: "forget", input: { facts: [1] } }), p = await a.page();
 	await ended(p, (await a.ask("say", { text: said })).id); const { id } = await a.ask("say", { text: "What else?" }); const card = await until(() => p.turns.get(id)?.steps.find((s) => s.card)); assert.equal(card.concerns, said);
 	await a.ask("answer", { card: card.card!, yes: false }); assert.equal((await ended(p, id)).steps[0]!.state, "refused"); assert.equal(a.oohki.bots.facts("oohki").length, 1);
 	const { id: long } = await a.ask("say", { text: `Dear all. ${"This is a long letter. ".repeat(40)}I never fly by day.` }), keeps = await until(() => p.turns.get(long)?.steps.find((s) => s.card)); assert.deepEqual([card.inLong, keeps.inLong, keeps.input!["quote"]], [undefined, true, "I never fly by day."]); await a.ask("answer", { card: keeps.card!, yes: true }); await ended(p, long); assert.equal(a.oohki.bots.facts("oohki").length, 2); await a.close();
 });
 
 test("what a change in memory makes of older steps is seen at once: only what is still as it was left can be undone", async () => {
-	const A = "Budget is 8000.", B = "Make it 9000.", a = await connected((m) => lastIsResult(m) ? "ok" : { tool: "remember", input: { quote: lastSaid(m), ...(lastSaid(m) === B ? { replaces: 1 } : {}) } }), p = await a.page(), undoable = (id: number) => p.turns.get(id)?.steps[0]?.memory?.undoable;
+	const A = "Budget is 8000.", B = "Make it 9000.", a = await connected((m) => lastIsResult(m) ? "ok" : { tool: "remember", input: { quote: lastSaid(m), ...(lastSaid(m) === B ? { replaces: [1] } : {}) } }), p = await a.page(), undoable = (id: number) => p.turns.get(id)?.steps[0]?.memory?.undoable;
 	const one = (await a.ask("say", { text: A })).id; await until(() => undoable(one)); const two = (await a.ask("say", { text: B })).id; await ended(p, two); await until(() => undoable(two) && undoable(one) === false);
 	assert.equal((await a.ask("undo", { line: one, execution: p.turns.get(one)!.steps[0]!.execution! })).ok, false); assert.equal((await a.ask("undo", { line: two, execution: p.turns.get(two)!.steps[0]!.execution! })).ok, true); await until(() => undoable(one)); assert.deepEqual(a.oohki.bots.facts("oohki").map((f) => f.quote), [A]);
 	const pause = () => new Promise((r) => setTimeout(r, 200)); await pause(); const heard = p.events.length; await pause(); assert.equal(p.events.length, heard, "it settles"); await a.close();
