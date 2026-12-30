@@ -4,8 +4,9 @@ import SwiftUI
 struct BotID: Hashable { let id: String }
 
 /// What is done at a set time, on a card and in the list.
-protocol Often { var time: String { get }; var days: [String] { get }; var date: String? { get }; var until: String? { get } }
+protocol Often { var time: String { get }; var days: [String] { get }; var date: String? { get }; var until: String? { get }; /** Minutes from one look to the next, instead of a time. */ var every: Int? { get } }
 extension Often {
+	var every: Int? { nil }
 	func rhythm(_ calendar: Calendar = .current) -> String {
 		func on(_ day: String) -> String {
 			let p = day.split(separator: "-").compactMap { Int($0) }
@@ -15,8 +16,8 @@ extension Often {
 		if let date { return Texts.once(on(date), time) }
 		let week = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 		// Sunday is the first of the calendar's.
-		let often = days.isEmpty || days.count == 7 ? Texts.daily(time) : days == Array(week.prefix(5)) ? Texts.weekdays(time)
-			: Texts.onDays(days.compactMap { week.firstIndex(of: $0) }.map { calendar.shortWeekdaySymbols[($0 + 1) % 7] }.joined(separator: ", "), time)
+		let often = every.map(Texts.looks) ?? (days.isEmpty || days.count == 7 ? Texts.daily(time) : days == Array(week.prefix(5)) ? Texts.weekdays(time)
+			: Texts.onDays(days.compactMap { week.firstIndex(of: $0) }.map { calendar.shortWeekdaySymbols[($0 + 1) % 7] }.joined(separator: ", "), time))
 		return until.map { Texts.until(often, on($0)) } ?? often
 	}
 }
@@ -26,7 +27,7 @@ struct About: Decodable, Equatable {
 	struct Fact: Decodable, Equatable, Identifiable { var n: Int; var quote: String; var note: String?; /// All Bots know it.
 		var all: Bool?; var id: Int { n } }
 	struct Time: Decodable, Equatable, Identifiable, Often {
-		var id: Int; var title: String; var time: String; var days: [String]; var date: String?; var until: String?; var next: Double?; var paused: Bool
+		var id: Int; var title: String; var time: String; var days: [String]; var date: String?; var until: String?; var every: Int?; var next: Double?; var paused: Bool; /** Its command does not work just now. */ var blind: Bool?
 		/// Once, and that is over.
 		var isOver: Bool { paused && next == nil }
 	}
@@ -144,7 +145,7 @@ struct BotPage: View {
 							struct Set: Encodable { var bot: String; var id: Int; var what: String }
 							var after = about; if let i = after.times.firstIndex(where: { $0.id == t.id }) { after.times[i].paused = !on }
 							attempt(as: after) { () throws(LinkError) in try await link.ask("time", Set(bot: id, id: t.id, what: on ? "on" : "pause")) }
-						}) { VStack(alignment: .leading, spacing: 3) { Text(t.title).font(.of(16)); Text(t.rhythm()).font(.of(14)).foregroundStyle(Color.mute) } }.toggleStyle(Switch()).padding(.vertical, 12).disabled(off || t.isOver).opacity(t.isOver ? 0.45 : faint)
+						}) { VStack(alignment: .leading, spacing: 3) { Text(t.title).font(.of(16)); Text((t.blind == true && !t.paused ? "\(Texts.blind) \u{b7} " : "") + t.rhythm()).font(.of(14)).foregroundStyle(Color.mute) } }.toggleStyle(Switch()).padding(.vertical, 12).disabled(off || t.isOver).opacity(t.isOver ? 0.45 : faint)
 					} }
 				}
 			}

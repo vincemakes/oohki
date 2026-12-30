@@ -78,6 +78,7 @@ struct CardView: View {
 		switch s.tool {
 		case "remember": s.inLong == true ? Texts.rememberLong : Texts.rememberWhy
 		case "upload": s.isPublic.map { $0 ? Texts.isPublic : Texts.isPrivate }
+		case "schedule": s.watches == nil ? nil : Texts.watchesWhy
 		default: nil
 		}
 	}
@@ -92,6 +93,7 @@ struct CardView: View {
 			return out
 		}
 		if let t = s.sets { add(Texts.what, t.task); add(Texts.when, t.rhythm()); return out }
+		if let w = s.watches { add(Texts.what, w.task); add(Texts.when, w.rhythm()); add(Texts.command, w.command); add(Texts.prints, w.prints.map { $0.isEmpty ? Texts.nothingPrinted : $0 }); return out }
 		if let h = s.hands { add(Texts.what, h.task); add(Texts.file, h.files.joined(separator: "\n")); return out }
 		if s.replaces == true { add("", Texts.replaces) }
 		// Where it goes is in the title.

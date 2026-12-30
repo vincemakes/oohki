@@ -111,6 +111,15 @@ test("a phone sees what a Bot runs on, keeps and does on its own; it chooses amo
 	live.close(); await a.close();
 });
 
+test("a day that a Bot has set itself is seen where it was set, and is taken off from there, on every device", async () => {
+	const a = await reachable({}, (o) => connected((m) => lastIsResult(m) ? "I look again then." : { tool: "schedule", input: { title: "The post", task: "Look how it went.", time: "09:00", date: "2027-01-20" } }, { ...o, now: () => Date.UTC(2027, 0, 4) })); await a.ask("phones", { on: true });
+	const phone = await paired(a.door.at, codeIn(await a.link())), live = await phone.hears(), p = await a.page(), { id } = await a.ask("say", { text: "Post it." }), here = () => p.turns.get(id)?.steps[0]?.back, there = () => live.events.flatMap((e) => e.type === "turn" && e.turn.id === id ? [e.turn.steps[0]?.back] : []).at(-1);
+	try {
+		await until(() => here() && there()); const { at, ...rest } = here()!; assert.deepEqual(rest, { id: 1, title: "The post", state: "on" }); assert.equal(new Date(at).getHours(), 9); assert.deepEqual(there(), here());
+		assert.equal((await phone.ask("time", { bot: "oohki", id: 1, what: "remove" })).ok, true); await until(() => here()!.state === "removed" && there()!.state === "removed"); assert.deepEqual(a.oohki.holds("oohki").times, []);
+	} finally { live.close(); p.close(); await a.close(); }
+});
+
 test("a yes that is written on a phone answers the card it names, and other words put that card down, which its step says", async () => {
 	const a = await reachable({}, (o) => connected((m) => lastSaid(m) === "keep" && !lastIsResult(m) ? { tool: "remember", input: { quote: "I like tea", note: "Tea" } } : "ok", o)); await a.ask("phones", { on: true }); const phone = await paired(a.door.at, codeIn(await a.link())), live = await phone.hears();
 	const asks = async (): Promise<{ id: number; card: string }> => { const id = (await phone.ask("say", { text: "keep" }))["id"] as number; return { id, card: await until(() => live.events.flatMap((e) => e.type === "turn" && e.turn.id === id ? e.turn.steps : []).find((s) => s.card)?.card) }; };

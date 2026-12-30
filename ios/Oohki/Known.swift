@@ -19,7 +19,16 @@ struct Step: Codable, Hashable, Identifiable {
 		var title: String; var what: String; var doneWhen: [String]; var hours: Double?; var most: Int; var sites: [String]; var folders: [String]; var team: [Member]
 	}
 	struct Sets: Codable, Hashable, Often { var title: String; var task: String; var time: String; var days: [String]; var date: String?; var until: String? }
+	/// A command that the computer runs by itself, and what it prints now, when that is known.
+	struct Watches: Codable, Hashable, Often { var title: String; var task: String; var time: String; var days: [String]; var date: String?; var until: String?; var every: Int?; var command: String; var prints: String? }
 	struct Parcel: Codable, Hashable { var title: String; var task: String; var goal: String?; var files: [String]; var to: Hand }
+	/// A day that the Bot has set itself, without asking.
+	struct Back: Codable, Hashable {
+		var id: Int; var title: String; var at: Double; var state: String
+		var isOff: Bool { state == "removed" }
+		/// It is still to come.
+		func waits(_ now: Date = .now) -> Bool { (state == "on" || state == "paused") && at > now.timeIntervalSince1970 * 1000 }
+	}
 	var id: Int
 	var tool: String
 	var state: String
@@ -42,13 +51,16 @@ struct Step: Codable, Hashable, Identifiable {
 	var instead: Bool?
 	var plan: Plan?
 	var sets: Sets?
+	var watches: Watches?
 	var hands: Parcel?
+	var back: Back?
 }
 
 struct Meanwhile: Codable, Hashable { var line: Int; var said: String; var steps: Int; var pictures: [String]?; var files: [String]?; var question: String?; var settled: [Settled]? }
 struct Errand: Codable, Hashable { var by: Hand; var title: String; var task: String; var goal: String? }
 struct Piece: Codable, Hashable, Identifiable { var id: Int; var bot: String; var name: String; var colour: Colour; var title: String; var state: String; /** When it is tried again without them. */ var again: Double?; /** Where it is worked on. */ var line: Int? }
-struct Timed: Codable, Hashable { var title: String }
+/// `look`: something had changed, or it could not be looked at.
+struct Timed: Codable, Hashable { var title: String; var look: String? }
 struct Done: Codable, Hashable { var by: String; var title: String; var state: String }
 
 /// One line of a conversation with all that came of it.

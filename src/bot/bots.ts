@@ -5,7 +5,7 @@ import path from "node:path";
 import { projectMessages, type ContentBlock, type Event, type ImageContentBlock } from "@vincemakes/kiso-core";
 import { createAgent, estimateTokens, SessionStore, type AgentDefinition, type KisoExtension } from "@vincemakes/kiso-runtime";
 import { createSessionService, type SessionService } from "@vincemakes/kiso-server";
-import { runBoxed, type Boxed, type Ran } from "./box.ts";
+import { canBox, runBoxed, type Boxed, type Ran } from "./box.ts";
 import { hearing, type Heard } from "./chat.ts";
 import { writeWhole } from "./files.ts";
 import type { KeptList } from "./files.ts";
@@ -17,7 +17,7 @@ import { textOf } from "./documents.ts";
 import { isFile, Pictures, type Sent } from "./pictures.ts";
 import { clock, day, LAST_TURNS, writePrompt } from "./prompt.ts";
 import type { Passage } from "./recall.ts";
-import { isNothing, Schedules } from "./schedule.ts";
+import { isNothing, Schedules, type Printed } from "./schedule.ts";
 import { Team, type TeamOptions } from "./team.ts";
 import { standardTools, type BotTool } from "./tools.ts";
 import { apart, bring, brought, CUT_OFF, GONE, inStretch, INSTEAD, NOT_THERE, orCut, outcomeOf, readTurn, textIn, unsaid, type Shown, type Turn } from "./turns.ts";
@@ -197,7 +197,9 @@ export class Bots {
 		this.#service = createSessionService({ store: this.#store, open: (id) => this.#open(id) });
 		if (options.team) this.#gather(options.team.chief);
 		this.times = new Schedules({
-			lines: this.#lines, now: this.#now, zone: this.#zone, turn: (line) => this.#turn(line), came: (line) => { this.#changed(line.id); this.#wake(line.bot); }, again: (bot) => this.#wake(bot), agreed: (session, call) => this.agreed(session, call),
+			lines: this.#lines, now: this.#now, zone: this.#zone, turn: (line) => this.#turn(line), came: (line) => { this.#changed(line.id); this.#wake(line.bot); }, again: (bot) => this.#wake(bot), agreed: (session, call) => this.agreed(session, call), web: () => this.#web, print: canBox ? (bot, command, signal) => this.#print(bot, command, signal) : undefined,
+			// Where it was set by itself, there it is shown how it stands; and of one that looks, where it was last heard of.
+			changed: (s) => { const line = !s.own ? s.watch === null ? undefined : this.#lines.runsOf(s.id, 1)[0] : this.#lines.of(s.bot, { own: true }).filter((l) => s.step.startsWith(`${l.session}/`)).find((l) => this.#turn(l).steps.some((x) => x.execution === s.step)); if (line) this.#changed(line.id); },
 		});
 		for (const id of fs.readdirSync(path.join(this.#home, "bots")).filter(isId)) {
 			const file = path.join(this.#home, "bots", id, "bot.json");
@@ -281,7 +283,7 @@ export class Bots {
 		const dir = path.join(this.#home, "bots", bot.id), reach = new Reach({ dir, oohki: this.#home, person: this.#options.person ?? os.homedir(), shared: () => this.teamOf(bot.id)?.shared(bot.id) ?? [], lent: () => [...(this.teamOf(bot.id)?.folders(bot.id) ?? []), this.#pictures.folder(this.chiefOf(bot.id) || bot.id)] });
 		this.#memory.set(bot.id, new Memory(dir, this.#home));
 		this.#reach.set(bot.id, reach);
-		const web = webTools({ dir, said: () => [...this.#lines.of(bot.id).map((l) => theirs(l).text), ...this.times.of(bot.id).map((s) => s.task)], open: () => this.#lentSites(bot.id), all: () => this.#web, hosts: this.#options.hosts });
+		const web = webTools({ dir, said: () => [...this.#lines.of(bot.id).map((l) => theirs(l).text), ...this.times.agreedTo(bot.id)], open: () => this.#lentSites(bot.id), all: () => this.#web, hosts: this.#options.hosts });
 		this.#sites.set(bot.id, web.sites);
 		this.#hands.set(bot.id, [...handTools(reach, this.#scratch(bot.id), (session, call) => this.agreed(session, call), () => this.#web, this.#options.programs), ...web.tools]);
 		return bot;
@@ -686,6 +688,12 @@ export class Bots {
 	serve(botId: string, command: string, { port, signal, heard }: { readonly port: number; readonly signal: AbortSignal; readonly heard: (text: string) => void }): Promise<Ran> {
 		return runBoxed(command, { ...this.boxOf(botId), port, seconds: 86_400, signal, heard });
 	}
+	/** What a command of the Bot's prints that is watched. It has the internet, and it does not see where the Bot works: a script in
+	 *  there could be another one by the next time, and the person has agreed to what stood on the card. */
+	async #print(botId: string, command: string, signal: AbortSignal): Promise<Printed> {
+		const seconds = 60, { output, end, lost } = await runBoxed(command, { ...this.boxOf(botId), own: [], scratch: this.#scratch(".watch"), network: true, seconds, signal });
+		return end === 0 && lost === undefined ? { saw: output } : { why: [lost ?? (end === "time" ? `It took longer than ${seconds} seconds.` : typeof end === "number" ? `It ended with ${end}.` : "It did not end by itself."), output.slice(-1_000)].filter(Boolean).join("\n") };
+	}
 	/** A path as the Bot gave it, and as the person would write it; and the folder it is in, or is. */
 	place(botId: string, given: string): { readonly full: string; readonly shown: string; readonly folder: string } { const r = this.#reachOf(botId); return { full: r.full(given), shown: r.shown(given), folder: r.shown(r.folder(given)) }; }
 
@@ -703,13 +711,14 @@ export class Bots {
 		if (this.#closing) return;
 		this.#closing = true;
 		clearInterval(this.#beat);
-		this.times.close();
+		const looking = this.times.close();
 		await this.#service.drain(graceMs);
 		await this.#store.closeAll();
 		// Only now are the runs let go: with the log closed, their end is not written, so the next start finds them open. Ending
 		// them first would put "stopped" under a line nobody stopped, and void the card it may be waiting on.
 		await this.#service.close();
 		await Promise.all([...this.#programs.values()].map((p) => p.over(true)));
+		await looking;
 		this.#lines.close();
 	}
 

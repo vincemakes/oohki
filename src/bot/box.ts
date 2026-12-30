@@ -98,14 +98,14 @@ export type Ran = { readonly output: string; /** Why something in it was ended. 
 
 /** Where a command runs, and for whom. */
 export type Boxed = Box & { readonly person: string; readonly scratch: string; /** Folders of programs besides the system's, and what they read: the person's own node, for Oohki may bring none. One called bin is looked in. */ readonly programs?: (() => Promise<readonly string[]>) | undefined; /** What else its programs are told, over what every command is. */ readonly env?: Readonly<Record<string, string>> };
-/** Runs a command in `own[0]` with a temporary folder of its own. `scratch`: a folder of Oohki's for what commands need. */
+/** Runs a command in `own[0]` with a temporary folder of its own, or in that one if it has no other. `scratch`: a folder of Oohki's for what commands need. */
 export async function runBoxed(command: string, box: Boxed & { readonly seconds: number; readonly signal?: ToolContext["signal"] | undefined; /** Told what it prints while it goes on. */ readonly heard?: (text: string) => void }): Promise<Ran> {
 	if (!await signalsStayIn()) return { output: "Commands cannot be held on this system, so none is run.", end: "broken" };
 	const { scratch, person, seconds, signal, port, heard } = box;
 	const theirs = await box.programs?.() ?? [], base = environment(scratch, person, theirs), temporary = fs.mkdtempSync(path.join(scratch, "run-"));
 	try {
 		if (signal?.aborted) return { output: "", end: "stopped" };
-		const child = start({ ...box, own: [...box.own, temporary], look: [...box.look, scratch, ...theirs] }, AROUND, [command], box.own[0]!, { ...base, ...box.env, TMPDIR: temporary, NPM_CONFIG_CACHE: path.join(temporary, "npm"), ...(port ? { PORT: String(port) } : {}) });
+		const child = start({ ...box, own: [...box.own, temporary], look: [...box.look, scratch, ...theirs] }, AROUND, [command], box.own[0] ?? temporary, { ...base, ...box.env, TMPDIR: temporary, NPM_CONFIG_CACHE: path.join(temporary, "npm"), ...(port ? { PORT: String(port) } : {}) });
 		const line = child.stdio[3] as Duplex, out = child.stdout as Readable;
 		let first = "", last = "", left = 0, said = "", lost: string | undefined, why: "time" | "stopped" | undefined, late: NodeJS.Timeout | undefined;
 		if (child.pid) boxes.set(child.pid, (w) => { lost = w; });

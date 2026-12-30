@@ -205,8 +205,12 @@ const en = {
 	times: {
 		often: (n: number) => `${n} times`, asks: (name: string) => `${name} wants to do this on a schedule`, changes: (name: string) => `${name} wants to change this on its schedule`,
 		means: "It runs while this computer is awake and Oohki is open. What it sleeps through it makes up for once. Each run uses your model or your plan, and what needs your yes still waits for it.",
+		watches: (name: string) => `${name} wants to look out for this`, command: "The command", prints: "It prints now", nothing: "Nothing", then: "When that changes",
+		watchesMeans: "While this computer is awake and Oohki is open, it runs the command with the internet. Your model or your plan is used only when that prints something else.",
+		every: (n: number) => n === 60 ? "Looks every hour" : n % 60 ? `Looks every ${n} minutes` : `Looks every ${n / 60} hours`, changed: "Something changed", blind: "Could not look",
 		once: (day: string, time: string) => `Once, on ${day} at ${time}`, daily: (time: string) => `Every day at ${time}`, weekdays: (time: string) => `Every weekday at ${time}`, some: (days: string, time: string) => `Every ${days} at ${time}`, until: (often: string, day: string) => `${often}, until ${day}`,
 		first: (at: string) => `First time: ${at}`, next: (at: string) => `Next: ${at}`, paused: "Paused", never: "It has not run yet.", chat: "What comes of it is said in the team chat.", quiet: "Nothing new",
+		back: (at: string) => `Comes back to it ${at}:`, takeOff: "Cancel", off: "Cancelled",
 		run: "Run now", on: "Go on", pause: "Pause", remove: "Remove", how: "To add or change one, just say so.",
 		wanted: "You wanted it now", late: (at: string) => `Was due: ${at}`, missed: (n: number) => n === 1 ? "One before it was missed" : `${n} before it were missed`,
 	},
