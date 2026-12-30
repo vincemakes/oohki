@@ -8,7 +8,7 @@ const facts = (s: ReturnType<typeof set>) => s.bots.facts("nest").map((f) => [f.
 /** Calls these tools for the line it is given, one after another. */
 const doing = (plan: Record<string, Call[]>): Script => ({ line, step }) => plan[line]?.[step] ?? "ok";
 const remember = (input: Record<string, unknown>): Call => ({ tool: "remember", input });
-const forget = (fact: number): Call => ({ tool: "forget", input: { fact } });
+const forget = (fact: number): Call => ({ tool: "forget", input: { facts: [fact] } });
 
 test("the person's own sentence is kept at once, in a file they can read, and told to every later stretch", async () => {
 	const s = set(doing({ "I always fly in the morning.": [remember({ quote: "I always fly in the morning." })] }));
@@ -46,7 +46,7 @@ test("what nobody typed is refused, and beside an older sentence the Bot's own w
 });
 
 test("a changed mind replaces: one of the two holds, and the old line is no longer retold as if it did", async () => {
-	const s = set(doing({ "Budget is 8000.": [remember({ quote: "Budget is 8000." })], "Make the budget 9000.": [remember({ quote: "Make the budget 9000.", replaces: 1 })] }));
+	const s = set(doing({ "Budget is 8000.": [remember({ quote: "Budget is 8000." })], "Make the budget 9000.": [remember({ quote: "Make the budget 9000.", replaces: [1] })] }));
 	await say(s.bots, "Budget is 8000."); for (const l of ["a", "b", "c", "d"]) await say(s.bots, l);
 	await say(s.bots, "Make the budget 9000."); assert.deepEqual(facts(s), [[2, "Make the budget 9000."]]);
 	for (const l of ["e", "f", "g"]) await say(s.bots, l);
@@ -70,9 +70,9 @@ test("what was taken back is not kept again behind the person's back; said anew,
 });
 
 test("undo: a kept fact goes, a replaced one comes back, and the very next line is told so", async () => {
-	const s = set(doing({ "Budget is 8000.": [remember({ quote: "Budget is 8000." })], "Hm, 9000.": [remember({ quote: "Hm, 9000.", replaces: 1 })] }));
+	const s = set(doing({ "Budget is 8000.": [remember({ quote: "Budget is 8000." })], "Hm, 9000.": [remember({ quote: "Hm, 9000.", replaces: [1] })] }));
 	await say(s.bots, "Budget is 8000."); const turn = await say(s.bots, "Hm, 9000."), id = turn.steps[0]!.execution!;
-	assert.deepEqual([s.bots.memoryChange(id)!.added?.n, s.bots.memoryChange(id)!.removed?.n, s.bots.memoryChange(id)!.undone], [2, 1, false]);
+	assert.deepEqual([s.bots.memoryChange(id)!.added?.n, s.bots.memoryChange(id)!.removed.map((f) => f.n).join(), s.bots.memoryChange(id)!.undone], [2, "1", false]);
 	assert.equal(s.bots.undoMemory(id), true); assert.equal(s.bots.undoMemory(id), false); assert.deepEqual(facts(s), [[1, "Budget is 8000."]]); assert.equal(s.bots.memoryChange(id)!.undone, true);
 	await say(s.bots, "so?"); const { system } = s.log.at(-1)!; assert.ok(system.includes("[1] (2026-12-23) Budget is 8000.")); assert.ok(!system.includes("[2]")); assert.ok(!system.includes("9000"), "not even as the last thing they said");
 	await s.bots.close();
@@ -81,7 +81,7 @@ test("undo: a kept fact goes, a replaced one comes back, and the very next line 
 test("undo in every order: two that exclude each other never both hold, and in the end nothing is left", async () => {
 	const lines = ["It is 1.", "It is 2.", "It is 3."];
 	for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
-		const s = set(doing(Object.fromEntries(lines.map((l, i) => [l, [remember({ quote: l, ...(i ? { replaces: i } : {}) })]])))), ids: string[] = []; for (const l of lines) ids.push((await say(s.bots, l)).steps[0]!.execution!);
+		const s = set(doing(Object.fromEntries(lines.map((l, i) => [l, [remember({ quote: l, ...(i ? { replaces: [i] } : {}) })]])))), ids: string[] = []; for (const l of lines) ids.push((await say(s.bots, l)).steps[0]!.execution!);
 		for (let round = 0; round < 3; round++) for (const n of order) { assert.equal(s.bots.memoryChange(ids[n]!)!.undoable, s.bots.undoMemory(ids[n]!)); assert.ok(facts(s).length <= 1, order.join()); }
 		assert.deepEqual(facts(s), [], order.join()); await s.bots.close();
 	}

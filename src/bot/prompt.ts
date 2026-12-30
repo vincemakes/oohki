@@ -1,10 +1,12 @@
 // What a new stretch of the conversation is told. It is written once, at the stretch's start, and never changed after:
 // that keeps the provider's cache, and it is why everything here has a size. First what is the same for every Bot, whatever it
 // runs on; then its place among them; then how things stand. What a program that it runs on needs to be told, its adapter adds.
-import { showFact, type Fact } from "./memory.ts";
+import { isShared, showFact, type Fact } from "./memory.ts";
 import type { Turn } from "./turns.ts";
 
 const FACTS = { count: 40, chars: 6_000, each: 600 };
+/** What all of them know. Every Bot carries it, also one that never speaks with the person, so there is less room. */
+const ALL = { ...FACTS, count: 20, chars: 3_000 };
 /** The person's own earlier lines, word for word: a condition set on the first day must still be there on the twentieth. */
 const OWN = { chars: 4_000, each: 300 };
 export const LAST_TURNS = 3;
@@ -25,6 +27,14 @@ function fit<T>(items: readonly T[], show: (item: T) => string, chars: number, c
 		out.unshift(text);
 	}
 	return out;
+}
+
+const roomFor = (all: boolean): typeof FACTS => all ? ALL : FACTS;
+const line = (f: Fact): string => cut(showFact(f), FACTS.each, f.line);
+/** How much of the room for them these take: 1, and no more can be told. */
+export function fullness(facts: readonly Fact[], all: boolean): number {
+	const its = facts.filter((f) => isShared(f.n) === all), room = roomFor(all);
+	return Math.max(its.length / room.count, its.reduce((n, f) => n + line(f).length + 1, 0) / room.chars);
 }
 
 export interface Told {
@@ -58,7 +68,10 @@ const GONE = "[taken back, it no longer holds]";
 export function writePrompt({ name, role, files, opened, place, team, there = [], times, facts, last, lines, takenBack, now, timeZone }: Told): string {
 	const holding = (id: number, text: string): string => (takenBack.get(id) ?? []).reduce((t, gone) => t.replaceAll(gone, GONE), text);
 	const shown = new Set(last.flatMap((t) => [t.id, ...(t.meanwhile ?? []).map((m) => m.line)])), earlier = lines.filter((l) => !shown.has(l.id)).map((l) => ({ ...l, text: holding(l.id, l.text) })).filter((l) => l.text.replaceAll(GONE, "").trim());
-	const known = fit(facts, (f) => cut(showFact(f), FACTS.each, f.line), FACTS.chars, FACTS.count);
+	const known = (all: boolean, head: string): string[] => {
+		const its = facts.filter((f) => isShared(f.n) === all), { chars, count } = roomFor(all), told = fit(its, line, chars, count);
+		return told.length ? [`${head} (number, day, their words):\n${told.join("\n")}${told.length < its.length ? `\n(${its.length - told.length} older ones: use recall)` : ""}`] : [];
+	};
 	const own = fit(earlier, (l) => `${day(l.at, timeZone)}: ${cut(l.text, OWN.each, l.id)}`, OWN.chars);
 	const time = new Intl.DateTimeFormat("en-GB", { timeZone, dateStyle: "full", timeStyle: "short" }).format(now);
 	return [
@@ -71,7 +84,8 @@ export function writePrompt({ name, role, files, opened, place, team, there = []
 		`It is ${time} (${timeZone}).`,
 		`${files} is your own folder: work there as you like. Their folders are shut to you and to your commands until they open one. Open now, for reading: ${opened.join(", ") || "none"}.`,
 		...(team ? [team] : []), ...there, ...(times ? [times] : []),
-		...(known.length ? [`What you keep about them (number, day, their words):\n${known.join("\n")}${known.length < facts.length ? `\n(${facts.length - known.length} older ones: use recall)` : ""}`] : []),
+		...known(true, "What all their Bots know of them"), ...known(false, "What you keep about them"),
+		...(facts.length > 1 ? ["Where two of these do not agree, the newer one holds."] : []),
 		...(own.length ? [`What they said earlier, word for word:\n${own.join("\n")}`] : []),
 		...(last.length ? [`Just before this:\n${last.map((t) => `${t.news === undefined ? "They" : "Oohki told you"}: ${cut(holding(t.id, t.said), LAST.said, t.id)}${(t.meanwhile ?? []).map((m) => `\nThey, while you were at it: ${cut(holding(m.line, m.said), LAST.said, t.id)}`).join("")}\nYou: ${t.reply ? cut(t.reply, LAST.reply, t.id) : `(no answer: ${t.state})`}`).join("\n")}`] : []),
 	].join("\n\n");

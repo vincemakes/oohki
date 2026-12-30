@@ -13,8 +13,10 @@ for (const [line, words, whole] of [
 	["I always fly in the morning.", "I always fly in the morning.", "I always fly in the morning."],
 	["Hi! I always fly in the morning. Thanks", "I always fly in the morning.", "I always fly in the morning."],
 	[ZH.vegetarian + DOT, ZH.vegetarian + DOT, ZH.vegetarian + DOT], [ZH.fine + DOT + ZH.vegetarian + DOT + ZH.thanks, ZH.vegetarian, ZH.vegetarian + DOT], [ZH.vegetarian, ZH.vegetarian, ZH.vegetarian], ["one thing\nI like trains\nbye", "like trains", "I like trains"],
-	// Some end a sentence with a space or a comma: then it is the whole of what they typed.
-	[`${ZH.vegetarian}  ${ZH.fine}`, ZH.vegetarian, `${ZH.vegetarian}  ${ZH.fine}`], ["I like trains, not planes.", "I like trains", "I like trains, not planes."],
+	// Some end a sentence with two spaces, and then go on to something else.
+	[`${ZH.vegetarian}  ${ZH.fine}`, ZH.vegetarian, ZH.vegetarian], [`${ZH.fine}  ${ZH.vegetarian}   ${ZH.thanks}`, ZH.vegetarian, ZH.vegetarian], [`${ZH.vegetarian}  ${ZH.fine}`, `${ZH.vegetarian}  ${ZH.fine}`, `${ZH.vegetarian}  ${ZH.fine}`], ["I like trains.  Do not book it", "book it", "Do not book it"],
+	// One space or a comma ends nothing: then it is the whole of what they typed.
+	[`${ZH.fine} ${ZH.vegetarian}`, ZH.vegetarian, `${ZH.fine} ${ZH.vegetarian}`], ["I like trains, not planes.", "I like trains", "I like trains, not planes."],
 	// Never half of it, for that may say the opposite.
 	["Do not book it.", "book it.", "Do not book it."], ["I never said I like trains.", "I like trains.", "I never said I like trains."], [ZH.notBook + DOT, ZH.book + DOT, ZH.notBook + DOT], ["It costs 3.5 dollars.", "5 dollars.", "It costs 3.5 dollars."],
 	["If it rains, cancel. Otherwise go.", "cancel.", "If it rains, cancel."], ["Go by train. In Rome", "Go by train. In", "Go by train. In Rome"],

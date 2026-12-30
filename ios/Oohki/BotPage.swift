@@ -23,7 +23,8 @@ extension Often {
 
 /// What is asked for when its page is opened. None of it comes by itself.
 struct About: Decodable, Equatable {
-	struct Fact: Decodable, Equatable, Identifiable { var n: Int; var quote: String; var note: String?; var id: Int { n } }
+	struct Fact: Decodable, Equatable, Identifiable { var n: Int; var quote: String; var note: String?; /// All Bots know it.
+		var all: Bool?; var id: Int { n } }
 	struct Time: Decodable, Equatable, Identifiable, Often {
 		var id: Int; var title: String; var time: String; var days: [String]; var date: String?; var until: String?; var next: Double?; var paused: Bool
 		/// Once, and that is over.
@@ -130,7 +131,7 @@ struct BotPage: View {
 						let few = 2, newest = Array(about.kept.sorted { $0.n > $1.n }), shown = all || newest.count <= few ? newest : Array(newest.prefix(few))
 						ForEach(shown) { f in
 							if f.id != shown.first?.id { Rule() }
-							VStack(alignment: .leading, spacing: 3) { Text(f.quote).font(.of(16)); if let note = f.note { Text(note).font(.of(14)).foregroundStyle(Color.mute) } }.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 14).textSelection(.enabled)
+							VStack(alignment: .leading, spacing: 3) { Text(f.quote).font(.of(16)); if let note = f.note { Text(note).font(.of(14)).foregroundStyle(Color.mute) }; if f.all == true { Text(Texts.forAll).font(.of(14)).foregroundStyle(Color.mute) } }.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 14).textSelection(.enabled)
 						}
 						if shown.count < newest.count { Rule(); Button { withAnimation(.snappy) { all = true } } label: { Text(Texts.seeAll(newest.count)).font(.of(16)).foregroundStyle(Color.mute).frame(maxWidth: .infinity, minHeight: 50, alignment: .leading).contentShape(Rectangle()) }.buttonStyle(Press()) }
 					}
