@@ -21,15 +21,15 @@ struct Home: View {
 			.answering($own) { bar }
 			.sheet(isPresented: $open) { ForYou { open = false; go($0) } }
 	}
+	/// The pages share all the room that Oohki leaves, so that no gap opens between them on a wide phone.
 	private var bar: some View {
-		HStack {
+		HStack(spacing: 12) {
 			HStack(spacing: 2) { ForEach(Tab.allCases, id: \.self) { t in
 				Button { tab = t } label: {
 					VStack(spacing: 4) { Image(systemName: t.icon).font(.system(size: 18, weight: .medium)).frame(height: 22); Text(t.name).font(.system(size: 12, weight: .medium)) }
-						.foregroundStyle(tab == t ? Color.ink : .mute).frame(width: 80, height: 56).background(tab == t ? Color(0xededeb, 0x303030) : .clear, in: Capsule()).contentShape(Capsule())
+						.foregroundStyle(tab == t ? Color.ink : .mute).frame(maxWidth: .infinity).frame(height: 56).background(tab == t ? Color(0xededeb, 0x303030) : .clear, in: Capsule()).contentShape(Capsule())
 				}.buttonStyle(Press()).accessibilityAddTraits(tab == t ? .isSelected : [])
 			} }.padding(4).lifted()
-			Spacer()
 			OohkiButton { open = true }
 		}
 		.padding([.horizontal, .bottom], 20).padding(.top, 8)
