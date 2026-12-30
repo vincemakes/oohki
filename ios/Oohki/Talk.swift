@@ -222,7 +222,7 @@ private struct OneTurn: View {
 			Its(hand: bot.hand, state: turn.state == "waiting" ? .ask : .idle, faceless: !some.contains { $0.card != nil || $0.before != nil }) {
 				ForEach(some) { s in
 					if let before = s.before { Said(text: before, shows: turn.shows) }
-					if s.card != nil { CardView(bot: bot, step: s).seen(s.card) } else if let end = s.ended { EndView(end: end) } else if !s.words.isEmpty { StepView(step: s) }
+					if s.card != nil { CardView(bot: bot, step: s).seen(s.card) } else if let end = s.ended { EndView(end: end) } else if let back = s.back { ComesBack(back: back, bot: bot.id) } else if !s.words.isEmpty { StepView(step: s) }
 				}
 			}
 		}
@@ -240,6 +240,21 @@ private struct StepView: View {
 	let step: Step
 	private var icon: String { switch step.state { case "done": "checkmark"; case "failed", "unknown": "exclamationmark"; case "refused", "stopped": "xmark"; default: "circle.dotted" } }
 	var body: some View { HStack(alignment: .firstTextBaseline, spacing: 9) { Image(systemName: icon).font(.of(11, weight: .bold)); Text(step.words).font(.of(14)).lineLimit(3).fixedSize(horizontal: false, vertical: true) }.foregroundStyle(Color.mute).padding(.leading, 4) }
+}
+/// Nobody was asked, so it can be taken off right here.
+private struct ComesBack: View {
+	let back: Step.Back, bot: String
+	private struct Off: Encodable { var bot: String; var id: Int; var what = "remove" }
+	@Environment(Link.self) private var link
+	var body: some View {
+		HStack(alignment: .firstTextBaseline, spacing: 9) {
+			Image(systemName: "clock").font(.of(11, weight: .bold))
+			VStack(alignment: .leading, spacing: 0) {
+				Text("\(Texts.comesBack(Date(timeIntervalSince1970: back.at / 1000))) \(Text(back.title).foregroundStyle(Color.ink2).strikethrough(back.isOff))").font(.of(14)).fixedSize(horizontal: false, vertical: true)
+				if back.isOff { Text(Texts.cancelled).font(.of(14)) } else if back.waits() { Do { () throws(LinkError) in try await link.ask("time", Off(bot: bot, id: back.id)) } label: { Text(Texts.cancel).font(.of(14, weight: .semibold)).foregroundStyle(Color.ink).frame(minWidth: 44, minHeight: 36, alignment: .leading).contentShape(Rectangle()) }.buttonStyle(Press()) }
+			}
+		}.foregroundStyle(Color.mute).padding(.leading, 4)
+	}
 }
 private struct Given: View {
 	let given: Errand

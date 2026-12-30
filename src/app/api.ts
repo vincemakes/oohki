@@ -27,6 +27,8 @@ export interface PageStep extends Step {
 	readonly plan?: PagePlan;
 	/** What a waiting card would have it do at a set time; `was`: until now. */
 	readonly sets?: PageWhen & { readonly title: string; readonly task: string; readonly was?: PageWhen };
+	/** What the Bot has set itself here, and nobody was asked: when it comes back to it, and whether it still does. */
+	readonly back?: { readonly id: number; readonly title: string; readonly at: number; readonly state: "on" | "paused" | "over" | "removed" };
 	/** The goal that was ended here, and how it stood. */
 	readonly ended?: PageEnd;
 	/** Work for another team. `line`: where that chief has it now; not there while the card waits. `files`: as the person would write them. */

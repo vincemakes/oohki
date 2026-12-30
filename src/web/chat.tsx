@@ -16,7 +16,7 @@ import { Settled } from "./questions.tsx";
 import { isAnswer, isLong, isTold, staysBefore, str, whyNot } from "./said.ts";
 import { OneStep, Some, together, What } from "./steps.tsx";
 import { t } from "./texts.ts";
-import { Due, Timed } from "./times.tsx";
+import { ComesBack, Due, Timed } from "./times.tsx";
 import { Ended, HandOver, UnderWay } from "./work.tsx";
 
 const HOUR = 3_600_000;
@@ -139,6 +139,7 @@ export const Told = memo(function Told({ step, line, bot, name, canReveal, go }:
 	if (card && step.plan) return <Aim plan={step.plan} card={card} bot={bot} name={name} />;
 	if (step.hands) return <HandsOver hands={step.hands} card={card} bot={bot} name={name} go={go} />;
 	if (step.ended) return <GoalEnd end={step.ended} canReveal={canReveal} />;
+	if (step.back) return <ComesBack back={step.back} bot={bot} />;
 	if (card && tool === "hand_over") return <HandOver step={step} line={line} bot={bot} name={name} />;
 	if (card) {
 		const place = plain(step.place ?? ""), lines = Math.max(...(tool === "use_service" ? Object.values((input["input"] ?? {}) as object) : [input["content"] ?? input["command"] ?? input["how"]]).map((x) => str(x).split("\n").length), 0), toSite = tool === "read_page" || tool === "reach" || tool === "run" && input["network"] === true && !step.changes, [title, why] = step.folder ? [t.asks.open(name, plain(step.folder)), t.asks.openWhy] : tool === "write_file" ? [(step.replaces ? t.asks.replace : t.asks.write)(name, place), ""] : tool === "edit_file" ? [t.asks.change(name, place), ""]

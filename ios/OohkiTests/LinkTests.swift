@@ -235,6 +235,10 @@ struct AboutTests {
 		#expect([0.5, 1, 1.5, 2.5, 72].map(Texts.hours) == ["30 minutes", "1 hour", "90 minutes", "2.5 hours", "72 hours"])
 		#expect(time([], date: "2026-12-01", next: nil, paused: true).isOver); #expect(!time([], paused: true).isOver)
 	}
+	@Test func aDayItHasSetItselfCanBeTakenOffWhileItIsToCome() {
+		let back = { (state: String) in Step.Back(id: 1, title: "t", at: 2_000, state: state) }, before = Date(timeIntervalSince1970: 1), after = Date(timeIntervalSince1970: 3)
+		#expect(["on", "paused", "over", "removed"].map { back($0).waits(before) } == [true, true, false, false]); #expect(!back("on").waits(after)); #expect(back("removed").isOff)
+	}
 	/// A computer that is older says nothing of who knows it.
 	@Test func whatIsKeptSaysWhetherAllKnowIt() throws {
 		let kept = try JSONDecoder().decode([About.Fact].self, from: Data(#"[{"n":10001,"quote":"a","said":"2026-12-30","all":true},{"n":1,"quote":"b","said":"2026-12-30"}]"#.utf8)); #expect(kept.map(\.all) == [true, nil])

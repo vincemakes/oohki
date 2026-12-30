@@ -41,6 +41,8 @@ export const LATE = 5 * 60_000;
 /** Characters of what came of it the last time, and how many times back that is looked for. */
 const SAYS = 2_000, BACK = 10;
 const LASTS = 5;
+/** So many that nobody was asked about may wait for their day at once. */
+const MOST_OWN = 3;
 /** A run that has nothing to tell the person answers with this. */
 const NOTHING = "NOTHING_NEW";
 export const isNothing = (reply: string): boolean => new RegExp(`^\\W*${NOTHING}\\W*$`).test(reply);
@@ -65,6 +67,8 @@ export interface Hub {
 	readonly came: (line: Line) => void;
 	/** Try again what could not go on. */
 	readonly again: (bot: string) => void;
+	/** One stands otherwise than before. */
+	readonly changed: (schedule: Schedule) => void;
 	readonly agreed: (session: string, call: string) => boolean;
 }
 
@@ -115,7 +119,7 @@ export class Schedules {
 			// It was slept through, and the next is nearer: the same work is not done twice in a row.
 			if (next !== undefined && now - due > next - now) continue;
 			const line = lines.due(done, `time ${s.id} ${due} ${missed}`, this.#tell(s, due, missed), now);
-			if (line) came(line);
+			if (line) { came(line); this.#hub.changed(done); }
 		}
 		if (soonest !== Number.POSITIVE_INFINITY) this.#timer = setTimeout(() => this.look(), Math.min(LOOK, soonest - now)).unref();
 	}
@@ -126,7 +130,7 @@ export class Schedules {
 		const { lines, now, zone, turn } = this.#hub, late = due !== null && now() - due > LATE;
 		const before = lines.runsOf(s.id, BACK).map(turn).find((t) => t.state === "done" && t.reply && !isNothing(t.reply));
 		return [
-			`(From Oohki, not from the person.) ${due === null ? `The person wants it done now: "${s.title}" (schedule ${s.id}, ${inWords(s)}).` : `It is time for "${s.title}" (schedule ${s.id}, ${inWords(s)}), as the person agreed.`}${late ? ` It was due ${clock(due, zone)} and could not begin then: the computer slept, Oohki was closed, or the last run was still going on.` : ""}${missed ? ` ${missed} before it ${missed === 1 ? "was" : "were"} missed.` : ""}`,
+			`(From Oohki, not from the person.) ${due === null ? `The person wants it done now: "${s.title}" (schedule ${s.id}, ${inWords(s)}).` : `It is time for "${s.title}" (schedule ${s.id}, ${inWords(s)}), as ${s.own ? "you set it yourself" : "the person agreed"}.`}${late ? ` It was due ${clock(due, zone)} and could not begin then: the computer slept, Oohki was closed, or the last run was still going on.` : ""}${missed ? ` ${missed} before it ${missed === 1 ? "was" : "were"} missed.` : ""}`,
 			s.task,
 			...(before ? [`What you answered the last time, on ${day(before.at, zone)}:\n${before.reply.length > SAYS ? `${before.reply.slice(0, SAYS)} [cut here]` : before.reply}`] : []),
 			`The person may not be there. A call that needs their yes still waits for it. Say what you could not do. Your answer calls them; if by the task there is nothing to tell them this time, answer with ${NOTHING} and nothing else.`,
@@ -147,9 +151,17 @@ export class Schedules {
 		if (line) came(line);
 		return !!line;
 	}
-	#set(s: Schedule): void { this.#hub.lines.setSchedule(s); this.look(); }
+	#set(s: Schedule): void { this.#hub.lines.setSchedule(s); this.#hub.changed(s); this.look(); }
 	/** The Bot is let go. */
 	leave(bot: string): void { for (const s of this.of(bot)) this.#set({ ...s, state: "removed" }); }
+
+	/** One that a step has set by itself, and when that is. */
+	setIn(step: string): { readonly schedule: Schedule; readonly at: number } | undefined { const s = this.#hub.lines.setIn(step); return s?.own && s.date !== null ? { schedule: s, at: at(s.date, s.time, this.#hub.zone) } : undefined; }
+	/** What a Bot is to do as the person has read it: an address in it is theirs. Also of one that is over with the run it is at. */
+	agreedTo(bot: string): string[] {
+		const { lines } = this.#hub, line = lines.next(bot), run = line && lines.timedBy(line);
+		return [...this.of(bot), ...(run?.bot === bot ? [run] : [])].filter((s) => !s.own).map((s) => s.task);
+	}
 
 	// ---- what a Bot is told and can do -------------------------------------------------
 
@@ -175,6 +187,12 @@ export class Schedules {
 		if (next === undefined) return `${last === null ? "That has passed" : `There is no such time any more until ${last}`}: it is ${clock(now(), zone)} now.`;
 		return { ...wanted, state: state === "on" || !was || was.state === "over" ? "on" : was.state, next, ...(was ? { was } : {}) };
 	}
+	/** Whether it may set this by itself: once, a few at a time, and only where its answer is for the person. What comes of such a
+	 *  one, by whatever hands, does not set the next, or it would never end. `step`: one that is done again has set it already. */
+	#isFree(bot: string, { date, was }: Plan, step?: string): boolean {
+		const { lines } = this.#hub, line = lines.next(bot)!;
+		return date !== null && was?.own !== false && lines.isAnswer(line) && !lines.timedBy(line)?.own && this.of(bot).filter((s) => s.own && s.id !== was?.id && s.step !== step).length < MOST_OWN;
+	}
 	/** Whole, with what came of it lately. */
 	#show(s: Schedule): string {
 		const { zone } = this.#hub, runs = this.runs(s.id);
@@ -186,7 +204,7 @@ export class Schedules {
 		return {
 			tool: defineTool<Given>({
 				name: "schedule",
-				description: "Something you are to do later by yourself: once on a date, every day, or on some days of the week. The person gets a card; after a yes you are told each time it is due. With number you change one, giving only what is to be different; number alone shows it whole with its last runs.",
+				description: "Something you are to do later by yourself: once on a date, every day, or on some days of the week. You are told when it is due. Once needs no yes: they see it and can take it off. For the rest they get a card. With number you change one, giving only what is to be different; number alone shows it whole with its last runs.",
 				parameters: {
 					type: "object", additionalProperties: false,
 					properties: {
@@ -204,15 +222,21 @@ export class Schedules {
 					if (s?.bot === bot && off(given)) { this.#set({ ...s, state: given.state! }); return yes(`Schedule ${s.id}, "${s.title}", is ${given.state}.`); }
 					const plan = this.plan(bot, given);
 					if (typeof plan === "string") return no(plan);
+					const step = inStretch(ctx.sessionId!, ctx.executionId!), said = agreed(ctx.sessionId!, ctx.callId!);
 					// It could not be set when it was called, so they were not asked; and now it could.
-					if (!agreed(ctx.sessionId!, ctx.callId!)) return no("The person was not asked. Put it to them again.");
-					const { was, next: _, ...wanted } = plan, made = was ? { ...was, ...wanted, upto: now() } : lines.addSchedule({ ...wanted, step: inStretch(ctx.sessionId!, ctx.executionId!), bot, upto: now(), chat: lines.inChat(lines.next(bot)!) });
+					if (!said && !this.#isFree(bot, plan, step)) return no("The person was not asked. Put it to them again.");
+					const { was, next: _, ...wanted } = plan, made = was ? { ...was, ...wanted, own: !said, upto: now() } : lines.addSchedule({ ...wanted, step, bot, own: !said, upto: now(), chat: lines.inChat(lines.next(bot)!) });
 					this.#set(made);
-					return yes(`They said yes. Schedule ${made.id}, "${made.title}": ${this.#stands(made)} It runs while this computer is awake and Oohki is open; what is slept through is made up for once.`);
+					return yes(`${said ? "They said yes." : "It is set. They were not asked: say in your answer when you come back to it."} Schedule ${made.id}, "${made.title}": ${this.#stands(made)} It runs while this computer is awake and Oohki is open; what is slept through is made up for once.`);
 				},
 			}),
 			// What would be refused is not worth a card. To see one, or to end it, changes nothing that they would have to agree to.
-			asks: (input) => { const given = input as Given; return !(given.number !== undefined && (only(given) || off(given))) && typeof this.plan(bot, given) !== "string"; },
+			asks: (input) => {
+				const given = input as Given;
+				if (given.number !== undefined && (only(given) || off(given))) return false;
+				const plan = this.plan(bot, given);
+				return typeof plan !== "string" && !this.#isFree(bot, plan);
+			},
 		};
 	}
 }

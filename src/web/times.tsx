@@ -40,6 +40,17 @@ export function Timed({ step, card, bot, name }: { readonly step: PageStep; read
 	);
 }
 
+/** One day that it has set itself. Nobody was asked, so it can be taken off right here. */
+export const ComesBack = ({ back: { id, title, at, state }, bot }: { readonly back: NonNullable<PageStep["back"]>; readonly bot: string }): ReactNode => {
+	const s = t.times, off = state === "removed";
+	return (
+		<div className={`step ${off ? "undone" : ""}`}>
+			<Icon name="clock" /><span>{s.back(when(at))} <q>{plain(title)}</q></span>
+			{off ? <em>{s.off}</em> : (state === "on" || state === "paused") && at > Date.now() && <Do what={() => ask("time", { bot, id, what: "remove" })}>{s.takeOff}</Do>}
+		</div>
+	);
+};
+
 const LIVE = new Set<PageTime["runs"][number]["state"]>(["queued", "working", "waiting", "failed"]);
 /** All it does at a set time, for the list of what comes next. Nothing at all when there is nothing. */
 export function Times({ bot: { id: bot, holds: { times } }, go }: { readonly bot: PageBot; readonly go: (bot: string, line?: number) => void }): ReactNode {

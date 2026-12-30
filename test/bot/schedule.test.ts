@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { at, dayOf, timesOf, type When } from "../../src/bot/schedule.ts";
 import { DAY, HOUR, scripted, until, type Call, type Script } from "./scripted.ts";
-import { BUILDER, crew, plan, WAIT, type Crew } from "./team.ts";
+import { BUILDER, crew, give, plan, WAIT, type Crew } from "./team.ts";
 
 /** Wednesday, nine in the evening. */
 const EVE = Date.UTC(2026, 11, 23, 21), MINUTE = 60_000;
@@ -14,6 +14,10 @@ async function agreed(c: Crew, ...calls: Call[]): Promise<string[]> {
 	const id = c.bots.say("builder", plan(calls)); await c.yes("builder"); await c.bots.quiet();
 	return c.bots.turn(id)!.steps.map((s) => s.result!);
 }
+/** Without a card. */
+async function free(c: Crew, ...calls: Call[]): Promise<string[]> { const t = await c.say("builder", plan(calls)); assert.deepEqual(t.steps.map((s) => s.agreed), calls.map(() => undefined)); return t.steps.map((s) => s.result!); }
+/** With one, which is answered with no. */
+async function asked(c: Crew, line: string, bot = "builder"): Promise<void> { const id = c.bots.say(bot, line); await c.yes(bot, false); await c.bots.quiet(); assert.equal(c.bots.turn(id)!.steps.at(-1)!.state, "refused"); }
 async function later(c: Crew, ms: number): Promise<void> { c.clock.now += ms; c.bots.times.look(); await c.bots.quiet(); }
 const runs = (c: Crew): string[] => c.bots.turns("builder").filter((t) => t.news?.startsWith("time ")).map((t) => `${new Date(t.at).toISOString().slice(5, 16)} ${t.reply || t.state}`);
 const heard = (c: Crew): string[] => c.log.filter((a) => a.step === 0 && a.line.includes("(schedule 1, ")).map((a) => a.line);
@@ -57,7 +61,7 @@ test("one that could not go on does not pile up: at the next time it is that one
 });
 
 test("once is once, also when it is late; and what has passed is not put to the person", async () => {
-	const c = one(); await agreed(c, set({ date: "2026-12-24", time: "9:00" })); await later(c, 5 * DAY); assert.equal(runs(c).length, 1); assert.match(heard(c)[0]!, /once, on 2026-12-24 at 09:00/); await later(c, DAY); assert.equal(runs(c).length, 1); assert.deepEqual(c.bots.times.of("builder"), []);
+	const c = one(); await free(c, set({ date: "2026-12-24", time: "9:00" })); await later(c, 5 * DAY); assert.equal(runs(c).length, 1); assert.match(heard(c)[0]!, /once, on 2026-12-24 at 09:00/); await later(c, DAY); assert.equal(runs(c).length, 1); assert.deepEqual(c.bots.times.of("builder"), []);
 	for (const [wrong, why] of [[{ date: "2026-12-24" }, /has passed/], [{ date: "2027-02-30" }, /no such day/], [{ time: "25:00" }, /HH:MM/], [{ time: undefined }, /HH:MM/], [{ date: "2027-01-02", days: ["mon"] }, /not both/], [{ task: " " }, /needs a title and a task/], [{ number: 7 }, /There is no schedule 7/]] as const) {
 		const t = await c.say("builder", plan([set(wrong)])); assert.equal(t.steps[0]!.state, "failed"); assert.match(t.steps[0]!.result!, why);
 	}
@@ -81,7 +85,7 @@ test("slept through beyond its last day, it is made up for once; a last day befo
 });
 
 test("what has passed while it was paused does not go on: it would never come", async () => {
-	const c = one(); await agreed(c, set({ date: "2026-12-24" })); c.bots.times.do("builder", 1, "pause"); assert.equal(c.bots.times.do("builder", 1, "on"), true); c.bots.times.do("builder", 1, "pause"); await later(c, 2 * DAY);
+	const c = one(); await free(c, set({ date: "2026-12-24" })); c.bots.times.do("builder", 1, "pause"); assert.equal(c.bots.times.do("builder", 1, "on"), true); c.bots.times.do("builder", 1, "pause"); await later(c, 2 * DAY);
 	assert.equal(c.bots.times.do("builder", 1, "on"), false); assert.equal(c.bots.times.get(1)!.state, "paused"); assert.equal(c.bots.times.do("builder", 1, "run"), true, "it can still be done now"); await c.bots.quiet(); assert.equal(runs(c).length, 1); await c.bots.close();
 });
 
@@ -100,6 +104,36 @@ test("a Bot is told of its own schedules, and of none when it has none; one that
 test("the person can have it done now, pause it and take it off, and the Bot is told right in its next line", async () => {
 	const c = one(); await agreed(c, set()); assert.equal(c.bots.times.do("builder", 1, "run"), true); await c.bots.quiet(); assert.equal(runs(c).length, 1); assert.match(heard(c)[0]!, /The person wants it done now/); assert.equal(c.bots.times.do("builder", 1, "pause"), true); await later(c, 2 * DAY); assert.equal(runs(c).length, 1);
 	await c.say("builder", "hello"); assert.match(c.log.at(-1)!.system, /1\. "News", every day at 09:00, paused/); assert.equal(c.bots.times.do("builder", 1, "on"), true); await later(c, DAY); assert.equal(runs(c).length, 2); assert.equal(c.bots.times.do("builder", 1, "remove"), true); assert.equal(c.bots.times.do("builder", 1, "run"), false); assert.equal(c.bots.times.do("nobody", 1, "on"), false); await c.bots.close();
+});
+
+test("once needs no yes: it says when it comes back, is told that it had set it itself, and the person can take it off", async () => {
+	const c = one(), [said] = await free(c, set({ date: "2026-12-26", title: "The post", task: "say: 40 people saw it." })); assert.match(said!, /^It is set\. They were not asked: say in your answer when you come back to it\. Schedule 1, "The post": once, on 2026-12-26 at 09:00/);
+	await later(c, 3 * DAY); assert.deepEqual(runs(c).map((r) => r.slice(12)), ["40 people saw it."]); assert.match(heard(c)[0]!, /as you set it yourself\./); assert.equal(c.bots.times.get(1)!.state, "over");
+	await free(c, set({ date: "2026-12-30" })); assert.equal(c.bots.times.do("builder", 2, "remove"), true); await later(c, 9 * DAY); assert.equal(runs(c).length, 1); await c.bots.close();
+});
+
+test("by itself it sets a few at a time, may move its own, and asks for what comes again", async () => {
+	const c = one(); for (const day of [24, 25, 26]) await free(c, set({ date: `2026-12-${day}` })); await asked(c, plan([set({ date: "2026-12-27" })])); await free(c, { tool: "schedule", input: { number: 3, date: "2026-12-28" } }); assert.equal(c.bots.times.get(3)!.date, "2026-12-28");
+	await later(c, 12 * HOUR); await free(c, set({ date: "2026-12-29" })); await asked(c, plan([{ tool: "schedule", input: { number: 3, days: ["mon"] } }])); assert.equal(c.bots.times.get(3)!.date, "2026-12-28");
+	await agreed(c, { tool: "schedule", input: { number: 3, days: ["mon"] } }); assert.equal(c.bots.times.get(3)!.own, false); await asked(c, plan([{ tool: "schedule", input: { number: 3, date: "2027-01-05" } }])); await c.bots.close();
+});
+
+test("what comes of one that it has set itself does not set the next, not by another's hands either", async () => {
+	const next = set({ date: "2027-01-20" }), c = crew({ clock: { now: EVE }, next: (line, step) => step || !line.includes("Look at it") ? "ok" : next });
+	await c.say("chief", plan([set({ date: "2026-12-24", task: plan([next]) })])); c.clock.now += 12 * HOUR; c.bots.times.look(); await c.yes("chief", false); await c.bots.quiet(); assert.equal(c.bots.times.of("chief").length, 0);
+	await c.say("chief", plan([set({ date: "2026-12-25", task: plan([give("builder", "Look at it")]) })])); c.clock.now += DAY; c.bots.times.look(); await c.yes("chief", false); await c.bots.quiet(); assert.deepEqual(c.bots.times.of("chief"), []);
+	const t = await c.say("chief", plan([give("builder", "Look at it")])); assert.equal(t.state, "done"); assert.equal(c.bots.times.of("chief").length, 1, "in work of the person's it may"); await c.bots.close();
+});
+
+test("in work for another Bot it asks also for once: its answer is not for the person", async () => {
+	const c = crew({ clock: { now: EVE } }); c.bots.say("chief", plan([give("builder", plan([set({ date: "2027-01-20" })]))])); await c.yes("builder", false); await c.bots.quiet(); assert.deepEqual(c.bots.times.of("builder"), []); await c.bots.close();
+});
+
+test("an address in what it has set itself is not one that the person gave; in what they agreed to it is, on its last day too", async () => {
+	const read = { tool: "read_page", input: { url: "https://news.example/today?of=9" } }, script: Script = ({ line, step }) => step ? "ok" : line === "Once." ? set({ task: `Read ${read.input.url}`, date: "2026-12-24" }) : line === "Twice." ? set({ task: `Read ${read.input.url}`, until: "2026-12-25" }) : line.includes("It is time for") ? read : "ok";
+	const c = one({ hosts: { "news.example": "127.0.0.1:1" }, connect: () => ({ model: "scripted", adapter: scripted(script), windowTokens: 1_000_000 }) });
+	await c.say("builder", "Once."); c.clock.now += 12 * HOUR; c.bots.times.look(); await c.yes("builder", false); await c.bots.quiet(); assert.equal(c.bots.turns("builder").at(-1)!.steps[0]!.state, "refused");
+	c.bots.say("builder", "Twice."); await c.yes("builder"); await c.bots.quiet(); await later(c, DAY); assert.equal(c.bots.times.get(2)!.state, "over"); assert.equal(c.bots.turns("builder").at(-1)!.steps[0]!.agreed, undefined); await c.bots.close();
 });
 
 test("a run that has nothing to tell says so in one word", async () => {

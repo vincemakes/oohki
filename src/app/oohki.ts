@@ -685,7 +685,7 @@ export class Oohki {
 		return said ? { input: { ...input, quote: said.whole }, ...(said.long ? { inLong: true } : {}) } : {};
 	}
 	/** What a card to begin a goal asks for, how one stood when it was ended, and what goes over to another team. */
-	#aim(bot: string, { tool, input, state, card, execution }: Turn["steps"][number]): Pick<PageStep, "plan" | "ended" | "sets" | "hands"> {
+	#aim(bot: string, { tool, input, state, card, execution }: Turn["steps"][number]): Pick<PageStep, "plan" | "ended" | "sets" | "hands" | "back"> {
 		if (tool === "give_task" && this.bots.chiefs.length > 1 && this.#leads(bot)) {
 			const team = this.bots.teamOf(bot)!, parcel = card ? team.parcel(input) : undefined, to = card && team.goesTo(bot, input)?.id;
 			if (to !== undefined && parcel && typeof parcel !== "string") return { hands: { to: this.#hand(to), title: parcel.title, task: parcel.task, ...(parcel.goal ? { goal: parcel.goal.title } : {}), files: parcel.files.map((f) => { const along = parcel.goal && path.relative(team.folder(parcel.goal.id), f); return along && !along.startsWith("..") ? along : this.bots.place(bot, f).shown; }) } };
@@ -698,6 +698,8 @@ export class Oohki {
 			const { title, task, next, was } = plan;
 			return { sets: { title, task, ...whenOf(plan), next, ...(was ? { was: whenOf(was) } : {}) } };
 		}
+		const back = tool === "schedule" && state === "done" && execution ? this.bots.times.setIn(execution) : undefined;
+		if (back) { const { schedule: { id, title, state }, at } = back; return { back: { id, title, at, state } }; }
 		if (tool === "begin_goal" && state === "waiting") {
 			const team = this.bots.teamOf(bot)!, plan = team.plan(input);
 			if (typeof plan === "string") return {};

@@ -20,6 +20,13 @@ struct Step: Codable, Hashable, Identifiable {
 	}
 	struct Sets: Codable, Hashable, Often { var title: String; var task: String; var time: String; var days: [String]; var date: String?; var until: String? }
 	struct Parcel: Codable, Hashable { var title: String; var task: String; var goal: String?; var files: [String]; var to: Hand }
+	/// A day that the Bot has set itself, without asking.
+	struct Back: Codable, Hashable {
+		var id: Int; var title: String; var at: Double; var state: String
+		var isOff: Bool { state == "removed" }
+		/// It is still to come.
+		func waits(_ now: Date = .now) -> Bool { (state == "on" || state == "paused") && at > now.timeIntervalSince1970 * 1000 }
+	}
 	var id: Int
 	var tool: String
 	var state: String
@@ -43,6 +50,7 @@ struct Step: Codable, Hashable, Identifiable {
 	var plan: Plan?
 	var sets: Sets?
 	var hands: Parcel?
+	var back: Back?
 }
 
 struct Meanwhile: Codable, Hashable { var line: Int; var said: String; var steps: Int; var pictures: [String]?; var files: [String]?; var question: String?; var settled: [Settled]? }

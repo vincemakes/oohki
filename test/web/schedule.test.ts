@@ -5,6 +5,13 @@ import { until } from "../bot/scripted.ts";
 import { lastIsResult, lastSaid } from "../app/page.ts";
 import { set } from "./browser.ts";
 
+test("a day that it has set itself stands in the conversation and can be cancelled there", async () => {
+	const on = new Date(Date.now() + 5 * 86_400_000), date = `${on.getFullYear()}-${String(on.getMonth() + 1).padStart(2, "0")}-${String(on.getDate()).padStart(2, "0")}`;
+	const { page, say, end } = await set((m) => lastIsResult(m) ? "I come back to it." : { tool: "schedule", input: { title: "How the **post** went", task: "Look.", time: "09:00", date } }), step = page.locator(".thread .step").filter({ hasText: "Comes back to it" });
+	await say("Post it."); await step.waitFor(); assert.match(await step.innerText(), new RegExp(`Comes back to it .*${on.getDate()}.* 09:00: .*How the \\*\\*post\\*\\* went`)); assert.equal(await page.locator(".thread .card").count(), 0);
+	await step.getByRole("button", { name: "Cancel" }).click(); await step.getByText("Cancelled").waitFor(); assert.equal(await step.getByRole("button").count(), 0); await page.setViewportSize({ width: 360, height: 640 }); await until(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await end();
+});
+
 test("from the card to the list: it says when, it is done now, paused, let go on and taken off", async () => {
 	let says = "Two **new** things.", ahead = 0; const last = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10);
 	const NEWS = { title: "News of the day", task: "Look for news.\nTell me only when there is some.", time: "09:00" };
