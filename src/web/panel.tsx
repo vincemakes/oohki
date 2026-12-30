@@ -121,25 +121,26 @@ function Memory({ bot }: { readonly bot: PageBot }): ReactNode {
 	const { kept } = bot.holds, [dropped, setDropped] = useState<readonly Fact[]>([]);
 	// What was dropped just now stays where it was, so that it can be had again.
 	const shown = [...kept, ...dropped.filter((f) => !kept.some((k) => k.n === f.n))].sort((a, b) => b.n - a.n);
-	return (
-		<>
-			<Head {...(kept.length ? { end: kept.length } : {})}>{t.keeps}</Head>
-			{shown.map((f) => kept.includes(f)
+	const list = (all: boolean, head: string): ReactNode => {
+		const its = shown.filter((f) => !!f.all === all), count = its.filter((f) => kept.includes(f)).length;
+		return (its.length > 0 || !all) && <>
+			<Head {...(count ? { end: count } : {})}>{head}</Head>
+			{its.map((f) => kept.includes(f)
 				? <Kept key={f.n} bot={bot.id} fact={f} drop={async () => { if ((await ask("forget", { bot: bot.id, fact: f.n })).ok) setDropped((all) => [...all.filter((x) => x.n !== f.n), f]); }} />
 				: <div key={f.n} className="kept"><div><s>{plain(f.quote)}</s><small>{t.forgot}</small></div><Do what={() => ask("restore", { bot: bot.id, fact: f.n })}>{t.undo}</Do></div>)}
-			<p>{kept.length ? t.keepsHow : t.keepsNone}</p>
-		</>
-	);
+		</>;
+	};
+	return <>{list(true, t.allKnow)}{list(false, t.keeps)}<p>{kept.length ? t.keepsHow : t.keepsNone}</p></>;
 }
 
 const oneLine = (s: string): string => s.replace(/\s+/g, " ").trim();
-function Kept({ bot, fact: { n, quote, note, said }, drop }: { readonly bot: string; readonly fact: Fact; readonly drop: () => Promise<void> }): ReactNode {
-	const [words, setWords] = useState<string>(), [more, setMore] = useState("");
+function Kept({ bot, fact: { n, quote, note, said, ...fact }, drop }: { readonly bot: string; readonly fact: Fact; readonly drop: () => Promise<void> }): ReactNode {
+	const all = fact.all === true, [words, setWords] = useState<string>(), [more, setMore] = useState(""), [forAll, setForAll] = useState<boolean>(all);
 	const save = async (): Promise<void> => {
 		if (!words?.trim()) return;
-		if (oneLine(words) === quote && oneLine(more) === (note ?? "")) setWords(undefined);
+		if (oneLine(words) === quote && oneLine(more) === (note ?? "") && forAll === all) setWords(undefined);
 		// It stays until this fact is gone and the new one there. Closed before that, the old words would be seen once more.
-		else await ask("correct", { bot, fact: n, quote: words, note: more });
+		else await ask("correct", { bot, fact: n, quote: words, note: more, all: forAll });
 	};
 	const key = (e: React.KeyboardEvent): void => {
 		if (e.nativeEvent.isComposing) return;
@@ -149,13 +150,14 @@ function Kept({ bot, fact: { n, quote, note, said }, drop }: { readonly bot: str
 	};
 	if (words === undefined) return (
 		<div className="kept"><div><q>{plain(quote)}</q>{note && <small>{plain(note)}</small>}<small>{t.youSaid(dayOf(said))}</small></div>
-			<button aria-label={t.changeIt(plain(quote))} title={t.change} onClick={() => { setWords(quote); setMore(note ?? ""); }}><Icon name="change" /></button>
+			<button aria-label={t.changeIt(plain(quote))} title={t.change} onClick={() => { setWords(quote); setMore(note ?? ""); setForAll(all); }}><Icon name="change" /></button>
 			<button aria-label={t.dropIt(plain(quote))} title={t.dropKept} onClick={() => void drop().catch(() => {})}><Icon name="close" /></button></div>
 	);
 	return (
 		<div className="kept open" onKeyDown={key}>
 			<label className="field">{t.inYourWords}<textarea autoFocus value={words} maxLength={LONGEST} onFocus={(e) => e.target.setSelectionRange(words.length, words.length)} onChange={(e) => setWords(e.target.value)} /></label>
 			{note && <label className="field">{t.itsNote}<textarea value={more} maxLength={LONGEST} onChange={(e) => setMore(e.target.value)} /></label>}
+			<div className="all">{t.forAll}<button type="button" className="switch" role="switch" aria-checked={forAll} aria-label={t.forAll} onClick={() => setForAll(!forAll)} /></div>
 			<footer><button className="btn" onClick={() => setWords(undefined)}>{t.cancel}</button><Do acc off={!words.trim()} what={save}>{t.save}</Do></footer>
 		</div>
 	);

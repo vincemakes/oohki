@@ -100,7 +100,7 @@ const en = {
 	sitesMore: "May read any page there", uploadsMore: "The whole team may upload there", servicesMore: "May read what is there", anySite: "Any public website", anySiteMore: "For all your Bots. Change it in Settings", lentRead: "To read, until the goal ends", lentSites: (n: number) => n === 1 ? "1 website" : `${n} websites`,
 	saidYes: "You said yes", saidYesMore: "Older ones are in the conversation.", readSites: (n: number) => `Read ${n} websites`,
 	cameWith: { team: (n: number) => n === 1 ? "1 Bot" : `${n} Bots`, folders: (n: number) => n === 1 ? "1 folder" : `${n} folders`, sites: (n: number) => n === 1 ? "1 site" : `${n} sites` },
-	keeps: "What it remembers", youSaid: (day: string) => `You said this ${day}`, onDay: (day: string) => `on ${day}`, keepsHow: "These are your own words. Change or drop one here, or just say so.",
+	keeps: "What it remembers", allKnow: "What all your Bots know", forAll: "All your Bots know this", youSaid: (day: string) => `You said this ${day}`, onDay: (day: string) => `on ${day}`, keepsHow: "These are your own words. Change or drop one here, or just say so.",
 	change: "Change", changeIt: (quote: string) => `Change \u201c${quote}\u201d`, dropKept: "Drop", dropIt: (quote: string) => `Drop \u201c${quote}\u201d`, inYourWords: "In your words", save: "Save", keepsNone: "Nothing yet. Tell it something worth keeping, and it is kept here in your own words.",
 	runsOn: "Runs on",
 	more: (of: string) => `More for ${of}`, edit: "Edit", rename: "Rename", delete: "Delete",
@@ -114,6 +114,7 @@ const en = {
 	asks: {
 		anySite: "Yes, to any site", anySiteWhy: "To any site is for all your Bots, until you change it in Settings.",
 		remember: (name: string) => `${name} wants to keep this`,
+		rememberAll: (name: string) => `${name} wants to keep this for all your Bots`,
 		rememberWhy: "You did not say this just now. The Bot puts words of its own to it, or it changes or brings back something from before.",
 		rememberLong: "It stands in a long text that you sent, and may not be your own words.",
 		forget: (name: string, many: boolean) => `${name} wants to forget ${many ? "these" : "this"}`,
@@ -238,7 +239,7 @@ const en = {
 		} as Readonly<Record<string, (by: string) => string>>,
 	},
 	insteadOf: "Instead of", insteadOfThese: "Instead of these", itsNote: "Its note", itsWords: "In its words:",
-	kept: "Kept", keptInstead: "Kept, instead of", forgot: "No longer kept", undo: "Undo", undone: "Undone",
+	kept: "Kept", keptInstead: "Kept, instead of", keptForAll: "Kept for all your Bots", keptForAllInstead: "Kept for all your Bots, instead of", forgot: "No longer kept", undo: "Undo", undone: "Undone",
 	/** What a step did; what it was to do, when it has not; and what it is doing. */
 	did: { read_file: ["Read", "Read", "Reading"], write_file: ["Wrote", "Write", "Writing"], edit_file: ["Changed", "Change", "Changing"], open_folder: ["May look into", "Look into", "Opening"], run: ["Ran", "Run", "Running"], xcode: ["Ran", "Run", "Running"], read_page: ["Read", "Read", "Reading"], try_page: ["Tried", "Try", "Trying"], hand_over: ["Handed over", "Hand over", "Handing over"], give_task: ["Gave", "Give", "Giving"], begin_goal: ["Began", "Begin", "Beginning"], end_goal: ["Ended", "End", "Ending"], read_skill: ["Read how to do", "Read how to do", "Reading how to do"], keep_skill: ["Kept how to do", "Keep how to do", "Keeping how to do"], see_service: ["Looked at", "Look at", "Looking at"], use_service: ["Used", "Use", "Using"], hire_bot: ["Added", "Add", "Adding"], ask_person: ["Asked you", "Ask you", "Asking you"], stop_task: ["Stopped", "Stop", "Stopping"], stop_all: ["Stopped all work", "Stop all work", "Stopping all work"], settle_question: ["Settled", "Settle", "Settling"], drop_question: ["Withdrew the question", "Withdraw the question", "Withdrawing the question"], set_model: ["Set", "Set", "Setting"], schedule: ["Schedule:", "Schedule", "Scheduling"], search_web: ["Searched the web for", "Search the web for", "Searching the web for"], helper: ["Had a helper:", "Get a helper:", "Working with a helper:"], reach: ["Reached", "Reach", "Reaching"], upload: ["Uploaded to", "Upload to", "Uploading to"], use_tool: ["Used", "Use", "Using"], recall: ["Looked back for", "Look back for", "Looking back for"], remember: ["Kept", "Keep", "Keeping"], forget: ["Forgot", "Forget", "Forgetting"] } as Readonly<Record<string, readonly [string, string, string]>>,
 	/** Several steps in one line. */

@@ -4,7 +4,7 @@ import type { Look, Running, Work } from "../harness/works.ts";
 
 export interface PageStep extends Step {
 	/** What this step did to memory; `undone` once the person took it back, `undoable` while nothing has changed it since. */
-	readonly memory?: { readonly added?: string; /** Each in a line of its own. */ readonly removed?: string; readonly undone: boolean; readonly undoable: boolean };
+	readonly memory?: { readonly added?: string; /** Each in a line of its own. */ readonly removed?: string; /** All Bots know it. */ readonly all?: true; readonly undone: boolean; readonly undoable: boolean };
 	/** The kept facts a waiting card is about, each in a line of its own. */
 	readonly concerns?: string;
 	/** Of a sentence to keep: it stands in a long text of theirs. */
@@ -105,7 +105,7 @@ export interface PageProvider { readonly source: string; readonly address?: stri
 export interface PageOffer { readonly id: string; readonly name?: string; readonly efforts?: readonly string[] }
 /** What stays from line to line: the person's sentences the Bot keeps, the folders and sites that are open to it, where its team may upload to, the services it may read in, and what it does at a set time. */
 export interface PageHolds {
-	readonly kept: readonly { readonly n: number; readonly quote: string; readonly note?: string; /** The day they said it: "2026-12-24". */ readonly said: string }[];
+	readonly kept: readonly { readonly n: number; readonly quote: string; readonly note?: string; /** The day they said it: "2026-12-24". */ readonly said: string; /** All Bots know it. */ readonly all?: true }[];
 	readonly open: readonly string[];
 	readonly sites: readonly string[];
 	readonly uploads: readonly string[];
@@ -233,8 +233,8 @@ export interface Requests {
 	/** Of a post that is `work`: the tasks, the latest first. */
 	"pieces": { readonly post: number };
 	"undo": { readonly line: number; readonly execution: string };
-	/** Put other words in the place of something that is kept, */
-	"correct": To & { readonly fact: number; readonly quote: string; readonly note?: string };
+	/** Put other words in the place of something that is kept, or have all Bots know it, or only this one, */
+	"correct": To & { readonly fact: number; readonly quote: string; readonly note?: string; readonly all?: boolean };
 	/** take it back, */
 	"forget": To & { readonly fact: number };
 	/** or have it kept again after that. */

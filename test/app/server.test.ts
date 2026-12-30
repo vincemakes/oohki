@@ -121,6 +121,13 @@ test("what is kept is changed, taken back and wanted again from the page; every 
 	assert.deepEqual(a.oohki.bots.facts("oohki").map((f) => f.quote), ["I fly at night only."]); await a.close();
 });
 
+test("what all Bots know is seen at each of them, and the person turns it on and off", async () => {
+	const said = "My firm is called Harbour Ltd.", a = await connected((m) => lastIsResult(m) ? "ok" : { tool: "remember", input: { quote: lastSaid(m), for_all: true } }), p = await a.page(), { id: bot } = await a.ask("hire", { name: "Ledger", does: "", colour: "green" }), kept = (who: string) => p.events.flatMap((e) => e.type === "holds" && e.bot === who ? [e.holds.kept] : []).at(-1);
+	const { id } = await a.ask("say", { text: said }), fact = { n: 10_001, quote: said, said: today(), all: true }; assert.deepEqual((await ended(p, id)).steps[0]!.memory, { added: said, all: true, undone: false, undoable: true }); await until(() => kept(bot)?.length === 1); assert.deepEqual([kept("oohki"), kept(bot)], [[fact], [fact]]);
+	assert.equal((await a.ask("correct", { bot, fact: 10_001, quote: said, all: false })).ok, true); await until(() => kept("oohki")?.length === 0); assert.deepEqual(kept(bot), [{ n: 1, quote: said, said: today() }]); await until(() => p.turns.get(id)?.steps[0]?.memory?.undoable === false);
+	assert.equal((await a.ask("correct", { bot, fact: 1, quote: said, all: "yes" } as never)).status, 400); await a.close();
+});
+
 test("the page is told what is kept and what is open: at first, and whenever it is another", async () => {
 	const person = fs.realpathSync(newHome()), dir = path.join(person, "Bills"), said = "I never fly at night."; fs.mkdirSync(dir);
 	const a = await connected((m) => lastIsResult(m) ? "ok" : lastSaid(m) === said ? { tool: "remember", input: { quote: said } } : { tool: "read_file", input: { path: dir } }, { person }), p = await a.page(), now = () => p.events.findLast((e) => e.type === "holds")?.holds; assert.deepEqual(p.state().bots[0]!.holds, { kept: [], open: [], sites: [], uploads: [], services: [], times: [] });
@@ -152,7 +159,7 @@ test("several Bots: each has its own conversation, memory and folder, and one th
 	assert.deepEqual(p.state().bots.map(({ id, name, colour }) => [id, name, colour]), [["oohki", "Oohki", "ink"]]);
 	const { id } = await a.ask("hire", { name: " Ledger ", does: "Never guesses a number.", colour: "green" }), twin = await a.ask("hire", { name: "Ledger!", does: "", colour: "blue" }); assert.deepEqual([id, twin.id, bots()], ["ledger", "ledger-2", ["oohki", "ledger", "ledger-2"]]);
 	assert.deepEqual(await until(() => p.events.find((e) => e.type === "bot")), { type: "bot", bot: { id, name: "Ledger", job: "Ledger", does: "Never guesses a number.", colour: "green", team: "oohki", model: null } }); assert.match(a.oohki.bots.list().find((b) => b.id === id)!.role, /Never guesses a number\./);
-	const one = await a.ask("say", { bot: id, text: "Keep this for me." }); await ended(p, one.id); assert.deepEqual(p.events.findLast((e) => e.type === "holds"), { type: "holds", bot: id, holds: { kept: [{ n: 1, quote: "Keep this for me.", said: today() }], open: [], sites: [], uploads: [], services: [], times: [] } });
+	const one = await a.ask("say", { bot: id, text: "Keep this for me." }); await ended(p, one.id); assert.deepEqual(p.events.findLast((e) => e.type === "holds" && e.bot === id), { type: "holds", bot: id, holds: { kept: [{ n: 1, quote: "Keep this for me.", said: today() }], open: [], sites: [], uploads: [], services: [], times: [] } });
 	assert.equal(p.events.findLast((e) => e.type === "turn")!.bot, id); assert.equal(a.oohki.bots.turns("oohki").length, 0); assert.deepEqual(a.oohki.bots.facts("oohki"), []); assert.notEqual(a.oohki.bots.filesOf(id), a.oohki.bots.filesOf("oohki"));
 	assert.equal((await a.ask("change", { id, name: "Bookkeeper", does: "Bills.", colour: "pink" })).ok, true); const again = (await a.page()).state().bots.find((b) => b.id === id)!; assert.deepEqual([again.name, again.does, again.colour, again.turns.length], ["Bookkeeper", "Bills.", "pink", 1]);
 	assert.equal((await a.ask("dismiss", { bot: "oohki" })).ok, false, "the chief stays"); assert.equal((await a.ask("dismiss", { bot: id })).ok, true); await until(() => p.events.some((e) => e.type === "left" && e.bot === id)); assert.deepEqual(bots(), ["oohki", "ledger-2"]);

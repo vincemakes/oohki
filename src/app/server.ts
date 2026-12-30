@@ -83,7 +83,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 	const team = (v: unknown): string => { const id = maybe(v) ?? oohki.bot; if (!bots.chiefs.includes(id)) throw new Refused(404, "no_team", "There is no such team."); return id; };
 	const called = (id: string): void => { for (const l of live) l.send({ type: "team", team: oohki.teams.find((x) => x.id === id)! }); };
 
-	const remembers = (who: string, change: (who: string) => boolean): { readonly ok: boolean } => { const ok = change(who); if (ok) for (const l of live) l.remembers(who); return { ok }; };
+	const remembers = (who: string, change: (who: string) => boolean): { readonly ok: boolean } => { const ok = change(who); if (ok) for (const l of live) l.remembers(); return { ok }; };
 
 	/** What is open to a team is open to each of its Bots. */
 	const opens = (ok: boolean): { readonly ok: boolean } => { for (const l of live) for (const { id } of bots.list()) l.holds(id); return { ok }; };
@@ -118,7 +118,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		reopen: ({ question }) => ({ ok: bots.reopen(number(question)) }),
 		pieces: ({ post }) => ({ tasks: oohki.pieces(number(post)) }),
 		undo: ({ line, execution }) => { const ok = bots.undoMemory(text(execution)); for (const l of live) l.changed(number(line)); return { ok }; },
-		correct: ({ bot, fact, quote, note }) => { const words = text(quote), more = maybe(note); if (!words.trim() || words.length > LONGEST || (more?.length ?? 0) > LONGEST) throw new Refused(400, "bad_request", "nothing in it, or too much"); return remembers(to(bot), (who) => bots.correct(who, number(fact), { quote: words, note: more })); },
+		correct: ({ bot, fact, quote, note, all }) => { const words = text(quote), more = maybe(note); if (!words.trim() || words.length > LONGEST || (more?.length ?? 0) > LONGEST) throw new Refused(400, "bad_request", "nothing in it, or too much"); return remembers(to(bot), (who) => bots.correct(who, number(fact), { quote: words, note: more, all: all === undefined ? undefined : sure(all) })); },
 		forget: ({ bot, fact }) => remembers(to(bot), (who) => bots.forget(who, number(fact))),
 		restore: ({ bot, fact }) => remembers(to(bot), (who) => bots.restore(who, number(fact))),
 		close: ({ bot, line, folder, site, upload, service }) => { if (service !== undefined) return opens(oohki.services.let(to(bot), text(service), false)); if (upload !== undefined) return opens(oohki.uploads.turn(to(bot), text(upload), false)); const who = to(bot), ok = site === undefined ? bots.closeFolder(who, text(folder)) : bots.closeSite(who, text(site)); for (const l of live) { if (line !== undefined) l.changed(number(line)); l.holds(who); } return { ok }; },
@@ -223,8 +223,8 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		readonly #dirty = new Set<number>();
 		/** Whose handed over work has moved. */
 		readonly #moved = new Set<string>();
-		/** Whose memory the person has changed, and no line was the reason. */
-		readonly #corrected = new Set<string>();
+		/** The person has changed what is kept, and no line was the reason. */
+		#corrected = false;
 		#spent = false;
 		#timer: NodeJS.Timeout | null = null;
 		#full = false;
@@ -287,7 +287,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			this.#soon();
 		}
 		works(bot: string): void { this.#moved.add(bot); this.#soon(); }
-		remembers(bot: string): void { this.#corrected.add(bot); this.#soon(); }
+		remembers(): void { this.#corrected = true; this.#soon(); }
 		spent(): void { this.#spent = true; this.#soon(); }
 		#soon(): void { this.#timer ??= setTimeout(() => { this.#timer = null; const began = performance.now(); this.#flush(); this.#took = performance.now() - began; }, Math.max(this.phone === undefined ? EVERY_MS : FAR_MS, REST * this.#took)); }
 		#flush(): void {
@@ -297,16 +297,17 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			this.#moved.clear();
 			if (this.#spent) { this.#spent = false; this.send({ type: "money", money: oohki.money }); }
 			for (const bot of moved) this.send({ type: "works", bot, works: oohki.running(bot) });
-			/** Whose memory is another now, and who holds something else. */
-			const memory = new Set<string>([...this.#corrected].filter(isBot)), holds = new Set<string>();
-			this.#corrected.clear();
+			/** Whether what is kept is another now: some of it is known to all. And who holds something else. */
+			let memory = this.#corrected;
+			const holds = new Set<string>();
+			this.#corrected = false;
 			for (const id of changed) {
 				const bot = bots.botOf(id);
 				if (bot === undefined || !isBot(bot)) continue;
 				const found = bots.turn(id), turn = found && oohki.show(bot, found);
 				// It is seen in the one it was read in, which is another now as well.
 				if (found?.readIn !== undefined) { this.#gone(id); continue; }
-				if (turn ? this.#noteMemory(turn) : this.#memory.delete(id)) memory.add(bot);
+				if (turn ? this.#noteMemory(turn) : this.#memory.delete(id)) memory = true;
 				if (!turn || turn.timed || turn.steps.some((s) => s.agreed || s.tool === "schedule")) holds.add(bot);
 				if (turn) this.#turn(bot, turn); else this.#gone(id);
 				// It was said to several, and one of them need not do it any more; or to nobody now.
@@ -315,9 +316,9 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			/** By their numbers: several reports are one post. */
 			const posts = new Map(bots.posts({ after: this.#posted }).flatMap((p) => { this.#posted = p.id; const post = oohki.post(p); return post ? [[post.id, { type: "post", team: p.team, post }] as const] : []; }));
 			for (const p of posts.values()) this.send(p);
-			for (const bot of new Set([...memory, ...holds])) this.holds(bot);
-			for (const id of memory.size ? this.#memory.keys() : []) {
-				const bot = bots.botOf(id)!, found = memory.has(bot) ? bots.turn(id) : undefined, turn = found && oohki.show(bot, found);
+			for (const bot of memory ? bots.list().map((b) => b.id) : holds) this.holds(bot);
+			for (const id of memory ? this.#memory.keys() : []) {
+				const bot = bots.botOf(id)!, found = isBot(bot) ? bots.turn(id) : undefined, turn = found && oohki.show(bot, found);
 				if (turn && this.#noteMemory(turn)) this.#turn(bot, turn);
 			}
 			if (changed.length || moved.length) this.#aims();

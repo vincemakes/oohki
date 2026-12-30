@@ -149,7 +149,7 @@ export const Told = memo(function Told({ step, line, bot, name, canReveal, go }:
 			: tool === "keep_skill" ? [t.asks.skill(name, place, !!step.replaces), t.asks.skillWhy(!!step.replaces)]
 			: tool === "use_service" ? step.first ? [t.asks.serviceFirst(name, plain(str(input["service"]))), t.asks.serviceFirstWhy] : [t.asks.service(name, place), t.asks.serviceWhy]
 			: tool === "hire_bot" ? [t.asks.hire(name, place), t.asks.hireWhy]
-			: tool === "remember" ? [t.asks.remember(name), step.inLong ? t.asks.rememberLong : t.asks.rememberWhy] : tool === "forget" ? [t.asks.forget(name, about.length > 1), t.asks.forgetWhy] : [t.asks.other(name, tool === "use_tool" ? place : tool), ""];
+			: tool === "remember" ? [(input["for_all"] === true ? t.asks.rememberAll : t.asks.remember)(name), step.inLong ? t.asks.rememberLong : t.asks.rememberWhy] : tool === "forget" ? [t.asks.forget(name, about.length > 1), t.asks.forgetWhy] : [t.asks.other(name, tool === "use_tool" ? place : tool), ""];
 		return (
 			<div className="card">
 				<header><b>{title}{why && <small>{why}{toSite && ` ${t.asks.anySiteWhy}`}</small>}</b><em className="ask">{t.needsYou}</em></header>
@@ -165,7 +165,7 @@ export const Told = memo(function Told({ step, line, bot, name, canReveal, go }:
 		);
 	}
 	if (memory) {
-		const gone = eachOf(memory.removed), word = !memory.added ? t.forgot : gone.length ? t.keptInstead : t.kept;
+		const gone = eachOf(memory.removed), word = !memory.added ? t.forgot : gone.length ? memory.all ? t.keptForAllInstead : t.keptInstead : memory.all ? t.keptForAll : t.kept;
 		return (
 			<div className={`step ${memory.undone ? "undone" : ""}`}>
 				<Icon name="keep" /><span>{word} {gone.map((q, i) => <Fragment key={i}>{i > 0 && ", "}<q>{q}</q></Fragment>)}{memory.added && <>{gone.length > 0 && ": "}<q>{memory.added}</q></>}</span>

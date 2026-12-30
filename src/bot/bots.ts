@@ -11,7 +11,7 @@ import { writeWhole } from "./files.ts";
 import type { KeptList } from "./files.ts";
 import { handTools, Reach } from "./hands.ts";
 import { Lines, type Handed, type Line, type Page, type Post, type Problem, type Stretch } from "./lines.ts";
-import { Memory, sentenceIn, showFact, type Fact } from "./memory.ts";
+import { inShared, isShared, Memory, sentenceIn, showFact, type Fact } from "./memory.ts";
 import { named, unnamed } from "./named.ts";
 import { textOf } from "./documents.ts";
 import { isFile, Pictures, type Sent } from "./pictures.ts";
@@ -279,7 +279,7 @@ export class Bots {
 		this.#bots.set(bot.id, bot);
 		if (bot.team === bot.id && this.#options.team && !this.#teams.has(bot.id)) this.#gather(bot.id);
 		const dir = path.join(this.#home, "bots", bot.id), reach = new Reach({ dir, oohki: this.#home, person: this.#options.person ?? os.homedir(), shared: () => this.teamOf(bot.id)?.shared(bot.id) ?? [], lent: () => [...(this.teamOf(bot.id)?.folders(bot.id) ?? []), this.#pictures.folder(this.chiefOf(bot.id) || bot.id)] });
-		this.#memory.set(bot.id, new Memory(dir));
+		this.#memory.set(bot.id, new Memory(dir, this.#home));
 		this.#reach.set(bot.id, reach);
 		const web = webTools({ dir, said: () => [...this.#lines.of(bot.id).map((l) => theirs(l).text), ...this.times.of(bot.id).map((s) => s.task)], open: () => this.#lentSites(bot.id), all: () => this.#web, hosts: this.#options.hosts });
 		this.#sites.set(bot.id, web.sites);
@@ -614,21 +614,29 @@ export class Bots {
 	facts(botId: string): Fact[] { return this.#memoryOf(botId).facts(); }
 	fact(botId: string, n: number): Fact | undefined { return this.#memoryOf(botId).find(n)?.fact; }
 
-	/** The person changes themselves what is kept. Words they write there are theirs like any they say: they take the place of the old ones. */
-	correct(botId: string, n: number, { quote, note }: { readonly quote: string; readonly note?: string | undefined }): boolean {
+	/** A number for a fact of this Bot, or for one that all of them know. */
+	#nextFact(bot: string, all: boolean): number { return all ? inShared(this.#lines.number("fact of all")) : this.#lines.number(`fact of ${bot}`); }
+	/** These are others now: whoever was told them is told anew with its next line. `but`: it has seen it come about. */
+	#toldAnew(bot: string, facts: readonly number[], but?: string): void { for (const id of facts.some(isShared) ? this.#bots.keys() : [bot]) if (id !== but) this.#lines.closeStretch(id); }
+
+	/** The person changes themselves what is kept. Words they write there are theirs like any they say: they take the place of the old
+	 *  ones. `all`: from now on all Bots know it, or only this one; as it was if left out. */
+	correct(botId: string, n: number, { quote, note, all = isShared(n) }: { readonly quote: string; readonly note?: string | undefined; readonly all?: boolean | undefined }): boolean {
 		const memory = this.#memoryOf(botId), facts = memory.facts(), old = facts.find((f) => f.n === n), one = (s = "") => s.replace(/\s+/g, " ").trim(), words = one(quote), meant = one(note) || undefined;
 		if (!old || !words) return false;
-		if (old.quote === words && old.note === meant) return true;
-		// The new one first, as when a Bot does it: one too many for a moment, never one too few.
-		if (!facts.some((f) => f.n !== n && f.quote === words && f.note === meant)) memory.keep({ n: this.#lines.number(`fact of ${botId}`), said: day(this.#now(), this.#zone), quote: words, note: meant });
+		const same = one(old.quote) === words && old.note === meant;
+		if (same && isShared(n) === all) return true;
+		const next = this.#nextFact(botId, all);
+		// The new one first, as when a Bot does it: one too many for a moment, never one too few. What only moves was said when it was said.
+		if (!facts.some((f) => f.n !== n && isShared(f.n) === all && f.quote === words && f.note === meant)) memory.keep(same ? { ...old, n: next } : { n: next, said: day(this.#now(), this.#zone), quote: words, note: meant });
 		memory.remove(n);
-		this.#lines.closeStretch(botId);
+		this.#toldAnew(botId, [n, next]);
 		return true;
 	}
 	/** They take one back, */
-	forget(botId: string, n: number): boolean { const ok = this.#memoryOf(botId).remove(n); if (ok) this.#lines.closeStretch(botId); return ok; }
+	forget(botId: string, n: number): boolean { const ok = this.#memoryOf(botId).remove(n); if (ok) this.#toldAnew(botId, [n]); return ok; }
 	/** and want it again. */
-	restore(botId: string, n: number): boolean { const ok = this.#memoryOf(botId).restore(n); if (ok) this.#lines.closeStretch(botId); return ok; }
+	restore(botId: string, n: number): boolean { const ok = this.#memoryOf(botId).restore(n); if (ok) this.#toldAnew(botId, [n]); return ok; }
 
 	/** What a step changed in memory. `undoable`: it is still as the step left it. What was changed again since is undone from
 	 *  the newest change backwards, or two facts that exclude each other would both hold. */
@@ -648,7 +656,7 @@ export class Bots {
 		if (c.added !== null) memory.remove(c.added);
 		this.#lines.undo(execution);
 		// The stretch under way was told otherwise; the next line begins one that is told right.
-		this.#lines.closeStretch(c.bot);
+		this.#toldAnew(c.bot, [...c.removed, c.added ?? 0]);
 		return true;
 	}
 
@@ -939,9 +947,9 @@ export class Bots {
 			lines: () => this.#saidTo(bot.id),
 			passages: () => this.#passages(bot.id),
 			today: () => day(this.#now(), this.#zone),
-			nextFact: () => this.#lines.number(`fact of ${bot.id}`),
+			nextFact: (all) => this.#nextFact(bot.id, all),
 			noted: (execution) => this.#lines.change(execution),
-			noteChange: (execution, added, removed) => this.#lines.noteChange({ execution, bot: bot.id, added, removed }),
+			noteChange: (execution, added, removed) => { this.#lines.noteChange({ execution, bot: bot.id, added, removed }); this.#toldAnew(bot.id, [...removed, added ?? 0], bot.id); },
 		}), ...this.#hands.get(bot.id)!, this.times.tool(bot.id), ...(this.teamOf(bot.id)?.tools(bot.id) ?? []), ...(this.#options.tools?.(bot) ?? [])];
 	}
 

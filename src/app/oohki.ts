@@ -4,7 +4,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
 import { defineTool } from "@vincemakes/kiso-core";
-import { Bots, canBox, isFile, RUNS, isNothing, LATE, mostFor, mostOf, NoModelError, outBy, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type BotTool, type Plan, type Post, type Task, type Team, type Turn, type When, type Words } from "../bot/index.ts";
+import { Bots, canBox, isFile, RUNS, isNothing, isShared, LATE, mostFor, mostOf, NoModelError, outBy, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type BotTool, type Plan, type Post, type Task, type Team, type Turn, type When, type Words } from "../bot/index.ts";
 import { claudeCode } from "../harness/claude.ts";
 import { claudeBot } from "../harness/claude-bot.ts";
 import { codex } from "../harness/codex.ts";
@@ -321,7 +321,7 @@ export class Oohki {
 	}
 
 	holds(bot: string): PageHolds {
-		return { kept: this.bots.facts(bot).map(({ n, quote, note, said }) => ({ n, quote, ...(note ? { note } : {}), said })), open: this.bots.opened(bot).map((d) => this.bots.place(bot, d).shown), sites: this.bots.sites(bot), uploads: this.uploads.open(bot), services: this.services.open(bot), times: this.#times(bot) };
+		return { kept: this.bots.facts(bot).map(({ n, quote, note, said }) => ({ n, quote, ...(note ? { note } : {}), said, ...(isShared(n) ? { all: true as const } : {}) })), open: this.bots.opened(bot).map((d) => this.bots.place(bot, d).shown), sites: this.bots.sites(bot), uploads: this.uploads.open(bot), services: this.services.open(bot), times: this.#times(bot) };
 	}
 
 	#times(bot: string): PageTime[] {
@@ -764,7 +764,7 @@ export class Oohki {
 			const about = step.state === "waiting" && (step.tool === "remember" || step.tool === "forget") ? outBy(step.input).flatMap((n) => this.bots.fact(bot, n)?.quote ?? []).join("\n") : "";
 			return {
 				...step, ...(about ? { concerns: about } : {}), ...this.#quoted(bot, step), ...this.#placed(bot, turn.id, step), ...this.#aim(bot, step),
-				...(change && step.state === "done" ? { memory: { undone: change.undone, undoable: change.undoable, ...(change.added ? { added: change.added.quote + (change.added.note ? ` (${change.added.note})` : "") } : {}), ...(change.removed.length ? { removed: change.removed.map((f) => f.quote).join("\n") } : {}) } } : {}),
+				...(change && step.state === "done" ? { memory: { undone: change.undone, undoable: change.undoable, ...(change.added ? { added: change.added.quote + (change.added.note ? ` (${change.added.note})` : "") } : {}), ...(change.removed.length ? { removed: change.removed.map((f) => f.quote).join("\n") } : {}), ...(isShared((change.added ?? change.removed[0])?.n ?? 0) ? { all: true as const } : {}) } } : {}),
 			};
 		}) };
 	}

@@ -23,7 +23,8 @@ session, but every request then carries tens of thousands of tokens, and what th
 5. **A fact can be replaced, taken back, and that can be undone**, the newest change first, so that two facts that
    exclude each other never both hold. A sentence that was taken back is marked as such wherever its line is retold. A
    change made by the person closes the stretch, so the next line is told right. One sentence can take the place of
-   several, and several can be forgotten with one card; from four fifths full on, the Bot is told so when it keeps another.
+   several, and several can be forgotten with one card; from four fifths full on, the Bot is told so when it keeps another. What
+   holds for all work is kept once for all Bots (0045).
 
 ## Consequences
 

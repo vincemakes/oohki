@@ -51,7 +51,7 @@ enum Texts {
 	static func replyTo(_ question: String) -> String { "Reply to: \(question)" }
 	static let picture = "A picture", photos = "Photos", files = "Files", add = "Add photos or files", noFile = "This file could not be read.", tooMuch = "Not added: 8 at most with one line, and 28 MB.", leaveOut = "Leave it out", noPicture = "This picture could not be opened.", noFilm = "This video cannot be shown here.", noWords = "(a picture)"
 	static let faceID = "To approve this", noPasscode = "Set a passcode on this iPhone first. Without one, anybody who holds it could approve this."
-	static let why = "Why", what = "What", doneWhen = "Done when", who = "Who", reads = "May read", takes = "Time", when = "When", file = "Files", replaces = "This takes the place of a file that is there.", instead = "About", all = "Show all of it", address = "Address"
+	static let why = "Why", what = "What", doneWhen = "Done when", who = "Who", reads = "May read", takes = "Time", when = "When", file = "Files", replaces = "This takes the place of a file that is there.", instead = "About", forAll = "All your Bots know this", all = "Show all of it", address = "Address"
 	static let takesPlace = "Takes the place of", staysOpen = "Stays open beside it"
 	static func endsFor(_ title: String) -> String { "\(title)\nThat one ends with your yes. What was made for it stays." }
 	static func hours(_ n: Double) -> String { n == 1 ? "1 hour" : n < 2 ? "\(Int((n * 60).rounded())) minutes" : "\(n.formatted(.number.precision(.fractionLength(0...1)))) hours" }
