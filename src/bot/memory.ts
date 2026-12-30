@@ -16,8 +16,8 @@ export interface Fact {
 /** A line longer than this is pasted material as often as speech: whether what stands in it is theirs, only they can say. No sentence is longer. */
 const SPEECH = 500;
 
-/** Where a sentence ends. As escapes: the full stop, "!" and "?" of Chinese and Japanese, which no space follows, and their closing quotes and bracket. */
-const END = /[.!?]["')\]]?(?=\s|$)|[\u3002\uff01\uff1f\u2026]["'\u300d\u300f\uff09]?|\n|$/g;
+/** Where a sentence ends. As escapes: the full stop, "!" and "?" of Chinese and Japanese, which no space follows, and their closing quotes and bracket. Two spaces end one too, for those who type no full stop. */
+const END = /[.!?]["')\]]?(?=\s|$)|[\u3002\uff01\uff1f\u2026]["'\u300d\u300f\uff09]?|\s{2,}|\n|$/g;
 
 /** The WHOLE sentences of `line` that these words are in: "Do not book it." must not be kept as "book it." Undefined: they are
  *  not in it, or in several, and nobody can say which was meant. */
