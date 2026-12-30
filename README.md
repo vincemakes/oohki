@@ -113,7 +113,7 @@ Bots search the web only when they run on Claude Code or Codex. With a key they 
 |---|---|
 | Work in its own folder | Look into a folder of yours, and each change there |
 | Read public websites, unless you turn that off | Upload to GitHub |
-| Remember what you have just said | Change anything in a service you connected |
+| Remember what you have just said | Read in a service you connected, the first time (a chief may), and change anything there |
 | Give a piece of work to another Bot | Begin a goal, add a Bot, or do something on a schedule |
 
 If you give a goal a time, three days for example, they do not wait for you: what gets no answer within ten minutes they do
