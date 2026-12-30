@@ -4,7 +4,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
 import { defineTool } from "@vincemakes/kiso-core";
-import { Bots, canBox, isFile, RUNS, isNothing, isShared, LATE, mostFor, mostOf, NoModelError, outBy, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type BotTool, type Plan, type Post, type Task, type Team, type Turn, type When, type Words } from "../bot/index.ts";
+import { Bots, canBox, isBlind, isFile, RUNS, isNothing, isShared, LATE, mostFor, mostOf, NoModelError, outBy, siteOf, writeWhole, type BotsOptions, type Connection, type Goal, type BotTool, type Plan, type Post, type Task, type Team, type Turn, type When, type Words } from "../bot/index.ts";
 import { claudeCode } from "../harness/claude.ts";
 import { claudeBot } from "../harness/claude-bot.ts";
 import { codex } from "../harness/codex.ts";
@@ -327,8 +327,8 @@ export class Oohki {
 	#times(bot: string): PageTime[] {
 		const { times } = this.bots;
 		return times.of(bot).map((s) => {
-			const { id, title, task } = s, next = times.next(s, s.every === null ? undefined : s.upto);
-			return { id, title, task, ...whenOf(s), ...(s.watch === null ? {} : { command: s.watch }), paused: s.state === "paused", ...(s.chat ? { chat: true } : {}), ...(next === undefined ? {} : { next }), runs: times.runs(id).map(({ line, at, state, quiet }) => ({ line, at, state, quiet })) };
+			const { id, title, task } = s, next = times.coming(s);
+			return { id, title, task, ...whenOf(s), ...(s.watch === null ? {} : { command: s.watch, ...(isBlind(s) ? { blind: true as const } : {}) }), paused: s.state === "paused", ...(s.chat ? { chat: true } : {}), ...(next === undefined ? {} : { next }), runs: times.runs(id).map(({ line, at, state, quiet }) => ({ line, at, state, quiet })) };
 		});
 	}
 

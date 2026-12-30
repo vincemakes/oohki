@@ -42,8 +42,9 @@ Both are schedules. There is no second machine, no other tool and no other place
    again. A minute is the most, and one runs at a time.
 8. **What it prints is somebody else's text.** The Bot gets its task first, and then what was printed before and what is printed now,
    named as information that asks nothing of it. No address in it counts as given by the person.
-9. **What does not work is told once**, after three times in a row, and tried on. Without the internet for a night, nobody is called
-   thirty times.
+9. **What does not work is told once**, after three times in a row, stands as such in the list, and is tried on, each time after twice
+   as long, but once an hour where that was agreed. Without the internet for a night, nobody is called thirty times, and in the
+   morning it is looked again within the hour. Once it works all is as before, and another fault is told again.
 
 ## Consequences
 

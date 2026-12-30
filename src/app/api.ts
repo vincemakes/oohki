@@ -55,8 +55,8 @@ export type PageTurn = Omit<Turn, "steps" | "meanwhile" | "readIn" | "pictures">
 
 /** `time`: "09:00". `days`: "mon" and so on, none is every day. `date`: once, on this day. `every`: instead of all these, it is looked every so many minutes whether something has changed. `next`: when that is, or would be if it is paused; not there when it has passed. */
 export interface PageWhen { readonly time: string; readonly days: readonly string[]; readonly date: string | null; /** The last day, of those that come again. */ readonly until?: string; readonly every?: number; readonly next?: number }
-/** What a Bot does at a set time, and what came of it lately, the newest first. `command`: by which it is looked. `quiet`: there was nothing to tell. `chat`: what comes of it is said in the team chat. */
-export interface PageTime extends PageWhen { readonly id: number; readonly title: string; readonly task: string; readonly command?: string; readonly paused: boolean; readonly chat?: true; readonly runs: readonly { readonly line: number; readonly at: number; readonly state: PageTurn["state"]; readonly quiet: boolean }[] }
+/** What a Bot does at a set time, and what came of it lately, the newest first. `command`: by which it is looked; `blind`: that does not work just now. `quiet`: there was nothing to tell. `chat`: what comes of it is said in the team chat. */
+export interface PageTime extends PageWhen { readonly id: number; readonly title: string; readonly task: string; readonly command?: string; readonly blind?: true; readonly paused: boolean; readonly chat?: true; readonly runs: readonly { readonly line: number; readonly at: number; readonly state: PageTurn["state"]; readonly quiet: boolean }[] }
 /** `due`: null when the person wanted it at that moment. `missed`: how many before it were slept through. `look`: something had changed, or it could not be looked at. */
 export interface PageTimed { readonly title: string; readonly look?: "changed" | "blind"; readonly due: number | null; readonly late: boolean; readonly missed: number; readonly quiet: boolean }
 

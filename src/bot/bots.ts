@@ -198,8 +198,8 @@ export class Bots {
 		if (options.team) this.#gather(options.team.chief);
 		this.times = new Schedules({
 			lines: this.#lines, now: this.#now, zone: this.#zone, turn: (line) => this.#turn(line), came: (line) => { this.#changed(line.id); this.#wake(line.bot); }, again: (bot) => this.#wake(bot), agreed: (session, call) => this.agreed(session, call), web: () => this.#web, print: canBox ? (bot, command, signal) => this.#print(bot, command, signal) : undefined,
-			// Where it was set by itself, there it is shown how it stands.
-			changed: (s) => { const line = s.own && this.#lines.of(s.bot, { own: true }).filter((l) => s.step.startsWith(`${l.session}/`)).find((l) => this.#turn(l).steps.some((x) => x.execution === s.step)); if (line) this.#changed(line.id); },
+			// Where it was set by itself, there it is shown how it stands; and of one that looks, where it was last heard of.
+			changed: (s) => { const line = !s.own ? s.watch === null ? undefined : this.#lines.runsOf(s.id, 1)[0] : this.#lines.of(s.bot, { own: true }).filter((l) => s.step.startsWith(`${l.session}/`)).find((l) => this.#turn(l).steps.some((x) => x.execution === s.step)); if (line) this.#changed(line.id); },
 		});
 		for (const id of fs.readdirSync(path.join(this.#home, "bots")).filter(isId)) {
 			const file = path.join(this.#home, "bots", id, "bot.json");

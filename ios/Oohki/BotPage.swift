@@ -27,7 +27,7 @@ struct About: Decodable, Equatable {
 	struct Fact: Decodable, Equatable, Identifiable { var n: Int; var quote: String; var note: String?; /// All Bots know it.
 		var all: Bool?; var id: Int { n } }
 	struct Time: Decodable, Equatable, Identifiable, Often {
-		var id: Int; var title: String; var time: String; var days: [String]; var date: String?; var until: String?; var every: Int?; var next: Double?; var paused: Bool
+		var id: Int; var title: String; var time: String; var days: [String]; var date: String?; var until: String?; var every: Int?; var next: Double?; var paused: Bool; /** Its command does not work just now. */ var blind: Bool?
 		/// Once, and that is over.
 		var isOver: Bool { paused && next == nil }
 	}
@@ -145,7 +145,7 @@ struct BotPage: View {
 							struct Set: Encodable { var bot: String; var id: Int; var what: String }
 							var after = about; if let i = after.times.firstIndex(where: { $0.id == t.id }) { after.times[i].paused = !on }
 							attempt(as: after) { () throws(LinkError) in try await link.ask("time", Set(bot: id, id: t.id, what: on ? "on" : "pause")) }
-						}) { VStack(alignment: .leading, spacing: 3) { Text(t.title).font(.of(16)); Text(t.rhythm()).font(.of(14)).foregroundStyle(Color.mute) } }.toggleStyle(Switch()).padding(.vertical, 12).disabled(off || t.isOver).opacity(t.isOver ? 0.45 : faint)
+						}) { VStack(alignment: .leading, spacing: 3) { Text(t.title).font(.of(16)); Text((t.blind == true && !t.paused ? "\(Texts.blind) \u{b7} " : "") + t.rhythm()).font(.of(14)).foregroundStyle(Color.mute) } }.toggleStyle(Switch()).padding(.vertical, 12).disabled(off || t.isOver).opacity(t.isOver ? 0.45 : faint)
 					} }
 				}
 			}

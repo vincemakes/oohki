@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { boxes, canBox } from "../../src/bot/index.ts";
+import { boxes, canBox, isBlind } from "../../src/bot/index.ts";
 import { DAY, HOUR, newHome, scripted, until, type Call, type Script } from "./scripted.ts";
 import { BUILDER, crew, plan, type Crew } from "./team.ts";
 
@@ -40,7 +40,7 @@ test("where the web is not open, the command is not run before the yes", here, a
 });
 
 test("one that stops working is told once, after three times, and it is tried on", here, async () => {
-	const c = one(); price("10"); await given(c, set({ every: 60 }), true); price(null); await later(c, HOUR); await later(c, HOUR); assert.deepEqual(heard(c), []); await later(c, HOUR); assert.match(heard(c)[0]!, /could not be looked at, 3 times in a row\. .*\/price\n\nWhat came of it:\nIt ended with 1\./s);
+	const c = one(); price("10"); await given(c, set({ every: 60 }), true); price(null); await later(c, HOUR); await later(c, HOUR); assert.deepEqual(heard(c), []); assert.equal(isBlind(c.bots.times.get(1)!), false); await later(c, HOUR); assert.equal(isBlind(c.bots.times.get(1)!), true); assert.match(heard(c)[0]!, /could not be looked at, 3 times in a row\. .*\/price\n\nWhat came of it:\nIt ended with 1\./s);
 	await later(c, HOUR); await later(c, HOUR); assert.equal(heard(c).length, 1); assert.match(await given(c, { tool: "schedule", input: { number: 1 } }), /It printed the last time:\n10\nSince then it did not work 5 times\./);
 	price("10"); await later(c, HOUR); assert.equal(heard(c).length, 1); assert.equal(c.bots.times.get(1)!.fails, 0); price("8"); await later(c, HOUR); assert.match(heard(c)[1]!, /Before:\n10\n\nNow:\n8/); await c.bots.close();
 });
@@ -67,6 +67,13 @@ test("a Stop is a Stop also while a command is tried", here, async () => {
 		const c = one({ web: () => web }), id = c.bots.say("builder", plan([set({ watch: "sleep 20" })])); if (!web) await c.yes("builder"); await until(() => boxes.size > 0);
 		const from = Date.now(); assert.equal(await c.bots.stop("builder", id), true); await c.bots.quiet(); assert.ok(Date.now() - from < 4_000, `after ${Date.now() - from} ms`); assert.equal(c.bots.turn(id)!.state, "stopped"); assert.deepEqual(c.bots.times.of("builder"), []); await c.bots.close();
 	}
+});
+
+test("what has failed is tried less often, but once an hour where that was agreed, and as before once it works", here, async () => {
+	const c = one(); price("10"); await given(c, set({ every: 10 }), true); price(null);
+	/** Not a minute before its time, and then it is. */
+	const looks = async (n: number): Promise<number[]> => { const waits: number[] = []; for (let i = 0; i < n; i++) { const s = c.bots.times.get(1)!, wait = c.bots.times.coming(s)! - s.upto; c.clock.now = s.upto + wait - MINUTE; c.bots.times.look(); await later(c, MINUTE); waits.push(wait / MINUTE); } return waits; };
+	assert.deepEqual(await looks(7), [10, 10, 10, 20, 40, 60, 60]); assert.equal(heard(c).length, 1); price("10"); assert.deepEqual(await looks(2), [60, 10]); assert.equal(heard(c).length, 1); assert.equal(isBlind(c.bots.times.get(1)!), false); price(null); await looks(3); assert.equal(heard(c).length, 2, "another fault is told again"); await c.bots.close();
 });
 
 test("the card is all that runs: no script of the Bot's own, which could be another one tomorrow, nor what a look has left", here, async () => {

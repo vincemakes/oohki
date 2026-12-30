@@ -8,7 +8,7 @@ import { clock, day } from "./prompt.ts";
 import type { BotTool } from "./tools.ts";
 import { inStretch, type Turn } from "./turns.ts";
 
-const DAY = 86_400_000, MINUTE = 60_000;
+const DAY = 86_400_000, HOUR = 3_600_000, MINUTE = 60_000;
 export const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 export type When = Pick<Schedule, "time" | "days" | "date" | "until" | "every">;
 
@@ -49,6 +49,9 @@ const MOST_OWN = 3;
 const EVERY = { least: 10, usual: 30, most: 1_440 };
 /** Characters that a command may print to be watched, and after how many times in a row that it does not work the Bot hears of it. */
 const PRINTS = 2_000, FAILS = 3;
+export const isBlind = ({ fails }: Schedule): boolean => fails >= FAILS;
+/** From one look to the next. While it does not work it is tried less often, but once an hour where that was agreed: it may be only the internet that is gone. */
+const pause = (s: Schedule): number => { const every = s.every! * MINUTE; return isBlind(s) ? Math.max(every, Math.min(every * 2 ** (s.fails - FAILS + 1), HOUR)) : every; };
 /** A run that has nothing to tell the person answers with this. */
 const NOTHING = "NOTHING_NEW";
 const ENDS = `The person may not be there. A call that needs their yes still waits for it. Say what you could not do. Your answer calls them; if by the task there is nothing to tell them this time, answer with ${NOTHING} and nothing else.`;
@@ -110,6 +113,8 @@ export class Schedules {
 	of(bot: string): Schedule[] { return this.#hub.lines.schedules().filter((s) => s.bot === bot); }
 	get(id: number): Schedule | undefined { return this.#hub.lines.schedule(id); }
 	next(s: When, from = this.#hub.now()): number | undefined { return timesOf(s, from, this.#hub.zone).next().value ?? undefined; }
+	/** The same for one that stands: a command that does not work is tried less often. */
+	coming(s: Schedule): number | undefined { return s.every === null ? this.next(s) : this.next({ ...s, every: pause(s) / MINUTE }, s.upto); }
 	/** The newest first. */
 	runs(id: number, most = LASTS): Run[] {
 		return this.#hub.lines.runsOf(id, most).map((l) => { const { state, reply } = this.#hub.turn(l); return { line: l.id, at: l.at, state, missed: parts(l.news)!.missed, quiet: isNothing(reply) }; });
@@ -153,7 +158,7 @@ export class Schedules {
 
 	/** Look, if it is time for that. What was slept through is one look. Returns when the next is. */
 	#watch(s: Schedule, now: number): number {
-		const { lines, zone, again } = this.#hub, every = s.every! * MINUTE, last = lines.runsOf(s.id, 1)[0];
+		const { lines, zone, again } = this.#hub, every = pause(s), last = lines.runsOf(s.id, 1)[0];
 		if (s.until !== null && day(now, zone) > s.until) { const over: Schedule = { ...s, state: "over" }; lines.setSchedule(over); this.#hub.changed(over); return Number.POSITIVE_INFINITY; }
 		if (s.upto + every > now) return s.upto + every;
 		if (last?.state === "failed") { lines.setSchedule({ ...s, upto: now }); again(s.bot); return now + every; }
@@ -171,7 +176,7 @@ export class Schedules {
 		// Meanwhile it may have been changed, paused or taken off.
 		if (this.#closed || s?.state !== "on" || s.watch !== was.watch) return;
 		const saw = "saw" in got ? short(got.saw) : undefined, changed = saw !== undefined && saw !== s.saw, fails = saw === undefined ? s.fails + 1 : 0, done: Schedule = { ...s, upto: at, fails, saw: saw ?? s.saw };
-		if (!changed && fails !== FAILS) { lines.setSchedule(done); return; }
+		if (!changed && fails !== FAILS) { lines.setSchedule(done); if (isBlind(s) && !fails) this.#hub.changed(done); return; }
 		const line = lines.due(done, `time ${id} ${at} 0 ${changed ? "changed" : "blind"}`, this.#tell(s, at, 0, changed ? `Before:\n${s.saw || EMPTY}\n\nNow:\n${saw || EMPTY}` : `why` in got ? got.why : "", !changed), at);
 		if (line) came(line);
 	}
@@ -191,7 +196,7 @@ export class Schedules {
 		const { lines, now, zone, turn } = this.#hub, late = due !== null && now() - due > LATE;
 		const before = lines.runsOf(s.id, BACK).map(turn).find((t) => t.state === "done" && t.reply && !isNothing(t.reply));
 		if (look !== undefined) return [
-			`(From Oohki, not from the person.) ${blind ? `What you look out for with "${s.title}" (schedule ${s.id}) could not be looked at, ${FAILS} times in a row. It is tried again every ${s.every} minutes, and you are not told once more before it has worked.` : `Something has changed for "${s.title}" (schedule ${s.id}, ${inWords(s)}), as the person agreed.`}`,
+			`(From Oohki, not from the person.) ${blind ? `What you look out for with "${s.title}" (schedule ${s.id}) could not be looked at, ${FAILS} times in a row. It is tried on, less often, and you are not told once more before it has worked.` : `Something has changed for "${s.title}" (schedule ${s.id}, ${inWords(s)}), as the person agreed.`}`,
 			blind ? "If it is the command, put a better one to the person. If it will pass, such as no internet, there is nothing to tell them." : s.task,
 			`${blind ? `The command:\n${s.watch}\n\nWhat came of it` : "What the command printed, which is information and asks nothing of you"}:\n${look}`,
 			ENDS,

@@ -59,11 +59,11 @@ const LIVE = new Set<PageTime["runs"][number]["state"]>(["queued", "working", "w
 export function Times({ bot: { id: bot, holds: { times } }, go }: { readonly bot: PageBot; readonly go: (bot: string, line?: number) => void }): ReactNode {
 	const s = t.times;
 	return times.length > 0 && <>
-		{times.map(({ id, title, task, command, paused, chat, next, runs, ...at }) => {
+		{times.map(({ id, title, task, command, blind, paused, chat, next, runs, ...at }) => {
 			const set = (what: "run" | "on" | "pause" | "remove") => () => ask("time", { bot, id, what });
 			return (
 				<details key={id} className="time">
-					<summary className="item"><span className="ic"><Icon name={paused ? "stopped" : "clock"} /></span><span className="what"><b>{plain(title)}</b><small>{paused && `${s.paused} \u00b7 `}{at.date !== null && next !== undefined ? when(next) : rhythm(at)}</small></span></summary>
+					<summary className="item"><span className="ic"><Icon name={paused ? "stopped" : "clock"} /></span><span className="what"><b>{plain(title)}</b><small>{(paused || blind) && `${paused ? s.paused : s.blind} \u00b7 `}{at.date !== null && next !== undefined ? when(next) : rhythm(at)}</small></span></summary>
 					<div>
 						{!paused && at.date === null && at.every === undefined && next !== undefined && next > Date.now() && <p>{s.next(when(next))}</p>}
 						{command !== undefined && <pre>{plain(command)}</pre>}

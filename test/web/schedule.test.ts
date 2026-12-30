@@ -16,11 +16,13 @@ test("a day that it has set itself stands in the conversation and can be cancell
 });
 
 test("what Oohki looks out for: the card shows the command and what it prints, and a run says that something changed", { skip: !canBox }, async () => {
-	const open = fs.realpathSync(newHome()); let ahead = 0; const { page, a, say, end } = await set((m) => lastSaid(m).includes("(schedule 1, ") ? "It is 9 now." : lastIsResult(m) ? "It is set." : { tool: "schedule", input: { title: "The price", task: "Tell me the price.", watch: `cat ${open}/price` } }, { app: { now: () => Date.now() + ahead } });
+	const open = fs.realpathSync(newHome()); let ahead = 0; const { page, a, say, end } = await set((m) => lastSaid(m).includes("(schedule 1") ? "It is 9 now." : lastIsResult(m) ? "It is set." : { tool: "schedule", input: { title: "The price", task: "Tell me the price.", watch: `cat ${open}/price` } }, { app: { now: () => Date.now() + ahead } });
 	fs.writeFileSync(path.join(a.home, "oohki/bots/oohki/opened.json"), JSON.stringify([open])); const file = path.join(open, "price"), card = page.locator(".thread .card"), row = page.getByRole("complementary", { name: "About Oohki" }).locator("details.time"); await page.setViewportSize({ width: 1300, height: 900 }); fs.writeFileSync(file, "10");
 	await say("Look out for the price."); await card.getByText("Oohki wants to look out for this").waitFor(); assert.match(await card.innerText(), /with the internet.*The price\s+Looks every 30 minutes\s+The command\s+cat \S+\/price\s+It prints now\s+10\s+When that changes\s+Tell me the price\./s);
 	await page.getByRole("button", { name: "Yes", exact: true }).click(); await row.waitFor(); assert.match(await row.innerText(), /The price\s+Looks every 30 minutes/); await row.locator("summary").click(); await row.getByText("/price").waitFor();
-	fs.writeFileSync(file, "9"); ahead = 1_860_000; a.oohki.bots.times.look(); await page.locator(".thread").getByText("The price \u00b7 Something changed").waitFor(); await page.locator(".thread").getByText("It is 9 now.").waitFor(); await a.oohki.bots.quiet(); await end();
+	fs.writeFileSync(file, "9"); ahead = 1_860_000; a.oohki.bots.times.look(); await page.locator(".thread").getByText("The price \u00b7 Something changed").waitFor(); await page.locator(".thread").getByText("It is 9 now.").waitFor(); await a.oohki.bots.quiet();
+	fs.rmSync(file); const { times } = a.oohki.bots; for (let n = 0; n < 3; n++) { const { upto } = times.get(1)!; ahead += 1_860_000; times.look(); await until(() => times.get(1)!.upto > upto); } await row.getByText("Could not look \u00b7 Looks every 30 minutes").waitFor(); await page.locator(".thread").getByText("The price \u00b7 Could not look").waitFor(); await a.oohki.bots.quiet();
+	fs.writeFileSync(file, "9"); ahead += 3_700_000; times.look(); await until(async () => !/Could not look/.test(await row.innerText())); await a.oohki.bots.quiet(); await end();
 });
 
 test("from the card to the list: it says when, it is done now, paused, let go on and taken off", async () => {
