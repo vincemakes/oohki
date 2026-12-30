@@ -18,6 +18,7 @@ private struct Root: View {
 			if link.paired == nil || link.removed || offered != nil { PairPage(offered: $offered).transition(.opacity) } else {
 				NavigationStack(path: $path) {
 					Home { path.append($0) } goal: { path.append($0) }
+						.background { ByTheEdge() }
 						.navigationDestination(for: Place.self) { to in TalkPage(place: to) { path.append($0) } }
 						.navigationDestination(for: BotID.self) { BotPage(id: $0.id) }
 						.navigationDestination(for: GoalID.self) { id in GoalPage(id: id.id) { path.append($0) } }
@@ -30,4 +31,15 @@ private struct Root: View {
 		.onChange(of: link.known.bots.map(\.id)) { Seen.note(link.known.bots, in: &seen) }
 		.onChange(of: link.paired) { _, now in if now == nil { path = NavigationPath(); seen = Data(); Drafts.shared.all = [:] } }
 	}
+}
+
+/// Back with a finger from the edge of the screen. The pages have a head of their own, and UIKit ends this with the bar that they hide.
+private struct ByTheEdge: UIViewControllerRepresentable {
+	final class Page: UIViewController, UIGestureRecognizerDelegate {
+		override func viewWillAppear(_ animated: Bool) { super.viewWillAppear(animated); navigationController?.interactivePopGestureRecognizer?.delegate = self }
+		/// From the first page there is no way back, and UIKit stands still when it is tried.
+		func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool { (navigationController?.viewControllers.count ?? 0) > 1 }
+	}
+	func makeUIViewController(context: Context) -> Page { Page() }
+	func updateUIViewController(_ page: Page, context: Context) {}
 }
