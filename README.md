@@ -6,7 +6,7 @@ Oohki runs on your own computer. While the computer is on, it keeps working on w
 commitments, wakes for a reason, and says plainly what it did and what it did not. When the computer is off, it
 sleeps; when it starts again, it catches up and continues.
 
-> Status: v0.2.0, early. A chief and as many Bots beside it as you want, each with its own conversation, memory and folder; a
+> Status: v0.3.0, early. A chief and as many Bots beside it as you want, each with its own conversation, memory and folder; a
 > window to talk to them; and hands: files, commands, web pages, and your own Claude Code or Codex for longer work.
 > They can work on a goal of yours together, and do things at a set time. They search the web only when they run on
 > Claude Code or Codex. It has not been used with a real model for long.
@@ -74,25 +74,28 @@ installed it, signed in by you; Oohki does not see your sign-in. The Bot keeps i
 you put it on another. It counts against your plan, and when that has reached its limit the Bot stops and says so.
 
 In the settings you can connect services that speak the [Model Context Protocol](https://modelcontextprotocol.io), by
-their address or as a program on your computer: issues, notes, a calendar. All your Bots can use them then. What only reads
-there, by the service's own word, they use without asking; anything else gets a card each time.
+their address or as a program on your computer: issues, notes, a calendar. The chief can use them then. What only reads there,
+by the service's own word, it uses without asking; any other Bot asks once before it reads there. Anything else gets a card
+each time.
 
 When a Bot has learnt how you want something done, it can suggest a skill: a file that says how, which all your Bots read
 when it is wanted. It is written after your yes. You see your skills in the settings, and can put your own there.
 
 For something larger, tell the chief what you want to reach. It puts a goal to you: how one can tell that it is reached,
-and which Bots work on it. After your yes they give each other tasks, tell each other what came of them, and go on by
-themselves, for up to 24 tasks; then it waits for you. You see who is on what, and can stop it at any time. What needs
-your yes otherwise still does. Several Bots use more of your model or your plan than one.
+and which Bots work on it, or none beside itself. After your yes they give each other tasks, tell each other what came of
+them, and go on by themselves, for up to 24 tasks; then it waits for you. You see who is on what. "Stop" on its line has
+it rest at once, and "Let it go on" takes it up again; "End" ends it. What needs your yes otherwise still does. Several Bots
+use more of your model or your plan than one.
 
-There can be several goals at once. When you want something else than before, say so: the new goal takes the place of the
-old one, and goes on from what was made for that. What you say yes to names the goal that ends and those that stay open.
+There can be several goals at once. One that waits says so until you turn to something else; then it only stands there. When
+you want something else than before, say so: the new goal takes the place of the old one, and goes on from what was made for
+that. What you say yes to names the goal that ends and those that stay open.
 
 What only you can decide, and nobody has to wait for, stands with the goal as a question: what the chief suggests, and what
 they do until you answer. Pick one of its choices, reply in your own words, or say it in passing in the conversation; there
 you see what was taken as your answer, and can take that back. When only questions are left, it says that it needs you.
 
-Give it a time, three days for example, and they do not count tasks and do not wait for you. What needs your yes and gets no
+Give it a time, three days for example, and they may take 24 tasks for each hour and do not wait for you. What needs your yes and gets no
 answer within ten minutes they do without. When your plan has reached its limit they go on once there is more of it. Oohki
 keeps your computer awake meanwhile; leave it open and on power. When the time is over the chief tells you what there is.
 

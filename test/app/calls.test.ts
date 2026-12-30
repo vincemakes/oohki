@@ -8,7 +8,7 @@ import { newHome, until } from "../bot/scripted.ts";
 import { connected, lastIsResult, lastSaid } from "./page.ts";
 
 const turn = (id: number, state: PageTurn["state"], more: Partial<PageTurn> = {}): PageTurn => ({ id, at: 0, said: "Do it", state, steps: [], reply: "", ...more } as PageTurn);
-const bot = (turns: readonly PageTurn[], works: readonly PageRunning[] = [], id = "ledger", name = "Ledger"): PageBot => ({ id, name, job: "", does: "", colour: "blue", team: "oohki", model: null, holds: { kept: [], open: [], sites: [], uploads: [], times: [] }, turns, more: false, works } as PageBot);
+const bot = (turns: readonly PageTurn[], works: readonly PageRunning[] = [], id = "ledger", name = "Ledger"): PageBot => ({ id, name, job: "", does: "", colour: "blue", team: "oohki", model: null, holds: { kept: [], open: [], sites: [], uploads: [], services: [], times: [] }, turns, more: false, works } as PageBot);
 const work = (state: PageWork["state"], more: Partial<PageWork> = {}): PageWork => ({ id: 3, title: "snake", by: "Claude Code", ground: "copy", folder: "~/snake", state, begun: 0, ...more });
 const card = (tool: string, more = {}): Partial<PageTurn> => ({ steps: [{ id: 1, tool, input: {}, state: "waiting", card: "card-1", ...more }] as unknown as PageTurn["steps"] });
 const bodies = (before: PageTurn, after: PageTurn): string[] => calls([bot([before])], [bot([after])]).map((c) => c.body);
@@ -40,7 +40,7 @@ test("Bots that work together call for a yes, and for the chief's word; not for 
 	assert.deepEqual(ends("done", back), ["It is there."]); assert.deepEqual(ends("done", { ...back, steps: [{ id: 1, tool: "give_task", input: {}, state: "done" }] as unknown as PageTurn["steps"] }), [], "more is on its way");
 	assert.deepEqual(ends("waiting", { ...given, ...card("hire_bot", { place: "Painter" }) }), ["Suggests a new bot: Painter"]);
 	// With a time they go on without the person, and only what they came to is worth a call.
-	assert.deepEqual(ends("failed", { ...given, problem: { code: "limit", message: "x", again: 9 } }), [], "it is tried again without them"); assert.deepEqual(ends("done", { goes: "Games", byItself: "alone", reply: "Round 7." }), []); assert.deepEqual(ends("done", { goes: "Games", byItself: "over", reply: "This is what there is." }), ["This is what there is."]);
+	assert.deepEqual(ends("failed", { ...given, problem: { code: "limit", message: "x", again: 9 } }), [], "it is tried again without them"); assert.deepEqual(ends("done", { goes: "Games", byItself: "alone", reply: "Round 7." }), []); assert.deepEqual(ends("done", { goes: "Games", byItself: "alone", last: true, reply: "Red or blue?" }), ["Red or blue?"], "nothing more comes by itself"); assert.deepEqual(ends("done", { goes: "Games", byItself: "over", reply: "This is what there is." }), ["This is what there is."]);
 });
 
 test("nobody is called for what they did themselves, for steps in between, or for what is old", () => {

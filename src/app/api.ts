@@ -21,6 +21,8 @@ export interface PageStep extends Step {
 	readonly changes?: readonly string[];
 	/** Whether everybody can see what a yes to a waiting card would put there. */
 	readonly isPublic?: boolean;
+	/** A yes to a waiting card is for reading in this service from now on. */
+	readonly first?: true;
 	/** The goal that a waiting card is about: what a yes begins. */
 	readonly plan?: PagePlan;
 	/** What a waiting card would have it do at a set time; `was`: until now. */
@@ -44,8 +46,8 @@ export interface PhoneMade extends Pick<PageMade, "bot" | "goal" | "path" | "tit
 /** What the person sent with their words, by the names it is kept under. That of a file ends in the name it had. */
 export interface PageSent { readonly pictures?: readonly string[]; readonly files?: readonly string[] }
 
-/** `settled`: the questions that the chief has seen answered in it. `names`: the files that its answer names. `work`: that has ended, when this is where it was told. `given`: another Bot gave this to it. `handed`: another chief handed this over. `back`: what came of the tasks it gave, and which of them stand still. `goes`: the title of a goal that the person let go on here. `byItself`: a goal with a time went on without them, or its time was over. `timed`: it was time for this. `chat`: what comes of it is seen in the team chat too. */
-export type PageTurn = Omit<Turn, "steps" | "meanwhile" | "readIn" | "pictures"> & PageSent & { readonly meanwhile?: readonly (Meanwhile & PageSent & { readonly chat?: true; readonly question?: string; readonly settled?: readonly PageSettled[] })[]; readonly settled?: readonly PageSettled[]; readonly chat?: true; readonly byItself?: "alone" | "over"; readonly steps: readonly PageStep[]; readonly names?: readonly PageNamed[]; readonly work?: PageWork; readonly given?: PageGiven; readonly handed?: PageParcel & { readonly by: PageHand; readonly files: readonly PageNamed[] }; readonly back?: readonly PageTask[]; readonly goes?: string; readonly timed?: PageTimed };
+/** `settled`: the questions that the chief has seen answered in it. `names`: the files that its answer names. `work`: that has ended, when this is where it was told. `given`: another Bot gave this to it. `handed`: another chief handed this over. `back`: what came of the tasks it gave, and which of them stand still. `goes`: the title of a goal that the person let go on here. `byItself`: a goal went on without them, or its time was over; `last`: and nothing comes after it by itself. `timed`: it was time for this. `chat`: what comes of it is seen in the team chat too. */
+export type PageTurn = Omit<Turn, "steps" | "meanwhile" | "readIn" | "pictures"> & PageSent & { readonly meanwhile?: readonly (Meanwhile & PageSent & { readonly chat?: true; readonly question?: string; readonly settled?: readonly PageSettled[] })[]; readonly settled?: readonly PageSettled[]; readonly chat?: true; readonly byItself?: "alone" | "over"; readonly last?: true; readonly steps: readonly PageStep[]; readonly names?: readonly PageNamed[]; readonly work?: PageWork; readonly given?: PageGiven; readonly handed?: PageParcel & { readonly by: PageHand; readonly files: readonly PageNamed[] }; readonly back?: readonly PageTask[]; readonly goes?: string; readonly timed?: PageTimed };
 
 /** `time`: "09:00". `days`: "mon" and so on, none is every day. `date`: once, on this day. `next`: when that is, or would be if it is paused; not there when it has passed. */
 export interface PageWhen { readonly time: string; readonly days: readonly string[]; readonly date: string | null; /** The last day, of those that come again. */ readonly until?: string; readonly next?: number }
@@ -63,14 +65,14 @@ export interface PageParcel { readonly title: string; readonly task: string; rea
 /** A task and whose it is. `line`: where it is worked on. `state`: `waiting` and `failed` want the person. */
 export interface PageTask extends PageHand { readonly id: number; readonly title: string; readonly state: PageTurn["state"]; readonly line?: number; readonly says?: string; readonly names?: readonly PageNamed[]; /** Why it did not go on, as a code; */ readonly problem?: string; /** and when it is tried again without them. */ readonly again?: number }
 /** `fresh`: the yes makes this Bot, in this colour. `model`: what one that is there has of its own. */
-export interface PagePlan { /** The goal that ends with the yes, for this one takes its place. */ readonly instead?: string; /** Those that stay open beside it. */ readonly beside?: readonly string[]; readonly title: string; readonly what: string; readonly doneWhen: readonly string[]; readonly most: number; /** With a time they are not counted. */ readonly hours: number | null; readonly sites: readonly string[]; /** To read in. */ readonly folders: readonly string[]; readonly team: readonly { readonly name: string; readonly job: string; readonly does: string; readonly colour: string; readonly fresh: boolean; readonly model?: PageModel }[] }
+export interface PagePlan { /** The goal that ends with the yes, for this one takes its place. */ readonly instead?: string; /** Those that stay open beside it. */ readonly beside?: readonly string[]; readonly title: string; readonly what: string; readonly doneWhen: readonly string[]; /** So many tasks at most, */ readonly most: number; /** and so long, when they gave it a time. */ readonly hours: number | null; readonly sites: readonly string[]; /** To read in. */ readonly folders: readonly string[]; readonly team: readonly { readonly name: string; readonly job: string; readonly does: string; readonly colour: string; readonly fresh: boolean; readonly model?: PageModel }[] }
 export interface PageEnd { readonly id: number; readonly title: string; readonly state: Goal["state"]; readonly doneWhen: readonly string[]; readonly checks: readonly Check[]; readonly names?: readonly PageNamed[]; /** What they were asked for it and never answered. */ readonly unanswered?: readonly Pick<PageQuestion, "ask" | "note">[] }
 /** What the chief wants to know of the person, and goes on without. `note`: what it suggests, and what is done until there is an answer. */
 export interface PageQuestion { readonly id: number; readonly ask: string; readonly note: string; readonly choices: readonly string[] }
 /** One that the chief has seen answered in what they said. `open`: they can still say that it was not. */
 export interface PageSettled { readonly id: number; readonly ask: string; readonly answer: string; readonly open: boolean }
-/** What several Bots work on. `rests`: nothing goes on for it until the person says something. `used`: tasks so far, of `most`, or as many as it takes `until` then. */
-export interface PageGoal extends Pick<Goal, "id" | "title" | "what" | "doneWhen" | "state" | "line" | "at" | "most" | "until"> { readonly rests: boolean; /** Whose it is. */ readonly chief: string; readonly used: number; /** Who is in on it, without the chief. */ readonly team: readonly string[]; /** What is open to them until it ends: to read in, to read from, and to upload to. */ readonly folders: readonly string[]; readonly sites: readonly string[]; readonly tasks: readonly PageTask[]; /** Put to the person, and not answered. */ readonly questions: readonly PageQuestion[]; readonly endedAt?: number }
+/** What Bots work on, or the chief alone. `rests`: nothing goes on for it until the person says something. `used`: tasks so far, and what the chief went on with by itself, of `most`, which counts the hours `until` then. */
+export interface PageGoal extends Pick<Goal, "id" | "title" | "what" | "doneWhen" | "state" | "line" | "at" | "most" | "until"> { readonly rests: boolean; /** Nothing goes on for it and it asks for nothing: they had it stopped, or have turned to something else since. */ readonly aside: boolean; /** Whose it is. */ readonly chief: string; readonly used: number; /** Who is in on it, without the chief. */ readonly team: readonly string[]; /** What is open to them until it ends: to read in, to read from, and to upload to. */ readonly folders: readonly string[]; readonly sites: readonly string[]; readonly tasks: readonly PageTask[]; /** Put to the person, and not answered. */ readonly questions: readonly PageQuestion[]; readonly endedAt?: number }
 
 /** One thing in the team chat. `to`: whom the person asked, and the line that each of them got. */
 export type PagePost = { readonly id: number; readonly at: number } & (
@@ -101,12 +103,13 @@ export interface PageSource { readonly id: string; readonly label: string; reado
 export interface PageProvider { readonly source: string; readonly address?: string; readonly name: string; readonly program?: true; readonly models: readonly PageOffer[]; readonly problem?: { readonly code: string; readonly message: string } }
 /** A model that can be chosen. `name`: with its version, where the place says it. `efforts`: how hard it can be told to think, from the least to the most. */
 export interface PageOffer { readonly id: string; readonly name?: string; readonly efforts?: readonly string[] }
-/** What stays from line to line: the person's sentences the Bot keeps, the folders and sites that are open to it, where its team may upload to, and what it does at a set time. */
+/** What stays from line to line: the person's sentences the Bot keeps, the folders and sites that are open to it, where its team may upload to, the services it may read in, and what it does at a set time. */
 export interface PageHolds {
 	readonly kept: readonly { readonly n: number; readonly quote: string; readonly note?: string; /** The day they said it: "2026-12-24". */ readonly said: string }[];
 	readonly open: readonly string[];
 	readonly sites: readonly string[];
 	readonly uploads: readonly string[];
+	readonly services: readonly string[];
 	readonly times: readonly PageTime[];
 }
 /** How long what is kept can be, and the note to it. */
@@ -237,7 +240,7 @@ export interface Requests {
 	/** or have it kept again after that. */
 	"restore": To & { readonly fact: number };
 	/** Close a folder or a site that was opened to the Bot, or where its team may upload to. `line`: where it was opened, when it is closed from there. */
-	"close": To & { readonly line?: number } & ({ readonly folder: string; readonly site?: never; readonly upload?: never } | { readonly site: string; readonly folder?: never; readonly upload?: never } | { readonly upload: string; readonly folder?: never; readonly site?: never });
+	"close": To & { readonly line?: number } & ({ readonly folder: string; readonly site?: never; readonly upload?: never; readonly service?: never } | { readonly site: string; readonly folder?: never; readonly upload?: never; readonly service?: never } | { readonly upload: string; readonly folder?: never; readonly site?: never; readonly service?: never } | { readonly service: string; readonly folder?: never; readonly site?: never; readonly upload?: never });
 	/** Of what a Bot does at a set time: do it now, let it go on, pause it, or take it off. */
 	"time": To & { readonly id: number; readonly what: "run" | "on" | "pause" | "remove" };
 	/** Show the Bot's own folder. */
@@ -303,6 +306,9 @@ export interface Requests {
 	/** Let a Bot go, and with a chief its whole team. Not the first chief, and nobody while one of them is at work or in a goal that is open. */
 	"dismiss": { readonly bot: string };
 	/** End a goal and all that is done for it, */
+	/** It is at rest at once, and stays open. */
+	"hold": { readonly goal: number };
+	/** It has ended. */
 	"callOff": { readonly goal: number };
 	/** let one that rests go on, */
 	"further": { readonly goal: number };
@@ -374,6 +380,7 @@ export interface Answers {
 	"halt": { readonly ok: boolean };
 	"show": { readonly ok: boolean };
 	"dismiss": { readonly ok: boolean };
+	"hold": { readonly ok: boolean };
 	"callOff": { readonly ok: boolean };
 	"further": { readonly ok: boolean };
 	"showGoal": { readonly ok: boolean };

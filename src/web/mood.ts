@@ -8,10 +8,10 @@ import { bare, called, doing, wants } from "./said.ts";
 import { t } from "./texts.ts";
 
 export type Mood = "ready" | "working" | "needsYou" | "noModel" | "away";
-/** A goal that rests is the turn of the person, and who leads it says so. */
+/** A goal that rests is the turn of the person, and who leads it says so, until they have turned to something else. */
 export const moodOf = ({ link, model, goals }: Pick<Known, "link" | "model" | "goals">, { id, turns, works, model: own }: PageBot): Mood => {
 	const states = new Set(turns.slice(-40).map((x) => x.state));
-	return link !== "open" ? "away" : states.has("waiting") || works.some((w) => w.asks.length) || goals.some((g) => g.chief === id && g.rests) ? "needsYou" : states.has("working") || works.length ? "working" : !(own ?? model) ? "noModel" : "ready";
+	return link !== "open" ? "away" : states.has("waiting") || works.some((w) => w.asks.length) || goals.some((g) => g.chief === id && g.rests && !g.aside) ? "needsYou" : states.has("working") || works.length ? "working" : !(own ?? model) ? "noModel" : "ready";
 };
 export const FACE: Readonly<Record<Mood, AvatarState>> = { ready: "idle", working: "working", needsYou: "ask", noModel: "idle", away: "sleep" };
 
@@ -60,7 +60,7 @@ export function justNow(mood: Mood, { turns, works }: PageBot): string {
 }
 
 /** So many things the person is asked by this Bot, and nobody waits for the answer. */
-export const asked = (goals: readonly PageGoal[], bot: PageBot): number => goals.reduce((n, g) => n + (g.chief === bot.id ? g.questions.length : 0), 0);
+export const asked = (goals: readonly PageGoal[], bot: PageBot): number => goals.reduce((n, g) => n + (g.chief === bot.id && !g.aside ? g.questions.length : 0), 0);
 
 /** What there is to say of it in one line. `questions`: so many are open. */
 export function news({ turns, does, works }: PageBot, questions = 0): string {

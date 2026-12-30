@@ -28,7 +28,7 @@ const REST = 4;
 const FEW = 12, FAR_MS = 250, BEAT_MS = 20_000;
 /** All that a phone may ask for: to answer, to give a task, to look, to stop, and to see to one Bot. Whatever is not named here is refused, also what the
  *  page learns later: keys, services, skills, limits and what opens on this computer are for who sits at it. */
-export const PHONE_MAY: ReadonlySet<string> = new Set<keyof Requests>(["say", "post", "posts", "answer", "reply", "reopen", "allow", "retry", "further", "stop", "drop", "halt", "callOff", "older", "pieces", "find", "things", "thing", "about", "time", "connect", "share", "hire"]);
+export const PHONE_MAY: ReadonlySet<string> = new Set<keyof Requests>(["say", "post", "posts", "answer", "reply", "reopen", "allow", "retry", "further", "stop", "drop", "halt", "hold", "callOff", "older", "pieces", "find", "things", "thing", "about", "time", "connect", "share", "hire"]);
 /** Of so many things that phones have sent it is known what came of them. */
 const SENT = 400;
 /** How a line stands that is not over yet. */
@@ -121,7 +121,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		correct: ({ bot, fact, quote, note }) => { const words = text(quote), more = maybe(note); if (!words.trim() || words.length > LONGEST || (more?.length ?? 0) > LONGEST) throw new Refused(400, "bad_request", "nothing in it, or too much"); return remembers(to(bot), (who) => bots.correct(who, number(fact), { quote: words, note: more })); },
 		forget: ({ bot, fact }) => remembers(to(bot), (who) => bots.forget(who, number(fact))),
 		restore: ({ bot, fact }) => remembers(to(bot), (who) => bots.restore(who, number(fact))),
-		close: ({ bot, line, folder, site, upload }) => { if (upload !== undefined) return opens(oohki.uploads.turn(to(bot), text(upload), false)); const who = to(bot), ok = site === undefined ? bots.closeFolder(who, text(folder)) : bots.closeSite(who, text(site)); for (const l of live) { if (line !== undefined) l.changed(number(line)); l.holds(who); } return { ok }; },
+		close: ({ bot, line, folder, site, upload, service }) => { if (service !== undefined) return opens(oohki.services.let(to(bot), text(service), false)); if (upload !== undefined) return opens(oohki.uploads.turn(to(bot), text(upload), false)); const who = to(bot), ok = site === undefined ? bots.closeFolder(who, text(folder)) : bots.closeSite(who, text(site)); for (const l of live) { if (line !== undefined) l.changed(number(line)); l.holds(who); } return { ok }; },
 		time: ({ bot, id, what }) => { const does = text(what); if (does !== "run" && does !== "on" && does !== "pause" && does !== "remove") throw new Refused(400, "bad_request", "no such thing to do"); return remembers(to(bot), (who) => bots.times.do(who, number(id), does)); },
 		files: ({ bot }) => { oohki.reveal?.(bots.filesOf(to(bot))); return { ok: oohki.reveal !== undefined }; },
 		provide: async ({ source, address, key }) => { await oohki.provide(text(source), maybe(address), maybe(key)); return { ok: true }; },
@@ -168,6 +168,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			for (const l of live) for (const id of gone) l.send({ type: "left", bot: id });
 			return { ok: gone.length > 0 };
 		},
+		hold: ({ goal }) => ({ ok: bots.teamOn(number(goal))?.hold(number(goal)) ?? false }),
 		callOff: ({ goal }) => ({ ok: bots.teamOn(number(goal))?.stop(number(goal)) ?? false }),
 		further: ({ goal }) => ({ ok: bots.teamOn(number(goal))?.further(number(goal)) ?? false }),
 		showGoal: ({ goal }) => ({ ok: oohki.showGoal(number(goal)) }),

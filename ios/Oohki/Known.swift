@@ -153,6 +153,8 @@ struct Team: Codable, Hashable, Identifiable { var id: String; var name: String;
 struct Question: Codable, Hashable, Identifiable { var id: Int; var ask: String; var note: String; var choices: [String] }
 struct Goal: Codable, Hashable, Identifiable {
 	var id: Int; var title: String; var doneWhen: [String]; var state: String; var at: Double; var most: Int; var used: Int; var until: Double?; var rests: Bool; var chief: String; var team: [String]; var tasks: [Piece]; var questions: [Question]
+	/// Nothing goes on for it and it asks for nothing: they had it stopped, or have turned to something else since. An older Oohki does not say.
+	var aside: Bool?
 }
 
 /// All that is known of the computer.

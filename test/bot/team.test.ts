@@ -69,6 +69,11 @@ test("nobody is let go while others wait for them, or they for others", async ()
 	await c.bots.stop("builder", line.id); await c.bots.quiet(); assert.equal(c.bots.dismiss("builder").length, 1); await c.bots.close();
 });
 
+test("a Bot is told that what the person says to another one it does not see; before that all of them are told the same", async () => {
+	const c = crew(); await c.say("chief", "hi"); await c.say("builder", "hi"); const [chief, builder] = c.log.map((a) => a.system) as [string, string], cut = (s: string): string => s.slice(s.indexOf("Answer in the language"), s.search(/You are the chief of|You work beside/));
+	assert.match(builder, /You work beside the person's other Bots\. What the person says to one of them alone you do not see, and recall does not find it\./); assert.doesNotMatch(chief, /to one of them alone/); assert.ok(cut(chief).length > 500); assert.equal(cut(builder), cut(chief)); await c.bots.close();
+});
+
 test("without a team no Bot is offered any of it", async () => {
 	const c = crew({ alone: true }); await c.say("chief", "hi"); assert.doesNotMatch(JSON.stringify(c.log[0]!.request.tools), /give_task|begin_goal/); await c.bots.close();
 });

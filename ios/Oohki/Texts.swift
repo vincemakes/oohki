@@ -32,14 +32,15 @@ enum Texts {
 	static func questions(_ n: Int) -> String { n == 1 ? "1 question" : "\(n) questions" }
 	static func busy(_ n: Int) -> String { n == 1 ? "One at work" : "\(n) at work" }
 	static func need(_ n: Int) -> String { n == 1 ? "one needs you" : "\(n) need you" }
-	static let thinks = "Thinks about what comes next", stuck = "Could not go on", rests = "Waits for your word", isOver = "Its time is over", further = "Let it go on"
+	static let thinks = "Thinks about what comes next", alone = "At work", stuck = "Could not go on", rests = "Waits for your word", aside = "At rest", end = "End", isOver = "Its time is over", further = "Let it go on"
 	static let canAnswer = "Say in the chat how to go on, or let it go on by itself.", canPick = "Nothing goes on until you answer, or let it go on.", dayMore = "It gets a day more when you let it go on.", moreTasks = "It gets more tasks when you let it go on."
-	static func usedUp(_ most: Int) -> String { "Has used its \(most) tasks" }
-	static let now = "Now", goals = "Goals", alsoAtWork = "Also at work", rightNow = "Right now", doneSoFar = "Done so far", allClear = "That\u{2019}s all", theyGoOn = "They go on with what you said.", nothingWaits = "Nothing waits for you", quiet = "Nobody is at work", quietMore = "Give Oohki something to do, and you see here how far it is.", stopGoalMore = "Everybody who works for it stops at once. What was made stays."
-	static func stopGoal(_ title: String) -> String { "Stop \u{201c}\(title)\u{201d}?" }
+	private static func many(_ n: Int) -> String { n.formatted(.number.locale(Locale(identifier: "en"))) }
+	static func usedUp(_ most: Int) -> String { "Has used its \(many(most)) tasks" }
+	static let now = "Now", goals = "Goals", alsoAtWork = "Also at work", rightNow = "Right now", doneSoFar = "Done so far", allClear = "That\u{2019}s all", theyGoOn = "They go on with what you said.", nothingWaits = "Nothing waits for you", quiet = "Nobody is at work", quietMore = "Give Oohki something to do, and you see here how far it is.", endGoalMore = "Everybody who works for it stops at once. What was made stays."
+	static func endGoal(_ title: String) -> String { "End \u{201c}\(title)\u{201d}?" }
 	static func more(_ n: Int) -> String { n == 1 ? "1 more needs you" : "\(n) more need you" }
 	static func forYou(_ n: Int) -> String { n == 1 ? "1 thing for you" : "\(n) things for you" }
-	static func used(_ n: Int, of most: Int) -> String { "\(n) of \(most) tasks used" }
+	static func used(_ n: Int, of most: Int) -> String { "\(many(n)) of \(many(most)) tasks used" }
 	static func left(minutes m: Int) -> String {
 		func some(_ n: Int, _ what: String) -> String { "\(n) \(what)\(n == 1 ? "" : "s")" }
 		let h = m / 60, d = h / 24
