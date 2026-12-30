@@ -2,8 +2,19 @@
 // what it waits for. A question stops nothing, and looks like it.
 import SwiftUI
 
+/// However many there are, they take the room of one: the next one looks in from the side.
+struct GoalLines: View {
+	let goals: [Goal], here: Place
+	let go: (Place) -> Void
+	var body: some View {
+		ScrollView(.horizontal, showsIndicators: false) {
+			HStack(spacing: 10) { ForEach(goals) { g in GoalLine(goal: g, here: here, go: go).containerRelativeFrame(.horizontal) { w, _ in goals.count > 1 ? w - 40 : w } } }.scrollTargetLayout()
+		}.scrollTargetBehavior(.viewAligned).scrollClipDisabled().scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+	}
+}
+
 /// In one row, so that what was said last stays in view however much is asked. It opens when there is something to do in it.
-struct GoalLine: View {
+private struct GoalLine: View {
 	let goal: Goal, here: Place
 	let go: (Place) -> Void
 	@Environment(Link.self) private var link
@@ -91,12 +102,12 @@ private struct Answering<Else: View>: ViewModifier {
 	@ViewBuilder let other: Else
 	@Environment(Link.self) private var link
 	func body(content: Content) -> some View {
-		content.safeAreaInset(edge: .bottom, spacing: 0) {
+		content.foot {
 			if let q = own {
 				VStack(alignment: .leading, spacing: 0) {
 					HStack(spacing: 8) { Text(Texts.replyTo(q.ask)).font(.of(14)).foregroundStyle(Color.mute).lineLimit(2); Spacer(minLength: 4); Button { own = nil } label: { Image(systemName: "xmark").font(.of(13, weight: .semibold)).foregroundStyle(Color.mute).frame(width: 44, height: 36).contentShape(Rectangle()) }.accessibilityLabel(Texts.cancel) }.padding(.leading, 34).padding(.trailing, 18)
 					Composer(place: "question \(q.id)", name: Texts.ownWords, pictures: false, now: true) { text, _ in own = nil; link.answer(text, q) }.id(q.id)
-				}.background { VStack(spacing: 0) { LinearGradient(colors: [.ground.opacity(0), .ground], startPoint: .top, endPoint: .bottom).frame(height: 20); Color.ground }.padding(.top, -20).ignoresSafeArea() }
+				}
 			} else { other }
 		}
 	}

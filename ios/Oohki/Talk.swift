@@ -29,31 +29,30 @@ struct TalkPage: View {
 				if let team { posts(of: team) }
 				ForEach(link.unsent.filter { $0.to == to }) { Late(of: $0) }
 			}
-			.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 12)
+			.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 12)
 		}
 		.scrollPosition($at)
 		// Whoever is at the end stays there: when more is said, and when the keyboard takes half of the room. Only a finger leaves it.
 		.onScrollPhaseChange { _, now, scroll in let g = scroll.geometry; follows = now == .idle ? g.contentSize.height + g.contentInsets.bottom - g.contentOffset.y - g.containerSize.height < 40 : follows && now == .animating }
 		.onScrollGeometryChange(for: Room.self) { Room(content: $0.contentSize.height, seen: $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom) } action: { _, _ in if follows { at.scrollTo(edge: .bottom) } }
 		.defaultScrollAnchor(.bottom).defaultScrollAnchor(.top, for: .alignment).scrollDismissesKeyboard(.interactively).scrollIndicators(.hidden).background(Color.ground)
-		.safeAreaInset(edge: .top, spacing: 0) { head }
-		.safeAreaInset(edge: .bottom, spacing: 0) { Composer(place: place, name: team == nil ? Texts.message(bot?.name ?? "") : Texts.messageAll, seeing: { InView.shared.one(bot.map { link.known.answerable([$0]) } ?? team.flatMap { link.known.answerable(link.known.members(of: $0.id), chat: true) }) }) { link.say($0, $1.pictures, $1.files, to: to, card: $1.card); follows = true; at.scrollTo(edge: .bottom) } }
+		.head { head }
+		.foot { Composer(place: place, name: team == nil ? Texts.message(bot?.name ?? "") : Texts.messageAll, seeing: { InView.shared.one(bot.map { link.known.answerable([$0]) } ?? team.flatMap { link.known.answerable(link.known.members(of: $0.id), chat: true) }) }) { link.say($0, $1.pictures, $1.files, to: to, card: $1.card); follows = true; at.scrollTo(edge: .bottom) } }
 		.toolbar(.hidden, for: .navigationBar)
 		.onChange(of: bot?.turns.last?.id, initial: true) { if let bot { Seen.note(link.known.bots, open: bot.id, in: &seen) } }
 		.onChange(of: bot == nil && team == nil) { _, gone in if gone { dismiss() } }
 	}
 
 	private var head: some View {
-		VStack(spacing: 10) {
+		let goals = link.known.above(bot?.id ?? team?.id ?? "")
+		return VStack(spacing: 10) {
 			ZStack {
 				HStack { RoundButton(icon: "chevron.left", name: Texts.back) { dismiss() }; Spacer() }
 				Group { if let bot { NavigationLink(value: BotID(id: bot.id)) { title }.buttonStyle(Press()) } else { title } }.padding(.horizontal, 60)
 			}
 			if link.state == .lost { Away() }
-			ForEach(link.known.goals.filter { $0.chief == bot?.id ?? team?.id }) { GoalLine(goal: $0, here: place, go: go) }
+			if !goals.isEmpty { GoalLines(goals: goals, here: place, go: go) }
 		}
-		.padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 10)
-		.background { VStack(spacing: 0) { Color.ground; LinearGradient(colors: [.ground, .ground.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 28) }.ignoresSafeArea() }
 	}
 
 	private var title: some View {

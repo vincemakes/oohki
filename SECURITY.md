@@ -6,7 +6,7 @@ of those is a security issue.
 
 ## Supported versions
 
-There is no release yet. Fixes land on `main`; use its newest commit.
+The newest version. Fixes land on `main` first and are in the next version; older ones get none.
 
 ## Reporting a vulnerability
 

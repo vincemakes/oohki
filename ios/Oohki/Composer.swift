@@ -55,8 +55,7 @@ struct Composer: View {
 			}
 		}
 		.animation(.snappy(duration: 0.18), value: ready).onAppear { if now { here = true } }
-		.lifted(RoundedRectangle(cornerRadius: 28)).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 8)
-		.background { LinearGradient(colors: [.ground.opacity(0), .ground], startPoint: .top, endPoint: .center).ignoresSafeArea() }
+		.lifted(RoundedRectangle(cornerRadius: 28)).padding([.horizontal, .bottom], 16).padding(.top, 6)
 		.photosPicker(isPresented: $photos, selection: $chosen, maxSelectionCount: max(1, d.left), matching: .images)
 		.onChange(of: chosen) { _, items in
 			guard !items.isEmpty else { return }
