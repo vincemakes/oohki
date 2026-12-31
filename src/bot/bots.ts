@@ -20,7 +20,7 @@ import { clock, day, LAST_TURNS, writePrompt } from "./prompt.ts";
 import type { Passage } from "./recall.ts";
 import { isNothing, Schedules, type Printed } from "./schedule.ts";
 import { Team, type TeamOptions } from "./team.ts";
-import { standardTools, type BotTool } from "./tools.ts";
+import { standardTools, type BotTool, type Others } from "./tools.ts";
 import { apart, bring, brought, CUT_OFF, GONE, inStretch, INSTEAD, NOT_THERE, orCut, outcomeOf, readTurn, textIn, unsaid, type Shown, type Turn } from "./turns.ts";
 import { siteOf, webTools, type FetchOptions } from "./web.ts";
 
@@ -967,7 +967,7 @@ export class Bots {
 			passages: () => this.#passages(bot.id),
 			steps: (id) => { const line = this.#lines.get(id); return line?.bot === bot.id ? this.#turn(line).steps : []; },
 			today: () => day(this.#now(), this.#zone),
-			nextFact: (all) => this.#nextFact(bot.id, all),
+			nextFact: (all) => this.#nextFact(bot.id, all), others: this.#othersOf(bot.id),
 			noted: (execution) => this.#lines.change(execution),
 			noteChange: (execution, added, removed) => { this.#lines.noteChange({ execution, bot: bot.id, added, removed }); this.#toldAnew(bot.id, [...removed, added ?? 0], bot.id); },
 		}), ...this.#hands.get(bot.id)!, this.times.tool(bot.id), ...(this.teamOf(bot.id)?.tools(bot.id) ?? []), ...(this.#options.tools?.(bot) ?? [])];
@@ -976,10 +976,39 @@ export class Bots {
 	/** Everything said before the line being answered. */
 	#passages(bot: string): Passage[] {
 		const now = this.#lines.next(bot)?.id, logs: Logs = new Map();
-		return [...this.#lines.posts({ team: this.chiefOf(bot) }).flatMap((p): Passage[] => { const h = this.#heard(p, bot, logs); return h ? [{ from: `team chat, ${h.who}, ${day(h.at, this.#zone)}`, text: h.text, ...(h.line === undefined ? {} : { line: h.line }) }] : []; }), ...this.turns(bot, now === undefined ? {} : { before: now }).map((t) => this.times.short(t)).flatMap((t) => {
+		return [...this.#saidIn(this.chiefOf(bot), logs, bot), ...this.turns(bot, now === undefined ? {} : { before: now }).map((t) => this.times.short(t)).flatMap((t) => {
 			const when = day(t.at, this.#zone);
 			return [{ from: `${t.news === undefined ? "they" : "Oohki"}, ${when}`, text: this.#inFull(t.said, t.pictures, t.question), line: t.id }, ...(t.meanwhile ?? []).map((m) => ({ from: `they, ${when}`, text: this.#inFull(m.said, this.picturesOf(m.line), this.#lines.get(m.line)?.question), line: t.id })), ...t.steps.flatMap((s) => s.before ? [{ from: `you, ${when}`, text: s.before, line: t.id }] : []), ...(t.reply ? [{ from: `you, ${when}`, text: t.reply, line: t.id }] : [])];
 		})];
+	}
+
+	/** In a team's chat, but for what this one said there or was told. */
+	#saidIn(team: string, logs: Logs, but = ""): Passage[] { return this.#lines.posts({ team }).flatMap((p): Passage[] => { const h = this.#heard(p, but, logs); return h ? [{ from: `team chat, ${h.who}, ${day(h.at, this.#zone)}`, text: h.text, ...(h.line === undefined ? {} : { line: h.line }) }] : []; }); }
+	/** What was said to one of them and what it answered, for who looks in from elsewhere: the words, and nothing of what was done. `apart`: without what is in the team chat. */
+	#saidWith(bot: string, logs: Logs, apart = false): Passage[] {
+		const name = this.nameOf(bot), chief = this.chiefOf(bot) === bot;
+		return this.#lines.of(bot).filter((l) => !apart || !this.inChat(l.id)).flatMap((l): Passage[] => {
+			const when = day(l.at, this.#zone), task = l.from.task === null ? undefined : this.team!.task(l.from.task), answer = this.answerOf(l.id, logs) ?? "";
+			return [
+				...(l.news === null ? [{ from: `the person to ${name}${apart && !chief ? " alone" : ""}, ${when}`, text: this.#inFull(l.text, l.pictures, l.question), line: l.id }] : task && l.news === `task ${task.id}` ? [{ from: `${this.nameOf(task.by)} to ${name}, ${when}`, text: `${task.title}\n${task.task}`, line: l.id }] : []),
+				...(answer && !isNothing(answer) ? [{ from: `${name}, ${when}`, text: answer, line: l.id }] : []),
+			];
+		});
+	}
+	/** Where one that leads others can look: a chief at its own Bots, and the first of them, who is the person's main chat, at every team as well. Whose
+	 *  they are decides that, and not how the model names them. */
+	#othersOf(bot: string): Others | undefined {
+		const team = this.#teams.get(bot), first = bot === this.#options.team?.chief, own = (): Bot[] => this.#of(bot).filter((b) => b.id !== bot);
+		if (!team) return undefined;
+		const names = (): string[] => [...own().map((b) => b.name), ...(first ? team.others : [])];
+		return { names, of: (name) => {
+			const logs: Logs = new Map(), its = team.find(name), chief = first ? team.other(name) : undefined;
+			if (its && its.id !== bot) return { passages: this.#saidWith(its.id, logs) };
+			if (chief) return { now: this.#teams.get(chief.id)!.now(), passages: [...this.#saidIn(chief.id, logs), ...this.#of(chief.id).flatMap((b) => this.#saidWith(b.id, logs, true))] };
+			const far = first ? this.chiefs.flatMap((id) => id === bot ? [] : this.#teams.get(id)!.find(name) ?? []) : [], called = name.trim().replace(/^@/, "").slice(0, 60);
+			if (far.length === 1) return { passages: this.#saidWith(far[0]!.id, logs) };
+			return far.length ? `There are several called ${called}. Name the team: ${far.map((b) => team.called(this.#bot(this.chiefOf(b.id)))).join(", ")}.` : `There is no "${called}" that you can look into. There are: ${names().join(", ") || "none"}.`;
+		} };
 	}
 
 	#memoryOf(bot: string): Memory { return this.#memory.get(this.#bot(bot).id)!; }

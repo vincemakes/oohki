@@ -327,6 +327,18 @@ export class Team {
 		return `Goal ${goal.id}, "${goal.title}": ${short(goal.what, 600)}\nIt is reached when: ${goal.doneWhen.map((c, i) => `${i + 1}. ${c}`).join(" ")}\nIts folder: ${this.folder(goal.id)}. ${looks(goal)}${goal.until === null ? "" : this.#isOver(goal) ? "Its time is over: nothing more is given for it." : `You all have until ${clock(goal.until, this.#hub.zone)}: ${this.#time(goal.until)} left. `}${this.#isOver(goal) ? "" : `Tasks used: ${this.used(goal)} of ${mostOf(goal)}.`}${who("Under way", open.filter((t) => !this.#still.has(t.id)))}${who("Standing still", open.filter((t) => this.#still.has(t.id)))}${waitsFor(this.questions(goal.id))}${[this.#with.note?.()].map((n) => n ? `\n${n}` : "").join("")}`;
 	}
 
+	/** How it is with them now, for who looks in from outside. From what is written down: what was said once may be over. */
+	now(): string {
+		const { lines, turn, bots, zone } = this.#hub, goals = this.goals(), open = goals.filter((g) => g.state === "open"), last = open.length ? undefined : goals.at(-1);
+		const at = bots().flatMap((b) => { const line = lines.next(b.id); return line ? [{ name: b.name, state: turn(line).state }] : []; }), who = (...states: Turn["state"][]): string => at.filter((x) => states.includes(x.state)).map((x) => x.name).join(", ");
+		const works = who("working", "queued"), waits = who("waiting"), failed = who("failed"), says = [
+			...open.map((g) => { const comes = this.comes(g), asked = this.questions(g.id).length; return `goal "${g.title}" ${g.paused !== null ? "rests, for the person had it stopped" : comes ? `goes on by itself ${comes.at === undefined ? "when something changes" : `at ${clock(comes.at, zone)}`}` : this.#isStill(g) ? "is open and waits for the person" : "is worked on"}${asked ? `, with ${asked} question${asked > 1 ? "s" : ""} for them` : ""}`; }),
+			works ? `at work: ${works}` : waits || failed ? "" : `nobody is at work${open.length ? "" : ", and no goal is open"}`,
+			...(works || waits || failed) && !open.length ? ["no goal is open"] : [],
+			last ? `the last one, "${last.title}", ${REACHED[last.state]}` : "", waits && `waiting for the person's yes: ${waits}`, failed && `could not go on: ${failed}`,
+		].filter(Boolean);
+		return `${this.#name(this.#with.chief)} now: ${says.map((s, i) => i ? s[0]!.toUpperCase() + s.slice(1) : s).join(". ")}.`;
+	}
 	#time(until: number): string { const minutes = Math.max(0, Math.round((until - this.#hub.now()) / 60_000)); return minutes < 120 ? `${minutes} minutes` : `${Math.round(minutes / 60)} hours`; }
 
 	// ---- what a Bot is told and can do --------------------------------------------
@@ -335,7 +347,7 @@ export class Team {
 	told(bot: string): string {
 		const others = this.#others(bot), who = others ? `There are: ${others}.` : "There are no others yet.";
 		if (bot !== this.#with.chief) return who;
-		const chiefs = this.#chiefs(), goals = this.goals(), open = goals.filter((g) => g.state === "open"), ended = goals.filter((g) => g.state !== "open").slice(-3);
+		const chiefs = this.others, goals = this.goals(), open = goals.filter((g) => g.state === "open"), ended = goals.filter((g) => g.state !== "open").slice(-3);
 		return [
 			`${who}${chiefs.length ? ` The chiefs of the other teams: ${chiefs.join("; ")}.` : ""}`,
 			...open.map((g) => `${this.#standing(g)}${g.paused ? ` ${RESTS}` : this.#isStill(g) && !this.comes(g) ? " Nothing goes on for it now: it waits for the person." : ""}`),
@@ -346,7 +358,7 @@ export class Team {
 	placeOf(bot: string): string {
 		const chat = this.#hub.bots().length > 1 ? ` ${CHAT}` : "";
 		if (bot !== this.#with.chief) return `You work beside the person's other Bots. What the person says to one of them alone you do not see, and recall does not find it. If a part of your work is better done by one of them, or you want their view of it, use give_task.${chat}`;
-		return `${this.#chiefs().length ? SEVERAL : "You are the chief of the person's Bots."} What is small you do yourself. A piece of work for one of them, or a question to one: give_task. What has to go on until something is reached, by you alone or with them, you put to the person as a goal: begin_goal. When something you did shows only later what came of it, such as what was sent or put up, set one date with schedule to come back to it, and tell them when.${chat}`;
+		return `${this.others.length ? SEVERAL : "You are the chief of the person's Bots."} What is small you do yourself. A piece of work for one of them, or a question to one: give_task. What has to go on until something is reached, by you alone or with them, you put to the person as a goal: begin_goal. When something you did shows only later what came of it, such as what was sent or put up, set one date with schedule to come back to it, and tell them when.${chat}`;
 	}
 
 
@@ -356,11 +368,12 @@ export class Team {
 	}
 
 	/** The others who lead a team, and what the person calls it. */
-	#chiefs(): string[] { return this.#hub.chiefs().map((b) => { const team = this.#with.named?.(b.id); return team ? `${b.name} (${team})` : b.name; }); }
+	get others(): string[] { return this.#hub.chiefs().map((b) => this.called(b)); }
+	called({ id, name }: Bot): string { const team = this.#with.named?.(id); return team ? `${name} (${team})` : name; }
 	/** Another chief, by its name or by that of its team. */
-	#other(name: unknown): Bot | undefined { const called = one(name, 60).replace(/^@/, "").replace(/['\u2019]s team$/i, "").toLowerCase(), all = this.#hub.chiefs(); return called ? all.find((b) => b.name.toLowerCase() === called) ?? all.find((b) => b.id === called || this.#with.named?.(b.id).toLowerCase() === called) : undefined; }
+	other(name: unknown): Bot | undefined { const called = one(name, 60).replace(/^@/, "").replace(/['\u2019]s team$/i, "").toLowerCase(), all = this.#hub.chiefs(); return called ? all.find((b) => b.name.toLowerCase() === called) ?? all.find((b) => b.id === called || this.#with.named?.(b.id).toLowerCase() === called) : undefined; }
 	/** Whom a call hands something over to, if it does. One of its own who has that name comes first. */
-	goesTo(bot: string, { to }: Give): Bot | undefined { return bot === this.#with.chief && !this.find(to) ? this.#other(to) : undefined; }
+	goesTo(bot: string, { to }: Give): Bot | undefined { return bot === this.#with.chief && !this.find(to) ? this.other(to) : undefined; }
 	/** The person's own words in the line that this chief is at name the other: nobody has to ask them again. What anybody else says does not count. */
 	#isWanted(other: Bot): boolean {
 		const { lines } = this.#hub, line = lines.next(this.#with.chief), said = line ? [line, ...lines.readIn(line.id)].flatMap((l) => l.news === null ? [l.text] : []) : [];
@@ -445,7 +458,7 @@ export class Team {
 		if (had) return given(had);
 		const line = lines.next(bot), who = this.find(to), what = String(task ?? "").trim(), called = one(title, 80);
 		if (!line) return no("There is no line to give it from.");
-		if (!who) return no(`There is no Bot "${one(to, 60)}". There are: ${this.#others(bot) || "none yet"}.${bot === this.#with.chief && this.#chiefs().length ? ` The chiefs of the other teams: ${this.#chiefs().join("; ")}.` : ""}`);
+		if (!who) return no(`There is no Bot "${one(to, 60)}". There are: ${this.#others(bot) || "none yet"}.${bot === this.#with.chief && this.others.length ? ` The chiefs of the other teams: ${this.others.join("; ")}.` : ""}`);
 		if (who.id === bot) return no("That is you. Do it, or give it to another.");
 		if (!called || !what) return no("It needs a title and a task.");
 		if (instead !== undefined) {
