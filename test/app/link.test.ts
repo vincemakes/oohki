@@ -74,7 +74,7 @@ test("in a goal with a time, a card that nobody answers for ten minutes is a no,
 /** The person opens the address in their browser and says yes there. */
 const saysYes = async (at: string): Promise<string> => (await fetch(at)).text();
 test("a service that wants a sign-in gets one in the person's browser; it is renewed by itself, once, and they are told when it no longer can be", async () => {
-	const s = await serves({ signs: true }), keys = new KeysUntilExit(), o = alone({ keys, again: 0 }), { id } = await o.all.add({ name: "Issues", address: s.at }), now = () => o.all.page[0]!; assert.equal(now().state, "sign"); assert.match((await o.use("find_issues", { query: "x" })).text, /sign in.*settings/i);
+	const s = await serves({ signs: true }), keys = new KeysUntilExit(), o = alone({ keys, again: 0 }), { id, signIn } = await o.all.add({ name: "Issues", address: s.at }), now = () => o.all.page[0]!; assert.equal(now().state, "sign"); assert.equal(signIn, now().signIn, "whoever added it can go there at once"); assert.match((await o.use("find_issues", { query: "x" })).text, /sign in.*settings/i);
 	const at = new URL(now().signIn!); assert.equal(at.origin, s.origin); assert.equal(at.searchParams.get("code_challenge_method"), "S256"); const back = at.searchParams.get("redirect_uri")!; assert.match(back, /^http:\/\/127\.0\.0\.1:\d+\//);
 	// Somebody else's answer is not the one that is waited for.
 	assert.equal((await fetch(`${back}?code=stolen&state=guessed`)).status, 400); assert.equal(now().state, "sign"); assert.match(await saysYes(at.href), /signed in/i); await until(() => now().state === "ready"); assert.equal(now().signIn, undefined); await assert.rejects(fetch(back), "nobody listens there any more");

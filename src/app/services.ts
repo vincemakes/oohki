@@ -86,7 +86,7 @@ export class Services {
 	// ---- what the person does ------------------------------------------------
 
 	/** Tried first, and kept when it is there, or when it only waits for them to sign in. */
-	async add({ name, address, key, command, secrets }: NewService): Promise<{ readonly id: string }> {
+	async add({ name, address, key, command, secrets }: NewService): Promise<{ readonly id: string; readonly signIn?: string }> {
 		const called = name.trim(), no = (message: string): never => { throw new ServiceError("bad_service", message); };
 		if (!called || called.length > 30 || /[\p{C}\p{Zl}\p{Zp}]/u.test(called)) no("Give it a short name, so that you and your Bots can speak of it.");
 		if (this.#all.some((s) => s.name.toLowerCase() === called.toLowerCase())) no(`There is a service called ${called} already.`);
@@ -110,7 +110,7 @@ export class Services {
 		this.#keep([...this.#all, { ...s, ...(live.tools ? { reads: live.tools.filter((t) => t.reads).map((t) => t.name) } : {}) }]);
 		this.#with.changed();
 		this.#moved();
-		return { id: s.id };
+		return { id: s.id, ...(live.signing ? { signIn: live.signing.at } : {}) };
 	}
 
 	/** Off, nothing of it runs and no Bot knows of it. Switched on, what only reads there, and who may, is agreed to anew. */

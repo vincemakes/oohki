@@ -360,7 +360,8 @@ export interface Answers {
 	"limit": { readonly ok: boolean };
 	"room": { readonly ok: boolean };
 	"web": { readonly ok: boolean };
-	"addService": { readonly id: string };
+	/** `signIn`: where the person signs in to it, when that is what it waits for. */
+	"addService": { readonly id: string; readonly signIn?: string };
 	"signIn": { readonly ok: boolean };
 	"turnService": { readonly ok: boolean };
 	"removeService": { readonly ok: boolean };
