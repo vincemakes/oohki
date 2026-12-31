@@ -14,6 +14,7 @@ import { Lines, type Handed, type Line, type Page, type Post, type Problem, type
 import { inShared, isShared, Memory, sentenceIn, showFact, type Fact } from "./memory.ts";
 import { named, unnamed } from "./named.ts";
 import { textOf } from "./documents.ts";
+import { ROOM, whatWasDone } from "./did.ts";
 import { isFile, Pictures, type Sent } from "./pictures.ts";
 import { clock, day, LAST_TURNS, writePrompt } from "./prompt.ts";
 import type { Passage } from "./recall.ts";
@@ -76,6 +77,8 @@ export interface Place {
 	readonly web: () => boolean;
 	/** Whether the log says that the person said yes to this very call. */
 	readonly agreed: (session: string, call: string) => boolean;
+	/** What was done so far for the line that the Bot is at, with what they said meanwhile, but for so many of the last words. */
+	readonly did: (but: number) => string;
 }
 
 export interface BotsOptions {
@@ -681,7 +684,7 @@ export class Bots {
 		const r = this.#reachOf(botId), by = r.root(given);
 		return by === undefined ? undefined : { full: r.full(given), by, own: r.mine().includes(by) };
 	}
-	placeOf(botId: string): Place { const r = this.#reachOf(botId); return { own: r.own, shared: () => r.mine().slice(1), shut: r.shut, opened: () => r.look(), sites: () => this.#lentSites(botId), web: () => this.#web, reaches: (p) => r.root(p) !== undefined, works: (p) => r.mine().includes(r.root(p) ?? ""), agreed: (session, call) => this.agreed(session, call) }; }
+	placeOf(botId: string): Place { const r = this.#reachOf(botId); return { own: r.own, shared: () => r.mine().slice(1), shut: r.shut, opened: () => r.look(), sites: () => this.#lentSites(botId), web: () => this.#web, reaches: (p) => r.root(p) !== undefined, works: (p) => r.mine().includes(r.root(p) ?? ""), agreed: (session, call) => this.agreed(session, call), did: (but) => { const line = this.#lines.next(botId); if (!line) return ""; const { meanwhile = [], ...turn } = this.#turn(line); return this.#did(botId, [{ ...turn, meanwhile: meanwhile.slice(0, meanwhile.length - but) }]).get(line.id)!; } }; }
 	/** The box of its commands: what is its own and its goal's, a look at what is opened, and nothing else. */
 	boxOf(botId: string): Boxed { const r = this.#reachOf(botId); return { own: r.mine(), look: r.look(), change: [], shut: r.shut, network: false, person: r.person, scratch: this.#scratch(botId), programs: this.#options.programs }; }
 	/** A command of the Bot's that serves a page on this computer, in the Bot's box, until the signal. */
@@ -882,12 +885,19 @@ export class Bots {
 	/** All that is kept, as one text to compare. */
 	#known(bot: string): string { return this.#memoryOf(bot).facts().map(showFact).join("\n"); }
 
+	/** What was done for some of its lines so far, the newest of them first, for who was not there. */
+	#did(bot: string, turns: readonly Turn[]): ReadonlyMap<number, string> {
+		const tools = new Map(this.#toolsOf(this.#bot(bot)).map((t) => [t.tool.name, t])); let room = ROOM;
+		return new Map(turns.toReversed().map((t) => { const told = whatWasDone(t, (name) => tools.get(name), room); room = Math.max(0, room - told.length); return [t.id, told]; }));
+	}
+
 	#promptFor(line: Line): string {
 		const bot = this.#bot(line.bot), memory = this.#memoryOf(bot.id), facts = memory.facts(), takenBack = new Map<number, string[]>();
+		const did = this.#did(bot.id, this.turns(bot.id, { before: line.id, limit: LAST_TURNS }).filter((t) => t.state !== "done").map(({ meanwhile: _, ...t }) => t));
 		for (const f of memory.removed()) if (f.line !== undefined && !facts.some((h) => h.line === f.line && h.quote === f.quote)) takenBack.set(f.line, [...takenBack.get(f.line) ?? [], f.quote]);
 		return writePrompt({
 			name: bot.name, role: bot.role, facts, takenBack, files: this.filesOf(bot.id), opened: this.opened(bot.id).map((d) => this.place(bot.id, d).shown),
-			last: this.turns(bot.id, { before: line.id, limit: LAST_TURNS }).map((t) => this.times.short(t)).map((t) => ({ ...t, said: this.#inFull(t.said, t.pictures, t.question), ...(t.meanwhile ? { meanwhile: t.meanwhile.map((m) => ({ ...m, said: this.#inFull(m.said, this.picturesOf(m.line), this.#lines.get(m.line)?.question) })) } : {}) })), lines: this.#lines.of(bot.id, { before: line.id }).map(theirs).map((l) => ({ ...l, text: this.#inFull(l.text, [], l.question) })),
+			last: this.turns(bot.id, { before: line.id, limit: LAST_TURNS }).map((t) => this.times.short(t)).map((t) => ({ ...t, ...(did.has(t.id) ? { did: did.get(t.id)! } : {}), said: this.#inFull(t.said, t.pictures, t.question), ...(t.meanwhile ? { meanwhile: t.meanwhile.map((m) => ({ ...m, said: this.#inFull(m.said, this.picturesOf(m.line), this.#lines.get(m.line)?.question) })) } : {}) })), lines: this.#lines.of(bot.id, { before: line.id }).map(theirs).map((l) => ({ ...l, text: this.#inFull(l.text, [], l.question) })),
 			place: this.teamOf(bot.id)?.placeOf(bot.id), team: this.teamOf(bot.id)?.told(bot.id), there: this.#options.there?.(bot.id) ?? [], times: this.times.told(bot.id), now: this.#now(), timeZone: this.#zone,
 		});
 	}
@@ -955,6 +965,7 @@ export class Bots {
 			memory: this.#memoryOf(bot.id),
 			lines: () => this.#saidTo(bot.id),
 			passages: () => this.#passages(bot.id),
+			steps: (id) => { const line = this.#lines.get(id); return line?.bot === bot.id ? this.#turn(line).steps : []; },
 			today: () => day(this.#now(), this.#zone),
 			nextFact: (all) => this.#nextFact(bot.id, all),
 			noted: (execution) => this.#lines.change(execution),

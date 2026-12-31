@@ -356,7 +356,7 @@ export class Services {
 					try { s = this.#named(service); const { link, live } = await this.#for(s); live.tools = await link.tools(this.#ms.wait); return yes(this.#hide(this.#look(this.#get(s.id) ?? s, live.tools, find ?? ""), live)); } catch (e) { return no(this.#told(s!, e)); }
 				},
 			}),
-			asks: () => false,
+			looks: true, asks: () => false,
 		}, {
 			tool: defineTool<{ service: string; tool: string; input?: Record<string, unknown> }>({
 				name: "use_service", description: `Use one tool of a connected service, as see_service shows it. The person is asked first when it may change something there${leads ? "" : ", and once before you read there"}.`,

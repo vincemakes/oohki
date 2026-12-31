@@ -33,6 +33,13 @@ for (const [from, to] of [["claude", "codex"], ["codex", "claude"]] as const) te
 	const [first] = other.all("came"), told = typeof first === "string" ? first : JSON.stringify(first); assert.match(told, /- run [^\n]*send the letter[^\n]*: ok/); assert.match(told, /Please\./); assert.deepEqual([one.all("ran"), other.all("ran")], [["send the letter"], []]); assert.equal(b.reports.length, 1); assert.deepEqual(tasks(b)!.map(([, state]) => state), ["done"]); await b.close();
 });
 
+for (const [from, to] of [["claude", "codex"], ["codex", "claude"]] as const) test(`stopped by the person, then put from ${from} on ${to}: that one is told what is done already`, async () => {
+	const { c, x, runners } = programs(), a = await app({ runners }), p = await a.page(), [one, other] = from === "claude" ? [c, x] : [x, c]; await a.ask("models", {}); await a.ask("connect", from === "claude" ? CLAUDE : CODEX);
+	const id = await say(a, todo({ run: "send the letter" }, { run: "long", takes: "/never" }, { says: "Sent." })); await until(() => one.all("ran").length === 2 && p.turns.get(id)?.steps[1]?.execution); await a.ask("stop", { line: id }); await ended(p, id, "stopped");
+	assert.ok((await a.ask("connect", to === "claude" ? CLAUDE : CODEX)).ok); await ended(p, await say(a, "Go on.")); const role = to === "claude" ? other.calls()[0]!.role! : other.all("threads")[0].developerInstructions;
+	assert.match(role, /You were stopped before it was done\.[^\n]*Look at what is there already before you do any of it again:\n- run [^\n]*send the letter[^\n]*: ok\n- run [^\n]*long[^\n]*: stopped, perhaps in the middle\./); await a.close();
+});
+
 test("a Bot at its task, from Codex to a model with a key: that one sees the steps too", async () => {
 	const b = await builder(todo({ run: "send the letter" }, { limit: "You have hit your limit." })); await b.on(CODEX); await b.begin(); await until(() => lineOf(b, "builder").state === "failed");
 	assert.ok((await b.ask("share", { bot: "builder" })).ok); await until(() => b.reports.length); await b.oohki.bots.quiet(); const seen = JSON.stringify(b.heard); assert.equal(b.heard.length, 1); assert.match(seen, /send the letter/); assert.match(seen, /What the steps above show as done is done/); assert.equal(b.heard[0]!.filter((m) => m.role === "tool").length, 1);
