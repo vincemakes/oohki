@@ -198,12 +198,12 @@ export class Bots {
 		this.#lines = new Lines(path.join(this.#home, "oohki.sqlite"), options.team && { first: options.team.chief, of: (bot) => this.chiefOf(bot) });
 		this.#store = new SessionStore(path.join(this.#home, "sessions"));
 		this.#service = createSessionService({ store: this.#store, open: (id) => this.#open(id) });
-		if (options.team) this.#gather(options.team.chief);
 		this.times = new Schedules({
-			lines: this.#lines, now: this.#now, zone: this.#zone, turn: (line) => this.#turn(line), came: (line) => { this.#changed(line.id); this.#wake(line.bot); }, again: (bot) => this.#wake(bot), agreed: (session, call) => this.agreed(session, call), web: () => this.#web, print: canBox ? (bot, command, signal) => this.#print(bot, command, signal) : undefined,
+			lines: this.#lines, now: this.#now, zone: this.#zone, turn: (line) => this.#turn(line), came: (line) => { this.#changed(line.id); this.#wake(line.bot); }, again: (bot) => this.#wake(bot), agreed: (session, call) => this.agreed(session, call), web: () => this.#web, goals: (bot) => this.#teams.get(bot)?.goals().filter((g) => g.state === "open"), print: canBox ? (bot, command, signal) => this.#print(bot, command, signal) : undefined,
 			// Where it was set by itself, there it is shown how it stands; and of one that looks, where it was last heard of.
-			changed: (s) => { const line = !s.own ? s.watch === null ? undefined : this.#lines.runsOf(s.id, 1)[0] : this.#lines.of(s.bot, { own: true }).filter((l) => s.step.startsWith(`${l.session}/`)).find((l) => this.#turn(l).steps.some((x) => x.execution === s.step)); if (line) this.#changed(line.id); },
+			changed: (s) => { const line = !s.own ? s.watch === null ? undefined : this.#lines.runsOf(s.id, 1)[0] : this.#lines.of(s.bot, { own: true }).filter((l) => s.step.startsWith(`${l.session}/`)).find((l) => this.#turn(l).steps.some((x) => x.execution === s.step)); if (line) this.#changed(line.id); if (s.goal !== null) this.#changed(this.#lines.goal(s.goal)!.line); },
 		});
+		if (options.team) this.#gather(options.team.chief);
 		for (const id of fs.readdirSync(path.join(this.#home, "bots")).filter(isId)) {
 			const file = path.join(this.#home, "bots", id, "bot.json");
 			if (fs.existsSync(file)) this.#take({ ...JSON.parse(fs.readFileSync(file, "utf8")) as Omit<Bot, "id">, id });
@@ -215,7 +215,7 @@ export class Bots {
 	/** From now on this one is a chief. */
 	#gather(chief: string): void {
 		this.#teams.set(chief, new Team({ ...this.#options.team!, chief }, {
-			home: this.#home, lines: this.#lines, now: this.#now, zone: this.#zone, bots: () => this.#of(chief), isOurs: (bot) => this.chiefOf(bot) === chief, chiefs: () => this.chiefs.filter((id) => id !== chief).map((id) => this.#bot(id)), turn: (line) => this.#turn(line), changed: (line) => this.#changed(line), agreed: (session, call) => this.agreed(session, call), web: () => this.#web,
+			home: this.#home, lines: this.#lines, now: this.#now, zone: this.#zone, times: this.times, bots: () => this.#of(chief), isOurs: (bot) => this.chiefOf(bot) === chief, chiefs: () => this.chiefs.filter((id) => id !== chief).map((id) => this.#bot(id)), turn: (line) => this.#turn(line), changed: (line) => this.#changed(line), agreed: (session, call) => this.agreed(session, call), web: () => this.#web,
 			came: (line) => { this.#changed(line.id); this.#wake(line.bot); }, end: (line) => this.#end(line), file: (bot, given) => { const at = this.reaches(bot, given); return at && fs.statSync(at.full, { throwIfNoEntry: false })?.isFile() ? at.full : undefined; }, own: (bot) => this.filesOf(bot),
 			folder: (bot, given) => { const r = this.#reachOf(bot), never = r.isMine(given) ? "It is one that you work in. Copy what the others need into the folder of the goal, once it is begun." : r.never(given); return never === undefined ? { full: r.full(given) } : { never }; },
 		}));

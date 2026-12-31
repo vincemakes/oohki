@@ -167,7 +167,11 @@ struct Goal: Codable, Hashable, Identifiable {
 	var id: Int; var title: String; var doneWhen: [String]; var state: String; var at: Double; var most: Int; var used: Int; var until: Double?; var rests: Bool; var chief: String; var team: [String]; var tasks: [Piece]; var questions: [Question]
 	/// Nothing goes on for it and it asks for nothing: they had it stopped, or have turned to something else since. An older Oohki does not say.
 	var aside: Bool?
+	/// Nothing goes on for it now, and it goes on by itself later. An older Oohki says that it rests.
+	var comes: Comes?
 }
+/// At a time that is set, or when something has changed that is looked out for.
+struct Comes: Codable, Hashable { var title: String; var at: Double? }
 
 /// All that is known of the computer.
 struct Known: Codable, Equatable {

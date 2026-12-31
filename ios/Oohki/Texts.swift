@@ -30,11 +30,12 @@ enum Texts {
 	static func over(_ title: String, _ state: String) -> String { "\u{201c}\(title)\u{201d}: \(ends[state] ?? state)" }
 	private static let ends = ["done": "reached", "missed": "ended, not reached", "stopped": "stopped", "replaced": "another took its place"]
 	static func pieces(_ done: Int, _ left: Int) -> String { [done > 0 ? "\(done) \(done == 1 ? "piece" : "pieces") of work done" : nil, left > 0 ? "\(left) not finished" : nil].compactMap { $0 }.joined(separator: ", ") }
+	static func comes(_ c: Comes) -> String { c.at.map { "Goes on: \(When.heading($0))" } ?? "Looks out for \u{201c}\(c.title)\u{201d}" }
 	static func questions(_ n: Int) -> String { n == 1 ? "1 question" : "\(n) questions" }
 	static func busy(_ n: Int) -> String { n == 1 ? "One at work" : "\(n) at work" }
 	static func need(_ n: Int) -> String { n == 1 ? "one needs you" : "\(n) need you" }
 	static let thinks = "Thinks about what comes next", alone = "At work", stuck = "Could not go on", rests = "Waits for your word", aside = "At rest", end = "End", isOver = "Its time is over", further = "Let it go on"
-	static let canAnswer = "Say in the chat how to go on, or let it go on by itself.", canPick = "Nothing goes on until you answer, or let it go on.", dayMore = "It gets a day more when you let it go on.", moreTasks = "It gets more tasks when you let it go on."
+	static let sooner = "It goes on by itself then, or now if you let it.", canAnswer = "Say in the chat how to go on, or let it go on by itself.", canPick = "Nothing goes on until you answer, or let it go on.", dayMore = "It gets a day more when you let it go on.", moreTasks = "It gets more tasks when you let it go on."
 	private static func many(_ n: Int) -> String { n.formatted(.number.locale(Locale(identifier: "en"))) }
 	static func usedUp(_ most: Int) -> String { "Has used its \(many(most)) tasks" }
 	static let now = "Now", goals = "Goals", alsoAtWork = "Also at work", rightNow = "Right now", doneSoFar = "Done so far", allClear = "That\u{2019}s all", theyGoOn = "They go on with what you said.", nothingWaits = "Nothing waits for you", quiet = "Nobody is at work", quietMore = "Give Oohki something to do, and you see here how far it is.", endGoalMore = "Everybody who works for it stops at once. What was made stays."
@@ -80,7 +81,7 @@ enum Texts {
 	static let newBot = "New bot", newBotMore = "It has its own conversation, its own memory and its own folder.", job = "Its job", jobHint = "In a word: Writer, Tester", does = "What is it there for?", doesHint = "Say it in your own words", colour = "Colour", team = "Team", create = "Create"
 	static let ideas: [(job: String, colour: Colour, does: String)] = [("Writer", .coral, "Drafts and edits what I write. Plain words, short sentences."), ("Builder", .blue, "Works on my code. Small changes, and it runs the tests."), ("Reader", .violet, "Reads long things for me and says what matters in them."), ("Ledger", .green, "Looks after bills, receipts and sums. Never guesses a number.")]
 	static func name(of c: Colour) -> String { c == .ink ? "Black and white" : c.rawValue.capitalized }
-	static let today = "Today", yesterday = "Yesterday"
+	static let today = "Today", yesterday = "Yesterday", tomorrow = "Tomorrow"
 }
 
 /// Times, as short as can be.
@@ -88,7 +89,7 @@ enum When {
 	static func brief(_ at: Double) -> String { let d = Date(timeIntervalSince1970: at / 1000), c = Calendar.current; return c.isDateInToday(d) ? clock(d) : d > .now.addingTimeInterval(-6 * 86_400) ? d.formatted(.dateTime.weekday(.abbreviated)) : d.formatted(.dateTime.day().month(.abbreviated)) }
 	static func heading(_ at: Double) -> String { heading(Date(timeIntervalSince1970: at / 1000)) }
 	static func heading(_ d: Date) -> String { "\(day(d)) \(clock(d))" }
-	static func day(_ d: Date) -> String { let c = Calendar.current; return c.isDateInToday(d) ? Texts.today : c.isDateInYesterday(d) ? Texts.yesterday : d.formatted(.dateTime.day().month(.wide)) }
+	static func day(_ d: Date) -> String { let c = Calendar.current; return c.isDateInToday(d) ? Texts.today : c.isDateInYesterday(d) ? Texts.yesterday : c.isDateInTomorrow(d) ? Texts.tomorrow : d.formatted(.dateTime.day().month(.wide)) }
 	static func time(_ at: Double) -> String { clock(Date(timeIntervalSince1970: at / 1000)) }
 	private static func clock(_ d: Date) -> String { d.formatted(date: .omitted, time: .shortened) }
 }

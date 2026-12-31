@@ -24,6 +24,14 @@ only one: who wanted a goal to pause had to end it, or to write to the chief.
    stays.
 4. **Oohki works this out, not the page.** The page and the phone are told `rests` and `aside`, and show the same. The
    phone has less room: there a goal left aside stands under Now, and not above the conversation.
+5. **A goal that waits for a day or for a change is not at rest** (since 31 December). What its chief sets with `schedule` while
+   it is at the goal, or names the goal in, is for that goal. When nothing goes on for it now and something is set, it does not
+   call. Its line says when it goes on, or what it looks out for, and its button is "Stop". What is done on that day counts for
+   the goal, which goes on from there. When its time is over, its tasks are used up or nothing is set any more, it is at rest
+   as above.
+6. **What is set for a goal shares its lot.** While it rests, so does that; what was missed is made up for once. If the person
+   ends the goal, it goes too. If the chief ends it, it stays and is for nothing, because to see later what came of it is often
+   what it is for; the chief is told of it. Handed to another team, it goes along.
 
 ## Consequences
 
@@ -31,4 +39,6 @@ only one: who wanted a goal to pause had to end it, or to write to the chief.
 - Any word to the chief counts, also "thanks". Whether it was about that goal nobody guesses.
 - Its questions are not counted at the chief any more. They are there when its line is opened.
 - What the person said before they pressed "Stop" does not have a goal of the chief alone go on again (0043).
+- A chief of a goal with hours left is asked once, and not three times, what there is to do before that day.
+- What was set by an older Oohki, or beside the goal and without its number, is for no goal. Then the goal calls as before.
 - An older app on the phone shows these goals as before. An older Oohki is shown "End" only, for it cannot do the other.

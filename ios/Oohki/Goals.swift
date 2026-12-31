@@ -64,7 +64,7 @@ private struct GoalSheet: View {
 				}
 				ForEach(asked) { q in Asked(question: q, words: { own = q }) { link.answer($0, q) } }
 				if goal.isStill || !asked.isEmpty { Text(goal.isStill ? goal.next(asked: !asked.isEmpty) : Texts.goOn).font(.of(14)).foregroundStyle(Color.mute).padding(.horizontal, 4) }
-				if goal.isStill { Further(goal: goal, strong: asked.isEmpty); Ends(goal: goal) { Text(Texts.end) }.buttonStyle(Pill(wide: true)) }
+				if goal.isStill { Further(goal: goal, strong: asked.isEmpty && goal.comes == nil); if goal.ends { Ends(goal: goal) { Text(Texts.end) }.buttonStyle(Pill(wide: true)) } }
 			}.padding(20).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
 		}
 		.background(Color.ground).scrollDismissesKeyboard(.interactively)
@@ -75,7 +75,7 @@ private struct GoalSheet: View {
 	}
 }
 
-extension Goal { /** What comes of it when it is let go on. */ func next(asked: Bool) -> String { isOver ? Texts.dayMore : isUsedUp ? Texts.moreTasks : asked ? Texts.canPick : Texts.canAnswer } }
+extension Goal { /** What comes of it when it is let go on. */ func next(asked: Bool) -> String { comes != nil ? Texts.sooner : isOver ? Texts.dayMore : isUsedUp ? Texts.moreTasks : asked ? Texts.canPick : Texts.canAnswer } }
 struct Further: View {
 	let goal: Goal, strong: Bool
 	@Environment(Link.self) private var link

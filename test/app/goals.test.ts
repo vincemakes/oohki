@@ -145,3 +145,10 @@ test("a goal of the chief alone: the card names nobody else, each piece counts, 
 	const rounds = await until(() => { const all = [...p.turns.values()].filter((x) => x.byItself === "alone" && x.state === "done"); return all.length === 2 ? all : undefined; }); assert.deepEqual(rounds.map((x) => [x.last ?? false, x.reply]), [[false, "ok"], [true, "Red or blue?"]]);
 	const { id: word } = await a.ask("say", { text: "Never mind." }); await ended(p, word); await a.close();
 });
+
+test("while a day is set for it, the page is told when it goes on; taken off by the person, it is their turn", async () => {
+	const clock = { now: Date.parse("2026-12-24T09:00:00") }, a = await connected(does(() => "Nothing to do until then."), { now: () => clock.now }), p = await a.page(), set = { tool: "schedule", input: { title: "The numbers", task: "Look at them.", date: "2026-12-28", time: "09:00" } }, { id } = await a.ask("say", { text: plan({ tool: "begin_goal", input: { ...GOAL, team: undefined } }, set) });
+	await a.ask("answer", { card: (await cardOf(p, id)).card!, yes: true }); const g = await goal(p, (x) => !!x.comes); assert.deepEqual([g.comes, g.rests, g.aside], [{ title: "The numbers", at: Date.parse("2026-12-28T09:00:00") }, false, false]); await a.oohki.bots.quiet();
+	assert.equal((await a.ask("time", { bot: "oohki", id: 1, what: "pause" })).ok, true); await goal(p, (x) => x.rests && !x.comes); assert.equal((await a.ask("time", { bot: "oohki", id: 1, what: "on" })).ok, true); await goal(p, (x) => !!x.comes);
+	assert.equal((await a.ask("time", { bot: "oohki", id: 1, what: "remove" })).ok, true); await goal(p, (x) => x.rests && !x.comes); await a.close();
+});

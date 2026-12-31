@@ -15,6 +15,8 @@ import { nodeHere, noteTemporary } from "../harness/process.ts";
 import { Works, type Look as Before, type Work } from "../harness/works.ts";
 import { xcode } from "../xcode/index.ts";
 import { COLOURS, type Answers, type Colour, type PageBot, type PageChat, type PageEnd, type PageFace, type PageFile, type PageFound, type PageGiven, type PageGoal, type PageHand, type PageHolds, type RoomLimits, type Limits, type PageMade, type PhoneMade, type PageModel, type PageMoney, type PageNamed, type PagePost, type PageProvider, type PageRunning, type PageSent, type PageStep, type PageTask, type PageTeam, type PageTime, type PageTurn, type PageWhen, type PageWho, type PageWork } from "./api.ts";
+import pkg from "../../package.json" with { type: "json" };
+import { putAside } from "./copies.ts";
 import type { Keys } from "./keys.ts";
 import { fileIn, find, openers, sorted, thingsIn, titleOf, type Found, type Openers, type Thing } from "./made.ts";
 import { connection, isFree, isProgram, listModels, ModelError, nameOf, placeOf, type Listed, type Place } from "./models.ts";
@@ -109,6 +111,7 @@ export class Oohki {
 		this.reveal = reveal;
 		this.#openers = open;
 		fs.mkdirSync(home, { recursive: true, mode: 0o700 });
+		putAside(home, pkg.version, rest.now?.());
 		this.#keys = keys;
 		this.#sites = new Sites(path.join(home, "sites.json"));
 		this.keysLast = keys.last;
@@ -545,8 +548,8 @@ export class Oohki {
 		return { ...this.#hand(t.bot), id: t.id, title: t.title, state, ...(line === undefined ? {} : { line }), ...(problem === undefined ? {} : { problem: problem.code, ...(problem.again === undefined ? {} : { again: problem.again }) }), ...said };
 	}
 	#goal(g: Goal): PageGoal {
-		const { id, title, what, doneWhen, state, line, at, until, endedAt } = g, tasks = this.#team.tasksFor(id), chief = this.#leader(g);
-		return { id, title, what, doneWhen, state, line, at, most: mostOf(g), until, ...(endedAt === null ? {} : { endedAt }), rests: this.bots.teamOf(chief)!.rests(g), aside: this.bots.teamOf(chief)!.isAside(g), chief, used: this.#team.used(g), team: g.team, folders: g.folders.map((f) => this.bots.place(chief, f).shown), sites: g.sites, tasks: tasks.map((t) => this.#task(t)), questions: state === "open" ? this.#team.questions(id).map(({ id, ask, note, choices }) => ({ id, ask, note, choices })) : [] };
+		const { id, title, what, doneWhen, state, line, at, until, endedAt } = g, tasks = this.#team.tasksFor(id), chief = this.#leader(g), comes = this.bots.teamOf(chief)!.comes(g);
+		return { id, title, what, doneWhen, state, line, at, most: mostOf(g), until, ...(endedAt === null ? {} : { endedAt }), rests: this.bots.teamOf(chief)!.rests(g), aside: this.bots.teamOf(chief)!.isAside(g), ...(comes ? { comes } : {}), chief, used: this.#team.used(g), team: g.team, folders: g.folders.map((f) => this.bots.place(chief, f).shown), sites: g.sites, tasks: tasks.map((t) => this.#task(t)), questions: state === "open" ? this.#team.questions(id).map(({ id, ask, note, choices }) => ({ id, ask, note, choices })) : [] };
 	}
 	goals(): PageGoal[] { return this.bots.chiefs.flatMap((chief) => { const all = this.bots.teamOf(chief)!.goals(), over = all.filter((g) => g.state !== "open").slice(-ENDED); return all.filter((g) => g.state === "open" || over.includes(g)).map((g) => this.#goal(g)); }); }
 	/** Newest `limit` of what is said in a team's chat, or those before one of it, with the work that was done between them. */

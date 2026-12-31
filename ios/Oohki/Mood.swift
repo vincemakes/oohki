@@ -56,13 +56,15 @@ extension Goal {
 	func needsYou(halted: Bool) -> Bool { calls || !isStill && halted || !waiting.isEmpty }
 	/// It rests, and they do not know it yet.
 	var calls: Bool { rests && aside != true }
-	var isStill: Bool { rests || aside == true }
+	/// Nothing is left to stop, so it can be ended.
+	var ends: Bool { rests || aside == true }
+	var isStill: Bool { ends || comes != nil }
 	var isOver: Bool { until.map { $0 <= Date.now.timeIntervalSince1970 * 1000 } ?? false }
 	var isUsedUp: Bool { used >= most }
 	/// How it stands, in a few words.
 	func standing(halted: Bool) -> String {
 		let open = tasks.count(where: \.isOpen), asked = questions.isEmpty ? nil : Texts.questions(questions.count)
-		if aside == true { return [Texts.aside, asked].compactMap { $0 }.joined(separator: " \u{00b7} ") }
+		if let calm = aside == true ? Texts.aside : comes.map(Texts.comes) { return [calm, asked].compactMap { $0 }.joined(separator: " \u{00b7} ") }
 		if rests { return isOver ? Texts.isOver : isUsedUp ? Texts.usedUp(most) : asked ?? Texts.rests }
 		return [open > 0 ? Texts.busy(open) : halted ? Texts.stuck : team.isEmpty ? Texts.alone : Texts.thinks, waiting.isEmpty ? nil : Texts.need(waiting.count), asked].compactMap { $0 }.joined(separator: " \u{00b7} ")
 	}
@@ -85,7 +87,7 @@ extension Known {
 		return all + goals.compactMap { g in g.calls ? bot(g.chief).map { .rests($0, g) } : nil }
 	}
 	/// What they go on without. Of a goal that rests it belongs to what waits.
-	var asked: [Question] { goals.filter { !$0.isStill }.flatMap(\.questions) }
+	var asked: [Question] { goals.filter { !$0.isStill || $0.comes != nil }.flatMap(\.questions) }
 
 	/// What stands above the conversation with who leads it: that which goes on or calls, and what needs them first. A goal at rest is among the others, under Now.
 	func above(_ chief: String) -> [Goal] {

@@ -151,6 +151,8 @@ export interface Schedule {
 	readonly upto: number;
 	/** It was asked for in the team chat: what comes of it is said there. */
 	readonly chat: boolean;
+	/** The goal that it is for. */
+	readonly goal: number | null;
 }
 
 export interface Check { readonly met: boolean; readonly how: string; readonly file?: string }
@@ -243,7 +245,7 @@ const goalOf = (r: Row): Goal => ({
 });
 const scheduleOf = (r: Row): Schedule => ({
 	id: r["id"] as number, step: r["step"] as string, bot: r["bot"] as string, title: r["title"] as string, task: r["task"] as string, time: r["time"] as string, days: JSON.parse(r["days"] as string) as string[], date: r["date"] as string | null, until: r["until"] as string | null,
-	state: r["state"] as Schedule["state"], upto: r["upto"] as number, chat: r["chat"] === 1, own: r["own"] === 1,
+	state: r["state"] as Schedule["state"], upto: r["upto"] as number, chat: r["chat"] === 1, own: r["own"] === 1, goal: r["goal"] as number | null,
 	watch: r["watch"] as string | null, every: r["every"] as number | null, saw: r["saw"] as string | null, fails: r["fails"] as number,
 });
 const questionOf = (r: Row): Question => ({ id: r["id"] as number, step: r["step"] as string, goal: r["goal"] as number, ask: r["ask"] as string, note: r["note"] as string, choices: JSON.parse(r["choices"] as string) as string[], state: r["state"] as Question["state"], at: r["at"] as number, answer: r["answer"] as string | null, line: r["line"] as number | null });
@@ -294,13 +296,13 @@ export class Lines {
 				CREATE TABLE IF NOT EXISTS schedule (
 					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, bot TEXT NOT NULL, title TEXT NOT NULL, task TEXT NOT NULL, time TEXT NOT NULL, days TEXT NOT NULL, date TEXT, until TEXT,
 					state TEXT NOT NULL DEFAULT 'on', upto INTEGER NOT NULL, chat INTEGER NOT NULL DEFAULT 0, own INTEGER NOT NULL DEFAULT 0,
-					watch TEXT, every INTEGER, saw TEXT, fails INTEGER NOT NULL DEFAULT 0) STRICT;
+					watch TEXT, every INTEGER, saw TEXT, fails INTEGER NOT NULL DEFAULT 0, goal INTEGER) STRICT;
 				CREATE TABLE IF NOT EXISTS question (
 					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, goal INTEGER NOT NULL REFERENCES goal (id), ask TEXT NOT NULL, note TEXT NOT NULL, choices TEXT NOT NULL,
 					state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL, answer TEXT, line INTEGER) STRICT;
 				COMMIT;`);
-			// From before anything but the person could say a line, before Bots worked together, before the team chat, before a goal could have a time, before a Bot read one while it was at another, before a task could take the place of another, before a goal had folders to read in, before there were several teams, before one could hand over to another, before a line could have pictures, before one could answer a question, before an answer could have pictures, before a goal could rest, before one could take the place of another, before a schedule could have a last day, before several facts could go at once, before a Bot could set itself a day, and before it could be told when something changes.
-			for (const [table, columns] of [["line", [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"], ["read_in", "INTEGER"], ["handed", "TEXT"], ["pictures", "TEXT"], ["question", "TEXT"], ["shows", "TEXT"]]], ["schedule", [["chat", "INTEGER NOT NULL DEFAULT 0"], ["until", "TEXT"], ["own", "INTEGER NOT NULL DEFAULT 0"], ["watch", "TEXT"], ["every", "INTEGER"], ["saw", "TEXT"], ["fails", "INTEGER NOT NULL DEFAULT 0"]]], ["goal", [["until", "INTEGER"], ["sites", "TEXT NOT NULL DEFAULT '[]'"], ["folders", "TEXT NOT NULL DEFAULT '[]'"], ["paused", "INTEGER NOT NULL DEFAULT 0"], ["instead", "INTEGER"]]], ["task", [["instead", "INTEGER"]]], ["post", [["team", "TEXT"]]], ["memory_change", [["also", "TEXT NOT NULL DEFAULT '[]'"]]]] as const) {
+			// From before anything but the person could say a line, before Bots worked together, before the team chat, before a goal could have a time, before a Bot read one while it was at another, before a task could take the place of another, before a goal had folders to read in, before there were several teams, before one could hand over to another, before a line could have pictures, before one could answer a question, before an answer could have pictures, before a goal could rest, before one could take the place of another, before a schedule could have a last day, before several facts could go at once, before a Bot could set itself a day, before it could be told when something changes, and before that could be for a goal.
+			for (const [table, columns] of [["line", [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"], ["read_in", "INTEGER"], ["handed", "TEXT"], ["pictures", "TEXT"], ["question", "TEXT"], ["shows", "TEXT"]]], ["schedule", [["chat", "INTEGER NOT NULL DEFAULT 0"], ["until", "TEXT"], ["own", "INTEGER NOT NULL DEFAULT 0"], ["watch", "TEXT"], ["every", "INTEGER"], ["saw", "TEXT"], ["fails", "INTEGER NOT NULL DEFAULT 0"], ["goal", "INTEGER"]]], ["goal", [["until", "INTEGER"], ["sites", "TEXT NOT NULL DEFAULT '[]'"], ["folders", "TEXT NOT NULL DEFAULT '[]'"], ["paused", "INTEGER NOT NULL DEFAULT 0"], ["instead", "INTEGER"]]], ["task", [["instead", "INTEGER"]]], ["post", [["team", "TEXT"]]], ["memory_change", [["also", "TEXT NOT NULL DEFAULT '[]'"]]]] as const) {
 				const has = new Set((this.#db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).map((c) => c["name"]));
 				for (const [name, type] of columns) if (!has.has(name)) this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
 			}
@@ -515,7 +517,7 @@ export class Lines {
 			}
 			const { id } = this.addNews(to, `handed ${goal ?? 0} ${handed.step}`, text(), at, { task: null, goal, root: null })!;
 			this.#db.prepare("UPDATE line SET handed = ? WHERE id = ?").run(JSON.stringify(handed), id);
-			if (goal !== null) this.#db.prepare("UPDATE goal SET line = ?, team = '[]' WHERE id = ?").run(id, goal);
+			if (goal !== null) { this.#db.prepare("UPDATE goal SET line = ?, team = '[]' WHERE id = ?").run(id, goal); this.#db.prepare("UPDATE schedule SET bot = ? WHERE goal = ? AND state IN ('on', 'paused')").run(to, goal); }
 			return this.get(id)!;
 		});
 	}
@@ -613,16 +615,16 @@ export class Lines {
 	schedule(id: number): Schedule | undefined { const r = this.#db.prepare("SELECT * FROM schedule WHERE id = ?").get(id) as Row | undefined; return r && scheduleOf(r); }
 	setIn(step: string): Schedule | undefined { const r = this.#db.prepare("SELECT * FROM schedule WHERE step = ?").get(step) as Row | undefined; return r && scheduleOf(r); }
 	/** The same step sets it once. */
-	addSchedule({ step, bot, title, task, time, days, date, until, upto, chat, own, watch, every, saw }: Omit<Schedule, "id" | "state" | "fails">): Schedule {
-		this.#db.prepare("INSERT INTO schedule (step, bot, title, task, time, days, date, until, upto, chat, own, watch, every, saw) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (step) DO NOTHING").run(step, bot, title, task, time, JSON.stringify(days), date, until, upto, chat ? 1 : 0, own ? 1 : 0, watch, every, saw);
+	addSchedule({ step, bot, title, task, time, days, date, until, upto, chat, own, watch, every, saw, goal }: Omit<Schedule, "id" | "state" | "fails">): Schedule {
+		this.#db.prepare("INSERT INTO schedule (step, bot, title, task, time, days, date, until, upto, chat, own, watch, every, saw, goal) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (step) DO NOTHING").run(step, bot, title, task, time, JSON.stringify(days), date, until, upto, chat ? 1 : 0, own ? 1 : 0, watch, every, saw, goal);
 		return this.setIn(step)!;
 	}
-	setSchedule({ id, title, task, time, days, date, until, state, upto, own, watch, every, saw, fails }: Schedule): void {
-		this.#db.prepare("UPDATE schedule SET title = ?, task = ?, time = ?, days = ?, date = ?, until = ?, state = ?, upto = ?, own = ?, watch = ?, every = ?, saw = ?, fails = ? WHERE id = ?").run(title, task, time, JSON.stringify(days), date, until, state, upto, own ? 1 : 0, watch, every, saw, fails, id);
+	setSchedule({ id, title, task, time, days, date, until, state, upto, own, watch, every, saw, fails, goal }: Schedule): void {
+		this.#db.prepare("UPDATE schedule SET title = ?, task = ?, time = ?, days = ?, date = ?, until = ?, state = ?, upto = ?, own = ?, watch = ?, every = ?, saw = ?, fails = ?, goal = ? WHERE id = ?").run(title, task, time, JSON.stringify(days), date, until, state, upto, own ? 1 : 0, watch, every, saw, fails, goal, id);
 	}
-	/** Its line and the note that this time is done with: both or neither, or it would be done twice or never. */
-	due(schedule: Schedule, news: string, text: string, at: number): Line | undefined {
-		return this.#whole(() => { const line = this.addNews(schedule.bot, news, text, at); this.setSchedule(schedule); return line; });
+	/** Its line and the note that this time is done with: both or neither, or it would be done twice or never. `goal`: what is done in it is for that. */
+	due(schedule: Schedule, news: string, text: string, at: number, goal: number | null): Line | undefined {
+		return this.#whole(() => { const line = this.addNews(schedule.bot, news, text, at, { ...NOTHING, goal }); this.setSchedule(schedule); return line; });
 	}
 	/** The lines it has led to, the newest first. */
 	runsOf(schedule: number, most: number): Line[] {

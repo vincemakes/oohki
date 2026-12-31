@@ -25,6 +25,7 @@ Both are schedules. There is no second machine, no other tool and no other place
    next one, and asks as well.
 3. **It opens nothing.** The person has not read its task on a card, so an address in it is not one that they gave. All that
    needs a yes needs it on that day too. If it is made to come again, that is a card, and from then on it is one that they agreed to.
+   It may belong to a goal, which then waits for that day and not for the person (0044).
 4. **Only a chief is told to use it**: when what it did shows its outcome only later. Every Bot can.
 
 ### A command looks, and a model is only asked when something has changed
