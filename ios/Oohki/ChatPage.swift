@@ -7,35 +7,58 @@ struct ChatPage: View {
 	@Environment(Link.self) private var link
 	let go: (Place) -> Void
 	@AppStorage("seen") private var seen = Data()
-	@State private var hires = false
+	/// The teams of which more than the chief is seen.
+	@AppStorage("teams shown") private var shown = ""
+	@State private var making: Making?
 
 	var body: some View {
-		let known = link.known, alone = known.bots.count < 2
+		let known = link.known
 		ScrollView {
 			LazyVStack(alignment: .leading, spacing: 0) {
-				HStack { Text(Texts.chat).font(.of(34, weight: .bold)).tracking(-1).accessibilityAddTraits(.isHeader); Spacer(); if link.state != .lost, !known.teams.isEmpty { RoundButton(icon: "plus", name: Texts.newBot) { hires = true } } }.padding(.top, 14).padding(.bottom, 10)
+				Text(Texts.chat).font(.of(34, weight: .bold)).tracking(-1).accessibilityAddTraits(.isHeader).padding(.top, 14).padding(.bottom, 10)
 				if link.state == .lost { Away().padding(.vertical, 8) }
-				ForEach(known.teams) { team in
-					let members = known.members(of: team.id), busy = members.count { known.mood($0, open: link.state != .lost) == .working }
-					if !alone {
-						HStack(spacing: 8) { Text(known.name(of: team)).font(.of(15, weight: .semibold)); if busy > 0 { Text(Texts.atWork(busy)).font(.of(15)).foregroundStyle(Color.mute) } }
-							.padding(.top, team.id == known.teams.first?.id ? 8 : 24).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
+				if let oohki = known.bots.first {
+					let own = known.members(of: oohki.id).dropFirst()
+					HStack(spacing: 2) {
+						row(.bot(oohki.id)) { BotRow(bot: oohki, big: true, fresh: isFresh(oohki)) }
+						if link.state != .lost { Menu { Button(Texts.newBot, systemImage: "person.badge.plus") { making = .bot(oohki.id) }; Button(Texts.newTeam, systemImage: "person.2.badge.plus") { making = .team } } label: { AtEnd { Image(systemName: "plus").font(.of(19, weight: .medium)).foregroundStyle(Color.ink) } }.accessibilityLabel(Texts.addWhat) }
 					}
-					ForEach(members) { bot in
-						row(.bot(bot.id)) { BotRow(bot: bot, chief: bot.isChief && !alone, fresh: isFresh(bot)) }
-						if bot.isChief, members.count > 1 { row(.team(team.id)) { TeamRow(team: team, members: members) } }
-					}
+					ForEach(own) { bot in row(.bot(bot.id)) { BotRow(bot: bot, fresh: isFresh(bot)) } }
+					if known.bots.count == 1, oohki.turns.isEmpty { Starts { go(.bot(oohki.id)); Drafts.put($0, in: .bot(oohki.id)) }.padding(.leading, 66).padding(.top, 8) }
 				}
-				if alone, let chief = known.bots.first, chief.turns.isEmpty { Starts { go(.bot(chief.id)); Drafts.put($0, in: .bot(chief.id)) }.padding(.leading, 66).padding(.top, 8) }
+				if !known.led.isEmpty { Text(Texts.teams).font(.of(15, weight: .semibold)).foregroundStyle(Color.mute).padding(.top, 20).padding(.bottom, 2).accessibilityAddTraits(.isHeader) }
+				ForEach(known.led) { group($0) }
 			}
-			.padding(.horizontal, 20).padding(.bottom, 40)
+			.padding(.leading, 20).padding(.trailing, 10).padding(.bottom, 40)
 		}
 		.scrollIndicators(.hidden).background(Color.ground).toolbar(.hidden, for: .navigationBar)
-		.sheet(isPresented: $hires) { Hire { hires = false; go(.bot($0)) } }
+		.sheet(item: $making) { what in Make(what: what) { making = nil; go(.bot($0)) } }
+	}
+	/// A team is its chief, with whom one talks. Who else is in it is seen when one wants to; that one of them waits for the person always is.
+	@ViewBuilder private func group(_ team: Team) -> some View {
+		let known = link.known, open = shown.split(separator: " ").contains { $0 == team.id }, members = known.members(of: team.id), others = members.dropFirst()
+		if let chief = members.first {
+			let waits = open || known.mood(chief, open: true) == .needsYou ? nil : others.first { known.mood($0, open: link.state != .lost) == .needsYou }
+			HStack(spacing: 2) {
+				row(.bot(waits?.id ?? chief.id)) { BotRow(bot: chief, big: true, team: team, waits: waits, fresh: isFresh(chief) || !open && others.contains(where: isFresh)) }
+				Button { withAnimation(.snappy) { shown = (shown.split(separator: " ").filter { $0 != team.id } + (open ? [] : [Substring(team.id)])).joined(separator: " ") } } label: {
+					AtEnd { HStack(spacing: 6) { Spacer(minLength: 0); if !others.isEmpty { Text("\(others.count)").font(.of(14)).monospacedDigit() }; Image(systemName: "chevron.right").font(.of(12, weight: .semibold)).frame(width: 12).rotationEffect(.degrees(open ? 90 : 0)) }.padding(.trailing, 14).foregroundStyle(Color.mute) }
+				}.buttonStyle(Press()).accessibilityLabel(Texts.inside(chief.name)).accessibilityValue("\(others.count)").accessibilityAddTraits(open ? .isSelected : [])
+			}
+			if open {
+				VStack(alignment: .leading, spacing: 0) {
+					if !others.isEmpty { row(.team(team.id)) { TeamRow(team: team, members: members) } }
+					ForEach(others) { bot in row(.bot(bot.id)) { BotRow(bot: bot, fresh: isFresh(bot)) } }
+					if link.state != .lost { Button { making = .bot(team.id) } label: { HStack(spacing: 14) { Image(systemName: "plus").font(.of(16, weight: .medium)).frame(width: 52); Text(Texts.newBot).font(.of(16)) }.foregroundStyle(Color.mute).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(Rectangle()) }.buttonStyle(Press()) }
+				}.padding(.leading, 16)
+			}
+		}
 	}
 	private func row(_ to: Place, @ViewBuilder _ what: () -> some View) -> some View { NavigationLink(value: to, label: what).buttonStyle(Press()) }
 	private func isFresh(_ bot: Bot) -> Bool { let last = bot.turns.last { $0.state == "done" && !$0.reply.isEmpty }?.id ?? 0; return last > (Seen.all(seen)[bot.id] ?? .max) }
 }
+/// What stands at the end of a row and is pressed for itself.
+private struct AtEnd<Content: View>: View { @ViewBuilder let content: Content; var body: some View { content.frame(width: 44, height: 56).contentShape(Rectangle()) } }
 
 /// Up to which line something was read. What was there before this phone came is not new.
 enum Seen {
@@ -60,25 +83,24 @@ struct Away: View {
 }
 
 private struct BotRow: View {
-	let bot: Bot, chief: Bool, fresh: Bool
+	let bot: Bot
+	var big = false
+	/// That it leads.
+	var team: Team?
+	/// Somebody in there who waits for them, and is not seen here.
+	var waits: Bot?
+	let fresh: Bool
 	@Environment(Link.self) private var link
 	var body: some View {
-		let known = link.known, mood = known.mood(bot, open: link.state != .lost), waiting = link.unsent.contains { $0.to == .bot(bot.id) }
-		Row {
-			Avatar(colour: bot.colour, state: mood.face, size: 44)
+		let known = link.known, mood = known.mood(bot, open: link.state != .lost), late = link.unsent.contains { $0.to == .bot(bot.id) }
+		Row(at: team == nil && !late ? bot.turns.last?.at : nil) {
+			Avatar(colour: bot.colour, state: mood.face, size: big ? 46 : 38)
 		} title: {
-			Text(bot.name).font(.of(17, weight: .semibold))
-			if !chief, let what = [bot.job, bot.does].first(where: { !$0.isEmpty && $0 != bot.name && $0.count <= 28 }) { Text(what).font(.of(15)).foregroundStyle(Color.mute) }
-		} news: { known.news(bot) } asks: { !known.questions(for: bot).isEmpty } end: {
-			switch mood {
-			case .needsYou: NeedsYou(colour: bot.colour)
-			case .working: Dots(colour: bot.colour)
-			default:
-				VStack(alignment: .trailing, spacing: 7) {
-					if waiting { Image(systemName: "clock").font(.of(13)).foregroundStyle(Color.mute).accessibilityLabel(Texts.late) } else if let at = bot.turns.last?.at { Text(When.brief(at)).font(.of(14)).foregroundStyle(Color.mute) }
-					if fresh { Circle().fill(bot.colour.body()).frame(width: 9, height: 9) }
-				}
-			}
+			Text(bot.name).font(.of(17, weight: .semibold)).layoutPriority(1)
+			if let team { Text(Texts.chief).font(.of(12)).foregroundStyle(Color.mute).padding(.horizontal, 6).padding(.vertical, 1).overlay { RoundedRectangle(cornerRadius: 6).stroke(Color(0xdcdcda, 0x3a3a3a), lineWidth: 1) }.fixedSize(); if !team.name.isEmpty { Text(team.name).font(.of(15)).foregroundStyle(Color.mute) } }
+			else if !big, let what = [bot.job, bot.does].first(where: { !$0.isEmpty && $0 != bot.name && $0.count <= 28 }) { Text(what).font(.of(15)).foregroundStyle(Color.mute) }
+		} news: { waits.map { "\($0.name): \(known.news($0))" } ?? known.news(bot) } asks: { !known.questions(for: bot).isEmpty } end: {
+			if let who = waits ?? (mood == .needsYou ? bot : nil) { NeedsYou(colour: who.colour) } else if mood == .working { Dots(colour: bot.colour) } else if late { Image(systemName: "clock").font(.of(13)).foregroundStyle(Color.mute).accessibilityLabel(Texts.late) } else if fresh { Circle().fill(bot.colour.body()).frame(width: 9, height: 9) }
 		}
 	}
 }
@@ -86,10 +108,12 @@ private struct TeamRow: View {
 	let team: Team, members: [Bot]
 	@Environment(Link.self) private var link
 	var body: some View {
-		Row { Faces(bots: members) } title: { Text(Texts.everyone).font(.of(17, weight: .semibold)) } news: { link.known.news(team) } end: { if link.state != .lost, let who = link.known.asking(in: team) { NeedsYou(colour: who.colour) } else if let at = team.chat.posts.last?.at { Text(When.brief(at)).font(.of(14)).foregroundStyle(Color.mute) } }
+		Row(at: team.chat.posts.last?.at) { Faces(bots: members) } title: { Text(Texts.everyone).font(.of(17, weight: .semibold)) } news: { link.known.news(team) } end: { if link.state != .lost, let who = link.known.asking(in: team) { NeedsYou(colour: who.colour) } }
 	}
 }
+/// The time stands beside the name, and what there is to say to them beside the words: neither takes room from the other.
 private struct Row<Face: View, Title: View, End: View>: View {
+	let at: Double?
 	@ViewBuilder let face: Face
 	@ViewBuilder let title: Title
 	let news: () -> String
@@ -99,9 +123,10 @@ private struct Row<Face: View, Title: View, End: View>: View {
 	var body: some View {
 		HStack(spacing: 14) {
 			face.frame(width: 52)
-			VStack(alignment: .leading, spacing: 3) { HStack(spacing: 7) { title }.lineLimit(1); Text(news()).font(.of(15, weight: asks() ? .medium : nil)).foregroundStyle(asks() ? Color.ink : .mute).lineLimit(1) }
-			Spacer(minLength: 6)
-			end
+			VStack(alignment: .leading, spacing: 2) {
+				HStack(spacing: 7) { title; Spacer(minLength: 4); if let at { Text(When.brief(at)).font(.of(14)).foregroundStyle(Color.mute).fixedSize() } }.lineLimit(1)
+				HStack(spacing: 7) { Text(news()).font(.of(15, weight: asks() ? .medium : nil)).foregroundStyle(asks() ? Color.ink : .mute).lineLimit(1); Spacer(minLength: 4); end }.frame(minHeight: 26)
+			}
 		}
 		.frame(minHeight: 66).foregroundStyle(Color.ink).contentShape(Rectangle()).accessibilityElement(children: .combine)
 	}

@@ -197,10 +197,10 @@ export type LiveEvent =
 	| { readonly type: "phones"; readonly phones: PagePhones };
 
 /** A step as a phone is told of it. `words`: what was done, or what a card asks for. One that waits for a yes has all it has on the page. */
-export type PhoneStep = Pick<PageStep, "id" | "tool" | "state" | "before" | "ended"> & Partial<PageStep> & { readonly words: string };
+export type PhoneStep = Pick<PageStep, "id" | "tool" | "state" | "before" | "ended"> & Partial<PageStep> & { readonly words: string; /** What it handed over, and how it is with it there. `needs`: it waits for the person. */ readonly over?: { readonly to: PageHand; readonly title: string; readonly stands?: string; readonly needs?: true } };
 export type PhoneWork = Pick<PageRunning, "id" | "title" | "by" | "state" | "asks">;
 /** `doing`: what it is at, in a few words. */
-export type PhoneTurn = Omit<PageTurn, "steps" | "work"> & { readonly steps: readonly PhoneStep[]; readonly work?: Pick<PageWork, "by" | "title" | "state">; readonly doing?: string };
+export type PhoneTurn = Omit<PageTurn, "steps" | "work" | "receipt"> & { readonly steps: readonly PhoneStep[]; readonly receipt?: { readonly by: PageHand; readonly words: string }; readonly work?: Pick<PageWork, "by" | "title" | "state">; readonly doing?: string };
 export type PhoneBot = PageWho & { readonly turns: readonly PhoneTurn[]; readonly more: boolean; readonly works: readonly PhoneWork[] };
 /** What a phone hears. A line always comes whole. */
 export type PhoneEvent =

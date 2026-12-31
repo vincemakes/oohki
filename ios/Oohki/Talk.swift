@@ -71,7 +71,7 @@ struct TalkPage: View {
 		if bot.turns.isEmpty, !link.unsent.contains(where: { $0.to == to }) { VStack(spacing: 14) { Avatar(colour: bot.colour, state: .hello, size: 96); Text(bot.does.isEmpty ? Texts.hello : bot.does).font(.of(16)).foregroundStyle(Color.mute).multilineTextAlignment(.center) }.padding(.horizontal, 24).padding(.vertical, 90) }
 		ForEach(Array(bot.turns.enumerated()), id: \.element.id) { i, turn in
 			if i == 0 || turn.at - bot.turns[i - 1].at > hour { Note(When.heading(turn.at)).padding(.top, 6) }
-			OneTurn(bot: bot, turn: turn)
+			OneTurn(bot: bot, turn: turn, go: go)
 		}
 		ForEach(bot.works) { UnderWay(bot: bot, work: $0) }
 	}
@@ -188,9 +188,10 @@ private struct Busy: View {
 
 private struct OneTurn: View {
 	let bot: Bot, turn: Turn
+	let go: (Place) -> Void
 	@Environment(Link.self) private var link
 	var body: some View {
-		if let t = turn.timed { Note(Texts.timed(t.title, look: t.look)) } else if let w = turn.work { Pieces(all: [(nil, "\(w.by): \(w.title)", w.state)]) } else if let g = turn.given ?? turn.handed { Given(given: g) } else if let back = turn.back { Pieces(all: back.map { (Hand(bot: $0.bot, name: $0.name, colour: $0.colour), $0.title, $0.state) }) } else if let title = turn.goes { Note(Texts.goes(title)) } else {
+		if let t = turn.timed { Note(Texts.timed(t.title, look: t.look)) } else if let w = turn.work { Pieces(all: [(nil, "\(w.by): \(w.title)", w.state)]) } else if let r = turn.receipt { Told(receipt: r) { go(.bot(r.by.bot)) } } else if let g = turn.given ?? turn.handed { Given(given: g) } else if let back = turn.back { Pieces(all: back.map { (Hand(bot: $0.bot, name: $0.name, colour: $0.colour), $0.title, $0.state) }) } else if let title = turn.goes { Note(Texts.goes(title)) } else {
 			Mine(text: turn.said, pictures: turn.pictures ?? [], files: turn.files ?? [], question: turn.question) {
 				if turn.state == "queued" {
 					HStack(spacing: 12) { Text(turn.soon == true ? Texts.soon : Texts.queued).foregroundStyle(Color.mute); Do { () throws(LinkError) in try await link.ask("drop", ["line": turn.id]) } label: { Text(Texts.takeBack) } }.font(.of(13, weight: .medium)).tint(.ink)
@@ -222,7 +223,7 @@ private struct OneTurn: View {
 			Its(hand: bot.hand, state: turn.state == "waiting" ? .ask : .idle, faceless: !some.contains { $0.card != nil || $0.before != nil }) {
 				ForEach(some) { s in
 					if let before = s.before { Said(text: before, shows: turn.shows) }
-					if s.card != nil { CardView(bot: bot, step: s).seen(s.card) } else if let end = s.ended { EndView(end: end) } else if let back = s.back { ComesBack(back: back, bot: bot.id) } else if !s.words.isEmpty { StepView(step: s) }
+					if s.card != nil { CardView(bot: bot, step: s).seen(s.card) } else if let end = s.ended { EndView(end: end) } else if let back = s.back { ComesBack(back: back, bot: bot.id) } else if let over = s.over { Gone(over: over) { go(.bot(over.to.bot)) } } else if !s.words.isEmpty { StepView(step: s) }
 				}
 			}
 		}
@@ -254,6 +255,31 @@ private struct ComesBack: View {
 				if back.isOff { Text(Texts.cancelled).font(.of(14)) } else if back.waits() { Do { () throws(LinkError) in try await link.ask("time", Off(bot: bot, id: back.id)) } label: { Text(Texts.cancel).font(.of(14, weight: .semibold)).foregroundStyle(Color.ink).frame(minWidth: 44, minHeight: 36, alignment: .leading).contentShape(Rectangle()) }.buttonStyle(Press()) }
 			}
 		}.foregroundStyle(Color.mute).padding(.leading, 4)
+	}
+}
+/// What went over to another team, and how it is with it there.
+private struct Gone: View {
+	let over: Step.Over
+	let open: () -> Void
+	var body: some View {
+		Button(action: open) {
+			HStack(spacing: 11) {
+				Avatar(colour: over.to.colour, state: over.needs == true ? .ask : .idle, size: 30)
+				VStack(alignment: .leading, spacing: 2) {
+					Text(Texts.handedTo(over.to.name)).font(.of(15, weight: .semibold))
+					HStack(spacing: 7) { Text([over.title, over.stands].compactMap { $0 }.joined(separator: " \u{00b7} ")).font(.of(14)).foregroundStyle(Color.mute); Spacer(minLength: 0); if over.needs == true { NeedsYou(colour: over.to.colour) } }.frame(minHeight: 26)
+				}.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+				Image(systemName: "chevron.right").font(.of(12, weight: .semibold)).foregroundStyle(Color.mute)
+			}.foregroundStyle(Color.ink).padding(14).outlined()
+		}.buttonStyle(Press())
+	}
+}
+/// That it has ended there. Nobody said it, so it has no face of its own size, and it leads to what was said about it.
+private struct Told: View {
+	let receipt: Receipt
+	let open: () -> Void
+	var body: some View {
+		Button(action: open) { HStack(spacing: 7) { Avatar(colour: receipt.by.colour, size: 18); Text(receipt.words).font(.of(13)).multilineTextAlignment(.leading); Image(systemName: "chevron.right").font(.of(10, weight: .semibold)) }.foregroundStyle(Color.mute).frame(maxWidth: .infinity, minHeight: 36).contentShape(Rectangle()) }.buttonStyle(Press())
 	}
 }
 private struct Given: View {

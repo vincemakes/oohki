@@ -94,6 +94,12 @@ struct GoalTests {
 		var b = bot("builder", [turn(1, state: "waiting")]); let t = Team(id: "oohki", name: "", chat: Chat(posts: [], more: false))
 		#expect(!Known(teams: [t], bots: [b]).asks(in: t)); b.turns[0].chat = true; #expect(Known(teams: [t], bots: [b]).asks(in: t))
 	}
+	@Test func whatWentToAnotherTeamSaysHowItIsThere() throws {
+		let to = #"{"bot":"nest","name":"Nest","colour":"coral"}"#, t = try JSONDecoder().decode(Turn.self, from: Data(#"{"id":1,"at":0,"said":"Go.","state":"done","reply":"","steps":[{"id":1,"tool":"give_task","state":"done","words":"","over":{"to":\#(to),"title":"The door","needs":true}}]}"#.utf8)); #expect(t.steps[0].over?.needs == true); #expect(t.steps[0].over?.to.name == "Nest")
+		// That it has ended is told by nobody, and is not new to who sees it with that team.
+		let end = try JSONDecoder().decode(Turn.self, from: Data(#"{"id":2,"at":0,"said":"The door","state":"done","reply":"","steps":[],"receipt":{"by":\#(to),"words":"Nest is done"}}"#.utf8)), k = Known(teams: [Team(id: "oohki", name: "", chat: Chat(posts: [], more: false)), Team(id: "nest", name: "Home", chat: Chat(posts: [], more: false))], bots: [bot("oohki", [end])]); #expect(k.news(k.bots[0]) == "Nest is done"); #expect(k.led.map(\.id) == ["nest"])
+		let card = try JSONDecoder().decode(Step.self, from: Data(#"{"id":1,"tool":"hire_bot","state":"waiting","words":"","card":"c","place":"Swift","leads":"Travel","input":{"name":"Swift","team":"Travel","does":"Plans."}}"#.utf8)); #expect(CardView.reason(card) == Texts.leadsWhy("Swift")); #expect(CardView.details(card).map(\.text) == ["Plans."])
+	}
 	@Test func whatTheChiefTookForAnAnswerIsRead() throws {
 		let line = #"{"id":1,"at":0,"said":"In Japan.","state":"done","steps":[],"reply":"","settled":[{"id":4,"ask":"Where?","answer":"Japan","open":true}],"meanwhile":[{"line":2,"said":"x","steps":0,"settled":[{"id":5,"ask":"When?","answer":"Now","open":false}]}]}"#
 		let t = try JSONDecoder().decode(Turn.self, from: Data(line.utf8)); #expect(t.settled?.first?.answer == "Japan"); #expect(t.settled?.first?.open == true); #expect(t.meanwhile?.first?.settled?.first?.id == 5)

@@ -20,6 +20,7 @@ extension Known {
 		if let busy = bot.turns.first(where: { $0.state == "working" }) { return busy.doing ?? Texts.working }
 		if let work = bot.works.last { return work.title }
 		guard let last = bot.turns.last(where: { $0.state != "queued" }) else { return bot.does.isEmpty ? Texts.hello : bot.does }
+		if let receipt = last.receipt { return receipt.words }
 		return !last.reply.isEmpty ? Marks.bare(last.reply) : last.news != nil ? Marks.bare(last.said) : "\(Texts.you): \(Marks.bare(last.said))"
 	}
 	func news(_ team: Team) -> String {
@@ -44,7 +45,6 @@ extension Known {
 	}
 	/// Whether who leads the goals could not go on.
 	func halted(_ chief: String) -> Bool { bot(chief)?.turns.contains { $0.state == "failed" && $0.problem?.again == nil } ?? false }
-	func name(of team: Team) -> String { team.name.isEmpty ? Texts.teamOf(bot(team.id)?.name ?? "Oohki") : team.name }
 }
 extension Piece {
 	var isOpen: Bool { ["queued", "working", "waiting", "failed"].contains(state) }
