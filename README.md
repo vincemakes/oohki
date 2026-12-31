@@ -18,7 +18,7 @@
   </picture>
 </p>
 
-> Status: v0.5.0, early. There is a [download](#start-it) for Macs with Apple silicon. It has not been used with a real model
+> Status: v0.6.0, early. There is a [download](#start-it) for Macs with Apple silicon. It has not been used with a real model
 > for long.
 
 [What you can do](#what-you-can-do) · [Mac and iPhone](#mac-and-iphone) · [What it asks](#what-it-asks-and-what-stays-with-you) · [Start it](#start-it) · [Contributing](#contributing)
