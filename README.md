@@ -47,7 +47,7 @@ just say so. Oohki can look up what was said there, and hands something over to 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme/team-dark.webp">
-    <img src="docs/readme/team-light.webp" width="100%" alt="The team chat: three pieces of work are done, the chief shows a poster, and two Bots are at work.">
+    <img src="docs/readme/team-light.webp" width="100%" alt="The team chat: three pieces of work are done, the chief shows the plan of a kitchen, and two Bots are at work.">
   </picture>
 </p>
 
@@ -79,7 +79,7 @@ The Mac is where the Bots work and where everything is kept. The iPhone app is t
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme/iphone-dark.webp">
-    <img src="docs/readme/iphone-light.webp" width="100%" alt="Three pages of the iPhone app: Chat with all Bots, Now with what waits and what is under way, and Made with what the Bots have made.">
+    <img src="docs/readme/iphone-light.webp" width="100%" alt="Three pages of the iPhone app: Chat with Oohki, its Bots and the teams, Now with what waits and what is under way, and Made with what the Bots have made.">
   </picture>
 </p>
 

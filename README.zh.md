@@ -42,7 +42,7 @@ Oohki 有自己的 Bot，每个都有自己的分工、对话、记忆和文件�
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme/team-dark.webp">
-    <img src="docs/readme/team-light.webp" width="100%" alt="群聊：三件活已经做完，主管贴出一张海报，还有两个 Bot 正在干活。">
+    <img src="docs/readme/team-light.webp" width="100%" alt="群聊：三件活已经做完，主管贴出一张厨房平面图，还有两个 Bot 正在干活。">
   </picture>
 </p>
 
@@ -73,7 +73,7 @@ Bot 在 Mac 上干活，东西也都存在 Mac 上。不在电脑前的时候，
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme/iphone-dark.webp">
-    <img src="docs/readme/iphone-light.webp" width="100%" alt="iPhone App 的三个页面：Chat 是所有 Bot，Now 是等你决定的和正在做的，Made 是它们做好的东西。">
+    <img src="docs/readme/iphone-light.webp" width="100%" alt="iPhone App 的三个页面：Chat 是 Oohki、它的 Bot 和各个团队，Now 是等你决定的和正在做的，Made 是它们做好的东西。">
   </picture>
 </p>
 
