@@ -53,4 +53,8 @@ nothing hands the computer over.
   exception is the Node that Oohki runs on.
 - A long job on the person's own files means many cards. If that turns out to be a nuisance, the answer is a yes for one
   job, not for ever.
+- The system's `/bin/sh` puts the text after a `<<` through a file in `/tmp` or `/var/tmp`, else where the command stands,
+  and does not look at `TMPDIR`. Shut out of all three it failed as soon as a command stood in a folder that is only
+  read. So a file named as that shell names them may be made, read and taken away in `/tmp`, and nothing else there. In a
+  box one could see or remove such a file of another box in the moment it exists; the person's own shells use `/var/tmp`.
 - The tests of the box need a Mac. CI runs on Linux and skips them; the pre-push hook runs them.

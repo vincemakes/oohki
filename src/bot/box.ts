@@ -35,6 +35,9 @@ const each = (kind: "subpath" | "literal", dirs: readonly string[]): string => d
 const names = (list: readonly string[]): string => list.map((n) => `(global-name "com.apple.${n}")`).join(" ");
 /** textutil puts its work here whatever it is told. What other programs keep beside it stays shut. */
 const TEXTUTIL = String.raw`(regex #"^/private/var/folders/[^/]+/[^/]+/T/TemporaryItems/NSIRD_textutil_[^/]+(/|$)")`;
+/** /bin/sh puts the text after a << through a file here, whatever it is told; zsh can be told (TMPPREFIX). It may be made, read
+ *  and taken away; one that is there cannot be changed. The person's own shells put theirs in /var/tmp. */
+const BROUGHT = String.raw`(require-all (regex #"^/private/tmp/sh-thd-[0-9]+$") (vnode-type REGULAR-FILE))`;
 /** The node Oohki runs on may lie in the person's home. */
 const NODE = path.dirname(path.dirname(fs.realpathSync(process.execPath)));
 
@@ -51,6 +54,8 @@ export function rules({ own, look, change, shut, network, port, rules: further =
 (allow file-read-data file-read-xattr ${each("subpath", [...own, ...look, ...change, NODE])} ${TEXTUTIL})
 (allow file-write* ${each("subpath", [...own, ...change])} ${TEXTUTIL} (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))
 (deny file-write* ${each("literal", [...own, ...change])})
+(allow file-write-data (literal "/private/tmp"))
+(allow file-read-data file-write-create file-write-unlink ${BROUGHT})
 (allow file-ioctl (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))
 (allow mach-lookup ${names(["system.opendirectoryd.libinfo", "system.opendirectoryd.membership", "system.logger", "system.notification_center"])})
 ${network ? `(allow system-socket)
@@ -105,7 +110,7 @@ export async function runBoxed(command: string, box: Boxed & { readonly seconds:
 	const theirs = await box.programs?.() ?? [], base = environment(scratch, person, theirs), temporary = fs.mkdtempSync(path.join(scratch, "run-"));
 	try {
 		if (signal?.aborted) return { output: "", end: "stopped" };
-		const child = start({ ...box, own: [...box.own, temporary], look: [...box.look, scratch, ...theirs] }, AROUND, [command], box.own[0] ?? temporary, { ...base, ...box.env, TMPDIR: temporary, NPM_CONFIG_CACHE: path.join(temporary, "npm"), ...(port ? { PORT: String(port) } : {}) });
+		const child = start({ ...box, own: [...box.own, temporary], look: [...box.look, scratch, ...theirs] }, AROUND, [command], box.own[0] ?? temporary, { ...base, ...box.env, TMPDIR: temporary, TMPPREFIX: path.join(temporary, "zsh"), NPM_CONFIG_CACHE: path.join(temporary, "npm"), ...(port ? { PORT: String(port) } : {}) });
 		const line = child.stdio[3] as Duplex, out = child.stdout as Readable;
 		let first = "", last = "", left = 0, said = "", lost: string | undefined, why: "time" | "stopped" | undefined, late: NodeJS.Timeout | undefined;
 		if (child.pid) boxes.set(child.pid, (w) => { lost = w; });

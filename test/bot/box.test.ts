@@ -19,6 +19,8 @@ const HELD = `(version 1)
 (allow file-read-data file-read-xattr (subpath "/o/files") (subpath "/p/Work") (subpath "/p/Site") (subpath "${NODE}") ${TEXTUTIL})
 (allow file-write* (subpath "/o/files") (subpath "/p/Site") ${TEXTUTIL} (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))
 (deny file-write* (literal "/o/files") (literal "/p/Site"))
+(allow file-write-data (literal "/private/tmp"))
+(allow file-read-data file-write-create file-write-unlink (require-all (regex #"^/private/tmp/sh-thd-[0-9]+$") (vnode-type REGULAR-FILE)))
 (allow file-ioctl (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))
 (allow mach-lookup (global-name "com.apple.system.opendirectoryd.libinfo") (global-name "com.apple.system.opendirectoryd.membership") (global-name "com.apple.system.logger") (global-name "com.apple.system.notification_center"))`;
 const NETWORK = `(allow system-socket)
@@ -39,4 +41,18 @@ test("what one command's box is given besides is gone with it", { skip: process.
 	fs.writeFileSync(path.join(other, "a.txt"), "there"); const does = (more: object = {}) => runBoxed(`echo "$WORD"; cat ${other}/a.txt`, { ...box, ...more });
 	assert.equal((await does()).end, 1); assert.deepEqual(await does({ rules: `(allow file-read-data (subpath "${other}"))`, env: { WORD: "hello", TMPDIR: "/" } }), { output: "hello\nthere", end: 0 }); assert.equal((await does()).end, 1);
 	assert.match((await runBoxed("echo $TMPDIR", { ...box, env: { TMPDIR: "/" } })).output, /\/run-/, "but not where its temporary folder is");
+});
+
+test("a command may bring text with it (<<) wherever it stands, and gets nothing else of the folder that text goes through", { skip: process.platform === "darwin" ? false : "commands run on a Mac only" }, async () => {
+	const [own, look, person, scratch] = [0, 0, 0, 0].map(() => fs.realpathSync(newHome())) as [string, string, string, string];
+	const does = (command: string) => runBoxed(command, { own: [own], look: [look], change: [], shut: [person], network: false, person, scratch, seconds: 20 });
+	const long = "x".repeat(100_000);
+	assert.deepEqual(await does(`cd ${look} && cat <<'EOF'\none $HOME\nEOF\ncat <<< two; bash -c 'cat <<< three'; zsh -c 'cat <<< four'; cat <<EOF | wc -c | tr -d ' '\n${long}\nEOF`), { output: "one $HOME\ntwo\nthree\nfour\n100001", end: 0 });
+	assert.deepEqual(fs.readdirSync(look), [], "and leaves nothing where it may only read");
+	const theirs = `/private/tmp/sh-thd-${process.pid}${Date.now()}`, other = `/private/tmp/oohki-box-${process.pid}`;
+	fs.writeFileSync(theirs, "theirs");
+	try {
+		for (const command of [`echo more >> ${theirs}`, `: > ${theirs}`, `echo a > ${other}`, `mkdir ${theirs}1`, `ln -s /etc ${theirs}1`, `mv ${theirs} ${other}`, "ls /private/tmp"]) assert.notEqual((await does(command)).end, 0, command);
+		assert.equal(fs.readFileSync(theirs, "utf8"), "theirs");
+	} finally { for (const f of [theirs, `${theirs}1`, other]) fs.rmSync(f, { force: true, recursive: true }); }
 });
