@@ -56,6 +56,8 @@ export interface Line {
 export interface Handed {
 	/** The step it was done in, so that the same step hands nothing over twice. */
 	readonly step: string;
+	/** The line it was done in, which shows where it stands. Absent: from before anybody was told that. */
+	readonly line?: number;
 	/** The chief whose it was. */
 	readonly by: string;
 	readonly title: string;
@@ -398,9 +400,9 @@ export class Lines {
 	readIn(id: number): Line[] { return (this.#db.prepare("SELECT * FROM line WHERE read_in = ? AND state <> 'dropped' ORDER BY id").all(id) as Row[]).map(lineOf); }
 	#withIt(id: number, state: "done" | "stopped", at: number): void { this.#db.prepare("UPDATE line SET state = ?, ended_at = ? WHERE read_in = ? AND state = 'read'").run(state, at, id); }
 
-	/** Oldest first. `before`: only lines older than this one; `limit`: the newest so many of them; `own`: without those that were read while the Bot was at another. */
-	of(bot: string, { before = Number.MAX_SAFE_INTEGER, limit = -1, own = false }: { readonly before?: number | undefined; readonly limit?: number | undefined; readonly own?: boolean } = {}): Line[] {
-		return (this.#db.prepare(`SELECT * FROM line WHERE bot = ? AND id < ? AND state <> 'dropped'${own ? " AND read_in IS NULL" : ""} ORDER BY id DESC LIMIT ?`).all(bot, before, limit) as Row[]).reverse().map(lineOf);
+	/** Oldest first. `before`: only lines older than this one; `limit`: the newest so many of them; `own`: without those that were read while the Bot was at another; `receipts`: with those, which are for the person only. */
+	of(bot: string, { before = Number.MAX_SAFE_INTEGER, limit = -1, own = false, receipts = false }: { readonly before?: number | undefined; readonly limit?: number | undefined; readonly own?: boolean; readonly receipts?: boolean } = {}): Line[] {
+		return (this.#db.prepare(`SELECT * FROM line WHERE bot = ? AND id < ? AND state <> 'dropped'${own ? " AND read_in IS NULL" : ""}${receipts ? "" : " AND (news IS NULL OR news NOT LIKE 'receipt %')"} ORDER BY id DESC LIMIT ?`).all(bot, before, limit) as Row[]).reverse().map(lineOf);
 	}
 
 	/** When the person last said something to it. */
@@ -534,6 +536,21 @@ export class Lines {
 	}
 	/** The line that a step has handed something over with. */
 	handedIn(step: string): Line | undefined { return (this.#db.prepare("SELECT * FROM line WHERE handed IS NOT NULL").all() as Row[]).map(lineOf).find((l) => l.handed!.step === step); }
+	/** What this chief has handed over and has no receipt for. */
+	noReceipt(chief: string): Line[] { return (this.#db.prepare("SELECT * FROM line AS l WHERE handed IS NOT NULL AND json_extract(handed, '$.by') = ? AND json_extract(handed, '$.line') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM line WHERE bot = ? AND news = 'receipt ' || l.id) ORDER BY id").all(chief, chief) as Row[]).map(lineOf); }
+	/** It has ended: the one who gave it away has a line of that, which nobody has to do. `seen`: or only a note that there is nothing more to say. */
+	receipt(chief: string, of: number, at: number, seen: boolean): Line { return lineOf(this.#db.prepare("INSERT INTO line (bot, text, at, state, ended_at, news) VALUES (?, '', ?, ?, ?, ?) RETURNING *").get(chief, at, seen ? "done" : "dropped", at, `receipt ${of}`) as Row); }
+	/** The line that a Bot was at then. */
+	atThen(bot: string, then: number): Line | undefined { const r = this.#db.prepare("SELECT * FROM line WHERE bot = ? AND session IS NOT NULL AND read_in IS NULL AND state <> 'dropped' AND (ended_at IS NULL OR ended_at >= ?) ORDER BY id LIMIT 1").get(bot, then) as Row | undefined; return r && lineOf(r); }
+	/** All that has come of a line so far, that one included. A goal that takes the place of one of these comes of it too. */
+	ledTo({ id, from }: Line): { readonly lines: Line[]; readonly tasks: Task[]; readonly goals: Goal[] } {
+		const goals = (this.#db.prepare(`WITH RECURSIVE its (id) AS (SELECT id FROM goal WHERE id = ? OR line IN (SELECT id FROM line WHERE id = ? OR root = ?) UNION SELECT goal.id FROM goal JOIN its ON goal.instead = its.id)
+			SELECT * FROM goal WHERE id IN its ORDER BY id`).all(from.goal, id, id) as Row[]).map(goalOf), its = JSON.stringify(goals.map((g) => g.id));
+		return {
+			goals, lines: (this.#db.prepare("SELECT * FROM line WHERE (id = ? OR root = ? OR goal IN (SELECT value FROM json_each(?))) AND id >= ? AND state <> 'dropped' ORDER BY id").all(id, id, its, id) as Row[]).map(lineOf),
+			tasks: (this.#db.prepare("SELECT * FROM task WHERE (root = ? OR goal IN (SELECT value FROM json_each(?))) AND line >= ? ORDER BY id").all(id, its, id) as Row[]).map(taskOf),
+		};
+	}
 	/** With which line a task went to another team, when that is how it ended here. */
 	handedFrom({ goal, state, endedAt }: Task): Line | undefined { const r = goal === null || state !== "stopped" ? undefined : this.#db.prepare("SELECT * FROM line WHERE handed IS NOT NULL AND goal = ? AND at = ?").get(goal, endedAt) as Row | undefined; return r && lineOf(r); }
 	extend(goal: number, more: number): void { this.#db.prepare("UPDATE goal SET most = most + ? WHERE id = ?").run(more, goal); }

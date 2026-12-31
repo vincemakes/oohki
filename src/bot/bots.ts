@@ -10,7 +10,7 @@ import { allSaidAlone, hearing, saidAlone, type Heard } from "./chat.ts";
 import { writeWhole } from "./files.ts";
 import type { KeptList } from "./files.ts";
 import { handTools, Reach } from "./hands.ts";
-import { Lines, type Handed, type Line, type Page, type Post, type Problem, type Stretch } from "./lines.ts";
+import { isLive, Lines, type Handed, type Line, type Page, type Post, type Problem, type Stretch } from "./lines.ts";
 import { inShared, isShared, Memory, sentenceIn, showFact, type Fact } from "./memory.ts";
 import { named, unnamed } from "./named.ts";
 import { textOf } from "./documents.ts";
@@ -80,6 +80,9 @@ export interface Place {
 	/** What was done so far for the line that the Bot is at, with what they said meanwhile, but for so many of the last words. */
 	readonly did: (but: number) => string;
 }
+
+/** Of what was handed over: somebody is at it, or it goes on by itself; it is the person's turn; they have turned away from it; or it has ended, and how. */
+export type Fate = "works" | "waits" | "rests" | "done" | "missed" | "stopped";
 
 export interface BotsOptions {
 	/** Everything lives in this folder. One process at a time. */
@@ -215,7 +218,7 @@ export class Bots {
 	/** From now on this one is a chief. */
 	#gather(chief: string): void {
 		this.#teams.set(chief, new Team({ ...this.#options.team!, chief }, {
-			home: this.#home, lines: this.#lines, now: this.#now, zone: this.#zone, times: this.times, bots: () => this.#of(chief), isOurs: (bot) => this.chiefOf(bot) === chief, chiefs: () => this.chiefs.filter((id) => id !== chief).map((id) => this.#bot(id)), turn: (line) => this.#turn(line), changed: (line) => this.#changed(line), agreed: (session, call) => this.agreed(session, call), web: () => this.#web,
+			home: this.#home, lines: this.#lines, now: this.#now, zone: this.#zone, times: this.times, bots: () => this.#of(chief), isOurs: (bot) => this.chiefOf(bot) === chief, chiefs: () => this.chiefs.filter((id) => id !== chief).map((id) => this.#bot(id)), turn: (line) => this.#turn(line), changed: (line) => this.#changed(line), settled: () => this.#receipts(), agreed: (session, call) => this.agreed(session, call), web: () => this.#web,
 			came: (line) => { this.#changed(line.id); this.#wake(line.bot); }, end: (line) => this.#end(line), file: (bot, given) => { const at = this.reaches(bot, given); return at && fs.statSync(at.full, { throwIfNoEntry: false })?.isFile() ? at.full : undefined; }, own: (bot) => this.filesOf(bot),
 			folder: (bot, given) => { const r = this.#reachOf(bot), never = r.isMine(given) ? "It is one that you work in. Copy what the others need into the folder of the goal, once it is begun." : r.never(given); return never === undefined ? { full: r.full(given) } : { never }; },
 		}));
@@ -232,6 +235,29 @@ export class Bots {
 	/** Another chief, or another name for one or its team: what the others were told of whom there is does not hold any more. */
 	chiefsChanged(id: string): void { for (const chief of this.chiefs) if (chief !== id) this.#lines.closeStretch(chief); }
 	#of(chief: string): Bot[] { return this.list().filter((b) => this.chiefOf(b.id) === chief); }
+	/** Where that stands which was handed over with a line, whose it is now, and in which line the last word on it is. Undefined: it is back with who gave it away. */
+	fateOf(lineId: number): { readonly fate: Fate; readonly by: string; readonly line: number } | undefined {
+		const line = this.#lines.get(lineId), { awaits, asks } = this.#options.team ?? {};
+		if (!line?.handed) return undefined;
+		const { lines, tasks, goals } = this.#lines.ledTo(line), open = goals.filter((g) => g.state === "open"), last = goals.at(-1), by = last ? this.#lines.get(last.line)!.bot : line.bot, ids = new Set(lines.map((l) => l.id)), live = lines.filter(isLive), away = lines.filter((l) => awaits?.(l.id));
+		if (by === line.handed.by) return undefined;
+		// Who has just ended the goal still has a word to say about that.
+		const told = !open.length && last && last.state !== "stopped" ? this.#lines.atThen(by, last.endedAt!) : undefined, at = told ?? lines.findLast((l) => l.bot === by && !isLive(l)), said = { by, line: at?.readIn ?? at?.id ?? lineId };
+		const goesOn = live.length > 0 || away.length > 0 || !!told && isLive(told) || tasks.some((x) => x.state === "open"), team = this.#teams.get(by);
+		if (!open.length && !goesOn) { const how = last ? last.state : this.#turn(line).state; return { ...said, fate: how === "done" ? "done" : how === "missed" || how === "limit" ? "missed" : "stopped" }; }
+		const wants = [...new Set(live.map((l) => l.bot))].some((b) => { const now = this.#lines.next(b); return !!now && ids.has(now.id) && (now.state === "failed" ? now.problem?.again === undefined : this.#turn(now).state === "waiting"); }) || away.some((l) => asks?.(l.id));
+		return { ...said, fate: wants ? "waits" : goesOn || !team ? "works" : open.some((g) => team.rests(g) && !team.isAside(g)) ? "waits" : open.every((g) => team.isAside(g)) ? "rests" : "works" };
+	}
+	readonly #fates = new Map<number, Fate | undefined>();
+	/** Who has handed something over sees where it stands, and has a line of it once it has ended. No model is asked for that, and it gives no say in it. */
+	#receipts(): void {
+		if (this.#closing) return;
+		for (const chief of this.chiefs) for (const { id, handed } of this.#lines.noReceipt(chief)) {
+			const fate = this.fateOf(id)?.fate, ended = fate === undefined || fate === "done" || fate === "missed" || fate === "stopped";
+			if (!this.#fates.has(id) || this.#fates.get(id) !== fate) { this.#fates.set(id, fate); this.#changed(handed!.line!); }
+			if (ended) { this.#fates.delete(id); this.#changed(this.#lines.receipt(chief, id, this.#now(), fate === "done" || fate === "missed").id); }
+		}
+	}
 	#settle(): void { for (const team of this.#teams.values()) team.settle(); }
 
 	// ---- the Bots -------------------------------------------------------------
@@ -626,7 +652,8 @@ export class Bots {
 
 	// ---- what the page sees ---------------------------------------------------
 
-	turns(botId: string, page: { readonly before?: number | undefined; readonly limit?: number | undefined } = {}): Turn[] {
+	/** `receipts`: with the lines that nobody was asked to do. */
+	turns(botId: string, page: { readonly before?: number | undefined; readonly limit?: number | undefined; readonly receipts?: boolean } = {}): Turn[] {
 		const logs: Logs = new Map();
 		return this.#lines.of(this.#bot(botId).id, { ...page, own: true }).map((l) => this.#turn(l, logs));
 	}
@@ -808,7 +835,7 @@ export class Bots {
 		if (!outcome || outcome.kind === "error" || (outcome.kind === "aborted" && stored.problem?.code === SWITCHED.code)) {
 			const unfinished = this.#service.openRun(session) !== null;
 			if (unfinished) await this.#settleUnknown(session, line.bot);
-			const unfollow = await this.#service.subscribe(session, mine().at(-1)?.seq ?? after, (e) => { this.#trying.delete(session); if (e.type === "user_input") this.#noteRead(line); if (e.type === "tool_call_end") this.#noteAnswers(line); this.#changed(line.id); if (STEPS.has(e.type)) this.#bring(line.bot); if (this.#held.size && (e.type === "permission_requested" || e.type === "tool_result")) this.goOn(); if (e.type === "permission_requested") void this.#covered(line.bot, session, e).then(() => this.#putDown(line)).catch(() => { /* the card stays */ }); });
+			const unfollow = await this.#service.subscribe(session, mine().at(-1)?.seq ?? after, (e) => { this.#trying.delete(session); if (e.type === "user_input") this.#noteRead(line); if (e.type === "tool_call_end") this.#noteAnswers(line); this.#changed(line.id); if (STEPS.has(e.type)) this.#bring(line.bot); if (e.type === "permission_requested" || e.type === "permission_decided") this.#receipts(); if (this.#held.size && (e.type === "permission_requested" || e.type === "tool_result")) this.goOn(); if (e.type === "permission_requested") void this.#covered(line.bot, session, e).then(() => this.#putDown(line)).catch(() => { /* the card stays */ }); });
 			try {
 				const run = unfinished ? await this.#service.resume(session)
 					: outcome ? await this.#service.run(session, this.#timed(session, GO_ON), { source: "system" })

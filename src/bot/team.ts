@@ -90,6 +90,8 @@ export interface Hub {
 	/** A line that has not ended is not wanted any more. */
 	readonly end: (line: Line) => void;
 	readonly changed: (line: number) => void;
+	/** All that followed has been seen to. */
+	readonly settled: () => void;
 	readonly agreed: (session: string, call: string) => boolean;
 	/** Every site is open. Then none has to be named. */
 	readonly web: () => boolean;
@@ -433,7 +435,7 @@ export class Team {
 		// Whoever takes it up begins with as much as the first had.
 		if (goal && this.#isOver(goal)) lines.prolong(goal.id, now() + MORE);
 		if (goal) this.#refill(goal.id);
-		const handed: Handed = { step, by: chief, title, task, files }, told = lines.handOver({ to: other.id, line, goal: goal?.id ?? null, handed, at: now() }, () => [
+		const handed: Handed = { step, line: line.id, by: chief, title, task, files }, told = lines.handOver({ to: other.id, line, goal: goal?.id ?? null, handed, at: now() }, () => [
 			`${FROM} ${this.#name(chief)}, who leads another team of theirs, hands this over to you: "${title}". It is yours now: ${this.#name(chief)} does not go on with it and hears nothing of it. What is missing you ask the person.`,
 			task,
 			...(files.length ? [`Files that came with it:\n${files.join("\n")}`] : []),
@@ -686,6 +688,7 @@ export class Team {
 			const goal = lines.goal(id)!;
 			if (this.#goesOn(goal) && (!goal.paused || this.#isOver(goal)) && !lines.next(this.#with.chief) && this.#isQuiet(goal)) this.#goOn(goal);
 		}
+		this.#hub.settled();
 	}
 
 	/** What has not begun when the time is over is not begun, and what stands still is not waited for: for a card as long as they were told they have, for the rest as long as always. */

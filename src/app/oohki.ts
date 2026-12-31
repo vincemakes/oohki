@@ -495,7 +495,7 @@ export class Oohki {
 
 	/** Newest `limit` turns, or those before a line. */
 	page(bot: string, limit: number, before?: number): { turns: PageTurn[]; more: boolean } {
-		const turns = this.bots.turns(bot, { limit: limit + 1, before });
+		const turns = this.bots.turns(bot, { limit: limit + 1, before, receipts: true });
 		return { turns: turns.slice(-limit).map((t) => this.show(bot, t)), more: turns.length > limit };
 	}
 
@@ -667,12 +667,14 @@ export class Oohki {
 	}
 
 	/** What a line of Oohki's was about, when it was about a task or a goal: the person sees that, and not what the Bot was told. */
-	#together(bot: string, news: string, { id, at, state }: Turn): Pick<PageTurn, "handed"> & { readonly state?: Turn["state"]; readonly said: string; readonly given?: PageGiven; readonly back?: readonly PageTask[]; readonly goes?: string; readonly byItself?: "alone" | "over"; readonly last?: true } | undefined {
+	#together(bot: string, news: string, { id, at, state }: Turn): Pick<PageTurn, "handed" | "receipt"> & { readonly state?: Turn["state"]; readonly said: string; readonly given?: PageGiven; readonly back?: readonly PageTask[]; readonly goes?: string; readonly byItself?: "alone" | "over"; readonly last?: true } | undefined {
 		const [, what, first, how, second] = /^(task|tasks|goal) (\d+)(?: (?:(on|alone|over) )?(\d+))?$/.exec(news) ?? [], n = Number(first);
 		if (what === "task") {
 			const t = this.#team.task(n), goal = t?.goal ? this.#team.goal(t.goal)?.title : undefined, now = this.#team.insteadOf(n), moved = this.bots.handedFrom(n);
 			return t && { said: t.title, given: { by: this.#hand(t.by), title: t.title, task: t.task, ...(goal ? { goal } : {}), ...(now ? { instead: this.bots.nameOf(now.bot) } : {}), ...(moved === undefined ? {} : { moved: this.bots.nameOf(moved) }) }, /** Its time was over. They did not stop it. */ ...(t.state === "limit" && state === "stopped" ? { state: "limit" } : {}) };
 		}
+		const receipt = /^receipt (\d+)$/.exec(news)?.[1], its = receipt === undefined ? undefined : this.bots.fateOf(Number(receipt));
+		if (its) return { said: this.bots.handed(Number(receipt))!.title, receipt: { by: this.#hand(its.by), line: its.line, fate: its.fate } };
 		const over = news.startsWith("handed ") ? this.bots.handed(id) : undefined;
 		if (over) { const { by, title, task, files } = over, goal = this.#goalOf(news); return { said: title, handed: { by: this.#hand(by), title, task, ...(goal === null ? {} : { goal: this.#team.goal(goal)!.title }), files: files.flatMap((f) => this.#there(bot, f, goal, path.basename(f)) ?? []) } }; }
 		if (what === "tasks") { const back = this.#team.tasksIn(n, Number(second) || null).filter((t) => t.by === bot).map((t) => this.#task(t, true)); return { said: back.map((t) => t.title).join(", "), back }; }
@@ -693,7 +695,8 @@ export class Oohki {
 			const team = this.bots.teamOf(bot)!, parcel = card ? team.parcel(input) : undefined, to = card && team.goesTo(bot, input)?.id;
 			if (to !== undefined && parcel && typeof parcel !== "string") return { hands: { to: this.#hand(to), title: parcel.title, task: parcel.task, ...(parcel.goal ? { goal: parcel.goal.title } : {}), files: parcel.files.map((f) => { const along = parcel.goal && path.relative(team.folder(parcel.goal.id), f); return along && !along.startsWith("..") ? along : this.bots.place(bot, f).shown; }) } };
 			const gone = state === "done" && execution ? this.bots.handedIn(execution) : undefined, what = gone && this.bots.handed(gone.line);
-			return gone && what ? { hands: { to: this.#hand(gone.bot), line: gone.line, title: what.title, task: what.task, files: what.files.map((f) => path.basename(f)) } } : {};
+			const its = gone && what?.line !== undefined ? this.bots.fateOf(gone.line) : undefined;
+			return gone && what ? { hands: { to: this.#hand(gone.bot), line: gone.line, ...(its ? { fate: its.fate } : {}), title: what.title, task: what.task, files: what.files.map((f) => path.basename(f)) } } : {};
 		}
 		if (tool === "schedule" && state === "waiting") {
 			const plan = this.bots.times.plan(bot, input);
