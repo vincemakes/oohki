@@ -141,7 +141,7 @@ export class Oohki {
 			(bot) => xcode(bot, this.bots, this.room),
 		];
 		this.bots = new Bots({
-			home, ...rest, team: { chief: CHIEF.id, hire: (who, chief) => this.#cast(who, chief), does: (bot) => this.who(bot).does, job: (bot) => this.who(bot).job, named: (chief) => this.teams.find((x) => x.id === chief)?.name ?? "", runs: (bot, words) => { const m = this.#meant(bot, words); return typeof m === "string" ? m : undefined; }, awaits: (line) => this.works.awaits(line), asks: (line) => this.works.asks(line), halt: (line) => this.works.halt(line), works: (bot) => this.works.of(bot).filter((w) => !w.halted).map(({ id, title, line }) => ({ id, title, line, stop: () => { this.works.stop(bot, id, true); } })), note: () => this.room.tight },
+			home, ...rest, team: { chief: CHIEF.id, hire: (who, chief) => this.#cast(who, chief), found: ({ team, name, model, effort }) => { const runs = model || effort ? this.#meant(undefined, { model, effort }) : undefined, id = this.makeTeam({ name: team, chief: name, colour: COLOURS.find((c) => !this.teams.some((x) => this.who(x.id).colour === c)) ?? "blue" }, typeof runs === "object" ? runs : undefined); return this.bots.list().find((b) => b.id === id)!; }, does: (bot) => this.who(bot).does, job: (bot) => this.who(bot).job, named: (chief) => this.teams.find((x) => x.id === chief)?.name ?? "", runs: (bot, words) => { const m = this.#meant(bot, words); return typeof m === "string" ? m : undefined; }, awaits: (line) => this.works.awaits(line), asks: (line) => this.works.asks(line), halt: (line) => this.works.halt(line), works: (bot) => this.works.of(bot).filter((w) => !w.halted).map(({ id, title, line }) => ({ id, title, line, stop: () => { this.works.stop(bot, id, true); } })), note: () => this.room.tight },
 			programs: () => this.#node ??= nodeHere(process.env), there: (bot) => { const said = this.services.told(this.bots.chiefs.includes(bot)); return said ? [said] : []; }, full: () => this.room.full, web: () => this.web,
 			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: ({ id }) => abilities.flatMap((of) => of(id)),
 		});
@@ -168,17 +168,17 @@ export class Oohki {
 		return { id, name: now.name, job: id === this.bot ? CHIEF.name : now.name, does: "", colour: id === this.bot ? "ink" : "blue", ...this.#settings.looks?.[id], team: this.bots.chiefOf(id), model: shown(this.#settings.models?.[id]) };
 	}
 
-	/** Every one has a chief, and of the others a team knows only what they are called. The oldest first. */
+	/** Each by its chief, the oldest first. Before them whoever has the main chat, whose Bots are in no team: so that has no name either. */
 	get teams(): Omit<PageTeam, "chat">[] {
 		const named = this.#settings.teams ?? [], place = (id: string): number => { const at = named.findIndex((x) => x.id === id); return id === this.bot ? -1 : at < 0 ? named.length : at; };
-		return this.bots.chiefs.map((id) => ({ id, name: named.find((x) => x.id === id)?.name ?? "" })).sort((a, b) => place(a.id) - place(b.id));
+		return this.bots.chiefs.map((id) => ({ id, name: id === this.bot ? "" : named.find((x) => x.id === id)?.name ?? "" })).sort((a, b) => place(a.id) - place(b.id));
 	}
 	#leads(bot: string): boolean { return this.bots.chiefOf(bot) === bot; }
 	/** Another chief, who can do all that the first can, for the Bots it will have. */
-	makeTeam({ name, chief, colour }: { readonly name: string; readonly chief: string; readonly colour: Colour }): PageTeam["id"] {
+	makeTeam({ name, chief, colour }: { readonly name: string; readonly chief: string; readonly colour: Colour }, model?: PageModel): PageTeam["id"] {
 		const face = this.#seemly({ name: chief, does: "", colour }), id = this.#idFor(face.name);
 		this.bots.create({ id, name: face.name, role: CHIEF.role, team: id });
-		this.#keep({ ...this.#settings, teams: [...this.teams.filter((x) => x.id !== id), { id, name: oneLine(name, 30) }], looks: { ...this.#settings.looks, [id]: { job: face.name, does: "", colour: face.colour } } });
+		this.#keep({ ...this.#settings, teams: [...this.teams.filter((x) => x.id !== id), { id, name: oneLine(name, 30) }], looks: { ...this.#settings.looks, [id]: { job: face.name, does: "", colour: face.colour } }, ...(model ? { models: { ...this.#settings.models, [id]: model } } : {}) });
 		this.#changed(id);
 		return id;
 	}
@@ -745,7 +745,7 @@ export class Oohki {
 		if (tool === "close_question") return { place: this.bots.question(Number(input["question"])) ?? "" };
 		// By their names: the person has never seen the numbers.
 		if (tool === "stop_task" && Array.isArray(input["what"]) && input["what"].length && !input["what"].some((w) => /^\s*all\s*$/i.test(String(w)))) return { place: input["what"].map((w) => { const [, kind, id] = /^(task|work) (\d+)$/i.exec(String(w).trim()) ?? []; return (kind?.toLowerCase() === "task" ? this.#team.task(Number(id))?.title : this.works.get(Number(id))?.title) ?? String(w); }).join(", ") };
-		if (tool === "hire_bot") return { place: String(input["name"] ?? "") };
+		if (tool === "hire_bot") return { place: String(input["name"] ?? ""), ...(input["team"] ? { leads: String(input["team"]) } : {}) };
 		if (tool === "end_goal") return { place: this.#team.goal(Number(input["goal"]))?.title ?? "" };
 		// What a program does beside files and commands.
 		const about = OF_PROGRAMS[tool];

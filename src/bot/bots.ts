@@ -218,7 +218,7 @@ export class Bots {
 	/** From now on this one is a chief. */
 	#gather(chief: string): void {
 		this.#teams.set(chief, new Team({ ...this.#options.team!, chief }, {
-			home: this.#home, lines: this.#lines, now: this.#now, zone: this.#zone, times: this.times, bots: () => this.#of(chief), isOurs: (bot) => this.chiefOf(bot) === chief, chiefs: () => this.chiefs.filter((id) => id !== chief).map((id) => this.#bot(id)), turn: (line) => this.#turn(line), changed: (line) => this.#changed(line), settled: () => this.#receipts(), agreed: (session, call) => this.agreed(session, call), web: () => this.#web,
+			home: this.#home, lines: this.#lines, now: this.#now, zone: this.#zone, times: this.times, bots: () => this.#of(chief), isOurs: (bot) => this.chiefOf(bot) === chief, chiefs: () => this.chiefs.filter((id) => id !== chief).map((id) => this.#bot(id)), first: () => this.#bot(this.#options.team!.chief), turn: (line) => this.#turn(line), changed: (line) => this.#changed(line), settled: () => this.#receipts(), agreed: (session, call) => this.agreed(session, call), web: () => this.#web,
 			came: (line) => { this.#changed(line.id); this.#wake(line.bot); }, end: (line) => this.#end(line), file: (bot, given) => { const at = this.reaches(bot, given); return at && fs.statSync(at.full, { throwIfNoEntry: false })?.isFile() ? at.full : undefined; }, own: (bot) => this.filesOf(bot),
 			folder: (bot, given) => { const r = this.#reachOf(bot), never = r.isMine(given) ? "It is one that you work in. Copy what the others need into the folder of the goal, once it is begun." : r.never(given); return never === undefined ? { full: r.full(given) } : { never }; },
 		}));

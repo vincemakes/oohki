@@ -20,8 +20,8 @@ const chat = (c: Crew, team: string): string[] => c.bots.posts({ team }).map((p)
 
 test("each chief leads its own Bots, finds them by name and is told of no others but who leads them; so are those who work for it", async () => {
 	const c = two(); await c.say("chief", "Hello."); await c.say("juno", "Hello."); await c.say("cook", "Hello.");
-	assert.match(system(c, "Oohki"), /There are: Builder \(builds\); Writer \(writes\)\./); assert.match(system(c, "Oohki"), /The chiefs of the other teams: Juno\./); assert.doesNotMatch(system(c, "Oohki"), /Cook/);
-	assert.match(system(c, "Juno"), /You are the chief of one of the person's teams of Bots\. What the other teams do you cannot see, [^]*There are: Cook .*; Builder .*The chiefs of the other teams: Oohki\./); assert.doesNotMatch(system(c, "Juno"), /Writer|Oohki, the chief/);
+	assert.match(system(c, "Oohki"), /There are: Builder \(builds\); Writer \(writes\)\./); assert.match(system(c, "Oohki"), /The chiefs of the teams: Juno\./); assert.doesNotMatch(system(c, "Oohki"), /Cook/);
+	assert.match(system(c, "Juno"), /You are the chief of one of the person's teams of Bots\. What is said in the main chat and in the other teams you cannot see, [^]*There are: Cook .*; Builder .*Oohki has the main chat\./); assert.doesNotMatch(system(c, "Juno"), /Writer|Oohki, the chief/);
 	assert.match(system(c, "Cook"), /There are: .*Juno, the chief/); assert.doesNotMatch(system(c, "Cook"), /Writer|Oohki, the chief/);
 	const t = await c.say("juno", plan([give("Builder", "A shelf."), give("Writer", "A slogan."), give("writer", "By its id.")])), said = results(t);
 	assert.match(said[0]!, /^Given to Builder/); for (const x of said.slice(1)) assert.match(x, /There is no Bot "(Writer|writer)"\. There are: Cook .*Builder [^;]*\.$/);
@@ -80,4 +80,23 @@ test("what is there from before there were several teams is the first one's", as
 	const c = crew(); await post(c, "Not before Friday."); await c.bots.close(); const file = path.join(c.home, "oohki.sqlite"), db = new DatabaseSync(file); db.exec("ALTER TABLE post DROP COLUMN team"); db.close(); assert.doesNotMatch(fs.readFileSync(path.join(c.home, "bots", "builder", "bot.json"), "utf8"), /team/);
 	const d = two({ home: c.home }); assert.deepEqual([chat(d, "chief"), chat(d, "juno")], [["person said", "chief answer"], []]); assert.equal(d.bots.chiefOf("builder"), "chief"); await d.bots.close();
 	const lines = new Lines(file, { first: "chief", of: () => "chief" }); assert.deepEqual(lines.posts().map((p) => p.team), ["chief", "chief"]); lines.close();
+});
+
+const founding = (options: Parameters<typeof crew>[0] = {}): Crew => { const names = new Map<string, string>(), c: Crew = crew({ named: (id) => names.get(id) ?? "", found: ({ team, name }) => { const id = name.toLowerCase(); names.set(id, team); return c.bots.create({ id, name, role: "You help.", team: id }); }, ...options }); return c; };
+const team = (more: object = {}) => ({ tool: "hire_bot", input: { team: "Games", name: "Nora", does: "Makes games.", ...more } });
+test("the main chat can suggest a team: one yes makes it with its chief, and the work it is for goes there without another; asked again, there is still one", async () => {
+	const c = founding(); const id = c.bots.say("chief", plan([team(), give("Nora", "A game with birds.")])); await c.yes(); await c.bots.quiet(); const [made, over] = results(c.bots.turn(id)!); assert.match(made!, /^They said yes\. The team is there, and Nora leads it\./); assert.match(over!, /^Handed over to Nora\./);
+	assert.deepEqual([c.bots.chiefs, c.bots.chiefOf("nora")], [["chief", "nora"], "nora"]); for (const again of [team(), team({ name: "Max" }), team({ team: "Birds" }), { tool: "hire_bot", input: { name: "Nora", does: "Makes games." } }]) assert.match(results(await c.say("chief", plan([again])))[0]!, /^Nora \(Games\) is there, and leads a team\.$/);
+	const t = await c.say("chief", plan([team({ team: "Books", name: "builder" })])); assert.match(results(t)[0]!, /You have a Bot called Builder yourself/); assert.equal(c.bots.list().length, 4);
+	c.bots.say("chief", plan([team({ team: "Books", name: "Ada" })])); await c.yes("chief", false); await c.bots.quiet(); assert.equal(c.bots.list().length, 4, "they said no"); await c.bots.close();
+});
+
+test("that a team is there is no yes to give it work, and a team's chief cannot make another", async () => {
+	const c = founding(); c.bots.say("chief", plan([team()])); await c.yes(); await c.bots.quiet(); c.bots.say("chief", `Go on.\n${plan([{ tool: "hire_bot", input: { team: "Games", name: "Nora", does: "x" } }, give("Nora", "A game.")]).replaceAll("Nora", "\\u004eora").replaceAll("Games", "\\u0047ames")}`); const card = await until(() => c.bots.turns("chief").at(-1)!.steps.find((s) => s.card)); assert.equal(card.tool, "give_task"); await c.yes("chief", false);
+	await c.say("nora", "Hello."); const tools = (name: string) => JSON.stringify(c.log.findLast((a) => a.system.startsWith(`You are ${name}`))!.request.tools!.find((x) => x.name === "hire_bot")); assert.doesNotMatch(tools("Nora"), /"team"|Or a team/); assert.match(tools("Oohki"), /"team"/); await c.bots.close();
+});
+
+test("the main chat is told what it may do with teams, its own Bots that they have no chat, and a chief who has the main chat", async () => {
+	const c = two(); for (const bot of ["chief", "builder", "juno", "cook"]) await c.say(bot, "Hello."); assert.match(system(c, "Oohki"), /You have the person's main chat[^]*The chiefs of the teams: Juno\./); assert.match(system(c, "Juno"), /Oohki has the main chat\.\n|Oohki has the main chat\.$/m);
+	for (const own of ["Oohki", "Builder"]) assert.doesNotMatch(system(c, own), /team chat too/); for (const its of ["Juno", "Cook"]) assert.match(system(c, its), /team chat too/); await c.bots.close();
 });

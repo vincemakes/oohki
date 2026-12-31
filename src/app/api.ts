@@ -19,6 +19,8 @@ export interface PageStep extends Step {
 	readonly replaces?: boolean;
 	/** The folders a command would change something in. */
 	readonly changes?: readonly string[];
+	/** The new Bot is the chief of a new team, which is called this. */
+	readonly leads?: string;
 	/** Whether everybody can see what a yes to a waiting card would put there. */
 	readonly isPublic?: boolean;
 	/** A yes to a waiting card is for reading in this service from now on. */

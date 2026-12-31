@@ -156,7 +156,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		find: ({ text: t }) => ({ found: oohki.find(text(t), FOUND) }),
 		hire: ({ team: of, name, job, does, colour }) => ({ id: oohki.hire({ team: team(of), name: text(name), job: maybe(job) ?? "", does: text(does), colour: text(colour) as Colour }).id }),
 		// Its chief is told of by then: a team without one cannot be shown.
-		team: ({ name, chief, colour }) => { const id = oohki.makeTeam({ name: text(name), chief: text(chief), colour: text(colour) as Colour }); called(id); return { id }; },
+		team: ({ name, chief, colour }) => { const id = oohki.makeTeam({ name: text(name), chief: text(chief), colour: text(colour) as Colour }); return { id }; },
 		nameTeam: ({ team: of, name }) => { const id = team(text(of)); oohki.nameTeam(id, text(name)); called(id); return { ok: true }; },
 		change: ({ id, name, does, colour }) => { const face = oohki.change({ id: to(id), name: text(name), does: text(does), colour: text(colour) as Colour }); for (const l of live) l.send({ type: "bot", bot: face }); return { ok: true }; },
 		look: async ({ bot, line, step }) => ({ look: await oohki.look(to(bot), number(line), number(step)) }),
@@ -325,7 +325,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		}
 		end(): void { clearInterval(this.#beat); if (this.#timer) clearTimeout(this.#timer); this.#res.end(); }
 	}
-	const unwatch = [bots.watch((line) => { for (const l of live) l.changed(line); }), works.watch((w) => { for (const l of live) l.works(w.bot); }), oohki.watchHired((bot) => { for (const l of live) l.send({ type: "bot", bot }); }), oohki.watchProviders(() => { for (const l of live) l.send({ type: "providers", providers: oohki.providers }); }), oohki.spending.watch(() => { for (const l of live) l.spent(); }), oohki.room.watch(() => { for (const l of live) l.send({ type: "room", room: oohki.room.page }); }), oohki.services.watch(() => { for (const l of live) l.send({ type: "services", services: oohki.services.page }); }), oohki.skills.watch(() => { for (const l of live) l.send({ type: "skills", skills: oohki.skills.page }); }), oohki.phones.watch(() => {
+	const unwatch = [bots.watch((line) => { for (const l of live) l.changed(line); }), works.watch((w) => { for (const l of live) l.works(w.bot); }), oohki.watchHired((bot) => { for (const l of live) l.send({ type: "bot", bot }); if (bot.team === bot.id) called(bot.id); }), oohki.watchProviders(() => { for (const l of live) l.send({ type: "providers", providers: oohki.providers }); }), oohki.spending.watch(() => { for (const l of live) l.spent(); }), oohki.room.watch(() => { for (const l of live) l.send({ type: "room", room: oohki.room.page }); }), oohki.services.watch(() => { for (const l of live) l.send({ type: "services", services: oohki.services.page }); }), oohki.skills.watch(() => { for (const l of live) l.send({ type: "skills", skills: oohki.skills.page }); }), oohki.phones.watch(() => {
 		const { on, phones } = oohki.phones.page;
 		for (const l of live) if (l.phone === undefined) l.send({ type: "phones", phones: oohki.phones.page }); else if (!on || !phones.some((p) => p.id === l.phone)) l.end();
 	})];
