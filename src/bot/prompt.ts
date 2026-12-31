@@ -53,8 +53,8 @@ export interface Told {
 	/** What it does at a set time. */
 	readonly times?: string | undefined;
 	readonly facts: readonly Fact[];
-	/** The newest `LAST_TURNS` turns, */
-	readonly last: readonly Turn[];
+	/** The newest `LAST_TURNS` turns, and what was done for one that was not finished, */
+	readonly last: readonly (Turn & { readonly did?: string })[];
 	/** and every line the person has said, theirs included. Both oldest first. */
 	readonly lines: readonly { readonly id: number; readonly at: number; readonly text: string }[];
 	/** Sentences that no longer hold, by the line they are in: they are not repeated as if they did. */
@@ -87,6 +87,6 @@ export function writePrompt({ name, role, files, opened, place, team, there = []
 		...known(true, "What all their Bots know of them"), ...known(false, "What you keep about them"),
 		...(facts.length > 1 ? ["Where two of these do not agree, the newer one holds."] : []),
 		...(own.length ? [`What they said earlier, word for word:\n${own.join("\n")}`] : []),
-		...(last.length ? [`Just before this:\n${last.map((t) => `${t.news === undefined ? "They" : "Oohki told you"}: ${cut(holding(t.id, t.said), LAST.said, t.id)}${(t.meanwhile ?? []).map((m) => `\nThey, while you were at it: ${cut(holding(m.line, m.said), LAST.said, t.id)}`).join("")}\nYou: ${t.reply ? cut(t.reply, LAST.reply, t.id) : `(no answer: ${t.state})`}`).join("\n")}`] : []),
+		...(last.length ? [`Just before this:\n${last.map((t) => `${t.news === undefined ? "They" : "Oohki told you"}: ${cut(holding(t.id, t.said), LAST.said, t.id)}${(t.meanwhile ?? []).map((m) => `\nThey, while you were at it: ${cut(holding(m.line, m.said), LAST.said, t.id)}`).join("")}\nYou: ${t.reply ? cut(t.reply, LAST.reply, t.id) : "(no answer)"}${t.state === "done" ? "" : `\n(${t.state === "stopped" ? "You were stopped" : "It ended"} before it was done.${t.did ? ` What you had done by then, all but what you only looked at. Look at what is there already before you do any of it again:\n${t.did}\n` : ""})`}`).join("\n")}`] : []),
 	].join("\n\n");
 }

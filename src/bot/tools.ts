@@ -16,6 +16,8 @@ export interface BotTool {
 	/** It would be missed if it were only named: a program that can fetch what is said of a tool when it is wanted has this one from
 	 *  the start. All of what is there from the start is paid for with every request. */
 	readonly first?: boolean;
+	/** Nothing is different after it. */
+	readonly looks?: true;
 	/** Only for a program in the model's place: its own tools do not ask this. */
 	readonly forProgram?: true;
 }
@@ -128,6 +130,6 @@ export function standardTools(desk: Desk): BotTool[] {
 		// else out of force, or be there again though they took it back. Whether a sentence means "forget this" code cannot tell.
 		{ tool: remember, first: true, asks: ({ quote, note, replaces }) => { const from = saidBy(String(quote)); return !!from && (from.long || !from.now && (!!String(note ?? "").trim() || outBy({ replaces }).length > 0 || memory.removed().some((f) => f.quote === from.whole))); } },
 		{ tool: forget, asks: (input) => { const { there, none } = goes(input); return there.length > 0 && !none.length; } },
-		{ tool: recall, first: true, asks: () => false },
+		{ tool: recall, first: true, looks: true, asks: () => false },
 	];
 }

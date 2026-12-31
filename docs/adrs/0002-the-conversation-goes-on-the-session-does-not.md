@@ -16,6 +16,10 @@ session, but every request then carries tens of thousands of tokens, and what th
 2. **What a new stretch is told is written by code, not by a model**, once, and does not change while the stretch lasts,
    so the provider's cache holds. In this order: name and role; kept facts (40, 600 characters each, 6,000 in all); the
    person's own earlier lines, word for word, newest first to fit 4,000 characters; the last three turns.
+   Of one of these that did not come to its end, also what was done for it: a list made from the log by code, in at most
+   6,000 characters. First comes what no folder shows, such as what was put to the person and a task that was given, then the
+   newest of the rest; what was only looked at is not on it, and how many are left out is said. (31 December 2026. Until
+   then the next stretch heard only that there was no answer, and could do a second time what had been done.)
 3. **The rest is searched, not carried.** `recall` looks through everything said and kept. What commands and pages gave back
    is not searched, or it would bury what was said. Asked for one line, it shows what the Bot did for it too, and what came of
    that, 4,000 characters around the words.

@@ -11,7 +11,7 @@ import { again, builder, cardOf, CLAUDE, CODEX, files, go, lineOf } from "./two-
 test("Oohki goes down with the card open, and the other program takes the line up: told of all, the yes is good for that step, once", async () => {
 	const b = await builder(todo({ run: "send", ruled: true }, { says: "Sent." })); await b.on(CLAUDE); const { id } = await b.begin(), card = await cardOf(b.p, id); await b.on(CODEX); const { a, p, end } = await again(b);
 	assert.equal(a.oohki.who("builder").model!.source, "codex"); assert.equal((await cardOf(p, id)).card, card.card); assert.equal(b.x.all("threads").length, 0, "it waits for them"); await a.ask("answer", { bot: "builder", card: card.card!, yes: true }); await ended(p, id); await a.oohki.bots.quiet();
-	assert.match(b.x.all("came")[0], /^- run [^\n]*send[^\n]*: Oohki went down before this was done\./m); assert.deepEqual([b.c.all("ran"), b.x.all("ran"), b.reports.length], [[], ["send"], 1]); assert.equal(a.oohki.bots.team!.goal(1)!.state, "open"); await end();
+	assert.match(b.x.all("came")[0], /^- run [^\n]*send[^\n]*: failed\. Oohki went down before this was done\./m); assert.deepEqual([b.c.all("ran"), b.x.all("ran"), b.reports.length], [[], ["send"], 1]); assert.equal(a.oohki.bots.team!.goal(1)!.state, "open"); await end();
 });
 
 test("the same with a model with a key: the yes is good for the step, and Oohki does it", { skip: process.platform !== "darwin" }, async () => {

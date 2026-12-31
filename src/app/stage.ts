@@ -95,7 +95,7 @@ export function tryPage({ bot, reach, looks, stage, serving, opened }: { readonl
 				} catch (e) { return no(e instanceof Error ? e.message : String(e)); }
 			},
 		}),
-		asks: () => false,
+		looks: true, asks: () => false,
 	};
 }
 
