@@ -16,7 +16,9 @@ session, but every request then carries tens of thousands of tokens, and what th
 2. **What a new stretch is told is written by code, not by a model**, once, and does not change while the stretch lasts,
    so the provider's cache holds. In this order: name and role; kept facts (40, 600 characters each, 6,000 in all); the
    person's own earlier lines, word for word, newest first to fit 4,000 characters; the last three turns.
-3. **The rest is searched, not carried.** `recall` looks through everything said and kept.
+3. **The rest is searched, not carried.** `recall` looks through everything said and kept. What commands and pages gave back
+   is not searched, or it would bury what was said. Asked for one line, it shows what the Bot did for it too, and what came of
+   that, 4,000 characters around the words.
 4. **A kept fact is the person's own whole sentence.** Code checks that they typed it. Unless they have just said it, the
    Bot's own words beside it are put to them, and so is keeping again what was once taken back. Forgetting is always put to
    them: whether a sentence means that, code cannot tell. So text from a page or a file cannot become a fact on its own.

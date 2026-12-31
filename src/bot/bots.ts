@@ -955,6 +955,7 @@ export class Bots {
 			memory: this.#memoryOf(bot.id),
 			lines: () => this.#saidTo(bot.id),
 			passages: () => this.#passages(bot.id),
+			steps: (id) => { const line = this.#lines.get(id); return line?.bot === bot.id ? this.#turn(line).steps : []; },
 			today: () => day(this.#now(), this.#zone),
 			nextFact: (all) => this.#nextFact(bot.id, all),
 			noted: (execution) => this.#lines.change(execution),

@@ -3,7 +3,8 @@
 import { defineTool, type Tool, type ToolContext, type ToolResult } from "@vincemakes/kiso-core";
 import { isShared, outBy, sentenceIn, showFact, type Fact, type Memory } from "./memory.ts";
 import { fullness } from "./prompt.ts";
-import { inStretch } from "./turns.ts";
+import { inStretch, type Step } from "./turns.ts";
+import { inWords } from "./did.ts";
 import { around, search, type Passage } from "./recall.ts";
 
 export interface BotTool {
@@ -24,6 +25,8 @@ export interface Desk {
 	/** The person's lines, oldest first. `now`: what is being answered. */
 	readonly lines: () => readonly { readonly id: number; readonly text: string; readonly now: boolean }[];
 	readonly passages: () => readonly Passage[];
+	/** What the Bot did for one of its own lines. */
+	readonly steps: (line: number) => readonly Step[];
 	readonly today: () => string;
 	/** `all`: of what is kept for all Bots. */
 	readonly nextFact: (all: boolean) => number;
@@ -33,8 +36,8 @@ export interface Desk {
 	readonly noteChange: (execution: string, added: number | null, removed: readonly number[]) => void;
 }
 
-/** Characters of one passage among others, and of one line that is asked for. */
-const PART = 400, WHOLE = 8_000;
+/** Characters of one passage among others, of one line that is asked for, and of what was done for that one. */
+const PART = 400, WHOLE = 8_000, DID = 4_000;
 
 const yes = (content: string): ToolResult => ({ content, isError: false });
 const no = (content: string): ToolResult => ({ content, isError: true, errorKind: "precondition" });
@@ -102,7 +105,7 @@ export function standardTools(desk: Desk): BotTool[] {
 
 	const recall = defineTool<{ query: string; line?: number }>({
 		name: "recall",
-		description: "Search everything said before in this conversation and in the team chat, and everything kept. You see a part of each; line gives you one of them whole.",
+		description: "Search everything said before in this conversation and in the team chat, and everything kept. You see a part of each; line gives you one of them whole, with what you did for it and what came of that.",
 		parameters: { type: "object", required: ["query"], additionalProperties: false, properties: { query: string("A few telling words, in the language it was said in."), line: number("Number of a line. Of a very long one you get the part around the words.") } },
 		idempotent: true,
 		effects: { concurrency: "shared" },
@@ -110,7 +113,9 @@ export function standardTools(desk: Desk): BotTool[] {
 			const said = desk.passages(), name = (p: Passage): string => `${p.line === undefined ? "" : `line ${p.line}, `}${p.from}`;
 			if (line !== undefined) {
 				const all = said.filter((p) => p.line === line);
-				return all.length ? yes(around(all.map((p) => `${name(p)}: ${p.text}`).join("\n"), query, WHOLE)) : no(`There is no line ${line} before this one.`);
+				if (!all.length) return no(`There is no line ${line} before this one.`);
+				const did = desk.steps(line).map((s) => inWords(s)).join("\n");
+				return yes(`${around(all.map((p) => `${name(p)}: ${p.text}`).join("\n"), query, WHOLE)}${did && `\n\nWhat you did for it:\n${around(did, query, DID)}`}`);
 			}
 			const found = search([...said, ...memory.facts().map((f: Fact): Passage => ({ from: "kept", text: showFact(f) }))], query), best = found.slice(0, 8);
 			return yes(best.length ? `${found.length} found, the best ${best.length}:\n${best.map((p) => `${name(p)}: ${around(p.text, query, PART)}`).join("\n")}` : "Nothing found. Try other words.");
