@@ -65,7 +65,7 @@ enum Texts {
 	static func papers(_ n: Int) -> String { n == 1 ? "1 paper" : "\(n) papers" }
 	static func moreRows(_ n: Int) -> String { n == 1 ? "1 more row" : "\(n) more rows" }
 	static func older(_ n: Int) -> String { "\(n) more on your computer" }
-	static let model = "Model", effort = "Effort", usual = "Default", none = "None", plan = "Plan default", search = "Search models", foundNone = "Nothing found.", moreModels = "More can be connected on your computer.", remembers = "Remembers", onItsOwn = "On its own", messageIt = "Message"
+	static let model = "Model", effort = "Effort", usual = "Default", none = "None", plan = "Plan default", search = "Search models", foundNone = "Nothing found.", moreModels = "More can be connected on your computer.", later = "The answer under way ends as it began. A change holds from the next message on.", remembers = "Remembers", onItsOwn = "On its own", messageIt = "Message"
 	static func asPlan(_ name: String) -> String { "\(name) (plan default)" }
 	private static let efforts = ["": "Default", "low": "Low", "medium": "Medium", "high": "High", "xhigh": "Extra high", "max": "Max"]
 	static func effort(_ e: String) -> String { efforts[e] ?? e }

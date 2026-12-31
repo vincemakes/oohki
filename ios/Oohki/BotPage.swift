@@ -126,6 +126,8 @@ struct BotPage: View {
 						} label: { Line(Texts.effort) { value(Texts.effort(now.effort ?? ""), icon: "chevron.up.chevron.down") } }.disabled(off).opacity(faint)
 					}
 				}
+				// The model that it was begun with, unless that one does not answer. Then the new one takes over at once.
+				if bot.turns.contains(where: { $0.isBusy && $0.trying == nil }) { Text(Texts.later).font(.of(14)).foregroundStyle(Color.mute).padding(.horizontal, 18) }
 				if !about.kept.isEmpty {
 					title(Texts.remembers, about.kept.count)
 					Panel {
