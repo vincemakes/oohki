@@ -15,6 +15,8 @@ import { nodeHere, noteTemporary } from "../harness/process.ts";
 import { Works, type Look as Before, type Work } from "../harness/works.ts";
 import { xcode } from "../xcode/index.ts";
 import { COLOURS, type Answers, type Colour, type PageBot, type PageChat, type PageEnd, type PageFace, type PageFile, type PageFound, type PageGiven, type PageGoal, type PageHand, type PageHolds, type RoomLimits, type Limits, type PageMade, type PhoneMade, type PageModel, type PageMoney, type PageNamed, type PagePost, type PageProvider, type PageRunning, type PageSent, type PageStep, type PageTask, type PageTeam, type PageTime, type PageTurn, type PageWhen, type PageWho, type PageWork } from "./api.ts";
+import pkg from "../../package.json" with { type: "json" };
+import { putAside } from "./copies.ts";
 import type { Keys } from "./keys.ts";
 import { fileIn, find, openers, sorted, thingsIn, titleOf, type Found, type Openers, type Thing } from "./made.ts";
 import { connection, isFree, isProgram, listModels, ModelError, nameOf, placeOf, type Listed, type Place } from "./models.ts";
@@ -109,6 +111,7 @@ export class Oohki {
 		this.reveal = reveal;
 		this.#openers = open;
 		fs.mkdirSync(home, { recursive: true, mode: 0o700 });
+		putAside(home, pkg.version, rest.now?.());
 		this.#keys = keys;
 		this.#sites = new Sites(path.join(home, "sites.json"));
 		this.keysLast = keys.last;

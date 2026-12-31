@@ -126,6 +126,8 @@ without.
 - **In a box.** Commands run in macOS's sandbox, whoever says yes. There is none for other systems yet.
 - **Within limits.** You say how much memory, disk and CPU they may take, and how much money models with a key may cost. At
   first that is $5 a day and $50 a month.
+- **Before an update.** A new version first puts a copy of what is kept aside, without the files the Bots made. The last three
+  are in `~/.oohki/copies`.
 
 ## Start it
 
@@ -133,6 +135,13 @@ without.
 `Oohki-….dmg`, drag Oohki into Applications, and open it from there. It is signed, and Apple has looked it through. Then open
 Settings, Models, and choose what your Bots run on: one of the three things from the table above. Oohki does not look for newer
 versions by itself; the next one is in the same place.
+
+Should a new version not work for you, quit it, put the copy back that it made, and install the earlier one again. What was said since
+then is gone. With the name of that copy in the place of `NAME`, in Terminal:
+
+```sh
+cd ~/.oohki/copies/NAME && rm -rf ../../sessions ../../*.sqlite* && cp -R . ../..
+```
 
 Or start it from the source, with [Node](https://nodejs.org) 22.18 or later:
 

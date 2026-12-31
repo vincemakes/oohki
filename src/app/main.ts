@@ -1,6 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import { AlreadyRunningError } from "../bot/index.ts";
+import { NotCopiedError } from "./copies.ts";
 import { systemKeys } from "./keys.ts";
 import { openers } from "./made.ts";
 import { Oohki } from "./oohki.ts";
@@ -47,7 +48,7 @@ try {
 	process.on("SIGINT", end);
 	process.on("SIGTERM", end);
 } catch (e) {
-	const wrong = e instanceof AlreadyRunningError ? e.message : isTaken(e) ? `Port ${wanted} is taken. Choose another with OOHKI_PORT.` : undefined;
+	const wrong = e instanceof AlreadyRunningError || e instanceof NotCopiedError ? e.message : isTaken(e) ? `Port ${wanted} is taken. Choose another with OOHKI_PORT.` : undefined;
 	window?.postMessage({ wrong: wrong ?? String(e) });
 	console.error(wrong ?? e);
 	// Whatever is still open must not keep it alive. The word to the window is on its way first.
