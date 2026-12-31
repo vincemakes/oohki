@@ -2,7 +2,7 @@
 
 - Status: **Proposed** (only the owner marks an ADR accepted)
 - Date: 2026-12-25
-- Changes 0024, points 2 and 3
+- Changes 0024, points 2 and 3. Changed 2026-12-31: who hands over sees how it stands
 
 ## Context
 
@@ -33,6 +33,11 @@ the first yet.
    of the goal or of the other chief, since no team can look into the folder of another. No link is followed on the way.
 6. **A chief with open goals says which one it is for**, or that it is for none. Otherwise it could give the work away
    and keep the goal, and there would be two teams at it again.
+7. **Who handed it over sees how it stands.** The person went back to where they had said it, and nothing there told them
+   whether it was done. Now the row in that conversation says whether it is worked on, waits for the person, or has
+   ended, and when it has ended one more line says so and leads to what was said about it. When a goal went along, that is
+   the goal's end. The program writes this from what it knows. No model is asked, the one who handed over is not woken
+   and gets no say in it, and in the list it makes nothing new: that is with the team that did it.
 
 ## Consequences
 
