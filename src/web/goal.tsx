@@ -73,9 +73,10 @@ export const Row = ({ task, go }: { readonly task: PageTask; readonly go: Go }):
 );
 
 /** How it stands, in a few words. `stuck`: who leads it could not go on. */
-export const standing = ({ state, rests, aside, tasks, used, most, until, team, questions: { length: asked } }: PageGoal, stuck = false): string => {
+export const standing = ({ state, rests, aside, comes, tasks, used, most, until, team, questions: { length: asked } }: PageGoal, stuck = false): string => {
 	const g = t.goal, open = tasks.filter((x) => OPEN.has(x.state)), wants = open.filter(wantsThem).length, isOver = until !== null && until <= Date.now();
-	return state !== "open" ? g.states[state] : aside ? [g.aside, ...(asked ? [g.questions(asked)] : [])].join(" \u00b7 ") : rests ? isOver ? g.isOver : used >= most ? g.usedUp(most) : asked ? g.questions(asked) : g.rests : [open.length ? g.busy(open.length) : stuck ? g.stuck : team.length ? g.thinks : g.onIt, ...(wants ? [g.wants(wants)] : []), ...(asked ? [g.questions(asked)] : [])].join(" \u00b7 ");
+	const calm = aside ? g.aside : comes && (comes.at === undefined ? g.looks(plain(comes.title)) : t.goesOn(when(comes.at)));
+	return state !== "open" ? g.states[state] : calm ? [calm, ...(asked ? [g.questions(asked)] : [])].join(" \u00b7 ") : rests ? isOver ? g.isOver : used >= most ? g.usedUp(most) : asked ? g.questions(asked) : g.rests : [open.length ? g.busy(open.length) : stuck ? g.stuck : team.length ? g.thinks : g.onIt, ...(wants ? [g.wants(wants)] : []), ...(asked ? [g.questions(asked)] : [])].join(" \u00b7 ");
 };
 
 /** Those that were opened stay so while the page is there: one goes to a Bot from here and comes back. */
@@ -93,11 +94,11 @@ export function Goals({ goals, ...rest }: { readonly goals: readonly PageGoal[] 
 
 /** While it is open: how it stands, in one line; opened, who is on what, and what it waits for. `few`: so many of the tasks that have ended are seen at once. */
 function Goal({ goal, halted, canReveal, settings, go, few = FEW }: { readonly few?: number; readonly settings: () => void; readonly goal: PageGoal; readonly halted: boolean; readonly canReveal: boolean; readonly go: Go }): ReactNode {
-	const { id, title, what, doneWhen, rests, aside, tasks, used, most, until, questions } = goal, [whole, setWhole] = useState(opened.has(id)), g = t.goal, open = tasks.filter((x) => OPEN.has(x.state)), over = tasks.filter((x) => !OPEN.has(x.state)), stuck = new Set(open.filter((x) => x.state === "failed").map((x) => x.bot));
-	const spent = open.some((x) => isSpent(x.problem)), still = rests || aside, asks = rests && !aside || !still && halted || open.some(wantsThem);
+	const { id, title, what, doneWhen, rests, aside, comes, tasks, used, most, until, questions } = goal, [whole, setWhole] = useState(opened.has(id)), g = t.goal, open = tasks.filter((x) => OPEN.has(x.state)), over = tasks.filter((x) => !OPEN.has(x.state)), stuck = new Set(open.filter((x) => x.state === "failed").map((x) => x.bot));
+	const spent = open.some((x) => isSpent(x.problem)), ends = rests || aside, still = ends || !!comes, asks = rests && !aside || !still && halted || open.some(wantsThem);
 	return (
 		<section className="card goal" aria-label={plain(title)}>
-			<header><button className="fold" aria-expanded={whole} onClick={() => { opened[whole ? "delete" : "add"](id); setWhole(!whole); }}><Icon name="more" /><b>{plain(title)}</b><small className={asks || still ? "" : "busy"}>{standing(goal, halted)}</small></button>{asks && !whole && <em className="ask">{t.needsYou}</em>}<Do what={() => ask(still ? "callOff" : "hold", { goal: id })}>{still ? g.end : t.stop}</Do></header>
+			<header><button className="fold" aria-expanded={whole} onClick={() => { opened[whole ? "delete" : "add"](id); setWhole(!whole); }}><Icon name="more" /><b>{plain(title)}</b><small className={asks || still ? "" : "busy"}>{standing(goal, halted)}</small></button>{asks && !whole && <em className="ask">{t.needsYou}</em>}<Do what={() => ask(ends ? "callOff" : "hold", { goal: id })}>{ends ? g.end : t.stop}</Do></header>
 			{whole && <div className="body">
 				{questions.length > 0 && <Questions of={questions} />}
 				{open.map((x) => <Row key={x.id} task={x} go={go} />)}
@@ -106,7 +107,7 @@ function Goal({ goal, halted, canReveal, settings, go, few = FEW }: { readonly f
 				<details><summary>{until === null ? g.more(used, most) : g.moreUntil(used, most, when(until))}</summary><About text={what} /><Conditions of={doneWhen} />{over.toReversed().slice(few).map((x) => <Row key={x.id} task={x} go={go} />)}</details>
 			</div>}
 			{whole && (still || stuck.size > 0 || canReveal && used > 0) && <footer>
-				{still && <Do acc={!questions.length} what={() => ask("further", { goal: id })}>{g.further}</Do>}
+				{still && <Do acc={ends && !questions.length} what={() => ask("further", { goal: id })}>{g.further}</Do>}
 				{spent && <button className="btn acc" onClick={settings}>{t.changeLimit}</button>}
 				{stuck.size > 0 && <Do acc={!spent} what={() => Promise.all([...stuck].map((bot) => ask("retry", { bot })))}>{t.tryAgain}</Do>}
 				{canReveal && <Do what={() => ask("showGoal", { goal: id })}>{t.work.show}</Do>}

@@ -227,7 +227,7 @@ struct GoalPage: View {
 			Text(goal.title).font(.of(28, weight: .bold)).tracking(-0.6).accessibilityAddTraits(.isHeader)
 			Stands(goal: goal).padding(.bottom, 6)
 			if away { Away() }
-			if goal.isStill { VStack(alignment: .leading, spacing: 12) { Text(goal.next(asked: !asked.isEmpty)).font(.of(15)).foregroundStyle(Color.mute); Further(goal: goal, strong: asked.isEmpty) } }
+			if goal.isStill { VStack(alignment: .leading, spacing: 12) { Text(goal.next(asked: !asked.isEmpty)).font(.of(15)).foregroundStyle(Color.mute); Further(goal: goal, strong: asked.isEmpty && goal.comes == nil) } }
 			if !asked.isEmpty { title(Texts.questions(asked.count)); ForEach(asked) { q in Asked(question: q, words: { own = q }) { link.answer($0, q) } } }
 			if !doing.isEmpty { title(Texts.rightNow); ForEach(doing) { d in Button { go(.bot(d.bot)) } label: { AtWork(doing: d) }.buttonStyle(Press()) } }
 			if let some = made.map({ $0.made.isEmpty ? $0.papers : $0.made }), !some.isEmpty { title(Texts.made); VStack(spacing: 0) { ForEach(some.prefix(6)) { t in if t != some.first { Rectangle().fill(Color.line).frame(height: 1) }; MadeRow(thing: t) { opened = t } } }.padding(.horizontal, 18).background(Color.soft, in: RoundedRectangle(cornerRadius: 22)) }
@@ -241,7 +241,7 @@ struct GoalPage: View {
 		HStack(spacing: 10) {
 			Group {
 				// An older Oohki can only end it.
-				if goal.isStill || goal.aside == nil { Ends(goal: goal) { halts(Texts.end, "xmark") } }
+				if goal.ends || goal.aside == nil { Ends(goal: goal) { halts(Texts.end, "xmark") } }
 				else { Do { () throws(LinkError) in try await link.ask("hold", ["goal": goal.id]) } label: { halts(Texts.stop, "stop.fill") } }
 			}.buttonStyle(Press())
 			Button { go(.bot(chief.id)) } label: { HStack(spacing: 10) { Avatar(colour: chief.colour, size: 28); Text(Texts.message(chief.name)).font(.of(17)).foregroundStyle(Color.mute); Spacer(minLength: 0) }.padding(.horizontal, 16).frame(height: 54).lifted() }.buttonStyle(Press())

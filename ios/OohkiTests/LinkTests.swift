@@ -64,6 +64,13 @@ struct GoalTests {
 		let known = try goal(#","aside":true"#, questions: 1, rests: true), new = try goal(#","aside":false"#, rests: true); #expect(!known.needsYou(halted: true)); #expect(known.standing(halted: false) == "At rest \u{00b7} 1 question"); #expect(new.needsYou(halted: false))
 		let k = Known(bots: [bot("oohki", [])], goals: [known]); #expect(k.wants.isEmpty); #expect(k.mood(k.bots[0], open: true) == .ready); #expect(k.questions(for: k.bots[0]).isEmpty)
 	}
+	/// It waits for a day or a change, and not for them. An older Oohki says of such a one that it rests.
+	@Test func aGoalThatGoesOnByItselfDoesNotCall() throws {
+		let day = try goal(#","aside":false,"comes":{"title":"The numbers","at":1767002400000}"#, questions: 1), change = try goal(#","aside":false,"comes":{"title":"Sales"}"#)
+		#expect(!day.needsYou(halted: true)); #expect(day.standing(halted: false) == "Goes on: \(When.heading(1_767_002_400_000)) \u{00b7} 1 question"); #expect(change.standing(halted: false) == "Looks out for \u{201c}Sales\u{201d}"); #expect(day.isStill && !day.ends); #expect(day.next(asked: true) == Texts.sooner)
+		let k = Known(bots: [bot("oohki", [])], goals: [day]); #expect(k.wants.isEmpty); #expect(k.above("oohki").count == 1); #expect(k.asked.count == 1, "it can be answered until then"); #expect(k.mood(k.bots[0], open: true) == .ready)
+		#expect(When.heading(Date.now.addingTimeInterval(86_400).timeIntervalSince1970 * 1000).hasPrefix("Tomorrow"))
+	}
 	/// However many they had stopped or left, the conversation has its room.
 	@Test func aboveAConversationIsOnlyWhatGoesOnOrCalls() throws {
 		func one(_ id: Int, _ chief: String = "oohki", rests: Bool = false, aside: Bool = false) throws -> Goal { var g = try goal(#","aside":\#(aside)"#, rests: rests); g.id = id; g.chief = chief; return g }

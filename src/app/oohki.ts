@@ -548,8 +548,8 @@ export class Oohki {
 		return { ...this.#hand(t.bot), id: t.id, title: t.title, state, ...(line === undefined ? {} : { line }), ...(problem === undefined ? {} : { problem: problem.code, ...(problem.again === undefined ? {} : { again: problem.again }) }), ...said };
 	}
 	#goal(g: Goal): PageGoal {
-		const { id, title, what, doneWhen, state, line, at, until, endedAt } = g, tasks = this.#team.tasksFor(id), chief = this.#leader(g);
-		return { id, title, what, doneWhen, state, line, at, most: mostOf(g), until, ...(endedAt === null ? {} : { endedAt }), rests: this.bots.teamOf(chief)!.rests(g), aside: this.bots.teamOf(chief)!.isAside(g), chief, used: this.#team.used(g), team: g.team, folders: g.folders.map((f) => this.bots.place(chief, f).shown), sites: g.sites, tasks: tasks.map((t) => this.#task(t)), questions: state === "open" ? this.#team.questions(id).map(({ id, ask, note, choices }) => ({ id, ask, note, choices })) : [] };
+		const { id, title, what, doneWhen, state, line, at, until, endedAt } = g, tasks = this.#team.tasksFor(id), chief = this.#leader(g), comes = this.bots.teamOf(chief)!.comes(g);
+		return { id, title, what, doneWhen, state, line, at, most: mostOf(g), until, ...(endedAt === null ? {} : { endedAt }), rests: this.bots.teamOf(chief)!.rests(g), aside: this.bots.teamOf(chief)!.isAside(g), ...(comes ? { comes } : {}), chief, used: this.#team.used(g), team: g.team, folders: g.folders.map((f) => this.bots.place(chief, f).shown), sites: g.sites, tasks: tasks.map((t) => this.#task(t)), questions: state === "open" ? this.#team.questions(id).map(({ id, ask, note, choices }) => ({ id, ask, note, choices })) : [] };
 	}
 	goals(): PageGoal[] { return this.bots.chiefs.flatMap((chief) => { const all = this.bots.teamOf(chief)!.goals(), over = all.filter((g) => g.state !== "open").slice(-ENDED); return all.filter((g) => g.state === "open" || over.includes(g)).map((g) => this.#goal(g)); }); }
 	/** Newest `limit` of what is said in a team's chat, or those before one of it, with the work that was done between them. */

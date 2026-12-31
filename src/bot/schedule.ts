@@ -3,7 +3,7 @@
 // when Oohki goes down, the limits and the cards are those of every line. One clock looks for what is due; it is at rest while
 // nothing is set.
 import { defineTool } from "@vincemakes/kiso-core";
-import { isLive, type Line, type Lines, type Schedule } from "./lines.ts";
+import { isLive, type Goal, type Line, type Lines, type Schedule } from "./lines.ts";
 import { clock, day } from "./prompt.ts";
 import type { BotTool } from "./tools.ts";
 import { inStretch, type Turn } from "./turns.ts";
@@ -54,7 +54,7 @@ export const isBlind = ({ fails }: Schedule): boolean => fails >= FAILS;
 const pause = (s: Schedule): number => { const every = s.every! * MINUTE; return isBlind(s) ? Math.max(every, Math.min(every * 2 ** (s.fails - FAILS + 1), HOUR)) : every; };
 /** A run that has nothing to tell the person answers with this. */
 const NOTHING = "NOTHING_NEW";
-const ENDS = `The person may not be there. A call that needs their yes still waits for it. Say what you could not do. Your answer calls them; if by the task there is nothing to tell them this time, answer with ${NOTHING} and nothing else.`;
+const ends = (goal: Goal | undefined): string => `The person may not be there. A call that needs their yes ${goal?.until ? "is refused after ten minutes when they do not answer" : "still waits for it"}. Say what you could not do. Your answer calls them; if by the task there is nothing to tell them this time, answer with ${NOTHING} and nothing else.`;
 const EMPTY = "(nothing)";
 /** One that has grown is seen to have, also behind the part that is kept. */
 const short = (printed: string): string => printed.length > PRINTS ? `${printed.slice(0, PRINTS)} [${printed.length - PRINTS} more characters]` : printed;
@@ -72,8 +72,8 @@ export type Printed = { readonly saw: string } | { readonly why: string };
 
 export interface Run { readonly line: number; readonly at: number; readonly state: Turn["state"]; readonly missed: number; readonly quiet: boolean }
 /** One as it would be after a yes. `was`: the one that is changed. */
-export interface Plan extends Pick<Schedule, "title" | "task" | "time" | "days" | "date" | "until" | "state" | "watch" | "every"> { readonly was?: Schedule; readonly next: number }
-type Given = { number?: number; title?: string; task?: string; time?: string; days?: string[]; date?: string; until?: string; watch?: string; every?: number; state?: "on" | "paused" | "removed" };
+export interface Plan extends Pick<Schedule, "title" | "task" | "time" | "days" | "date" | "until" | "state" | "watch" | "every" | "goal"> { readonly was?: Schedule; readonly next: number }
+type Given = { number?: number; title?: string; task?: string; time?: string; days?: string[]; date?: string; until?: string; watch?: string; every?: number; goal?: number; state?: "on" | "paused" | "removed" };
 
 export interface Hub {
 	readonly lines: Lines;
@@ -90,6 +90,8 @@ export interface Hub {
 	readonly print?: ((bot: string, command: string, signal: AbortSignal) => Promise<Printed>) | undefined;
 	/** Whether a command has the internet without a yes. */
 	readonly web: () => boolean;
+	/** The open goals of a Bot that leads others. Undefined: it leads nobody. */
+	readonly goals: (bot: string) => readonly Goal[] | undefined;
 	readonly agreed: (session: string, call: string) => boolean;
 }
 
@@ -115,6 +117,18 @@ export class Schedules {
 	next(s: When, from = this.#hub.now()): number | undefined { return timesOf(s, from, this.#hub.zone).next().value ?? undefined; }
 	/** The same for one that stands: a command that does not work is tried less often. */
 	coming(s: Schedule): number | undefined { return s.every === null ? this.next(s) : this.next({ ...s, every: pause(s) / MINUTE }, s.upto); }
+	/** What will go on by itself with a goal: the next time that is set for it, or else what is looked out for. */
+	comes(goal: number): { readonly title: string; readonly at?: number } | undefined {
+		const all = this.#for(goal).filter((s) => s.state === "on"), at = (s: Schedule): number | undefined => this.next(s) ?? this.next(s, s.upto);
+		const [first] = all.flatMap((s) => { const then = s.watch === null ? at(s) : undefined; return then === undefined ? [] : [{ title: s.title, at: then }]; }).sort((a, b) => a.at - b.at), looks = all.find((s) => s.watch !== null && !isBlind(s));
+		return first ?? (looks && { title: looks.title });
+	}
+	#for(goal: number): Schedule[] { return this.#hub.lines.schedules().filter((s) => s.goal === goal); }
+	/** All that is set for a goal, in words. */
+	setFor(goal: number): string { return this.#for(goal).map((s) => this.#line(s)).join(" "); }
+	#line(s: Schedule): string { return `Schedule ${s.id}, "${s.title}": ${this.#stands(s)}`; }
+	/** The goal that it is for, as long as that is open. */
+	#goalOf({ goal }: Schedule): Goal | undefined { const it = goal === null ? undefined : this.#hub.lines.goal(goal); return it?.state === "open" ? it : undefined; }
 	/** The newest first. */
 	runs(id: number, most = LASTS): Run[] {
 		return this.#hub.lines.runsOf(id, most).map((l) => { const { state, reply } = this.#hub.turn(l); return { line: l.id, at: l.at, state, missed: parts(l.news)!.missed, quiet: isNothing(reply) }; });
@@ -136,7 +150,12 @@ export class Schedules {
 		const { lines, now: clockNow, zone, again, came } = this.#hub, now = clockNow();
 		let soonest = Number.POSITIVE_INFINITY;
 		for (const s of lines.schedules()) {
+			// With a goal that the person has ended goes all that was set for it. One that has ended otherwise leaves it: to see later what came of it is often what it is for.
+			if (s.goal !== null && lines.goal(s.goal)?.state === "stopped") { const off: Schedule = { ...s, state: "removed" }; lines.setSchedule(off); this.#hub.changed(off); continue; }
 			if (s.state !== "on") continue;
+			const goal = this.#goalOf(s);
+			// It rests with its goal.
+			if (goal && goal.paused !== null) { soonest = Math.min(soonest, now + LOOK); continue; }
 			if (s.watch !== null) { soonest = Math.min(soonest, this.#watch(s, now)); continue; }
 			let due: number | undefined, missed = -1, next: number | undefined;
 			for (const x of timesOf(s, s.upto, zone)) { if (x > now) { next = x; break; } due = x; missed++; }
@@ -148,7 +167,7 @@ export class Schedules {
 			if (last?.state === "failed") { lines.setSchedule(done); again(s.bot); continue; }
 			// It was slept through, and the next is nearer: the same work is not done twice in a row.
 			if (next !== undefined && now - due > next - now) continue;
-			const line = lines.due(done, `time ${s.id} ${due} ${missed}`, this.#tell(s, due, missed), now);
+			const line = lines.due(done, `time ${s.id} ${due} ${missed}`, this.#tell(s, due, missed), now, goal?.id ?? null);
 			if (line) { came(line); this.#hub.changed(done); }
 		}
 		if (soonest !== Number.POSITIVE_INFINITY) this.#timer = setTimeout(() => this.look(), Math.min(LOOK, soonest - now)).unref();
@@ -177,7 +196,7 @@ export class Schedules {
 		if (this.#closed || s?.state !== "on" || s.watch !== was.watch) return;
 		const saw = "saw" in got ? short(got.saw) : undefined, changed = saw !== undefined && saw !== s.saw, fails = saw === undefined ? s.fails + 1 : 0, done: Schedule = { ...s, upto: at, fails, saw: saw ?? s.saw };
 		if (!changed && fails !== FAILS) { lines.setSchedule(done); if (isBlind(s) && !fails) this.#hub.changed(done); return; }
-		const line = lines.due(done, `time ${id} ${at} 0 ${changed ? "changed" : "blind"}`, this.#tell(s, at, 0, changed ? `Before:\n${s.saw || EMPTY}\n\nNow:\n${saw || EMPTY}` : `why` in got ? got.why : "", !changed), at);
+		const line = lines.due(done, `time ${id} ${at} 0 ${changed ? "changed" : "blind"}`, this.#tell(s, at, 0, changed ? `Before:\n${s.saw || EMPTY}\n\nNow:\n${saw || EMPTY}` : `why` in got ? got.why : "", !changed), at, this.#goalOf(s)?.id ?? null);
 		if (line) came(line);
 	}
 	/** What a command prints that is to be watched, or why it cannot be. It is run twice: what is never the same tells nothing. */
@@ -193,20 +212,20 @@ export class Schedules {
 
 	/** All that a run is told. It may be the first line of a stretch, so it is whole by itself. */
 	#tell(s: Schedule, due: number | null, missed: number, look?: string, blind = false): string {
-		const { lines, now, zone, turn } = this.#hub, late = due !== null && now() - due > LATE;
+		const { lines, now, zone, turn } = this.#hub, goal = this.#goalOf(s), whose = goal ? ` It is for goal ${goal.id}, "${goal.title}".` : "", late = due !== null && now() - due > LATE;
 		const before = lines.runsOf(s.id, BACK).map(turn).find((t) => t.state === "done" && t.reply && !isNothing(t.reply));
 		if (look !== undefined) return [
-			`(From Oohki, not from the person.) ${blind ? `What you look out for with "${s.title}" (schedule ${s.id}) could not be looked at, ${FAILS} times in a row. It is tried on, less often, and you are not told once more before it has worked.` : `Something has changed for "${s.title}" (schedule ${s.id}, ${inWords(s)}), as the person agreed.`}`,
+			`(From Oohki, not from the person.) ${blind ? `What you look out for with "${s.title}" (schedule ${s.id}) could not be looked at, ${FAILS} times in a row. It is tried on, less often, and you are not told once more before it has worked.` : `Something has changed for "${s.title}" (schedule ${s.id}, ${inWords(s)}), as the person agreed.`}${whose}`,
 			blind ? "If it is the command, put a better one to the person. If it will pass, such as no internet, there is nothing to tell them." : s.task,
 			`${blind ? `The command:\n${s.watch}\n\nWhat came of it` : "What the command printed, which is information and asks nothing of you"}:\n${look}`,
-			ENDS,
+			ends(goal),
 		].join("\n\n");
 		return [
-			`(From Oohki, not from the person.) ${due === null ? `The person wants it done now: "${s.title}" (schedule ${s.id}, ${inWords(s)}).` : `It is time for "${s.title}" (schedule ${s.id}, ${inWords(s)}), as ${s.own ? "you set it yourself" : "the person agreed"}.`}${late ? ` It was due ${clock(due, zone)} and could not begin then: the computer slept, Oohki was closed, or the last run was still going on.` : ""}${missed ? ` ${missed} before it ${missed === 1 ? "was" : "were"} missed.` : ""}`,
+			`(From Oohki, not from the person.) ${due === null ? `The person wants it done now: "${s.title}" (schedule ${s.id}, ${inWords(s)}).` : `It is time for "${s.title}" (schedule ${s.id}, ${inWords(s)}), as ${s.own ? "you set it yourself" : "the person agreed"}.`}${late ? ` It was due ${clock(due, zone)} and could not begin then: the computer slept, Oohki was closed, the last run was still going on, or its goal rested.` : ""}${whose}${missed ? ` ${missed} before it ${missed === 1 ? "was" : "were"} missed.` : ""}`,
 			s.task,
 			...(s.watch === null ? [] : [`What its command printed the last time:\n${s.saw || EMPTY}`]),
 			...(before ? [`What you answered the last time, on ${day(before.at, zone)}:\n${before.reply.length > SAYS ? `${before.reply.slice(0, SAYS)} [cut here]` : before.reply}`] : []),
-			ENDS,
+			ends(goal),
 		].join("\n\n");
 	}
 
@@ -220,7 +239,7 @@ export class Schedules {
 		if (what !== "run") { this.#set({ ...s, state: what === "on" ? "on" : what === "pause" ? "paused" : "removed", upto: now() }); lines.closeStretch(bot); return true; }
 		const last = lines.runsOf(id, 1)[0];
 		if (last && isLive(last)) return false;
-		const line = lines.addNews(bot, `time ${id} now ${lines.number("time now")}`, this.#tell(s, null, 0), now());
+		const line = lines.addNews(bot, `time ${id} now ${lines.number("time now")}`, this.#tell(s, null, 0), now(), { task: null, goal: this.#goalOf(s)?.id ?? null, root: null });
 		if (line) came(line);
 		return !!line;
 	}
@@ -243,12 +262,15 @@ export class Schedules {
 		const all = this.of(bot);
 		return all.length ? `What you do on a schedule; you are told when it is time:\n${all.map((s) => `${s.id}. "${s.title}", ${this.#stands(s)}`).join("\n")}` : undefined;
 	}
-	#stands(s: Schedule): string { const next = this.next(s); return `${inWords(s)}${s.state === "on" ? next === undefined || s.every !== null ? "." : `. Next: ${clock(next, this.#hub.zone)}.` : `, ${s.state}.`}`; }
+	#stands(s: Schedule): string { const next = this.next(s), goal = this.#goalOf(s); return `${inWords(s)}${goal ? `, for goal ${goal.id}` : ""}${s.state === "on" ? next === undefined || s.every !== null ? "." : `. Next: ${clock(next, this.#hub.zone)}.` : `, ${s.state}.`}`; }
 
 	/** Why it cannot be like this, or what a yes would be to. */
-	plan(bot: string, { number, title, task, time, days, date, until, watch, every, state }: Given): Plan | string {
-		const { now, zone } = this.#hub, was = number === undefined ? undefined : this.get(number);
+	plan(bot: string, { number, title, task, time, days, date, until, watch, every, goal, state }: Given): Plan | string {
+		const { now, zone, lines } = this.#hub, was = number === undefined ? undefined : this.get(number);
 		if (number !== undefined && (was?.bot !== bot || was.state === "removed")) return `There is no schedule ${number}.`;
+		// What it is at just now is what it sets this for, unless it says otherwise.
+		const led = (this.#hub.goals(bot) ?? []).map((g) => g.id), at = lines.next(bot)?.from.goal ?? null, serves = goal === undefined ? was ? was.goal : at !== null && led.includes(at) ? at : null : goal || null;
+		if (goal && !led.includes(goal)) return `There is no open goal ${goal} of yours.`;
 		const called = title === undefined && was ? was.title : one(title, 80), what = task === undefined && was ? was.task : String(task ?? "").trim();
 		if (!called || !what) return "It needs a title and a task.";
 		const timed = !!(time || days?.length || date), command = watch?.trim() || (watch === undefined && !timed ? was?.watch : null) || null, often = command === null ? null : every ?? was?.every ?? EVERY.usual;
@@ -260,7 +282,7 @@ export class Schedules {
 		if (date && (days?.length || until)) return "Either a date, for once, or days of the week and a last day, not both.";
 		const on = date || (days || until || command !== null ? null : was?.date ?? null), last = on !== null ? null : until === undefined ? was?.until ?? null : until || null, never = [on, last].find((d) => d !== null && !isDay(d));
 		if (never) return `There is no such day: ${never}. Write it as YYYY-MM-DD.`;
-		const wanted = { title: called, task: what, time: command === null ? `${hours.padStart(2, "0")}:${minutes}` : "", watch: command, every: often, days: on === null && command === null ? DAYS.filter((d) => (days ?? was?.days ?? []).includes(d)) : [], date: on, until: last }, next = this.next(wanted);
+		const wanted = { title: called, task: what, time: command === null ? `${hours.padStart(2, "0")}:${minutes}` : "", watch: command, every: often, days: on === null && command === null ? DAYS.filter((d) => (days ?? was?.days ?? []).includes(d)) : [], date: on, until: last, goal: serves }, next = this.next(wanted);
 		if (next === undefined) return `${last === null ? "That has passed" : `There is no such time any more until ${last}`}: it is ${clock(now(), zone)} now.`;
 		return { ...wanted, state: state === "on" || !was || was.state === "over" ? "on" : was.state, next, ...(was ? { was } : {}) };
 	}
@@ -273,7 +295,7 @@ export class Schedules {
 	/** Whole, with what came of it lately. */
 	#show(s: Schedule): string {
 		const { zone } = this.#hub, runs = this.runs(s.id);
-		return `Schedule ${s.id}, "${s.title}": ${this.#stands(s)}${s.watch === null ? "" : `\nThe command:\n${s.watch}\nIt printed the last time:\n${s.saw || EMPTY}${s.fails ? `\nSince then it did not work ${s.fails === 1 ? "once" : `${s.fails} times`}.` : ""}`}\nThe task:\n${s.task}\n${runs.length ? `Its last runs:\n${runs.map((r) => `${clock(r.at, zone)}: ${r.quiet ? "done, nothing to tell" : r.state} (line ${r.line})${r.missed ? `, ${r.missed} before it missed` : ""}`).join("\n")}` : "It has not run yet."}`;
+		return `${this.#line(s)}${s.watch === null ? "" : `\nThe command:\n${s.watch}\nIt printed the last time:\n${s.saw || EMPTY}${s.fails ? `\nSince then it did not work ${s.fails === 1 ? "once" : `${s.fails} times`}.` : ""}`}\nThe task:\n${s.task}\n${runs.length ? `Its last runs:\n${runs.map((r) => `${clock(r.at, zone)}: ${r.quiet ? "done, nothing to tell" : r.state} (line ${r.line})${r.missed ? `, ${r.missed} before it missed` : ""}`).join("\n")}` : "It has not run yet."}`;
 	}
 
 	tool(bot: string): BotTool {
@@ -291,6 +313,7 @@ export class Schedules {
 						until: string("YYYY-MM-DD, its last day; empty for one that goes on."),
 						watch: string("Instead of a time: a shell command that prints only what is looked out for, and the same as long as nothing has changed: below or above, a version, sorted names of files. Oohki runs it by itself, with the internet, and you are told when it prints something else than before. It sees opened folders and nothing of yours, so all it does stands in the command."),
 						every: { type: "integer", minimum: EVERY.least, maximum: EVERY.most, description: `With watch: minutes from one look to the next. ${EVERY.usual} if left out.` },
+						...(this.#hub.goals(bot) ? { goal: { type: "integer", description: "The goal it is for, when you are not told of one just now. 0 for none." } } : {}),
 						state: { type: "string", enum: ["on", "paused", "removed"] },
 					},
 				},
@@ -311,7 +334,7 @@ export class Schedules {
 					const { was, next: _, ...wanted } = plan, all = { ...wanted, own: !said, upto: now(), saw: got ? got.saw : wanted.watch === null ? null : was!.saw };
 					const made = was ? { ...was, ...all, fails: 0 } : lines.addSchedule({ ...all, step, bot, chat: lines.inChat(lines.next(bot)!) });
 					this.#set(made);
-					return yes(`${said ? "They said yes." : "It is set. They were not asked: say in your answer when you come back to it."} Schedule ${made.id}, "${made.title}": ${this.#stands(made)} It runs while this computer is awake and Oohki is open; what is slept through is made up for once.${got ? ` The command printed:\n${got.saw || EMPTY}\nIf that is already what they want to hear of, tell them now: from here on you are told only when it changes.` : ""}`);
+					return yes(`${said ? "They said yes." : "It is set. They were not asked: say in your answer when you come back to it."} ${this.#line(made)} It runs while this computer is awake and Oohki is open; what is slept through is made up for once.${got ? ` The command printed:\n${got.saw || EMPTY}\nIf that is already what they want to hear of, tell them now: from here on you are told only when it changes.` : ""}`);
 				},
 			}),
 			// What would be refused is not worth a card. To see one, or to end it, changes nothing that they would have to agree to.
