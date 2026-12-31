@@ -130,3 +130,8 @@ test("a Bot on Claude Code has the same two tools, the same cards and the same s
 	await a.ask("answer", { card: (await card("delete_issue")).card!, yes: true }); await a.ask("answer", { card: (await card("create_issue")).card!, yes: false }); const t = await until(() => { const now = p.turns.get(id); return now?.state === "done" ? now : undefined; }, 15_000);
 	assert.deepEqual(t.steps.map((x) => [x.tool, x.state]), [["see_service", "done"], ["use_service", "done"], ["use_service", "done"], ["use_service", "refused"]]); assert.deepEqual(s.used.map(([n]) => n), ["find_issues", "delete_issue"]); p.close(); await a.close(); s.close();
 });
+
+test("whoever leads knows that nothing is connected and where the person does that by name; no other Bot carries a word of it", async () => {
+	const a = await connected(plays), p = await a.page(); sent.length = 0; await run(a, p, []); assert.match(sent[0]!.all, /Services: none is connected\. The person connects one in Settings, under Services, most by typing the name\./); assert.doesNotMatch(sent[0]!.all, /Notion|mcp\./);
+	const { id: bot } = await a.ask("hire", { name: "Builder", does: "Builds.", colour: "blue" }); sent.length = 0; await runAs({ bot }, a, p, []); assert.doesNotMatch(sent[0]!.all, /under Services/); p.close(); await a.close();
+});

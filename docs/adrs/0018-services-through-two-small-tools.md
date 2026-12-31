@@ -12,8 +12,15 @@ Claude Code would need the same built a second time.
 
 ## Decision
 
-1. **The person connects a service in the settings**, by its address or by a command. It is tried first and kept when it
-   is there, or when it only waits for a sign-in. It can be switched off and removed. Bots have no tool for any of this.
+1. **The person connects a service in the settings**, by its name, by its address or by a command. It is tried first and
+   kept when it is there, or when it only waits for a sign-in. It can be switched off and removed. Bots have no tool for
+   any of this.
+   - *By its name* (31 Dec 2026): one field asks what to connect. A short table in the code (`src/app/known.ts`) has the
+     name, the address and the way in, so choosing a name goes straight to the sign-in, or to the one key it takes. Before
+     that, a person had to know an address, and hardly anybody does. The table is not shown as a list to look through.
+   - In the table is only what its maker documents: the address, and that a program it does not know yet may sign in or
+     use a key. What lets in only registered programs is said to be so by name. Everything else goes on by its address.
+   - Whoever leads a team is told in one sentence where the person connects a service. The table is in no request.
 2. **Two tools for all services together.** `see_service` looks up what a service can do, by words or by name, and
    `use_service` does it. Of the service itself a request holds only the name that the person gave it. Without a service
    there are no such tools.
@@ -49,6 +56,13 @@ Claude Code would need the same built a second time.
   look, which nobody reads for long; and a service that means harm can do that at home, without being called.
 - A command counts for the limits on memory and disk ([ADR-0014](0014-they-take-so-much-of-the-computer.md)). Ended by
   them, it begins again when it is next used.
+- The table is only as good as the day it was checked. An address that moves is mended with a new version of Oohki; until
+  then the service can be connected by its address.
+- Left out by name: Slack, Asana, HubSpot, Gmail, Google Calendar, Google Drive, Figma, Canva and Vercel let in only
+  programs that are registered with them or approved. Vercel would also know a program by a page on the web that describes
+  it. PayPal documents another address than the one that answers.
+- A Bot that does not lead is not told where services are connected while none is: a sentence in each of its requests for
+  something that whoever leads can say. Neither can a Bot open the settings or begin a connection.
 - Left out: services that want an app registered with them by hand, the older transport with two addresses, keys in
   other headers than `Authorization`, and services that know only the newest version of the protocol. Asking for that
   version first makes some of today's servers fail.
