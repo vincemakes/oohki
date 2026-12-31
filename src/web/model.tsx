@@ -39,6 +39,8 @@ function Pick({ name, look, icon, says, ...runs }: Runs & { readonly name: strin
 	const { known, now, own, whom } = runs, id = useId(), list = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null), [open, setOpen] = useState(false), [text, setText] = useState(""), [at, setAt] = useState<number>(), [wanted, setWanted] = useState<{ readonly runs?: PageModel }>(), [wrong, setWrong] = useState("");
 	// What was chosen is shown until it holds.
 	useEffect(() => setWanted(undefined), [own, now?.source, now?.address, now?.model, now?.effort]);
+	// An answer ends on the model that it was begun with, unless that one does not answer. Then the new one takes over at once.
+	const later = !whom.card && known.bots.some((b) => (whom.bot ? b.id === whom.bot : !b.model) && b.turns.some((x) => (x.state === "working" || x.state === "waiting") && !x.trying));
 	const held = wanted ? wanted.runs ?? known.model : now, shares = wanted ? !wanted.runs : own === false, all = open ? linesOf(runs) : [], words = text.toLowerCase().split(/\s+/).filter(Boolean);
 	const lines = all.filter((x) => words.every((w) => `${x.of?.name ?? ""} ${x.says} ${x.runs?.model ?? ""}`.toLowerCase().includes(w))), holds = lines.findIndex((x) => x.runs ? !shares && x.of && from(x.of, held) && x.runs.model === held?.model : shares);
 	const hot = Math.min(at ?? (words.length ? 0 : Math.max(0, holds)), lines.length - 1), offer = offerOf(held, known), efforts = offer?.efforts ?? [];
@@ -76,6 +78,7 @@ function Pick({ name, look, icon, says, ...runs }: Runs & { readonly name: strin
 					{!lines.length && <p>{t.foundNone}</p>}
 				</div>
 				{offer && efforts.length > 0 && <div className="hard"><span>{m.effort}</span><Select name={m.effort} of={["", ...efforts].map((x) => ({ id: x, says: inEffort(x) }))} now={held!.effort ?? ""} off={!!wanted} pick={(hard) => { const { effort: _, ...same } = held!; put({ ...same, ...(hard ? { effort: hard } : {}) }); }} /></div>}
+				{later && <p className="later">{m.later}</p>}
 			</> : <div className="none"><p>{m.noProvider}</p><button type="button" className="btn acc" onClick={() => { list.current!.hidePopover(); connects.dispatchEvent(new Event("connect")); }}>{m.connect}</button></div>)}
 			{wrong && <p className="wrong" role="alert">{wrong}</p>}
 		</div>

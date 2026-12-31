@@ -278,6 +278,7 @@ const en = {
 		gone: (bots: readonly string[]) => `Its key goes too.${bots.length ? ` ${bots.length > 1 ? `${bots.slice(0, -1).join(", ")} and ${bots.at(-1)} run` : `${bots[0]} runs`} on it and ${bots.length > 1 ? "go" : "goes"} on with the default.` : ""}`,
 		who: "Who runs on what", usual: "Default", all: "For every Bot without a model of its own", titleOf: (name: string) => `What ${name} runs on`,
 		search: "Search models", noProvider: "No model is connected yet.", plan: "Plan default", asPlan: (name: string) => `${name} (plan default)`, effort: "Effort",
+		later: "The answer under way ends as it began. A change holds from the next message on.",
 		/** The first: nothing is chosen. */
 		efforts: { "": "Default", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max", ultra: "Ultra" } as Readonly<Record<string, string>>,
 	},
