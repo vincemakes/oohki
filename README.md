@@ -18,7 +18,8 @@
   </picture>
 </p>
 
-> Status: v0.4.0, early. It runs from the source; there is no download yet. It has not been used with a real model for long.
+> Status: v0.5.0, early. There is a [download](#start-it) for Macs with Apple silicon. It has not been used with a real model
+> for long.
 
 [What you can do](#what-you-can-do) · [Mac and iPhone](#mac-and-iphone) · [What it asks](#what-it-asks-and-what-stays-with-you) · [Start it](#start-it) · [Contributing](#contributing)
 
@@ -128,7 +129,12 @@ without.
 
 ## Start it
 
-You need [Node](https://nodejs.org) 22.18 or later, and one of the three things from the table above.
+**[Download it](https://github.com/vincemakes/oohki/releases/latest)** for a Mac with Apple silicon and macOS 13 or later: open the file
+`Oohki-….dmg`, drag Oohki into Applications, and open it from there. It is signed, and Apple has looked it through. Then open
+Settings, Models, and choose what your Bots run on: one of the three things from the table above. Oohki does not look for newer
+versions by itself; the next one is in the same place.
+
+Or start it from the source, with [Node](https://nodejs.org) 22.18 or later:
 
 ```bash
 git clone https://github.com/vincemakes/oohki.git
@@ -136,8 +142,6 @@ cd oohki
 npm install
 npm run desktop
 ```
-
-Then open Settings, Models, and choose what your Bots run on.
 
 - **A program to keep:** `npm run app` makes `dist/Oohki.app`, signed for your own Mac only.
 - **Without a window:** `npm start` prints an address to open in a browser. Only one Oohki at a time works on a folder.

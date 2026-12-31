@@ -18,7 +18,7 @@
   </picture>
 </p>
 
-> 现状：v0.4.0，还很早期。目前从源码启动，没有可下载的安装包。用真实模型跑的时间也还不长。
+> 现状：v0.5.0，还很早期。苹果芯片的 Mac 可以[直接下载](#怎么启动)。用真实模型跑的时间也还不长。
 
 [能做什么](#能做什么) · [Mac 和 iPhone](#mac-和-iphone) · [什么会问你](#什么会问你什么留在你这里) · [怎么启动](#怎么启动) · [参与](#参与)
 
@@ -121,7 +121,9 @@ Bot 在 Mac 上干活，东西也都存在 Mac 上。不在电脑前的时候，
 
 ## 怎么启动
 
-需要 [Node](https://nodejs.org) 22.18 或更新的版本，再加上上面表格里三样中的一样。
+**[下载安装包](https://github.com/vincemakes/oohki/releases/latest)**：适合苹果芯片、macOS 13 或更新的 Mac。打开 `Oohki-….dmg`，把 Oohki 拖进“应用程序”，再从那里打开。安装包有签名，也通过了苹果的检查。然后打开 Settings 里的 Models，选好 Bot 跑在什么上面，也就是上面表格里三样中的一样。Oohki 不会自己检查更新，新版本也在同一个地方下载。
+
+也可以从源码启动，需要 [Node](https://nodejs.org) 22.18 或更新的版本：
 
 ```bash
 git clone https://github.com/vincemakes/oohki.git
@@ -129,8 +131,6 @@ cd oohki
 npm install
 npm run desktop
 ```
-
-然后打开 Settings 里的 Models，选好 Bot 跑在什么上面。
 
 - **做成一个程序**：`npm run app` 会生成 `dist/Oohki.app`，签名只在你自己的 Mac 上有效。
 - **不要窗口**：`npm start` 会打印一个地址，用浏览器打开。同一个文件夹同时只能有一个 Oohki 在用。
