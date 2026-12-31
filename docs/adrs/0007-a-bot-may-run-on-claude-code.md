@@ -63,7 +63,8 @@ cannot simply be used as an address (0006, point 9). But the program can be run 
   the program asks, they are no card either.
 - With the web shut, a command asks for the internet site by site. A yes to a site holds until the line is answered.
 - A helper of its own is shown as one step. What the helper asks for is a card; what it need not ask for is not shown.
-- The log keeps the first 2,000 characters of what a step gave back. Claude Code has the whole.
+- The log keeps the first and the last 1,000 characters of what a step gave back: what went wrong is often said last. (Until
+  31 December 2026 the first 2,000, and in a week of real use 47 % of the commands gave back more.) Claude Code has the whole.
 - One that does go round in a circle outside a goal with a time goes on until the person stops it or the plan is used up.
 - What starts with a slash, or names a file with an @, is a command to the program. A person's line is sent so that it is
   neither: it would read the named file without asking, also in a folder that is shut.

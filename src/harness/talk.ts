@@ -3,7 +3,7 @@
 // after another, and what it may not do by itself becomes a card there. Oohki's own tools are offered to it over the same pipe.
 import { randomUUID } from "node:crypto";
 import type { Adapter, ImageContentBlock, Message, ToolResult } from "@vincemakes/kiso-core";
-import { brought, CLOSED, GO_ON, orCut, picturesIn, siteOf, textIn, type BotTool, type Place, type Problem, type Program, type Word } from "../bot/index.ts";
+import { brought, CLOSED, ends, GO_ON, LOOKS, orCut, picturesIn, siteOf, textIn, type BotTool, type Place, type Problem, type Program, type Word } from "../bot/index.ts";
 import type { Trouble } from "./harness.ts";
 import { find, text, type Guarded } from "./process.ts";
 
@@ -47,8 +47,6 @@ export function lookedFor(name: string, env: NodeJS.ProcessEnv, program: string 
 const HANDS = new Set(["read_file", "write_file", "edit_file", "run", "read_page", "read_skill"]);
 /** Its steps as the page knows them. */
 const STEPS = [...HANDS, "search_web", "helper", "reach", "use_tool"];
-/** Nothing is different after these, also when they fail. */
-const LOOKS = new Set(["read_file", "read_page", "search_web", "read_skill"]);
 
 const NOT_DONE = "Oohki went down before this was done. Look at what is there before you do it again.";
 const ASIDE = "It goes on. What comes next is another step.";
@@ -327,7 +325,7 @@ export abstract class Talk implements Adapter, Program {
 		// Its command was ended for all that runs: that comes with the result, and it cannot know it from the result.
 		const lost = c.step === "run" ? this.to?.lost() : undefined;
 		if (lost) this.#say(`(From Oohki, not from the person.) ${lost}`);
-		c.done = { content: `${says.length > KEPT ? `${says.slice(0, KEPT)}\n[cut here]` : says}${lost ? `\n${lost}` : ""}`, isError };
+		c.done = { content: `${ends(says, KEPT)}${lost ? `\n${lost}` : ""}`, isError };
 		c.wish = undefined;
 	}
 

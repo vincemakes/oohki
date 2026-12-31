@@ -8,6 +8,7 @@ export { mostFor, mostOf, RUNS, type Plan, type Team, type TeamOptions, type Wor
 export type { BotTool } from "./tools.ts";
 export { brought, CLOSED, orCut, textIn, type Meanwhile, type Shown, type Step, type Turn } from "./turns.ts";
 export { search } from "./recall.ts";
+export { ends, LOOKS } from "./did.ts";
 export { writeWhole } from "./files.ts";
 export { day } from "./prompt.ts";
 export { siteOf } from "./web.ts";

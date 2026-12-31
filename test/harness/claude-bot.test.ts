@@ -35,6 +35,11 @@ test("its steps are the ones the page knows; only what it may not do by itself i
 	const all = b.stand.all("settings.jsonl"); assert.equal(all.length, 2, "told once that something is open"); assert.ok(!all[0].sandbox.filesystem.allowRead.includes(docs)); assert.ok(all[1].sandbox.filesystem.allowRead.includes(docs)); await b.close();
 });
 
+test("of a long result the log has both ends: what went wrong is said last", async () => {
+	const b = brain(), log = path.join(b.bots.filesOf("nest"), "log.txt"); fs.mkdirSync(path.dirname(log), { recursive: true }); fs.writeFileSync(log, `${"It begins. ".repeat(400)}FAILED at the end.`);
+	const { result } = (await b.say(line({ read: log }, { says: "Done." }))).steps[0]!; assert.match(result!, /^It begins\. [^]*\[2418 characters are left out here\][^]*FAILED at the end\.$/); await b.close();
+});
+
 test("a command that stays in the sandbox is no card, also when the program cannot read it and asks: a yes would open nothing", async () => {
 	const b = brain({ yes: (s) => s.tool !== "reach" }), t = await b.say(line({ run: "X=1; echo $X $?", odd: true }, { helper: [{ run: "Y=1; ls $Y", odd: true }] }, { run: "curl $Z", odd: true, net: "bad.example" }, { run: "W=1; rm $W", odd: true }, { run: "echo", ruled: true }, { says: "Done." })); assert.equal(t.reply, "Done.");
 	assert.deepEqual(b.asked.map((s) => [s.tool, s.input["host"] ?? s.input["command"]]), [["reach", "bad.example"], ["run", "echo"]], "the internet, and what a rule of their house wants asked"); assert.equal(b.stand.all("ran").length, 5); await b.close();
