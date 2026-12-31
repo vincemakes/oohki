@@ -173,6 +173,8 @@ export class Oohki {
 		const named = this.#settings.teams ?? [], place = (id: string): number => { const at = named.findIndex((x) => x.id === id); return id === this.bot ? -1 : at < 0 ? named.length : at; };
 		return this.bots.chiefs.map((id) => ({ id, name: id === this.bot ? "" : named.find((x) => x.id === id)?.name ?? "" })).sort((a, b) => place(a.id) - place(b.id));
 	}
+	/** Whether it has a team chat, where what it does is seen too. Oohki's own Bots have none any more. */
+	#talk(bot: string): boolean { return this.bots.chiefOf(bot) !== this.bot; }
 	#leads(bot: string): boolean { return this.bots.chiefOf(bot) === bot; }
 	/** Another chief, who can do all that the first can, for the Bots it will have. */
 	makeTeam({ name, chief, colour }: { readonly name: string; readonly chief: string; readonly colour: Colour }, model?: PageModel): PageTeam["id"] {
@@ -331,7 +333,7 @@ export class Oohki {
 		const { times } = this.bots;
 		return times.of(bot).map((s) => {
 			const { id, title, task } = s, next = times.coming(s);
-			return { id, title, task, ...whenOf(s), ...(s.watch === null ? {} : { command: s.watch, ...(isBlind(s) ? { blind: true as const } : {}) }), paused: s.state === "paused", ...(s.chat ? { chat: true } : {}), ...(next === undefined ? {} : { next }), runs: times.runs(id).map(({ line, at, state, quiet }) => ({ line, at, state, quiet })) };
+			return { id, title, task, ...whenOf(s), ...(s.watch === null ? {} : { command: s.watch, ...(isBlind(s) ? { blind: true as const } : {}) }), paused: s.state === "paused", ...(s.chat && this.#talk(bot) ? { chat: true } : {}), ...(next === undefined ? {} : { next }), runs: times.runs(id).map(({ line, at, state, quiet }) => ({ line, at, state, quiet })) };
 		});
 	}
 
@@ -503,7 +505,7 @@ export class Oohki {
 		const { id, title, ground, state, halted, begun, ended, says, problem, used, changed } = w, harness = this.#harnesses.find((h) => h.id === w.by);
 		return {
 			id, title, ground, state, begun, by: harness?.name ?? w.by, folder: this.bots.place(w.bot, w.folder).shown, ...(halted ? { halted } : {}), ...(ended === undefined ? {} : { ended }), ...(says ? { says } : {}), ...(problem ? { problem } : {}), ...(used ? { used } : {}), ...(changed ? { changed } : {}),
-			...(w.line !== undefined && this.bots.inChat(w.line) ? { chat: true } : {}), ...(w.copy ? { branch: w.copy.branch } : {}), ...(harness && w.session ? { byHand: `cd '${w.place.replaceAll("'", "'\\''")}' && ${harness.byHand(w.session)}` } : {}),
+			...(w.line !== undefined && this.#talk(w.bot) && this.bots.inChat(w.line) ? { chat: true } : {}), ...(w.copy ? { branch: w.copy.branch } : {}), ...(harness && w.session ? { byHand: `cd '${w.place.replaceAll("'", "'\\''")}' && ${harness.byHand(w.session)}` } : {}),
 		};
 	}
 	running(bot: string): PageRunning[] { return this.works.of(bot).map((w) => ({ ...this.#work(w), doing: w.doing, asks: w.asks })); }
@@ -766,8 +768,8 @@ export class Oohki {
 	show(bot: string, turn: Turn): PageTurn {
 		const told = turn.news === undefined ? undefined : this.works.get(Number(/^work (\d+)$/.exec(turn.news)?.[1]));
 		// What the Bot is told is written for a Bot. The person sees the work itself.
-		const { meanwhile, readIn: _, pictures = [], ...rest } = turn;
-		return { ...rest, ...sentWith(pictures), ...(meanwhile ? { meanwhile: meanwhile.map((m) => ({ ...m, ...(this.bots.inChat(m.line) ? { chat: true } : {}), ...sentWith(this.bots.picturesOf(m.line)), ...this.bots.answers(m.line) })) } : {}), ...(turn.news === undefined ? this.bots.answers(turn.id) : {}), ...(this.bots.inChat(turn.id) ? { chat: true } : {}), ...this.#named(bot, [turn.reply, ...turn.steps.map((s) => s.before ?? "")].join("\n"), this.#goalOf(turn.news)), ...(told ? { said: told.title, work: this.#work(told) } : turn.news === undefined ? {} : this.#timed(turn) ?? this.#together(bot, turn.news, turn)), steps: turn.steps.map((step): PageStep => {
+		const { meanwhile, readIn: _, pictures = [], ...rest } = turn, talk = this.#talk(bot);
+		return { ...rest, ...sentWith(pictures), ...(meanwhile ? { meanwhile: meanwhile.map((m) => ({ ...m, ...(talk && this.bots.inChat(m.line) ? { chat: true } : {}), ...sentWith(this.bots.picturesOf(m.line)), ...this.bots.answers(m.line) })) } : {}), ...(turn.news === undefined ? this.bots.answers(turn.id) : {}), ...(talk && this.bots.inChat(turn.id) ? { chat: true } : {}), ...this.#named(bot, [turn.reply, ...turn.steps.map((s) => s.before ?? "")].join("\n"), this.#goalOf(turn.news)), ...(told ? { said: told.title, work: this.#work(told) } : turn.news === undefined ? {} : this.#timed(turn) ?? this.#together(bot, turn.news, turn)), steps: turn.steps.map((step): PageStep => {
 			const change = step.execution && (step.tool === "remember" || step.tool === "forget") ? this.bots.memoryChange(step.execution) : undefined;
 			const about = step.state === "waiting" && (step.tool === "remember" || step.tool === "forget") ? outBy(step.input).flatMap((n) => this.bots.fact(bot, n)?.quote ?? []).join("\n") : "";
 			return {

@@ -3,18 +3,23 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { PageChat, PagePost } from "../../src/app/api.ts";
 import { newHome, until } from "../bot/scripted.ts";
-import { chatOf, connected, ended, lastIsResult, lastSaid, open } from "./page.ts";
+import { chatOf as chatIn, connected, ended, lastIsResult, lastSaid, open, type Page } from "./page.ts";
 
 type Said = { role: string; content: unknown }[];
 const does = (m: Said) => { const said = lastSaid(m), n = m.slice(m.findLastIndex((x) => x.role === "user")).filter((x) => x.role === "tool").length; return (JSON.parse(/^do: (\[.*\])$/m.exec(said)?.[1] ?? "[]") as { tool: string; input: object }[])[n] ?? (/What the others say below/.test(said) ? "All is there." : `did: ${said.split("\n")[0]}`); };
 const plan = (...calls: object[]) => `do: ${JSON.stringify(calls)}`, LOOK = { tool: "read_file", input: { path: newHome() } };
 const shown = ({ posts }: PageChat): string[] => posts.map((p: PagePost) => p.kind === "said" ? `person to ${p.to.map((x) => x.name).join("+")}: ${p.text.split("\n")[0]}` : p.kind === "answer" ? `${p.by.name}: ${p.text}` : p.kind === "ended" ? `ended ${p.end.title} ${p.end.state}` : p.kind === "begun" ? `${p.by.name} began ${p.title}` : `${p.by.map((b) => b.name).join("+")}: ${p.done} done, ${p.left} not`);
-const team = async (answer: Parameters<typeof connected>[0] = does) => { const a = await connected(answer); await a.ask("hire", { name: "Builder", does: "builds", colour: "blue" }); await a.ask("hire", { name: "Writer", does: "writes", colour: "coral" }); return { a, p: await a.page() }; };
+const chatOf = (p: Page): PageChat => chatIn(p, "nest");
+/** A team of its own, and what is asked goes there: Oohki's own Bots have no chat. */
+const team = async (answer: Parameters<typeof connected>[0] = does) => {
+	const x = await connected(answer), a: typeof x = { ...x, ask: ((name: string, body: object) => x.ask(name as "post", { ...(["post", "posts", "hire"].includes(name) ? { team: "nest" } : name === "say" ? { bot: "nest" } : {}), ...body } as { text: string })) as typeof x.ask };
+	await a.ask("team", { name: "Home", chief: "Nest", colour: "green" }); await a.ask("hire", { name: "Builder", does: "builds", colour: "blue" }); await a.ask("hire", { name: "Writer", does: "writes", colour: "coral" }); return { a, p: await a.page() };
+};
 
 test("what is said there, answered and reported is sent once and in its order, and a page that is opened later sees the same", async () => {
 	const { a, p } = await team(), { ids } = await a.ask("post", { text: "@Builder @Writer Hello." }); assert.equal(ids.length, 2); for (const id of ids) assert.equal((await ended(p, id)).chat, true);
-	await a.ask("post", { text: `Go on.\n${plan({ tool: "give_task", input: { to: "Writer", title: "Slogan", task: "A slogan." } })}` }); await until(() => shown(chatOf(p)).at(-1) === "Oohki: All is there."); const seen = shown(chatOf(p)); assert.equal(seen[0], "person to Builder+Writer: @Builder @Writer Hello."); assert.deepEqual(seen.slice(1, 3).sort(), ["Builder: did: @Builder @Writer Hello.", "Writer: did: @Builder @Writer Hello."]);
-	assert.deepEqual(seen.slice(3).sort(), ["Oohki: All is there.", "Oohki: did: Go on.", "Writer: 1 done, 0 not", "person to Oohki: Go on."]);
+	await a.ask("post", { text: `Go on.\n${plan({ tool: "give_task", input: { to: "Writer", title: "Slogan", task: "A slogan." } })}` }); await until(() => shown(chatOf(p)).at(-1) === "Nest: All is there."); const seen = shown(chatOf(p)); assert.equal(seen[0], "person to Builder+Writer: @Builder @Writer Hello."); assert.deepEqual(seen.slice(1, 3).sort(), ["Builder: did: @Builder @Writer Hello.", "Writer: did: @Builder @Writer Hello."]);
+	assert.deepEqual(seen.slice(3).sort(), ["Nest: All is there.", "Nest: did: Go on.", "Writer: 1 done, 0 not", "person to Nest: Go on."]);
 	const { id } = await a.ask("say", { bot: "builder", text: "To you alone." }); assert.equal((await ended(p, id)).chat, undefined); const later = await a.page(); assert.deepEqual(chatOf(later).posts.map((x) => x.id), chatOf(p).posts.map((x) => x.id)); assert.doesNotMatch(JSON.stringify(chatOf(later)), /alone/); assert.equal((await a.ask("post", { text: "  " })).status, 400); assert.equal((await a.ask("post", { text: "x", goal: "1" as never })).status, 400); await a.close();
 });
 
@@ -35,8 +40,12 @@ test("taken back by one it is still for the other, by both it is gone", async ()
 	const { ids } = await a.ask("post", { text: "@Builder @Writer Never mind." }); await until(() => chatOf(p).posts.length === 1); await a.ask("drop", { line: ids[0]! }); await until(() => shown(chatOf(p))[0] === "person to Writer: @Builder @Writer Never mind."); await a.ask("drop", { line: ids[1]! }); await until(() => !chatOf(p).posts.length); assert.deepEqual(chatOf(await a.page()), { posts: [], more: false }); await a.close();
 });
 
+test("Oohki's own Bots have none: what was said in theirs before stands with each of them, and is not marked", async () => {
+	const a = await connected(does); await a.ask("hire", { name: "Builder", does: "builds", colour: "blue" }); const p = await a.page(), { ids: [id] } = await a.ask("post", { text: "@Builder A shelf." }), end = await ended(p, id!); assert.equal("chat" in end, false); assert.deepEqual(a.oohki.page("builder", 10).turns.map((x) => [x.id, "chat" in x]), [[id, false]]); await a.close();
+});
+
 test("a long one is sent in parts, and opens at once", async () => {
-	const { a } = await team(); for (let i = 0; i < 45; i++) a.oohki.bots.post(`@Writer ${i}`); await a.oohki.bots.quiet(); const began = performance.now(), p = await open(a.served.url, a.oohki.token), took = performance.now() - began, { posts, more } = chatOf(p); assert.equal(posts.length, 40); assert.equal(more, true); assert.ok(took < 2_000, String(took));
+	const { a } = await team(); for (let i = 0; i < 45; i++) a.oohki.bots.post(`@Writer ${i}`, undefined, "nest"); await a.oohki.bots.quiet(); const began = performance.now(), p = await open(a.served.url, a.oohki.token), took = performance.now() - began, { posts, more } = chatOf(p); assert.equal(posts.length, 40); assert.equal(more, true); assert.ok(took < 2_000, String(took));
 	const before = await a.ask("posts", { before: posts[0]!.id }); assert.equal(before.posts.length, 40); assert.equal(before.posts.at(-1)!.id, posts[0]!.id - 1); assert.equal((await a.ask("posts", { before: before.posts[0]!.id })).more, false); await a.close();
 });
 

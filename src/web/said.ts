@@ -6,10 +6,14 @@ import { t } from "./texts.ts";
 /** The words of a text with marks, without the marks. */
 export const bare = (text: string): string => plain(text.slice(0, 400).replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*(#+|[-*>]|\d+\.)\s+/gm, "").replace(/[*_`]{1,3}/g, "").replace(/\s+/g, " ").trim());
 
+/** What was handed over, once it has ended. */
+export const over = ({ said, receipt }: PageTurn): string => t.over[receipt!.fate === "done" ? "done" : "missed"](plain(receipt!.by.name), plain(said));
+
 /** What its card asks for. */
 export const wants = (turn: PageTurn): string => {
 	const card = turn.steps.find((s) => s.card), place = plain(card?.site ?? card?.folder ?? card?.place ?? "");
 	if (card?.first) return t.wantsIn(plain(String(card.input["service"])));
+	if (card?.leads !== undefined) return t.wantsTeam(plain(card.leads));
 	return card ? (t.wants[card.folder ? "open_folder" : card.tool] ?? t.wantsElse)(card.isPublic ? t.isPublic(place) : place) : "";
 };
 

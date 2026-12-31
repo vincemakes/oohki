@@ -28,6 +28,7 @@ test("an end is told in its own words: an answer, a failure, work that was hande
 	const told = (state: PageWork["state"], more: Partial<PageWork> = {}): string[] => bodies(turn(6, "working", { news: "work 3" }), turn(6, "done", { news: "work 3", reply: "It is there.", work: work(state, more) }));
 	assert.deepEqual(told("done", { changed: { files: ["a", "b"], more: 4 } as unknown as NonNullable<PageWork["changed"]> }), ["Claude Code is done with \u201csnake\u201d. 6 files changed."]); assert.deepEqual(told("failed"), ["Claude Code could not finish \u201csnake\u201d."]);
 	const timed = { title: "News", due: 0, late: false, missed: 0 }; assert.deepEqual(bodies(turn(5, "queued"), turn(5, "done", { reply: "Two new things.", timed: { ...timed, quiet: false } })), ["Two new things."]); assert.deepEqual(bodies(turn(5, "queued"), turn(5, "done", { timed: { ...timed, quiet: true } })), [], "there was nothing to tell");
+	assert.deepEqual(calls([bot([])], [bot([turn(5, "done", { said: "The door", receipt: { by: { bot: "nest", name: "Nest", colour: "green" }, line: 4, fate: "done" } })])]), [], "whoever did it has called");
 	const long = bodies(turn(5, "working"), turn(5, "done", { reply: "word ".repeat(200) }))[0]!; assert.ok(long.length <= 161 && long.endsWith("word\u2026"), long);
 	// A line that came and ended between two looks.
 	assert.deepEqual(calls([bot([turn(5, "done")])], [bot([turn(5, "done"), turn(6, "done", { reply: "Quick." })])]).map((c) => [c.line, c.body, c.waits]), [[6, "Quick.", false]]);

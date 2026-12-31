@@ -31,7 +31,7 @@ const views = new Map<string, OfTeam>();
 export function inTeam(known: Known, id: string): OfTeam {
 	const had = views.get(id), same = <T,>(now: readonly T[], was: readonly T[] = []): readonly T[] => now.length === was.length && now.every((x, i) => x === was[i]) ? was : now;
 	const team = known.teams.find((x) => x.id === id)!, its = known.bots.filter((b) => b.team === id);
-	const view = { ...known, team, chat: team.chat, place: team === known.teams[0] ? CHAT : `${CHAT}-${id}`, bots: same([...its.filter((b) => b.id === id), ...its.filter((b) => b.id !== id)], had?.bots), goals: same(known.goals.filter((g) => g.chief === id), had?.goals) };
+	const view = { ...known, team, chat: team.chat, place: `${CHAT}-${id}`, bots: same([...its.filter((b) => b.id === id), ...its.filter((b) => b.id !== id)], had?.bots), goals: same(known.goals.filter((g) => g.chief === id), had?.goals) };
 	views.set(id, view);
 	return view;
 }
@@ -39,7 +39,7 @@ export function inTeam(known: Known, id: string): OfTeam {
 const KEPT = "oohki-token";
 /** What stood behind the # and is not tried yet. Any page can link here with anything there, so it replaces nothing untried. */
 let offered = "";
-/** The place of the first team's chat, and of all teams at once. No Bot can have such an id. */
+/** The places of the teams' chats begin with it; and that of all teams at once. No Bot can have such an id. */
 const CHAT = "_chat";
 export const ALL = "_teams";
 /** Whose conversation is on the screen, and which of its lines was looked for. */

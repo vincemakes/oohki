@@ -76,10 +76,11 @@ const en = {
 	you: "You", on: "On it:", sayHi: "Say what you need",
 	/** What it waits for, in a few words. */
 	wants: { open_folder: (p) => `Wants to look into ${p}`, write_file: (p) => `Wants to write ${p}`, edit_file: (p) => `Wants to change ${p}`, run: () => "Wants to run a command", read_page: (p) => `Wants to read ${p}`, hand_over: (p) => `Wants to hand over \u201c${p}\u201d`, give_task: (p) => `Wants to hand over to ${p}`, begin_goal: (p) => `Wants to begin \u201c${p}\u201d`, upload: (p) => `Wants to upload to ${p}`, use_service: (p) => `Wants to use ${p}`, keep_skill: (p) => `Wants to keep how to do ${p}`, hire_bot: (p) => `Suggests a new bot: ${p}`, schedule: (p) => `Wants to put \u201c${p}\u201d on its schedule`, reach: (p) => `Wants to reach ${p}`, use_tool: (p) => `Wants to use \u201c${p}\u201d`, remember: () => "Wants to keep something", forget: () => "Wants to forget something" } as Readonly<Record<string, (place: string) => string>>,
+	wantsTeam: (team: string) => `Suggests a new team: ${team}`,
 	wantsIn: (service: string) => `Wants to read in ${service} from now on`,
 	isPublic: (place: string) => `${place} (public)`,
 	wantsElse: () => "Wants your yes",
-	newBot: "New bot", newBotMore: "It has its own conversation, its own memory and its own folder. Of the others it sees only what they give it to do.",
+	add: "New bot or team", newBot: "New bot", newBotMore: "It has its own conversation, its own memory and its own folder. Of the others it sees only what they give it to do.",
 	name: "Name", nickname: "Nickname", nicknameHint: "If you want to call it something else", job: "Its job", jobHint: "In a word: Writer, Tester, Bookkeeper", does: "What is it there for?", doesHint: "Say it in your own words", isFor: "What it is there for, and how it should be", colour: "Colour", cancel: "Cancel", create: "Create",
 	colours: { ink: "Black and white", blue: "Blue", coral: "Coral", green: "Green", violet: "Violet", orange: "Orange", pink: "Pink" } as Readonly<Record<Colour, string>>,
 	ideas: [
@@ -89,7 +90,7 @@ const en = {
 		{ job: "Ledger", colour: "green", does: "Looks after bills, receipts and sums. Never guesses a number." },
 	] as readonly { readonly job: string; readonly colour: Colour; readonly does: string }[],
 	tabs: { work: "What it does", access: "What it may do", who: "Who it is" },
-	chiefDoes: "Your chief", doesNothing: "Does what you ask",
+	oohkiDoes: "Your personal agent", leads: (team: string) => `Chief of ${team}`, doesNothing: "Does what you ask",
 	now: "Now", next: "Next", afterThis: "After this", done: "Done", nothingYet: "Nothing yet.", waitsForModel: "Waits for a model",
 	states: { queued: "Waits its turn", working: "Working on it", waiting: "Needs you", failed: "Did not work", done: "Done", stopped: "Stopped", limit: "Not finished" },
 	itsFiles: "Its files", itsFolder: "Open its folder", itsFolderMore: "What it makes for you is in there",
@@ -119,7 +120,7 @@ const en = {
 		rememberLong: "It stands in a long text that you sent, and may not be your own words.",
 		forget: (name: string, many: boolean) => `${name} wants to forget ${many ? "these" : "this"}`,
 		forgetWhy: "It always asks before it forgets.",
-		hire: (name: string, bot: string) => `${name} suggests a new bot: ${bot}`,
+		hire: (name: string, bot: string) => `${name} suggests a new bot: ${bot}`, team: (name: string, team: string) => `${name} suggests a new team: ${team}`, teamWhy: (chief: string) => `${chief} leads it and finds its Bots. You talk with ${chief} there.`,
 		hireWhy: "It gets its own conversation, memory and folder. You can let it go again.",
 		other: (name: string, tool: string) => `${name} wants to use “${tool}”`,
 		open: (name: string, place: string) => `${name} wants to look into ${place}`,
@@ -156,7 +157,7 @@ const en = {
 	/** What the person has connected. */
 	services: {
 		title: "Services", none: "Mail, calendar, issues and more", connectOne: "Connect one",
-		why: "What you connect here is for the chief. What only reads, by the service\u2019s own word, it uses without asking you. Any other Bot asks once before it reads there. Everything else gets a card each time.",
+		why: "What you connect here is for Oohki and for the chief of each team. What only reads, by the service\u2019s own word, they use without asking you. Any other Bot asks once before it reads there. Everything else gets a card each time.",
 		has: (n: number, free: number) => `${n === 1 ? "One tool" : `${n} tools`}, ${free === n ? "used without asking" : free ? `${free} of them used without asking` : "asks each time"}.`,
 		states: { off: "Off.", idle: "On. Not used yet.", opening: "Connecting\u2026", sign: "Waits for you to sign in.", failed: "Not there." } as Readonly<Record<string, string>>,
 		more: (name: string) => `About ${name}`, reads: "without asking", asks: "asks each time",
@@ -172,12 +173,12 @@ const en = {
 	},
 	/** Where the person and all their Bots talk. */
 	teams: {
-		all: "All teams", of: (chief: string) => `${chief}\u2019s team`, count: (n: number) => `${n} teams`, waits: (n: number) => n === 1 ? "1 needs you" : `${n} need you`, busy: (n: number) => `${n} at work`,
-		make: "New team", makeMore: "A chief with its own Bots, team chat, goals and memory. No team sees anything of another, but its chief can hand work over to theirs.", change: "Name of this team",
-		name: "What the team is for", nameHint: "Games, Home, Studies", chief: "Its chief is called", chiefs: ["Nest", "Atlas", "Juno", "Pip", "Miko", "Sol"], colour: "Its chief\u2019s colour", newBot: (team: string) => `New bot for ${team}`,
+		title: "Teams", all: "See all teams", inside: (team: string) => `Who is in ${team}`, of: (chief: string) => `${chief}\u2019s team`, waits: (n: number) => n === 1 ? "1 needs you" : `${n} need you`, busy: (n: number) => `${n} at work`,
+		make: "New team", makeMore: "For something long: a chief of its own, with whom you talk, and its Bots. Oohki can look up what is said there when you ask, and gives nobody there work.", change: "Name of this team",
+		name: "What the team is for", nameHint: "Games, Home, Studies", chief: "Its chief is called", chiefs: ["Nest", "Atlas", "Juno", "Pip", "Miko", "Sol"], colour: "Its chief\u2019s colour",
 	},
 	team: {
-		title: "Team chat", nothing: "Nothing said yet", placeholder: "Message the team", here: "In the team chat",
+		title: "Team chat", nothing: "Nothing said yet", here: "In the team chat",
 		more: (chief: string) => `Name a Bot with @ and it answers here. Without a name it goes to ${chief}. The others read it when they are next asked.`,
 		toChief: (chief: string) => `Goes to ${chief}. Name others with @.`, goes: (names: readonly string[]) => `Goes to ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]}.`,
 		for: (goal: string) => `For \u201c${goal}\u201d`, waits: (name: string) => `${name} reads this after what it is at now`, soon: (name: string) => `${name} reads this as soon as its step is done`, read: (name: string) => `${name} has read this and goes on`, open: (name: string) => `Open the conversation with ${name}`,
@@ -203,6 +204,7 @@ const en = {
 	over: {
 		asks: (name: string, to: string) => `${name} wants to hand this over to ${to}`, means: (name: string, to: string) => `${to} goes on with it and talks with you about it. ${name} and its Bots stop.`,
 		goal: (title: string) => `The goal \u201c${title}\u201d goes along, with its folder and all you agreed to for it.`, goalCame: (title: string) => `The goal \u201c${title}\u201d came along, with its folder and all you agreed to for it.`, gone: (to: string) => `Handed over to ${to}`, came: (by: string) => `${by} handed this over`,
+		fates: { works: "At it", rests: "Rests", done: "Done", missed: "Not finished", stopped: "Stopped" } as const, done: (by: string, title: string) => `${by} is done with \u201c${title}\u201d`, missed: (by: string, title: string) => `${by} did not finish \u201c${title}\u201d`,
 	},
 	/** What a Bot does at a set time. */
 	times: {

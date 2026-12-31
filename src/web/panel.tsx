@@ -13,6 +13,7 @@ import { plain } from "./plain.ts";
 import { called, says, wants } from "./said.ts";
 import { Figure } from "./side.tsx";
 import { ICON, Steps } from "./steps.tsx";
+import { isTeam } from "./team.tsx";
 import { t } from "./texts.ts";
 import { Times } from "./times.tsx";
 
@@ -26,13 +27,13 @@ const FEW = 12;
 const MADE = 5;
 
 export function Panel({ known, bot, mood, over, tab, setTab, go, choose }: { readonly known: Known; readonly bot: PageBot; readonly mood: Mood; readonly over: boolean; readonly tab: Tab; readonly setTab: (tab: Tab) => void; readonly go: Go; readonly choose: () => void }): ReactNode {
-	const chief = bot.id === known.bots[0]!.id, asking = bot.turns.filter((x) => x.state === "waiting"), stuck = bot.works.filter((w) => w.asks.length);
+	const chief = bot.id === known.bots[0]!.id, asking = bot.turns.filter((x) => x.state === "waiting"), stuck = bot.works.filter((w) => w.asks.length), leads = plain(known.teams.find((x) => x.id === bot.id)?.name ?? "");
 	return (
 		<aside className={`panel ${over ? "over" : ""}`} aria-label={t.about(bot.name)}>
 			<div className="band" />
 			<div className="who">
 				<div className="tile"><Figure mood={mood} size={86} /></div>
-				<h2>{bot.name}</h2>{chief ? <p>{t.chiefDoes}</p> : <Job of={bot} />}
+				<h2>{bot.name}</h2>{chief ? <p>{!isTeam(known, bot.id) ? t.oohkiDoes : leads ? t.leads(leads) : t.chief}</p> : <Job of={bot} />}
 				<span className={`stat ${mood}`} title={justNow(mood, bot)}><i /><span>{justNow(mood, bot)}</span></span>
 			</div>
 			<div className="tabs" role="tablist">
@@ -60,7 +61,7 @@ const STATE: Readonly<Record<PageTurn["state"], IconName>> = { queued: "clock", 
 const standsAt = (x: PageTurn): string => `${x.problem?.code === "no_model" ? t.waitsForModel : x.problem?.again !== undefined ? t.goesOn(when(x.problem.again)) : isSpent(x.problem?.code) ? t.goal.atLimit : t.states[x.state]} \u00b7 ${when(x.at)}`;
 const NOW = new Set<PageTurn["state"]>(["working", "waiting", "failed"]);
 function Work({ known, bot, chief, go }: { readonly known: Known; readonly bot: PageBot; readonly chief: boolean; readonly go: Go }): ReactNode {
-	const { turns, works, holds: { times } } = bot, now = turns.filter((x) => NOW.has(x.state)), next = turns.filter((x) => x.state === "queued"), done = turns.filter((x) => !NOW.has(x.state) && x.state !== "queued").slice(-FEW).reverse();
+	const { turns, works, holds: { times } } = bot, now = turns.filter((x) => NOW.has(x.state)), next = turns.filter((x) => x.state === "queued"), done = turns.filter((x) => !NOW.has(x.state) && x.state !== "queued" && !x.receipt).slice(-FEW).reverse();
 	const others = known.bots.slice(1), newest = turns.at(-1)?.id, [chosen, setChosen] = useState<number>();
 	// The steps of one line are seen: of the one it is at, or else of the newest, until the person chooses another.
 	useEffect(() => setChosen(undefined), [newest]);
