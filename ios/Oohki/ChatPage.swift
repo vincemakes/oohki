@@ -42,7 +42,7 @@ struct ChatPage: View {
 			HStack(spacing: 2) {
 				row(.bot(waits?.id ?? chief.id)) { BotRow(bot: chief, big: true, team: team, waits: waits, fresh: isFresh(chief) || !open && others.contains(where: isFresh)) }
 				Button { withAnimation(.snappy) { shown = (shown.split(separator: " ").filter { $0 != team.id } + (open ? [] : [Substring(team.id)])).joined(separator: " ") } } label: {
-					AtEnd { HStack(spacing: 6) { Spacer(minLength: 0); if !others.isEmpty { Text("\(others.count)").font(.of(14)).monospacedDigit() }; Image(systemName: "chevron.right").font(.of(12, weight: .semibold)).frame(width: 12).rotationEffect(.degrees(open ? 90 : 0)) }.padding(.trailing, 14).foregroundStyle(Color.mute) }
+					AtEnd { HStack(spacing: 6) { if !others.isEmpty { Text("\(others.count)").font(.of(14)).monospacedDigit().fixedSize() }; Image(systemName: "chevron.right").font(.of(12, weight: .semibold)).frame(width: 12).rotationEffect(.degrees(open ? 90 : 0)) }.foregroundStyle(Color.mute) }
 				}.buttonStyle(Press()).accessibilityLabel(Texts.inside(chief.name)).accessibilityValue("\(others.count)").accessibilityAddTraits(open ? .isSelected : [])
 			}
 			if open {
@@ -58,7 +58,7 @@ struct ChatPage: View {
 	private func isFresh(_ bot: Bot) -> Bool { let last = bot.turns.last { $0.state == "done" && !$0.reply.isEmpty }?.id ?? 0; return last > (Seen.all(seen)[bot.id] ?? .max) }
 }
 /// What stands at the end of a row and is pressed for itself.
-private struct AtEnd<Content: View>: View { @ViewBuilder let content: Content; var body: some View { content.frame(width: 44, height: 56).contentShape(Rectangle()) } }
+private struct AtEnd<Content: View>: View { @ViewBuilder let content: Content; var body: some View { content.padding(.trailing, 14).frame(minWidth: 44, minHeight: 56, alignment: .trailing).contentShape(Rectangle()) } }
 
 /// Up to which line something was read. What was there before this phone came is not new.
 enum Seen {
