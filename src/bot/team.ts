@@ -650,10 +650,12 @@ export class Team {
 				if (task.state !== "open") continue;
 				// The person stopped it. Or Oohki went down when what led to it had been taken back and this not yet.
 				if (halted || this.over(mine[0]!)) { this.#drop(task, halted ? turn(halted).reply : ""); if (halted) this.#pause([task.goal]); moved = true; continue; }
-				// What it gave on belongs to it, until it has heard of that and answered.
-				if (mine.some((l) => isLive(l) || [l.id, l.readIn ?? l.id].some((n) => this.#with.awaits?.(n) || lines.tasksIn(n).some((t) => !t.asked && !t.told)))) continue;
+				// What it gave on belongs to it, until it has heard of that and answered. And so does what the person has said to its Bot since: what it came to before that is not the end of it.
+				const alone = lines.saidAlone(task.bot, mine[0]!.id);
+				if (alone.some(isLive) || mine.some((l) => isLive(l) || [l.id, l.readIn ?? l.id].some((n) => this.#with.awaits?.(n) || lines.tasksIn(n).some((t) => !t.asked && !t.told)))) continue;
 				const last = mine.findLast((l) => l.state === "done"), end = last && turn(last);
-				lines.endTask(id, !end ? "stopped" : end.state === "limit" ? "limit" : "done", end?.reply ?? "", now());
+				const since = alone.filter((l) => !mine.some((m) => m.id === l.readIn) && l.endedAt! >= (last?.endedAt ?? 0)).map((l) => `After it had answered, the person said to it alone: "${short(l.text, 300)}" It says to that:\n${turn(l.readIn === null ? l : lines.get(l.readIn)!).reply || "(nothing)"}`).reverse();
+				lines.endTask(id, !end ? "stopped" : end.state === "limit" ? "limit" : "done", since.length ? [...since, `Before that it had said:\n${end?.reply || "(nothing)"}`].join("\n\n") : end?.reply ?? "", now());
 				moved = true;
 			}
 			this.#look();
@@ -722,7 +724,7 @@ export class Team {
 	#stands(task: Task): Still | undefined {
 		const { lines, turn } = this.#hub, mine = lines.linesOf("task", task.id), ids = [...new Set(mine.flatMap((l) => [l.id, l.readIn ?? l.id]))], away = ids.filter((n) => this.#with.awaits?.(n));
 		if (away.some((n) => !this.#with.asks?.(n))) return undefined;
-		if (mine.some(isLive)) {
+		if ([...mine, ...lines.saidAlone(task.bot, mine[0]!.id)].some(isLive)) {
 			// It may be another line that keeps the Bot from it.
 			const at = lines.next(task.bot), state = at && turn(at).state;
 			const code = at?.problem?.code ?? "unknown";
@@ -752,6 +754,8 @@ export class Team {
 
 	/** Whether something is still to come from this Bot or for it. */
 	needs(bot: string): boolean { return [...this.#open(), ...this.#untold()].some((t) => t.bot === bot || t.by === bot) || this.goals().some((g) => g.state === "open" && g.team.includes(bot)); }
+	/** Whether it does something for who directs it, who then hears what the person says to it alone. */
+	isAt(bot: string): boolean { return bot !== this.#with.chief && (this.#hub.lines.openTasks().some((t) => t.bot === bot) || this.#openTo(bot).length > 0); }
 	/** This line is not wanted any more, and neither is what was given in it. */
 	forget(line: number): void { for (const t of this.#hub.lines.tasksIn(line)) if (t.state === "open") this.#drop(t, ""); }
 	#drop(task: Task, says: string): void {

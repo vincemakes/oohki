@@ -49,6 +49,8 @@ export interface Line {
 	readonly question: string | null;
 	/** The pictures and videos the Bot showed in its answer. */
 	readonly shows: readonly Shown[];
+	/** Set when the person said it to this Bot alone while it had something to do for who directs it: the line in which that one was told of it, or 0. */
+	readonly toldIn: number | null;
 }
 /** What goes from one team to another. Kept with the line that tells of it, for who gave it away may be gone later. */
 export interface Handed {
@@ -233,7 +235,7 @@ const lineOf = (r: Row): Line => ({
 	id: r["id"] as number, bot: r["bot"] as string, text: r["text"] as string, state: r["state"] as LineState, at: r["at"] as number,
 	session: r["session"] as string | null, after: r["after"] as number | null, upto: r["upto"] as number | null,
 	endedAt: r["ended_at"] as number | null, problem: r["problem"] === null ? null : JSON.parse(r["problem"] as string) as Problem, news: r["news"] as string | null,
-	from: { task: r["task"] as number | null, goal: r["goal"] as number | null, root: r["root"] as number | null }, post: r["post"] as number | null, heard: r["heard"] as number | null, readIn: r["read_in"] as number | null, handed: r["handed"] === null ? null : JSON.parse(r["handed"] as string) as Handed, pictures: r["pictures"] === null ? [] : JSON.parse(r["pictures"] as string) as string[], question: r["question"] as string | null, shows: r["shows"] === null ? [] : JSON.parse(r["shows"] as string) as Shown[],
+	from: { task: r["task"] as number | null, goal: r["goal"] as number | null, root: r["root"] as number | null }, post: r["post"] as number | null, heard: r["heard"] as number | null, readIn: r["read_in"] as number | null, handed: r["handed"] === null ? null : JSON.parse(r["handed"] as string) as Handed, pictures: r["pictures"] === null ? [] : JSON.parse(r["pictures"] as string) as string[], question: r["question"] as string | null, shows: r["shows"] === null ? [] : JSON.parse(r["shows"] as string) as Shown[], toldIn: r["told_in"] as number | null,
 });
 const taskOf = (r: Row): Task => ({
 	id: r["id"] as number, step: r["step"] as string, goal: r["goal"] as number | null, root: r["root"] as number, by: r["by"] as string, line: r["line"] as number, bot: r["bot"] as string, title: r["title"] as string, task: r["task"] as string,
@@ -301,12 +303,12 @@ export class Lines {
 					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, goal INTEGER NOT NULL REFERENCES goal (id), ask TEXT NOT NULL, note TEXT NOT NULL, choices TEXT NOT NULL,
 					state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL, answer TEXT, line INTEGER) STRICT;
 				COMMIT;`);
-			// From before anything but the person could say a line, before Bots worked together, before the team chat, before a goal could have a time, before a Bot read one while it was at another, before a task could take the place of another, before a goal had folders to read in, before there were several teams, before one could hand over to another, before a line could have pictures, before one could answer a question, before an answer could have pictures, before a goal could rest, before one could take the place of another, before a schedule could have a last day, before several facts could go at once, before a Bot could set itself a day, before it could be told when something changes, and before that could be for a goal.
-			for (const [table, columns] of [["line", [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"], ["read_in", "INTEGER"], ["handed", "TEXT"], ["pictures", "TEXT"], ["question", "TEXT"], ["shows", "TEXT"]]], ["schedule", [["chat", "INTEGER NOT NULL DEFAULT 0"], ["until", "TEXT"], ["own", "INTEGER NOT NULL DEFAULT 0"], ["watch", "TEXT"], ["every", "INTEGER"], ["saw", "TEXT"], ["fails", "INTEGER NOT NULL DEFAULT 0"], ["goal", "INTEGER"]]], ["goal", [["until", "INTEGER"], ["sites", "TEXT NOT NULL DEFAULT '[]'"], ["folders", "TEXT NOT NULL DEFAULT '[]'"], ["paused", "INTEGER NOT NULL DEFAULT 0"], ["instead", "INTEGER"]]], ["task", [["instead", "INTEGER"]]], ["post", [["team", "TEXT"]]], ["memory_change", [["also", "TEXT NOT NULL DEFAULT '[]'"]]]] as const) {
+			// From before anything but the person could say a line, before Bots worked together, before the team chat, before a goal could have a time, before a Bot read one while it was at another, before a task could take the place of another, before a goal had folders to read in, before there were several teams, before one could hand over to another, before a line could have pictures, before one could answer a question, before an answer could have pictures, before a goal could rest, before one could take the place of another, before a schedule could have a last day, before several facts could go at once, before a Bot could set itself a day, before it could be told when something changes, before that could be for a goal, and before who directs a Bot heard what they said to it.
+			for (const [table, columns] of [["line", [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"], ["read_in", "INTEGER"], ["handed", "TEXT"], ["pictures", "TEXT"], ["question", "TEXT"], ["shows", "TEXT"], ["told_in", "INTEGER"]]], ["schedule", [["chat", "INTEGER NOT NULL DEFAULT 0"], ["until", "TEXT"], ["own", "INTEGER NOT NULL DEFAULT 0"], ["watch", "TEXT"], ["every", "INTEGER"], ["saw", "TEXT"], ["fails", "INTEGER NOT NULL DEFAULT 0"], ["goal", "INTEGER"]]], ["goal", [["until", "INTEGER"], ["sites", "TEXT NOT NULL DEFAULT '[]'"], ["folders", "TEXT NOT NULL DEFAULT '[]'"], ["paused", "INTEGER NOT NULL DEFAULT 0"], ["instead", "INTEGER"]]], ["task", [["instead", "INTEGER"]]], ["post", [["team", "TEXT"]]], ["memory_change", [["also", "TEXT NOT NULL DEFAULT '[]'"]]]] as const) {
 				const has = new Set((this.#db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).map((c) => c["name"]));
 				for (const [name, type] of columns) if (!has.has(name)) this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
 			}
-			this.#db.exec("CREATE UNIQUE INDEX IF NOT EXISTS news_of_bot ON line (bot, news); CREATE INDEX IF NOT EXISTS line_of_task ON line (task) WHERE task IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_goal ON line (goal) WHERE goal IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_post ON line (post) WHERE post IS NOT NULL; CREATE INDEX IF NOT EXISTS line_read_in ON line (read_in) WHERE read_in IS NOT NULL; CREATE INDEX IF NOT EXISTS line_handed ON line (id) WHERE handed IS NOT NULL; CREATE INDEX IF NOT EXISTS question_of_goal ON question (goal); CREATE INDEX IF NOT EXISTS question_of_line ON question (line) WHERE line IS NOT NULL");
+			this.#db.exec("CREATE UNIQUE INDEX IF NOT EXISTS news_of_bot ON line (bot, news); CREATE INDEX IF NOT EXISTS line_of_task ON line (task) WHERE task IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_goal ON line (goal) WHERE goal IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_post ON line (post) WHERE post IS NOT NULL; CREATE INDEX IF NOT EXISTS line_read_in ON line (read_in) WHERE read_in IS NOT NULL; CREATE INDEX IF NOT EXISTS line_handed ON line (id) WHERE handed IS NOT NULL; CREATE INDEX IF NOT EXISTS line_told_in ON line (told_in) WHERE told_in IS NOT NULL; CREATE INDEX IF NOT EXISTS question_of_goal ON question (goal); CREATE INDEX IF NOT EXISTS question_of_line ON question (line) WHERE line IS NOT NULL");
 			if (teams) this.#db.prepare("UPDATE post SET team = ? WHERE team IS NULL").run(teams.first);
 		} catch (e) {
 			this.#db.close();
@@ -315,9 +317,17 @@ export class Lines {
 		}
 	}
 
-	add(bot: string, text: string, at: number, pictures: readonly string[] = []): Line {
-		return lineOf(this.#db.prepare("INSERT INTO line (bot, text, at, pictures) VALUES (?, ?, ?, ?) RETURNING *").get(bot, text, at, pictures.length ? JSON.stringify(pictures) : null) as Row);
+	/** `tell`: who directs it is to be told. */
+	add(bot: string, text: string, at: number, pictures: readonly string[] = [], tell = false): Line {
+		return lineOf(this.#db.prepare("INSERT INTO line (bot, text, at, pictures, told_in) VALUES (?, ?, ?, ?, ?) RETURNING *").get(bot, text, at, pictures.length ? JSON.stringify(pictures) : null, tell ? 0 : null) as Row);
 	}
+	/** What the person said to these Bots alone, and who directs them has not heard. */
+	unheardOf(bots: readonly string[]): Line[] { return (this.#db.prepare("SELECT * FROM line WHERE told_in = 0 AND state <> 'dropped' AND bot IN (SELECT value FROM json_each(?)) ORDER BY id").all(JSON.stringify(bots)) as Row[]).map(lineOf); }
+	/** That one heard it in this line. False: that is known. */
+	heardIn(id: number, line: number): boolean { return this.#db.prepare("UPDATE line SET told_in = ? WHERE id = ? AND told_in = 0").run(line, id).changes > 0; }
+	toldIn(line: number): Line[] { return (this.#db.prepare("SELECT * FROM line WHERE told_in = ? AND state <> 'dropped' ORDER BY id").all(line) as Row[]).map(lineOf); }
+	/** Since this line of the Bot's. */
+	saidAlone(bot: string, since: number): Line[] { return (this.#db.prepare("SELECT * FROM line WHERE told_in IS NOT NULL AND bot = ? AND id > ? AND state <> 'dropped' ORDER BY id").all(bot, since) as Row[]).map(lineOf); }
 
 	/** Undefined when it was told under this name before. */
 	addNews(bot: string, news: string, text: string, at: number, { task, goal, root }: From = NOTHING): Line | undefined {
@@ -370,9 +380,10 @@ export class Lines {
 		this.#whole(() => { this.#db.prepare("UPDATE line SET state = 'stopped', upto = ?, ended_at = ?, problem = NULL WHERE id = ?").run(upto, at, id); this.#withIt(id, "stopped", at); this.#answered(id, at); });
 	}
 
-	/** What it had answered is open again. */
+	/** What it had answered is open again, and what was told in it is still to be told. */
 	drop(id: number): void {
 		this.#whole(() => {
+			this.#db.prepare("UPDATE line SET told_in = 0 WHERE told_in = ?").run(id);
 			this.#db.prepare("UPDATE question SET state = 'open', answer = NULL, line = NULL WHERE line IN (SELECT id FROM line WHERE id = ? OR read_in = ?)").run(id, id);
 			this.#db.prepare("UPDATE line SET state = 'dropped' WHERE id = ? OR read_in = ?").run(id, id);
 		});

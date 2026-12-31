@@ -1,6 +1,6 @@
 // A chief, some Bots and a model that does what a line tells it to: what the tests of working together begin with.
 import type { Bot, BotsOptions, BotTool, Goal, Problem, Turn } from "../../src/bot/index.ts";
-import { newHome, set, until, type Call, type Script, type Set } from "./scripted.ts";
+import { newHome, set, until, type Asked, type Call, type Script, type Set } from "./scripted.ts";
 
 export const CHIEF: Bot = { id: "chief", name: "Oohki", role: "You help." }, BUILDER: Bot = { id: "builder", name: "Builder", role: "You build." }, WRITER: Bot = { id: "writer", name: "Writer", role: "You write." };
 export type Crew = Set & { readonly say: (bot: string, text: string) => Promise<Turn>; readonly turns: (bot: string) => string[]; readonly goal: (id?: number) => Goal; readonly yes: (bot?: string, yes?: boolean) => Promise<void> };
@@ -16,7 +16,7 @@ export const begin = (more: object = {}): Call => ({ tool: "begin_goal", input: 
 /** `how`: as another service says it. */
 const REFUSED = (how: object = {}): Error => Object.assign(new Error("not with sk-secret"), { code: "quota", retryable: false }, how);
 
-export function crew({ next = () => "seen", bots: with_ = [CHIEF, BUILDER, WRITER], alone = false, down = false, awaits, asks, halt, works, note, named, tools = () => [], ...options }: { readonly alone?: boolean; /** What the service has refused once it refuses again, and how. */ readonly down?: boolean | object; readonly next?: (line: string, step: number) => string | Call | Promise<string | Call>; readonly bots?: readonly Bot[]; readonly awaits?: (line: number) => boolean; readonly asks?: (line: number) => boolean; readonly halt?: (line: number) => void; readonly works?: NonNullable<NonNullable<BotsOptions["team"]>["works"]>; readonly note?: () => string | undefined; readonly named?: (chief: string) => string; readonly clock?: { now: number }; readonly trouble?: (bot: string) => Problem | undefined } & Partial<BotsOptions> = {}): Crew {
+export function crew({ slow, next = () => "seen", bots: with_ = [CHIEF, BUILDER, WRITER], alone = false, down = false, awaits, asks, halt, works, note, named, tools = () => [], ...options }: { /** What the model waits for before it says anything. */ readonly slow?: (asked: Asked) => Promise<unknown> | undefined; readonly alone?: boolean; /** What the service has refused once it refuses again, and how. */ readonly down?: boolean | object; readonly next?: (line: string, step: number) => string | Call | Promise<string | Call>; readonly bots?: readonly Bot[]; readonly awaits?: (line: number) => boolean; readonly asks?: (line: number) => boolean; readonly halt?: (line: number) => void; readonly works?: NonNullable<NonNullable<BotsOptions["team"]>["works"]>; readonly note?: () => string | undefined; readonly named?: (chief: string) => string; readonly clock?: { now: number }; readonly trouble?: (bot: string) => Problem | undefined } & Partial<BotsOptions> = {}): Crew {
 	const script: Script = ({ line, step }) => {
 		if (/^\(From Oohki, not from the person\.\) (What the others|\n(The person lets|Nothing goes on|Goal \d+,))/.test(line.replace("person.)\n", "person.) \n"))) return next(line, step);
 		if (down && line.includes("the connection broke")) throw REFUSED(down === true ? {} : down);
@@ -25,7 +25,7 @@ export function crew({ next = () => "seen", bots: with_ = [CHIEF, BUILDER, WRITE
 		if (calls[step]?.tool === "refuse") throw REFUSED(calls[step].input);
 		return calls[step] ?? /^say: (.*)$/m.exec(line)?.[1] ?? `did: ${line.split("\n\n")[1] ?? line}`;
 	};
-	const home = options.home ?? newHome(), s = set(script, {
+	const home = options.home ?? newHome(), s = set(slow ? async (asked) => { await slow(asked); return script(asked); } : script, {
 		...options, home, tools: (b) => [wait, ...tools(b)],
 		...(alone ? {} : { team: { chief: "chief", does: (id) => ({ builder: "builds", writer: "writes" })[id] ?? "", hire: ({ name, does }, chief) => { const id = name.toLowerCase(); return s.bots.create({ id: s.bots.isFree(id) ? id : `${id}-of-${chief}`, name, role: does, team: chief }); }, ...(awaits ? { awaits } : {}), ...(asks ? { asks } : {}), ...(halt ? { halt } : {}), ...(works ? { works } : {}), ...(note ? { note } : {}), ...(named ? { named } : {}) } }),
 	});
