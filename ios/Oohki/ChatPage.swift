@@ -9,6 +9,8 @@ struct ChatPage: View {
 	@AppStorage("seen") private var seen = Data()
 	/// The teams of which more than the chief is seen.
 	@AppStorage("teams shown") private var shown = ""
+	/// They do not want to be asked here whether they are called. Under Now it still stands.
+	@AppStorage("not called") private var later = false
 	@State private var making: Making?
 
 	var body: some View {
@@ -16,7 +18,7 @@ struct ChatPage: View {
 		ScrollView {
 			LazyVStack(alignment: .leading, spacing: 0) {
 				Text(Texts.chat).font(.of(34, weight: .bold)).tracking(-1).accessibilityAddTraits(.isHeader).padding(.top, 14).padding(.bottom, 10)
-				if link.state == .lost { Away().padding(.vertical, 8) }
+				if link.state == .lost { Away().padding(.vertical, 8) } else if !later { NotCalled { withAnimation(.snappy) { later = true } }.padding(.vertical, 8).padding(.trailing, 10) }
 				if let oohki = known.bots.first {
 					let own = known.members(of: oohki.id).dropFirst()
 					HStack(spacing: 2) {
@@ -71,12 +73,17 @@ enum Seen {
 }
 
 struct Away: View {
+	/// The notice that led here. Its words are known already, and the rest is not.
+	var notice: Notice?
 	@Environment(Link.self) private var link
 	var body: some View {
-		HStack(spacing: 16) {
-			Image(systemName: "moon").font(.of(19)).foregroundStyle(Color.mute)
-			VStack(alignment: .leading, spacing: 3) { Text(Texts.away).font(.of(16, weight: .semibold)); Text(Texts.awayMore).font(.of(14)).foregroundStyle(Color.mute); if let at = link.heard { Text(Texts.lastSeen(When.heading(at))).font(.of(14)).foregroundStyle(Color.mute) } }
-			Spacer(minLength: 0)
+		VStack(alignment: .leading, spacing: 14) {
+			if let notice { Text(notice.body).font(.of(16)).lineLimit(8); Rectangle().fill(Color.line).frame(height: 1) }
+			HStack(spacing: 16) {
+				Image(systemName: "moon").font(.of(19)).foregroundStyle(Color.mute)
+				VStack(alignment: .leading, spacing: 3) { Text(Texts.away).font(.of(16, weight: .semibold)); Text(notice == nil ? Texts.awayMore : Texts.reach).font(.of(14)).foregroundStyle(Color.mute); if let at = link.heard { Text(Texts.lastSeen(When.heading(at))).font(.of(14)).foregroundStyle(Color.mute) } }
+				Spacer(minLength: 0)
+			}
 		}
 		.padding(18).background(Color.soft, in: RoundedRectangle(cornerRadius: 24)).accessibilityElement(children: .combine)
 	}

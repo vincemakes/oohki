@@ -170,7 +170,7 @@ struct Unsent: Codable, Identifiable, Equatable {
 	/// Nothing of that computer stays here.
 	func leave() {
 		rest()
-		Paired.forget()
+		Paired.forget(); Bell.shared.forget()
 		try? FileManager.default.removeItem(at: folder.appending(path: "known.json")); try? FileManager.default.removeItem(at: folder.appending(path: "unsent.json"))
 		Shots.forget(); Portraits.shared.forget()
 		paired = nil; known = Known(); unsent = []; things = nil; heard = nil; state = .opening

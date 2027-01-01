@@ -20,6 +20,7 @@ struct Home: View {
 		Group { switch tab { case .chat: ChatPage(go: go); case .now: NowPage(own: $own, go: go, goal: goal) { open = true }; case .made: MadePage() } }
 			.answering($own) { bar }
 			.sheet(isPresented: $open) { ForYou { open = false; go($0) } }
+			.onChange(of: Bell.shared.tapped) { _, notice in if notice != nil { open = false } }
 	}
 	/// The pages share all the room that Oohki leaves, so that no gap opens between them on a wide phone.
 	private var bar: some View {
@@ -152,6 +153,7 @@ private struct NowPage: View {
 				if wants.isEmpty, known.goals.isEmpty, others.isEmpty, !away {
 					VStack(spacing: 8) { Avatar(colour: .ink, state: .idle, size: 96).padding(.bottom, 14); Text(Texts.quiet).font(.of(20, weight: .semibold)); Text(Texts.quietMore).font(.of(16)).foregroundStyle(Color.mute).multilineTextAlignment(.center) }.frame(maxWidth: .infinity).padding(.horizontal, 24).padding(.top, 90)
 				}
+				NotCalled().padding(.top, 14)
 			}.padding(.horizontal, 20).padding(.bottom, 24)
 		}
 		.scrollIndicators(.hidden).background(Color.ground).toolbar(.hidden, for: .navigationBar)

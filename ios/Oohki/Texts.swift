@@ -10,7 +10,8 @@ enum Texts {
 	static let connectMore = "Go on only if this code is on the screen of your own computer."
 	static let noKeychain = "This iPhone did not keep the key."
 	static let cannotReach = "Your Mac did not answer. See whether it is awake, and whether this phone is on the same private network."
-	static let away = "Your Mac can\u{2019}t be reached", awayMore = "What you write now is sent when it\u{2019}s back."
+	static let away = "Your Mac can\u{2019}t be reached", awayMore = "What you write now is sent when it\u{2019}s back.", reach = "See whether it is awake, and whether Tailscale is on here."
+	static let called = "Know when a Bot needs you", calledMore = "Also when Oohki is closed. Only this phone and your Mac can read what a notice says.", calledOff = "Notices from Oohki are switched off in your iPhone\u{2019}s Settings.", turnOn = "Turn on notices", notNow = "Not now"
 	static func lastSeen(_ when: String) -> String { "Last heard from: \(when)" }
 	static let sayHi = "Say what you need", hello = "Tell me what you want to do."
 	static let starts = ["Make a small game", "A page of news every morning", "Tidy up the files on my desktop"]

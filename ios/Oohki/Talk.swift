@@ -13,6 +13,8 @@ struct TalkPage: View {
 	@State private var asking = false
 	@State private var at = ScrollPosition(edge: .bottom)
 	@State private var follows = true
+	/// The line a notice was about. It stays at the head while pictures above and below it still come, until they scroll themselves.
+	@State private var sought: Int?
 
 	/// How much there is, and how much of it can be seen.
 	private struct Room: Equatable { var content: CGFloat; var seen: CGFloat }
@@ -33,14 +35,24 @@ struct TalkPage: View {
 		}
 		.scrollPosition($at)
 		// Whoever is at the end stays there: when more is said, and when the keyboard takes half of the room. Only a finger leaves it.
-		.onScrollPhaseChange { _, now, scroll in let g = scroll.geometry; follows = now == .idle ? g.contentSize.height + g.contentInsets.bottom - g.contentOffset.y - g.containerSize.height < 40 : follows && now == .animating }
-		.onScrollGeometryChange(for: Room.self) { Room(content: $0.contentSize.height, seen: $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom) } action: { _, _ in if follows { at.scrollTo(edge: .bottom) } }
+		.onScrollPhaseChange { _, now, scroll in if now == .interacting { sought = nil }; let g = scroll.geometry; follows = now == .idle ? g.contentSize.height + g.contentInsets.bottom - g.contentOffset.y - g.containerSize.height < 40 : follows && now == .animating }
+		.onScrollGeometryChange(for: Room.self) { Room(content: $0.contentSize.height, seen: $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom) } action: { _, _ in if follows { at.scrollTo(edge: .bottom) } else if let sought { at.scrollTo(id: sought, anchor: .top) } }
 		.defaultScrollAnchor(.bottom).defaultScrollAnchor(.top, for: .alignment).scrollDismissesKeyboard(.interactively).scrollIndicators(.hidden).background(Color.ground)
 		.head { head }
 		.foot { Composer(place: place, name: team == nil ? Texts.message(bot?.name ?? "") : Texts.messageAll, seeing: { InView.shared.one(bot.map { link.known.answerable([$0]) } ?? team.flatMap { link.known.answerable(link.known.members(of: $0.id), chat: true) }) }) { link.say($0, $1.pictures, $1.files, to: to, card: $1.card); follows = true; at.scrollTo(edge: .bottom) } }
 		.toolbar(.hidden, for: .navigationBar)
+		.onChange(of: notice, initial: true) { toNotice() }.onChange(of: link.state) { toNotice() }
+		.onDisappear { if let it = Bell.shared.tapped, place == .bot(it.bot) { Bell.shared.tapped = nil } }
 		.onChange(of: bot?.turns.last?.id, initial: true) { if let bot { Seen.note(link.known.bots, open: bot.id, in: &seen) } }
 		.onChange(of: bot == nil && team == nil) { _, gone in if gone { dismiss() } }
+	}
+
+	private var notice: Notice? { Bell.shared.tapped.flatMap { $0.bot == bot?.id || place == .bot($0.bot) ? $0 : nil } }
+	/// To what the notice was about. Mostly that is the last there is, and this page begins at its end.
+	private func toNotice() {
+		guard link.state == .open, let notice else { return }
+		Bell.shared.tapped = nil
+		if let line = notice.line, let turns = bot?.turns, line != turns.last?.id, turns.contains(where: { $0.id == line }) { follows = false; sought = line; at.scrollTo(id: line, anchor: .top) }
 	}
 
 	private var head: some View {
@@ -50,7 +62,7 @@ struct TalkPage: View {
 				HStack { RoundButton(icon: "chevron.left", name: Texts.back) { dismiss() }; Spacer() }
 				Group { if let bot { NavigationLink(value: BotID(id: bot.id)) { title }.buttonStyle(Press()) } else { title } }.padding(.horizontal, 60)
 			}
-			if link.state == .lost { Away() }
+			if link.state == .lost { Away(notice: notice) }
 			if !goals.isEmpty { GoalLines(goals: goals, here: place, go: go) }
 		}
 	}
