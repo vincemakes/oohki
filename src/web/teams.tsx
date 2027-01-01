@@ -1,4 +1,4 @@
-// Several teams: all of them at once, and the form for a new one.
+// The teams: all of them at once, and the form for a new one.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { COLOURS, type Colour } from "../app/api.ts";
 import { Swatches } from "./hire.tsx";
@@ -18,7 +18,7 @@ export function standing(known: Known, of: Known["bots"]): string {
 /** A line for each of the first three, with its Bots looking over it. */
 export const Lines = ({ known, size }: { readonly known: Known; readonly size: number }): ReactNode => (
 	<svg className="lines" width={size} height={size * .8} viewBox="0 0 40 32" aria-hidden="true">
-		{known.teams.slice(0, 3).map((x, i) => <g key={x.id} transform={`translate(0 ${known.teams.length === 2 ? 14 + i * 12 : 9 + i * 10})`}>
+		{known.teams.slice(1, 4).map((x, i) => <g key={x.id} transform={`translate(0 ${9 + (4 - Math.min(known.teams.length, 4)) * 5 + i * 10})`}>
 			{inTeam(known, x.id).bots.slice(0, 4).map((b, n) => <path key={b.id} className={b.colour} d={`M${3 + n * 9} 0v-2.500a3.500 3.500 0 0 1 7 0v2.500z`} />)}<path d="M0 .8h40" />
 		</g>)}
 	</svg>
@@ -28,7 +28,7 @@ export const Lines = ({ known, size }: { readonly known: Known; readonly size: n
 export function Teams({ known, go, hire }: { readonly known: Known; readonly go: (place: string) => void; readonly hire: (team: string) => void }): ReactNode {
 	return (
 		<div className="thread"><div className="col teams">
-			{known.teams.map((x) => {
+			{known.teams.slice(1).map((x) => {
 				const mine = inTeam(known, x.id), { bots, place } = mine, [chief] = bots;
 				return (
 					<section key={x.id} aria-label={nameOf(mine)}>

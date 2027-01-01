@@ -13,7 +13,7 @@ import { when } from "./mood.ts";
 import { Mine, Shot } from "./pictures.tsx";
 import { plain } from "./plain.ts";
 import { Settled } from "./questions.tsx";
-import { isAnswer, isLong, isTold, staysBefore, str, whyNot } from "./said.ts";
+import { isAnswer, isLong, isTold, staysBefore, str, whyNot, over } from "./said.ts";
 import { OneStep, Some, together, What } from "./steps.tsx";
 import { t } from "./texts.ts";
 import { ComesBack, Due, Timed } from "./times.tsx";
@@ -56,6 +56,7 @@ const OneTurn = memo(function OneTurn({ turn, found, bot, name, canReveal, choos
 				: turn.work ? <div id={`line-${line}`}><Ended bot={bot} work={turn.work} canReveal={canReveal} /></div>
 				: turn.given ? <div id={`line-${line}`} className="told"><Given given={turn.given} found={found} /></div>
 				: turn.handed ? <div id={`line-${line}`}><HandedOver handed={turn.handed} found={found} /></div>
+				: turn.receipt ? <button id={`line-${line}`} className={`sys over ${turn.receipt.by.colour}`} title={t.team.open(plain(turn.receipt.by.name))} onClick={() => go(turn.receipt!.by.bot, turn.receipt!.line)}><oohki-avatar size={18} />{over(turn)}<Icon name="more" /></button>
 				: turn.back ? <div id={`line-${line}`} className="told"><Back tasks={turn.back} go={go} found={found} /></div>
 				: turn.goes !== undefined ? <div id={`line-${line}`} className="sys">{t.goal[turn.byItself ?? "goes"](plain(turn.goes))}</div> : <Mine id={`line-${line}`} found={found} pictures={turn.pictures} files={turn.files} question={turn.question}>{turn.said}</Mine>}
 			{turn.chat && turn.news === undefined && <div className="sys mine">{t.team.here}</div>}
@@ -149,7 +150,7 @@ export const Told = memo(function Told({ step, line, bot, name, canReveal, go }:
 			: tool === "upload" ? [t.asks.upload(name, place), t.asks.uploadWhy(step.isPublic)]
 			: tool === "keep_skill" ? [t.asks.skill(name, place, !!step.replaces), t.asks.skillWhy(!!step.replaces)]
 			: tool === "use_service" ? step.first ? [t.asks.serviceFirst(name, plain(str(input["service"]))), t.asks.serviceFirstWhy] : [t.asks.service(name, place), t.asks.serviceWhy]
-			: tool === "hire_bot" ? [t.asks.hire(name, place), t.asks.hireWhy]
+			: tool === "hire_bot" ? step.leads === undefined ? [t.asks.hire(name, place), t.asks.hireWhy] : [t.asks.team(name, plain(step.leads)), t.asks.teamWhy(place)]
 			: tool === "remember" ? [(input["for_all"] === true ? t.asks.rememberAll : t.asks.remember)(name), step.inLong ? t.asks.rememberLong : t.asks.rememberWhy] : tool === "forget" ? [t.asks.forget(name, about.length > 1), t.asks.forgetWhy] : [t.asks.other(name, tool === "use_tool" ? place : tool), ""];
 		return (
 			<div className="card">

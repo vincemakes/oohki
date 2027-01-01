@@ -22,6 +22,7 @@ struct Step: Codable, Hashable, Identifiable {
 	/// A command that the computer runs by itself, and what it prints now, when that is known.
 	struct Watches: Codable, Hashable, Often { var title: String; var task: String; var time: String; var days: [String]; var date: String?; var until: String?; var every: Int?; var command: String; var prints: String? }
 	struct Parcel: Codable, Hashable { var title: String; var task: String; var goal: String?; var files: [String]; var to: Hand }
+	struct Over: Codable, Hashable { var to: Hand; var title: String; var stands: String?; /** It waits for them there. */ var needs: Bool? }
 	/// A day that the Bot has set itself, without asking.
 	struct Back: Codable, Hashable {
 		var id: Int; var title: String; var at: Double; var state: String
@@ -53,11 +54,17 @@ struct Step: Codable, Hashable, Identifiable {
 	var sets: Sets?
 	var watches: Watches?
 	var hands: Parcel?
+	/// What it handed over, and how it is with it there.
+	var over: Over?
+	/// Of a suggested Bot: the team that it would lead.
+	var leads: String?
 	var back: Back?
 }
 
 struct Meanwhile: Codable, Hashable { var line: Int; var said: String; var steps: Int; var pictures: [String]?; var files: [String]?; var question: String?; var settled: [Settled]? }
 struct Errand: Codable, Hashable { var by: Hand; var title: String; var task: String; var goal: String? }
+/// What was handed over has ended there.
+struct Receipt: Codable, Hashable { var by: Hand; var words: String }
 struct Piece: Codable, Hashable, Identifiable { var id: Int; var bot: String; var name: String; var colour: Colour; var title: String; var state: String; /** When it is tried again without them. */ var again: Double?; /** Where it is worked on. */ var line: Int? }
 /// `look`: something had changed, or it could not be looked at.
 struct Timed: Codable, Hashable { var title: String; var look: String? }
@@ -83,6 +90,7 @@ struct Turn: Codable, Hashable, Identifiable {
 	var chat: Bool?
 	var given: Errand?
 	var handed: Errand?
+	var receipt: Receipt?
 	var back: [Piece]?
 	var goes: String?
 	var timed: Timed?
@@ -182,6 +190,8 @@ struct Known: Codable, Equatable {
 	var model: Runs?
 
 	func bot(_ id: String) -> Bot? { bots.first { $0.id == id } }
+	/// Those that a chief leads. Oohki leads none, though its Bots are kept like one.
+	var led: ArraySlice<Team> { teams.dropFirst() }
 	/// The chief first.
 	func members(of team: String) -> [Bot] { bots.filter { $0.id == team } + bots.filter { $0.team == team && $0.id != team } }
 }

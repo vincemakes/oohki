@@ -9,7 +9,7 @@ import { from, RunsIn, USUAL } from "./model.tsx";
 import { More } from "./more.tsx";
 import { plain } from "./plain.ts";
 import { Select, type Choice } from "./select.tsx";
-import { nameOf } from "./team.tsx";
+import { isTeam, nameOf } from "./team.tsx";
 import { t } from "./texts.ts";
 
 const m = t.model;
@@ -64,7 +64,7 @@ export function Models({ known }: { readonly known: Known }): ReactNode {
 		<section><h2>{m.who}</h2>
 			<div className="sets">
 				<div className="set"><span className="what"><b>{m.usual}</b><small>{m.all}</small></span><RunsIn known={known} now={model} whose={m.usual} whom={{}} /></div>
-				{teams.map((x) => inTeam(known, x.id)).flatMap((mine) => mine.bots.map((b, i) => <div key={b.id} className={`set one ${b.colour}`}><oohki-avatar size={24} /><span className="what"><b>{b.name}</b>{teams.length > 1 && !i ? <i className="job">{nameOf(mine)}</i> : <Job of={b} />}</span><RunsIn known={known} now={b.model ?? model} own={model ? !!b.model : undefined} whose={b.name} whom={{ bot: b.id }} /></div>))}
+				{teams.map((x) => inTeam(known, x.id)).flatMap((mine) => mine.bots.map((b, i) => <div key={b.id} className={`set one ${b.colour}`}><oohki-avatar size={24} /><span className="what"><b>{b.name}</b>{isTeam(known, b.team) && !i ? <i className="job">{nameOf(mine)}</i> : <Job of={b} />}</span><RunsIn known={known} now={b.model ?? model} own={model ? !!b.model : undefined} whose={b.name} whom={{ bot: b.id }} /></div>))}
 			</div>
 		</section>
 	</>;

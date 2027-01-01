@@ -141,7 +141,7 @@ export class Oohki {
 			(bot) => xcode(bot, this.bots, this.room),
 		];
 		this.bots = new Bots({
-			home, ...rest, team: { chief: CHIEF.id, hire: (who, chief) => this.#cast(who, chief), does: (bot) => this.who(bot).does, job: (bot) => this.who(bot).job, named: (chief) => this.teams.find((x) => x.id === chief)?.name ?? "", runs: (bot, words) => { const m = this.#meant(bot, words); return typeof m === "string" ? m : undefined; }, awaits: (line) => this.works.awaits(line), asks: (line) => this.works.asks(line), halt: (line) => this.works.halt(line), works: (bot) => this.works.of(bot).filter((w) => !w.halted).map(({ id, title, line }) => ({ id, title, line, stop: () => { this.works.stop(bot, id, true); } })), note: () => this.room.tight },
+			home, ...rest, team: { chief: CHIEF.id, hire: (who, chief) => this.#cast(who, chief), found: ({ team, name, model, effort }) => { const runs = model || effort ? this.#meant(undefined, { model, effort }) : undefined, id = this.makeTeam({ name: team, chief: name, colour: COLOURS.find((c) => !this.teams.some((x) => this.who(x.id).colour === c)) ?? "blue" }, typeof runs === "object" ? runs : undefined); return this.bots.list().find((b) => b.id === id)!; }, does: (bot) => this.who(bot).does, job: (bot) => this.who(bot).job, named: (chief) => this.teams.find((x) => x.id === chief)?.name ?? "", runs: (bot, words) => { const m = this.#meant(bot, words); return typeof m === "string" ? m : undefined; }, awaits: (line) => this.works.awaits(line), asks: (line) => this.works.asks(line), halt: (line) => this.works.halt(line), works: (bot) => this.works.of(bot).filter((w) => !w.halted).map(({ id, title, line }) => ({ id, title, line, stop: () => { this.works.stop(bot, id, true); } })), note: () => this.room.tight },
 			programs: () => this.#node ??= nodeHere(process.env), there: (bot) => { const said = this.services.told(this.bots.chiefs.includes(bot)); return said ? [said] : []; }, full: () => this.room.full, web: () => this.web,
 			connect: (bot, stretch) => this.#connect(bot.id, stretch), tools: ({ id }) => abilities.flatMap((of) => of(id)),
 		});
@@ -168,17 +168,19 @@ export class Oohki {
 		return { id, name: now.name, job: id === this.bot ? CHIEF.name : now.name, does: "", colour: id === this.bot ? "ink" : "blue", ...this.#settings.looks?.[id], team: this.bots.chiefOf(id), model: shown(this.#settings.models?.[id]) };
 	}
 
-	/** Every one has a chief, and of the others a team knows only what they are called. The oldest first. */
+	/** Each by its chief, the oldest first. Before them whoever has the main chat, whose Bots are in no team: so that has no name either. */
 	get teams(): Omit<PageTeam, "chat">[] {
 		const named = this.#settings.teams ?? [], place = (id: string): number => { const at = named.findIndex((x) => x.id === id); return id === this.bot ? -1 : at < 0 ? named.length : at; };
-		return this.bots.chiefs.map((id) => ({ id, name: named.find((x) => x.id === id)?.name ?? "" })).sort((a, b) => place(a.id) - place(b.id));
+		return this.bots.chiefs.map((id) => ({ id, name: id === this.bot ? "" : named.find((x) => x.id === id)?.name ?? "" })).sort((a, b) => place(a.id) - place(b.id));
 	}
+	/** Whether it has a team chat, where what it does is seen too. Oohki's own Bots have none any more. */
+	#talk(bot: string): boolean { return this.bots.chiefOf(bot) !== this.bot; }
 	#leads(bot: string): boolean { return this.bots.chiefOf(bot) === bot; }
 	/** Another chief, who can do all that the first can, for the Bots it will have. */
-	makeTeam({ name, chief, colour }: { readonly name: string; readonly chief: string; readonly colour: Colour }): PageTeam["id"] {
+	makeTeam({ name, chief, colour }: { readonly name: string; readonly chief: string; readonly colour: Colour }, model?: PageModel): PageTeam["id"] {
 		const face = this.#seemly({ name: chief, does: "", colour }), id = this.#idFor(face.name);
 		this.bots.create({ id, name: face.name, role: CHIEF.role, team: id });
-		this.#keep({ ...this.#settings, teams: [...this.teams.filter((x) => x.id !== id), { id, name: oneLine(name, 30) }], looks: { ...this.#settings.looks, [id]: { job: face.name, does: "", colour: face.colour } } });
+		this.#keep({ ...this.#settings, teams: [...this.teams.filter((x) => x.id !== id), { id, name: oneLine(name, 30) }], looks: { ...this.#settings.looks, [id]: { job: face.name, does: "", colour: face.colour } }, ...(model ? { models: { ...this.#settings.models, [id]: model } } : {}) });
 		this.#changed(id);
 		return id;
 	}
@@ -331,7 +333,7 @@ export class Oohki {
 		const { times } = this.bots;
 		return times.of(bot).map((s) => {
 			const { id, title, task } = s, next = times.coming(s);
-			return { id, title, task, ...whenOf(s), ...(s.watch === null ? {} : { command: s.watch, ...(isBlind(s) ? { blind: true as const } : {}) }), paused: s.state === "paused", ...(s.chat ? { chat: true } : {}), ...(next === undefined ? {} : { next }), runs: times.runs(id).map(({ line, at, state, quiet }) => ({ line, at, state, quiet })) };
+			return { id, title, task, ...whenOf(s), ...(s.watch === null ? {} : { command: s.watch, ...(isBlind(s) ? { blind: true as const } : {}) }), paused: s.state === "paused", ...(s.chat && this.#talk(bot) ? { chat: true } : {}), ...(next === undefined ? {} : { next }), runs: times.runs(id).map(({ line, at, state, quiet }) => ({ line, at, state, quiet })) };
 		});
 	}
 
@@ -495,7 +497,7 @@ export class Oohki {
 
 	/** Newest `limit` turns, or those before a line. */
 	page(bot: string, limit: number, before?: number): { turns: PageTurn[]; more: boolean } {
-		const turns = this.bots.turns(bot, { limit: limit + 1, before });
+		const turns = this.bots.turns(bot, { limit: limit + 1, before, receipts: true });
 		return { turns: turns.slice(-limit).map((t) => this.show(bot, t)), more: turns.length > limit };
 	}
 
@@ -503,7 +505,7 @@ export class Oohki {
 		const { id, title, ground, state, halted, begun, ended, says, problem, used, changed } = w, harness = this.#harnesses.find((h) => h.id === w.by);
 		return {
 			id, title, ground, state, begun, by: harness?.name ?? w.by, folder: this.bots.place(w.bot, w.folder).shown, ...(halted ? { halted } : {}), ...(ended === undefined ? {} : { ended }), ...(says ? { says } : {}), ...(problem ? { problem } : {}), ...(used ? { used } : {}), ...(changed ? { changed } : {}),
-			...(w.line !== undefined && this.bots.inChat(w.line) ? { chat: true } : {}), ...(w.copy ? { branch: w.copy.branch } : {}), ...(harness && w.session ? { byHand: `cd '${w.place.replaceAll("'", "'\\''")}' && ${harness.byHand(w.session)}` } : {}),
+			...(w.line !== undefined && this.#talk(w.bot) && this.bots.inChat(w.line) ? { chat: true } : {}), ...(w.copy ? { branch: w.copy.branch } : {}), ...(harness && w.session ? { byHand: `cd '${w.place.replaceAll("'", "'\\''")}' && ${harness.byHand(w.session)}` } : {}),
 		};
 	}
 	running(bot: string): PageRunning[] { return this.works.of(bot).map((w) => ({ ...this.#work(w), doing: w.doing, asks: w.asks })); }
@@ -667,12 +669,14 @@ export class Oohki {
 	}
 
 	/** What a line of Oohki's was about, when it was about a task or a goal: the person sees that, and not what the Bot was told. */
-	#together(bot: string, news: string, { id, at, state }: Turn): Pick<PageTurn, "handed"> & { readonly state?: Turn["state"]; readonly said: string; readonly given?: PageGiven; readonly back?: readonly PageTask[]; readonly goes?: string; readonly byItself?: "alone" | "over"; readonly last?: true } | undefined {
+	#together(bot: string, news: string, { id, at, state }: Turn): Pick<PageTurn, "handed" | "receipt"> & { readonly state?: Turn["state"]; readonly said: string; readonly given?: PageGiven; readonly back?: readonly PageTask[]; readonly goes?: string; readonly byItself?: "alone" | "over"; readonly last?: true } | undefined {
 		const [, what, first, how, second] = /^(task|tasks|goal) (\d+)(?: (?:(on|alone|over) )?(\d+))?$/.exec(news) ?? [], n = Number(first);
 		if (what === "task") {
 			const t = this.#team.task(n), goal = t?.goal ? this.#team.goal(t.goal)?.title : undefined, now = this.#team.insteadOf(n), moved = this.bots.handedFrom(n);
 			return t && { said: t.title, given: { by: this.#hand(t.by), title: t.title, task: t.task, ...(goal ? { goal } : {}), ...(now ? { instead: this.bots.nameOf(now.bot) } : {}), ...(moved === undefined ? {} : { moved: this.bots.nameOf(moved) }) }, /** Its time was over. They did not stop it. */ ...(t.state === "limit" && state === "stopped" ? { state: "limit" } : {}) };
 		}
+		const receipt = /^receipt (\d+)$/.exec(news)?.[1], its = receipt === undefined ? undefined : this.bots.fateOf(Number(receipt));
+		if (its) return { said: this.bots.handed(Number(receipt))!.title, receipt: { by: this.#hand(its.by), line: its.line, fate: its.fate } };
 		const over = news.startsWith("handed ") ? this.bots.handed(id) : undefined;
 		if (over) { const { by, title, task, files } = over, goal = this.#goalOf(news); return { said: title, handed: { by: this.#hand(by), title, task, ...(goal === null ? {} : { goal: this.#team.goal(goal)!.title }), files: files.flatMap((f) => this.#there(bot, f, goal, path.basename(f)) ?? []) } }; }
 		if (what === "tasks") { const back = this.#team.tasksIn(n, Number(second) || null).filter((t) => t.by === bot).map((t) => this.#task(t, true)); return { said: back.map((t) => t.title).join(", "), back }; }
@@ -693,7 +697,8 @@ export class Oohki {
 			const team = this.bots.teamOf(bot)!, parcel = card ? team.parcel(input) : undefined, to = card && team.goesTo(bot, input)?.id;
 			if (to !== undefined && parcel && typeof parcel !== "string") return { hands: { to: this.#hand(to), title: parcel.title, task: parcel.task, ...(parcel.goal ? { goal: parcel.goal.title } : {}), files: parcel.files.map((f) => { const along = parcel.goal && path.relative(team.folder(parcel.goal.id), f); return along && !along.startsWith("..") ? along : this.bots.place(bot, f).shown; }) } };
 			const gone = state === "done" && execution ? this.bots.handedIn(execution) : undefined, what = gone && this.bots.handed(gone.line);
-			return gone && what ? { hands: { to: this.#hand(gone.bot), line: gone.line, title: what.title, task: what.task, files: what.files.map((f) => path.basename(f)) } } : {};
+			const its = gone && what?.line !== undefined ? this.bots.fateOf(gone.line) : undefined;
+			return gone && what ? { hands: { to: this.#hand(gone.bot), line: gone.line, ...(its ? { fate: its.fate } : {}), title: what.title, task: what.task, files: what.files.map((f) => path.basename(f)) } } : {};
 		}
 		if (tool === "schedule" && state === "waiting") {
 			const plan = this.bots.times.plan(bot, input);
@@ -742,7 +747,7 @@ export class Oohki {
 		if (tool === "close_question") return { place: this.bots.question(Number(input["question"])) ?? "" };
 		// By their names: the person has never seen the numbers.
 		if (tool === "stop_task" && Array.isArray(input["what"]) && input["what"].length && !input["what"].some((w) => /^\s*all\s*$/i.test(String(w)))) return { place: input["what"].map((w) => { const [, kind, id] = /^(task|work) (\d+)$/i.exec(String(w).trim()) ?? []; return (kind?.toLowerCase() === "task" ? this.#team.task(Number(id))?.title : this.works.get(Number(id))?.title) ?? String(w); }).join(", ") };
-		if (tool === "hire_bot") return { place: String(input["name"] ?? "") };
+		if (tool === "hire_bot") return { place: String(input["name"] ?? ""), ...(input["team"] ? { leads: String(input["team"]) } : {}) };
 		if (tool === "end_goal") return { place: this.#team.goal(Number(input["goal"]))?.title ?? "" };
 		// What a program does beside files and commands.
 		const about = OF_PROGRAMS[tool];
@@ -763,8 +768,8 @@ export class Oohki {
 	show(bot: string, turn: Turn): PageTurn {
 		const told = turn.news === undefined ? undefined : this.works.get(Number(/^work (\d+)$/.exec(turn.news)?.[1]));
 		// What the Bot is told is written for a Bot. The person sees the work itself.
-		const { meanwhile, readIn: _, pictures = [], ...rest } = turn;
-		return { ...rest, ...sentWith(pictures), ...(meanwhile ? { meanwhile: meanwhile.map((m) => ({ ...m, ...(this.bots.inChat(m.line) ? { chat: true } : {}), ...sentWith(this.bots.picturesOf(m.line)), ...this.bots.answers(m.line) })) } : {}), ...(turn.news === undefined ? this.bots.answers(turn.id) : {}), ...(this.bots.inChat(turn.id) ? { chat: true } : {}), ...this.#named(bot, [turn.reply, ...turn.steps.map((s) => s.before ?? "")].join("\n"), this.#goalOf(turn.news)), ...(told ? { said: told.title, work: this.#work(told) } : turn.news === undefined ? {} : this.#timed(turn) ?? this.#together(bot, turn.news, turn)), steps: turn.steps.map((step): PageStep => {
+		const { meanwhile, readIn: _, pictures = [], ...rest } = turn, talk = this.#talk(bot);
+		return { ...rest, ...sentWith(pictures), ...(meanwhile ? { meanwhile: meanwhile.map((m) => ({ ...m, ...(talk && this.bots.inChat(m.line) ? { chat: true } : {}), ...sentWith(this.bots.picturesOf(m.line)), ...this.bots.answers(m.line) })) } : {}), ...(turn.news === undefined ? this.bots.answers(turn.id) : {}), ...(talk && this.bots.inChat(turn.id) ? { chat: true } : {}), ...this.#named(bot, [turn.reply, ...turn.steps.map((s) => s.before ?? "")].join("\n"), this.#goalOf(turn.news)), ...(told ? { said: told.title, work: this.#work(told) } : turn.news === undefined ? {} : this.#timed(turn) ?? this.#together(bot, turn.news, turn)), steps: turn.steps.map((step): PageStep => {
 			const change = step.execution && (step.tool === "remember" || step.tool === "forget") ? this.bots.memoryChange(step.execution) : undefined;
 			const about = step.state === "waiting" && (step.tool === "remember" || step.tool === "forget") ? outBy(step.input).flatMap((n) => this.bots.fact(bot, n)?.quote ?? []).join("\n") : "";
 			return {

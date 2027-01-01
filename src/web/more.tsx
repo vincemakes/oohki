@@ -8,12 +8,13 @@ import { t } from "./texts.ts";
 
 export interface Way { readonly icon: IconName; readonly says: string; readonly does: () => void }
 
-/** A small button that shows a few ways to go on. `of`: whose they are. */
-export function More({ of, ways }: { readonly of: string; readonly ways: readonly Way[] }): ReactNode {
+/** A small button that shows a few ways to go on. `of`: whose they are; it is seen when one points there. `says`: or what it is for, and it is always seen. */
+export function More({ of = "", says, icon = "dots", ways }: { readonly of?: string; readonly says?: string; readonly icon?: IconName; readonly ways: readonly Way[] }): ReactNode {
 	const id = useId(), menu = useRef<HTMLDivElement>(null), [open, setOpen] = useState(false);
+	const label = says ?? t.more(of);
 	return <>
-		<button type="button" className="quiet" popoverTarget={id} aria-expanded={open} aria-label={t.more(of)} title={t.more(of)}><Icon name="dots" /></button>
-		<div id={id} ref={menu} popover="auto" role="group" aria-label={of} className="ways" onToggle={(e) => setOpen(e.newState === "open")}>
+		<button type="button" className={says === undefined ? "quiet" : "adds"} popoverTarget={id} aria-expanded={open} aria-label={label} title={label}><Icon name={icon} /></button>
+		<div id={id} ref={menu} popover="auto" role="group" aria-label={says ?? of} className="ways" onToggle={(e) => setOpen(e.newState === "open")}>
 			{ways.map((w) => <button key={w.says} type="button" onClick={() => { menu.current!.hidePopover(); w.does(); }}><Icon name={w.icon} />{w.says}</button>)}
 		</div>
 	</>;

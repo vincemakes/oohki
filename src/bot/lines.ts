@@ -49,11 +49,15 @@ export interface Line {
 	readonly question: string | null;
 	/** The pictures and videos the Bot showed in its answer. */
 	readonly shows: readonly Shown[];
+	/** Set when the person said it to this Bot alone while it had something to do for who directs it: the line in which that one was told of it, or 0. */
+	readonly toldIn: number | null;
 }
 /** What goes from one team to another. Kept with the line that tells of it, for who gave it away may be gone later. */
 export interface Handed {
 	/** The step it was done in, so that the same step hands nothing over twice. */
 	readonly step: string;
+	/** The line it was done in, which shows where it stands. Absent: from before anybody was told that. */
+	readonly line?: number;
 	/** The chief whose it was. */
 	readonly by: string;
 	readonly title: string;
@@ -233,7 +237,7 @@ const lineOf = (r: Row): Line => ({
 	id: r["id"] as number, bot: r["bot"] as string, text: r["text"] as string, state: r["state"] as LineState, at: r["at"] as number,
 	session: r["session"] as string | null, after: r["after"] as number | null, upto: r["upto"] as number | null,
 	endedAt: r["ended_at"] as number | null, problem: r["problem"] === null ? null : JSON.parse(r["problem"] as string) as Problem, news: r["news"] as string | null,
-	from: { task: r["task"] as number | null, goal: r["goal"] as number | null, root: r["root"] as number | null }, post: r["post"] as number | null, heard: r["heard"] as number | null, readIn: r["read_in"] as number | null, handed: r["handed"] === null ? null : JSON.parse(r["handed"] as string) as Handed, pictures: r["pictures"] === null ? [] : JSON.parse(r["pictures"] as string) as string[], question: r["question"] as string | null, shows: r["shows"] === null ? [] : JSON.parse(r["shows"] as string) as Shown[],
+	from: { task: r["task"] as number | null, goal: r["goal"] as number | null, root: r["root"] as number | null }, post: r["post"] as number | null, heard: r["heard"] as number | null, readIn: r["read_in"] as number | null, handed: r["handed"] === null ? null : JSON.parse(r["handed"] as string) as Handed, pictures: r["pictures"] === null ? [] : JSON.parse(r["pictures"] as string) as string[], question: r["question"] as string | null, shows: r["shows"] === null ? [] : JSON.parse(r["shows"] as string) as Shown[], toldIn: r["told_in"] as number | null,
 });
 const taskOf = (r: Row): Task => ({
 	id: r["id"] as number, step: r["step"] as string, goal: r["goal"] as number | null, root: r["root"] as number, by: r["by"] as string, line: r["line"] as number, bot: r["bot"] as string, title: r["title"] as string, task: r["task"] as string,
@@ -301,12 +305,12 @@ export class Lines {
 					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, goal INTEGER NOT NULL REFERENCES goal (id), ask TEXT NOT NULL, note TEXT NOT NULL, choices TEXT NOT NULL,
 					state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL, answer TEXT, line INTEGER) STRICT;
 				COMMIT;`);
-			// From before anything but the person could say a line, before Bots worked together, before the team chat, before a goal could have a time, before a Bot read one while it was at another, before a task could take the place of another, before a goal had folders to read in, before there were several teams, before one could hand over to another, before a line could have pictures, before one could answer a question, before an answer could have pictures, before a goal could rest, before one could take the place of another, before a schedule could have a last day, before several facts could go at once, before a Bot could set itself a day, before it could be told when something changes, and before that could be for a goal.
-			for (const [table, columns] of [["line", [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"], ["read_in", "INTEGER"], ["handed", "TEXT"], ["pictures", "TEXT"], ["question", "TEXT"], ["shows", "TEXT"]]], ["schedule", [["chat", "INTEGER NOT NULL DEFAULT 0"], ["until", "TEXT"], ["own", "INTEGER NOT NULL DEFAULT 0"], ["watch", "TEXT"], ["every", "INTEGER"], ["saw", "TEXT"], ["fails", "INTEGER NOT NULL DEFAULT 0"], ["goal", "INTEGER"]]], ["goal", [["until", "INTEGER"], ["sites", "TEXT NOT NULL DEFAULT '[]'"], ["folders", "TEXT NOT NULL DEFAULT '[]'"], ["paused", "INTEGER NOT NULL DEFAULT 0"], ["instead", "INTEGER"]]], ["task", [["instead", "INTEGER"]]], ["post", [["team", "TEXT"]]], ["memory_change", [["also", "TEXT NOT NULL DEFAULT '[]'"]]]] as const) {
+			// From before anything but the person could say a line, before Bots worked together, before the team chat, before a goal could have a time, before a Bot read one while it was at another, before a task could take the place of another, before a goal had folders to read in, before there were several teams, before one could hand over to another, before a line could have pictures, before one could answer a question, before an answer could have pictures, before a goal could rest, before one could take the place of another, before a schedule could have a last day, before several facts could go at once, before a Bot could set itself a day, before it could be told when something changes, before that could be for a goal, and before who directs a Bot heard what they said to it.
+			for (const [table, columns] of [["line", [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"], ["read_in", "INTEGER"], ["handed", "TEXT"], ["pictures", "TEXT"], ["question", "TEXT"], ["shows", "TEXT"], ["told_in", "INTEGER"]]], ["schedule", [["chat", "INTEGER NOT NULL DEFAULT 0"], ["until", "TEXT"], ["own", "INTEGER NOT NULL DEFAULT 0"], ["watch", "TEXT"], ["every", "INTEGER"], ["saw", "TEXT"], ["fails", "INTEGER NOT NULL DEFAULT 0"], ["goal", "INTEGER"]]], ["goal", [["until", "INTEGER"], ["sites", "TEXT NOT NULL DEFAULT '[]'"], ["folders", "TEXT NOT NULL DEFAULT '[]'"], ["paused", "INTEGER NOT NULL DEFAULT 0"], ["instead", "INTEGER"]]], ["task", [["instead", "INTEGER"]]], ["post", [["team", "TEXT"]]], ["memory_change", [["also", "TEXT NOT NULL DEFAULT '[]'"]]]] as const) {
 				const has = new Set((this.#db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).map((c) => c["name"]));
 				for (const [name, type] of columns) if (!has.has(name)) this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
 			}
-			this.#db.exec("CREATE UNIQUE INDEX IF NOT EXISTS news_of_bot ON line (bot, news); CREATE INDEX IF NOT EXISTS line_of_task ON line (task) WHERE task IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_goal ON line (goal) WHERE goal IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_post ON line (post) WHERE post IS NOT NULL; CREATE INDEX IF NOT EXISTS line_read_in ON line (read_in) WHERE read_in IS NOT NULL; CREATE INDEX IF NOT EXISTS line_handed ON line (id) WHERE handed IS NOT NULL; CREATE INDEX IF NOT EXISTS question_of_goal ON question (goal); CREATE INDEX IF NOT EXISTS question_of_line ON question (line) WHERE line IS NOT NULL");
+			this.#db.exec("CREATE UNIQUE INDEX IF NOT EXISTS news_of_bot ON line (bot, news); CREATE INDEX IF NOT EXISTS line_of_task ON line (task) WHERE task IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_goal ON line (goal) WHERE goal IS NOT NULL; CREATE INDEX IF NOT EXISTS line_of_post ON line (post) WHERE post IS NOT NULL; CREATE INDEX IF NOT EXISTS line_read_in ON line (read_in) WHERE read_in IS NOT NULL; CREATE INDEX IF NOT EXISTS line_handed ON line (id) WHERE handed IS NOT NULL; CREATE INDEX IF NOT EXISTS line_told_in ON line (told_in) WHERE told_in IS NOT NULL; CREATE INDEX IF NOT EXISTS question_of_goal ON question (goal); CREATE INDEX IF NOT EXISTS question_of_line ON question (line) WHERE line IS NOT NULL");
 			if (teams) this.#db.prepare("UPDATE post SET team = ? WHERE team IS NULL").run(teams.first);
 		} catch (e) {
 			this.#db.close();
@@ -315,9 +319,17 @@ export class Lines {
 		}
 	}
 
-	add(bot: string, text: string, at: number, pictures: readonly string[] = []): Line {
-		return lineOf(this.#db.prepare("INSERT INTO line (bot, text, at, pictures) VALUES (?, ?, ?, ?) RETURNING *").get(bot, text, at, pictures.length ? JSON.stringify(pictures) : null) as Row);
+	/** `tell`: who directs it is to be told. */
+	add(bot: string, text: string, at: number, pictures: readonly string[] = [], tell = false): Line {
+		return lineOf(this.#db.prepare("INSERT INTO line (bot, text, at, pictures, told_in) VALUES (?, ?, ?, ?, ?) RETURNING *").get(bot, text, at, pictures.length ? JSON.stringify(pictures) : null, tell ? 0 : null) as Row);
 	}
+	/** What the person said to these Bots alone, and who directs them has not heard. */
+	unheardOf(bots: readonly string[]): Line[] { return (this.#db.prepare("SELECT * FROM line WHERE told_in = 0 AND state <> 'dropped' AND bot IN (SELECT value FROM json_each(?)) ORDER BY id").all(JSON.stringify(bots)) as Row[]).map(lineOf); }
+	/** That one heard it in this line. False: that is known. */
+	heardIn(id: number, line: number): boolean { return this.#db.prepare("UPDATE line SET told_in = ? WHERE id = ? AND told_in = 0").run(line, id).changes > 0; }
+	toldIn(line: number): Line[] { return (this.#db.prepare("SELECT * FROM line WHERE told_in = ? AND state <> 'dropped' ORDER BY id").all(line) as Row[]).map(lineOf); }
+	/** Since this line of the Bot's. */
+	saidAlone(bot: string, since: number): Line[] { return (this.#db.prepare("SELECT * FROM line WHERE told_in IS NOT NULL AND bot = ? AND id > ? AND state <> 'dropped' ORDER BY id").all(bot, since) as Row[]).map(lineOf); }
 
 	/** Undefined when it was told under this name before. */
 	addNews(bot: string, news: string, text: string, at: number, { task, goal, root }: From = NOTHING): Line | undefined {
@@ -370,9 +382,10 @@ export class Lines {
 		this.#whole(() => { this.#db.prepare("UPDATE line SET state = 'stopped', upto = ?, ended_at = ?, problem = NULL WHERE id = ?").run(upto, at, id); this.#withIt(id, "stopped", at); this.#answered(id, at); });
 	}
 
-	/** What it had answered is open again. */
+	/** What it had answered is open again, and what was told in it is still to be told. */
 	drop(id: number): void {
 		this.#whole(() => {
+			this.#db.prepare("UPDATE line SET told_in = 0 WHERE told_in = ?").run(id);
 			this.#db.prepare("UPDATE question SET state = 'open', answer = NULL, line = NULL WHERE line IN (SELECT id FROM line WHERE id = ? OR read_in = ?)").run(id, id);
 			this.#db.prepare("UPDATE line SET state = 'dropped' WHERE id = ? OR read_in = ?").run(id, id);
 		});
@@ -387,9 +400,9 @@ export class Lines {
 	readIn(id: number): Line[] { return (this.#db.prepare("SELECT * FROM line WHERE read_in = ? AND state <> 'dropped' ORDER BY id").all(id) as Row[]).map(lineOf); }
 	#withIt(id: number, state: "done" | "stopped", at: number): void { this.#db.prepare("UPDATE line SET state = ?, ended_at = ? WHERE read_in = ? AND state = 'read'").run(state, at, id); }
 
-	/** Oldest first. `before`: only lines older than this one; `limit`: the newest so many of them; `own`: without those that were read while the Bot was at another. */
-	of(bot: string, { before = Number.MAX_SAFE_INTEGER, limit = -1, own = false }: { readonly before?: number | undefined; readonly limit?: number | undefined; readonly own?: boolean } = {}): Line[] {
-		return (this.#db.prepare(`SELECT * FROM line WHERE bot = ? AND id < ? AND state <> 'dropped'${own ? " AND read_in IS NULL" : ""} ORDER BY id DESC LIMIT ?`).all(bot, before, limit) as Row[]).reverse().map(lineOf);
+	/** Oldest first. `before`: only lines older than this one; `limit`: the newest so many of them; `own`: without those that were read while the Bot was at another; `receipts`: with those, which are for the person only. */
+	of(bot: string, { before = Number.MAX_SAFE_INTEGER, limit = -1, own = false, receipts = false }: { readonly before?: number | undefined; readonly limit?: number | undefined; readonly own?: boolean; readonly receipts?: boolean } = {}): Line[] {
+		return (this.#db.prepare(`SELECT * FROM line WHERE bot = ? AND id < ? AND state <> 'dropped'${own ? " AND read_in IS NULL" : ""}${receipts ? "" : " AND (news IS NULL OR news NOT LIKE 'receipt %')"} ORDER BY id DESC LIMIT ?`).all(bot, before, limit) as Row[]).reverse().map(lineOf);
 	}
 
 	/** When the person last said something to it. */
@@ -523,6 +536,21 @@ export class Lines {
 	}
 	/** The line that a step has handed something over with. */
 	handedIn(step: string): Line | undefined { return (this.#db.prepare("SELECT * FROM line WHERE handed IS NOT NULL").all() as Row[]).map(lineOf).find((l) => l.handed!.step === step); }
+	/** What this chief has handed over and has no receipt for. */
+	noReceipt(chief: string): Line[] { return (this.#db.prepare("SELECT * FROM line AS l WHERE handed IS NOT NULL AND json_extract(handed, '$.by') = ? AND json_extract(handed, '$.line') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM line WHERE bot = ? AND news = 'receipt ' || l.id) ORDER BY id").all(chief, chief) as Row[]).map(lineOf); }
+	/** It has ended: the one who gave it away has a line of that, which nobody has to do. `seen`: or only a note that there is nothing more to say. */
+	receipt(chief: string, of: number, at: number, seen: boolean): Line { return lineOf(this.#db.prepare("INSERT INTO line (bot, text, at, state, ended_at, news) VALUES (?, '', ?, ?, ?, ?) RETURNING *").get(chief, at, seen ? "done" : "dropped", at, `receipt ${of}`) as Row); }
+	/** The line that a Bot was at then. */
+	atThen(bot: string, then: number): Line | undefined { const r = this.#db.prepare("SELECT * FROM line WHERE bot = ? AND session IS NOT NULL AND read_in IS NULL AND state <> 'dropped' AND (ended_at IS NULL OR ended_at >= ?) ORDER BY id LIMIT 1").get(bot, then) as Row | undefined; return r && lineOf(r); }
+	/** All that has come of a line so far, that one included. A goal that takes the place of one of these comes of it too. */
+	ledTo({ id, from }: Line): { readonly lines: Line[]; readonly tasks: Task[]; readonly goals: Goal[] } {
+		const goals = (this.#db.prepare(`WITH RECURSIVE its (id) AS (SELECT id FROM goal WHERE id = ? OR line IN (SELECT id FROM line WHERE id = ? OR root = ?) UNION SELECT goal.id FROM goal JOIN its ON goal.instead = its.id)
+			SELECT * FROM goal WHERE id IN its ORDER BY id`).all(from.goal, id, id) as Row[]).map(goalOf), its = JSON.stringify(goals.map((g) => g.id));
+		return {
+			goals, lines: (this.#db.prepare("SELECT * FROM line WHERE (id = ? OR root = ? OR goal IN (SELECT value FROM json_each(?))) AND id >= ? AND state <> 'dropped' ORDER BY id").all(id, id, its, id) as Row[]).map(lineOf),
+			tasks: (this.#db.prepare("SELECT * FROM task WHERE (root = ? OR goal IN (SELECT value FROM json_each(?))) AND line >= ? ORDER BY id").all(id, its, id) as Row[]).map(taskOf),
+		};
+	}
 	/** With which line a task went to another team, when that is how it ended here. */
 	handedFrom({ goal, state, endedAt }: Task): Line | undefined { const r = goal === null || state !== "stopped" ? undefined : this.#db.prepare("SELECT * FROM line WHERE handed IS NOT NULL AND goal = ? AND at = ?").get(goal, endedAt) as Row | undefined; return r && lineOf(r); }
 	extend(goal: number, more: number): void { this.#db.prepare("UPDATE goal SET most = most + ? WHERE id = ?").run(more, goal); }

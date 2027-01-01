@@ -77,6 +77,7 @@ struct CardView: View {
 	static func reason(_ s: Step) -> String? {
 		switch s.tool {
 		case "remember": s.inLong == true ? Texts.rememberLong : Texts.rememberWhy
+		case "hire_bot": s.leads == nil ? nil : Texts.leadsWhy(s.place ?? "")
 		case "upload": s.isPublic.map { $0 ? Texts.isPublic : Texts.isPrivate }
 		case "schedule": s.watches == nil ? nil : Texts.watchesWhy
 		default: nil
@@ -99,6 +100,7 @@ struct CardView: View {
 		// Where it goes is in the title.
 		var input = s.input ?? [:]
 		if s.tool == "upload", s.place != nil { input["to"] = nil; if let from = input.removeValue(forKey: "folder")?.shown { add(Texts.what, [".", "./", "/", ""].contains(from) ? Texts.wholeFolder : from) } }
+		if s.leads != nil { input["name"] = nil; input["team"] = nil }
 		add(Texts.instead, s.concerns); add(Texts.why, input["why"]?.shown)
 		// The numbers of what is kept say nothing to the person. What they stand for is above.
 		if s.concerns != nil { input["replaces"] = nil; input["facts"] = nil }

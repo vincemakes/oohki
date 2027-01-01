@@ -26,9 +26,9 @@ const REST = 4;
 /** So many lines of each Bot a phone gets at first, it is told of one at most this often, and it hears something at least this often: it
  *  could not tell otherwise that nobody is there any more. */
 const FEW = 12, FAR_MS = 250, BEAT_MS = 20_000;
-/** All that a phone may ask for: to answer, to give a task, to look, to stop, and to see to one Bot. Whatever is not named here is refused, also what the
+/** All that a phone may ask for: to answer, to give a task, to look, to stop, and to add a Bot or a team and see to one. Whatever is not named here is refused, also what the
  *  page learns later: keys, services, skills, limits and what opens on this computer are for who sits at it. */
-export const PHONE_MAY: ReadonlySet<string> = new Set<keyof Requests>(["say", "post", "posts", "answer", "reply", "reopen", "allow", "retry", "further", "stop", "drop", "halt", "hold", "callOff", "older", "pieces", "find", "things", "thing", "about", "time", "connect", "share", "hire"]);
+export const PHONE_MAY: ReadonlySet<string> = new Set<keyof Requests>(["say", "post", "posts", "answer", "reply", "reopen", "allow", "retry", "further", "stop", "drop", "halt", "hold", "callOff", "older", "pieces", "find", "things", "thing", "about", "time", "connect", "share", "hire", "team"]);
 /** Of so many things that phones have sent it is known what came of them. */
 const SENT = 400;
 /** How a line stands that is not over yet. */
@@ -156,7 +156,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		find: ({ text: t }) => ({ found: oohki.find(text(t), FOUND) }),
 		hire: ({ team: of, name, job, does, colour }) => ({ id: oohki.hire({ team: team(of), name: text(name), job: maybe(job) ?? "", does: text(does), colour: text(colour) as Colour }).id }),
 		// Its chief is told of by then: a team without one cannot be shown.
-		team: ({ name, chief, colour }) => { const id = oohki.makeTeam({ name: text(name), chief: text(chief), colour: text(colour) as Colour }); called(id); return { id }; },
+		team: ({ name, chief, colour }) => { const id = oohki.makeTeam({ name: text(name), chief: text(chief), colour: text(colour) as Colour }); return { id }; },
 		nameTeam: ({ team: of, name }) => { const id = team(text(of)); oohki.nameTeam(id, text(name)); called(id); return { ok: true }; },
 		change: ({ id, name, does, colour }) => { const face = oohki.change({ id: to(id), name: text(name), does: text(does), colour: text(colour) as Colour }); for (const l of live) l.send({ type: "bot", bot: face }); return { ok: true }; },
 		look: async ({ bot, line, step }) => ({ look: await oohki.look(to(bot), number(line), number(step)) }),
@@ -325,7 +325,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		}
 		end(): void { clearInterval(this.#beat); if (this.#timer) clearTimeout(this.#timer); this.#res.end(); }
 	}
-	const unwatch = [bots.watch((line) => { for (const l of live) l.changed(line); }), works.watch((w) => { for (const l of live) l.works(w.bot); }), oohki.watchHired((bot) => { for (const l of live) l.send({ type: "bot", bot }); }), oohki.watchProviders(() => { for (const l of live) l.send({ type: "providers", providers: oohki.providers }); }), oohki.spending.watch(() => { for (const l of live) l.spent(); }), oohki.room.watch(() => { for (const l of live) l.send({ type: "room", room: oohki.room.page }); }), oohki.services.watch(() => { for (const l of live) l.send({ type: "services", services: oohki.services.page }); }), oohki.skills.watch(() => { for (const l of live) l.send({ type: "skills", skills: oohki.skills.page }); }), oohki.phones.watch(() => {
+	const unwatch = [bots.watch((line) => { for (const l of live) l.changed(line); }), works.watch((w) => { for (const l of live) l.works(w.bot); }), oohki.watchHired((bot) => { for (const l of live) l.send({ type: "bot", bot }); if (bot.team === bot.id) called(bot.id); }), oohki.watchProviders(() => { for (const l of live) l.send({ type: "providers", providers: oohki.providers }); }), oohki.spending.watch(() => { for (const l of live) l.spent(); }), oohki.room.watch(() => { for (const l of live) l.send({ type: "room", room: oohki.room.page }); }), oohki.services.watch(() => { for (const l of live) l.send({ type: "services", services: oohki.services.page }); }), oohki.skills.watch(() => { for (const l of live) l.send({ type: "skills", skills: oohki.skills.page }); }), oohki.phones.watch(() => {
 		const { on, phones } = oohki.phones.page;
 		for (const l of live) if (l.phone === undefined) l.send({ type: "phones", phones: oohki.phones.page }); else if (!on || !phones.some((p) => p.id === l.phone)) l.end();
 	})];

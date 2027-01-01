@@ -4,7 +4,7 @@
 
 <p align="center">
   Mac 上的个人智能体，也有 iPhone App。<br>
-  你只跟一位主管说话，它带着一队 Bot 干活，要紧的事先问你。
+  你只跟 Oohki 说话，它带着 Bot 干活，要紧的事先问你。
 </p>
 
 <p align="center">
@@ -14,7 +14,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark.webp">
-    <img src="docs/readme/hero-light.webp" width="100%" alt="Mac 上的 Oohki：主管、几个 Bot 和一个进行中的目标；前面是 iPhone App，一个 Bot 正在等你点头。">
+    <img src="docs/readme/hero-light.webp" width="100%" alt="Mac 上的 Oohki：它自己的 Bot、一个团队和一个进行中的目标；前面是 iPhone App，一个 Bot 正在等你点头。">
   </picture>
 </p>
 
@@ -26,23 +26,23 @@
 
 ### 说出你想要的结果
 
-小事主管自己做。大一点的事，它会先给你一张目标卡：最后要有什么、怎么算做到、哪些 Bot 来做。你点了「Yes」，它们就自己往下做，最多做 24 件任务，然后停下来等你。中途随时可以叫停。
+小事 Oohki 自己做。大一点的事，它会先给你一张目标卡：最后要有什么、怎么算做到、哪些 Bot 来做。你点了「Yes」，它们就自己往下做，最多做 24 件任务，然后停下来等你。中途随时可以叫停。
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme/goal-dark.webp">
-    <img src="docs/readme/goal-light.webp" width="100%" alt="主管举着手，给出一张目标卡：要做什么、怎么算做到、谁来做，下面是 Yes 和 No 两个按钮。">
+    <img src="docs/readme/goal-light.webp" width="100%" alt="Oohki 举着手，给出一张目标卡：要做什么、怎么算做到、谁来做，下面是 Yes 和 No 两个按钮。">
   </picture>
 </p>
 
-### 看着一队 Bot 干活
+### 长期的事，单独建一个团队
 
-每个 Bot 有自己的分工、对话、记忆和文件夹。谁在做什么、做出了什么，在群聊里一眼就能看到。用 @ 点名，它就在群里回答你。
+Oohki 有自己的 Bot，每个都有自己的分工、对话、记忆和文件夹。要做上几个星期的事，就给它一个团队：一位主管跟你对话，下面是它的 Bot、目标和群聊，谁在做什么一眼就能看到。点 Oohki 旁边的「+」就能建，直接说一声也行。团队里说过什么，Oohki 需要时可以去查；你说一声，它就把事情转交过去。
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme/team-dark.webp">
-    <img src="docs/readme/team-light.webp" width="100%" alt="群聊：三件活已经做完，主管贴出一张海报，还有两个 Bot 正在干活。">
+    <img src="docs/readme/team-light.webp" width="100%" alt="群聊：三件活已经做完，主管贴出一张厨房平面图，还有两个 Bot 正在干活。">
   </picture>
 </p>
 
@@ -64,7 +64,7 @@
 - **做好的东西随手打开**：网页、游戏、文档和图片都列在对话旁边，点一下就开。
 - **什么都能发给它**：图片、PDF、Word、Excel、幻灯片和别的文件。
 - **接上你在用的服务**：只要对方支持 [MCP](https://modelcontextprotocol.io)，比如任务、笔记、日历。
-- **不同的事分开放**：可以再建一个团队，有自己的主管和目标。
+- **当面纠正某个 Bot**：在它自己的对话里直接说，派活给它的那一位也会知道。
 
 ## Mac 和 iPhone
 
@@ -73,11 +73,11 @@ Bot 在 Mac 上干活，东西也都存在 Mac 上。不在电脑前的时候，
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme/iphone-dark.webp">
-    <img src="docs/readme/iphone-light.webp" width="100%" alt="iPhone App 的三个页面：Chat 是所有 Bot，Now 是等你决定的和正在做的，Made 是它们做好的东西。">
+    <img src="docs/readme/iphone-light.webp" width="100%" alt="iPhone App 的三个页面：Chat 是 Oohki、它的 Bot 和各个团队，Now 是等你决定的和正在做的，Made 是它们做好的东西。">
   </picture>
 </p>
 
-- **Chat**：跟主管说，跟某个 Bot 说，或者跟大家一起说。
+- **Chat**：跟 Oohki 说，跟团队的主管说，或者跟某个 Bot 说。
 - **Now**：回答等着你的事，看看眼下在做什么。
 - **Made**：打开它们做好的网页和文档。
 
@@ -88,9 +88,9 @@ Bot 在 Mac 上干活，东西也都存在 Mac 上。不在电脑前的时候，
 ## 它是怎么工作的
 
 1. 你说一句话。这句话先写进硬盘，所以不会丢。
-2. 主管自己做，派给某个 Bot，或者给你一张目标卡。
-3. Bot 在你的 Mac 上、在各自的文件夹里干活，做完告诉主管。
-4. 主管告诉你结果，做好的东西点一下就能打开。
+2. Oohki 自己做，派给某个 Bot，或者给你一张目标卡。
+3. Bot 在你的 Mac 上、在各自的文件夹里干活，做完告诉 Oohki。
+4. Oohki 告诉你结果，做好的东西点一下就能打开。
 
 每个 Bot 跑在什么上面，由你选：
 
@@ -108,7 +108,7 @@ Bot 在 Mac 上干活，东西也都存在 Mac 上。不在电脑前的时候，
 |---|---|
 | 在它自己的文件夹里干活 | 看你的文件夹，以及在里面的每一次改动 |
 | 读公开网页（可以在设置里关掉） | 上传到 GitHub |
-| 记住你刚说的话 | 第一次读你接上的服务（主管可以直接读），以及在里面改动任何东西 |
+| 记住你刚说的话 | 第一次读你接上的服务（Oohki 和各团队的主管可以直接读），以及在里面改动任何东西 |
 | 把活派给别的 Bot | 开始一个目标、加一个 Bot |
 | 给自己定一天，回来看做过的事结果如何 | 反复做一件事，或者有变化时就做 |
 

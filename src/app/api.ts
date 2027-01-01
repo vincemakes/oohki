@@ -1,5 +1,5 @@
 // What travels between the page and the server. Types, and one list both sides go by.
-import type { Check, Goal, Meanwhile, Problem, Shown, Step, Turn } from "../bot/index.ts";
+import type { Check, Fate, Goal, Meanwhile, Problem, Shown, Step, Turn } from "../bot/index.ts";
 import type { Look, Running, Work } from "../harness/works.ts";
 
 export interface PageStep extends Step {
@@ -19,6 +19,8 @@ export interface PageStep extends Step {
 	readonly replaces?: boolean;
 	/** The folders a command would change something in. */
 	readonly changes?: readonly string[];
+	/** The new Bot is the chief of a new team, which is called this. */
+	readonly leads?: string;
 	/** Whether everybody can see what a yes to a waiting card would put there. */
 	readonly isPublic?: boolean;
 	/** A yes to a waiting card is for reading in this service from now on. */
@@ -34,7 +36,7 @@ export interface PageStep extends Step {
 	/** The goal that was ended here, and how it stood. */
 	readonly ended?: PageEnd;
 	/** Work for another team. `line`: where that chief has it now; not there while the card waits. `files`: as the person would write them. */
-	readonly hands?: PageParcel & { readonly to: PageHand; readonly line?: number; readonly files: readonly string[] };
+	readonly hands?: PageParcel & { readonly to: PageHand; readonly line?: number; readonly files: readonly string[]; /** How it is with it there. */ readonly fate?: Fate };
 }
 /** How something is opened: a page in a window of its own, a document by the program the computer has for it, and of everything else it is shown where it is. */
 export type How = "window" | "program" | "folder";
@@ -50,8 +52,8 @@ export interface PhoneMade extends Pick<PageMade, "bot" | "goal" | "path" | "tit
 /** What the person sent with their words, by the names it is kept under. That of a file ends in the name it had. */
 export interface PageSent { readonly pictures?: readonly string[]; readonly files?: readonly string[] }
 
-/** `settled`: the questions that the chief has seen answered in it. `names`: the files that its answer names. `work`: that has ended, when this is where it was told. `given`: another Bot gave this to it. `handed`: another chief handed this over. `back`: what came of the tasks it gave, and which of them stand still. `goes`: the title of a goal that the person let go on here. `byItself`: a goal went on without them, or its time was over; `last`: and nothing comes after it by itself. `timed`: it was time for this. `chat`: what comes of it is seen in the team chat too. */
-export type PageTurn = Omit<Turn, "steps" | "meanwhile" | "readIn" | "pictures"> & PageSent & { readonly meanwhile?: readonly (Meanwhile & PageSent & { readonly chat?: true; readonly question?: string; readonly settled?: readonly PageSettled[] })[]; readonly settled?: readonly PageSettled[]; readonly chat?: true; readonly byItself?: "alone" | "over"; readonly last?: true; readonly steps: readonly PageStep[]; readonly names?: readonly PageNamed[]; readonly work?: PageWork; readonly given?: PageGiven; readonly handed?: PageParcel & { readonly by: PageHand; readonly files: readonly PageNamed[] }; readonly back?: readonly PageTask[]; readonly goes?: string; readonly timed?: PageTimed };
+/** `settled`: the questions that the chief has seen answered in it. `names`: the files that its answer names. `work`: that has ended, when this is where it was told. `given`: another Bot gave this to it. `handed`: another chief handed this over. `receipt`: what this chief handed over has ended, and nothing was asked of anybody for this line; `line`: where it was told. `back`: what came of the tasks it gave, and which of them stand still. `goes`: the title of a goal that the person let go on here. `byItself`: a goal went on without them, or its time was over; `last`: and nothing comes after it by itself. `timed`: it was time for this. `chat`: what comes of it is seen in the team chat too. */
+export type PageTurn = Omit<Turn, "steps" | "meanwhile" | "readIn" | "pictures"> & PageSent & { readonly meanwhile?: readonly (Meanwhile & PageSent & { readonly chat?: true; readonly question?: string; readonly settled?: readonly PageSettled[] })[]; readonly settled?: readonly PageSettled[]; readonly chat?: true; readonly byItself?: "alone" | "over"; readonly last?: true; readonly steps: readonly PageStep[]; readonly names?: readonly PageNamed[]; readonly work?: PageWork; readonly given?: PageGiven; readonly handed?: PageParcel & { readonly by: PageHand; readonly files: readonly PageNamed[] }; readonly receipt?: { readonly by: PageHand; readonly line: number; readonly fate: Fate }; readonly back?: readonly PageTask[]; readonly goes?: string; readonly timed?: PageTimed };
 
 /** `time`: "09:00". `days`: "mon" and so on, none is every day. `date`: once, on this day. `every`: instead of all these, it is looked every so many minutes whether something has changed. `next`: when that is, or would be if it is paused; not there when it has passed. */
 export interface PageWhen { readonly time: string; readonly days: readonly string[]; readonly date: string | null; /** The last day, of those that come again. */ readonly until?: string; readonly every?: number; readonly next?: number }
@@ -195,10 +197,10 @@ export type LiveEvent =
 	| { readonly type: "phones"; readonly phones: PagePhones };
 
 /** A step as a phone is told of it. `words`: what was done, or what a card asks for. One that waits for a yes has all it has on the page. */
-export type PhoneStep = Pick<PageStep, "id" | "tool" | "state" | "before" | "ended"> & Partial<PageStep> & { readonly words: string };
+export type PhoneStep = Pick<PageStep, "id" | "tool" | "state" | "before" | "ended"> & Partial<PageStep> & { readonly words: string; /** What it handed over, and how it is with it there. `needs`: it waits for the person. */ readonly over?: { readonly to: PageHand; readonly title: string; readonly stands?: string; readonly needs?: true } };
 export type PhoneWork = Pick<PageRunning, "id" | "title" | "by" | "state" | "asks">;
 /** `doing`: what it is at, in a few words. */
-export type PhoneTurn = Omit<PageTurn, "steps" | "work"> & { readonly steps: readonly PhoneStep[]; readonly work?: Pick<PageWork, "by" | "title" | "state">; readonly doing?: string };
+export type PhoneTurn = Omit<PageTurn, "steps" | "work" | "receipt"> & { readonly steps: readonly PhoneStep[]; readonly receipt?: { readonly by: PageHand; readonly words: string }; readonly work?: Pick<PageWork, "by" | "title" | "state">; readonly doing?: string };
 export type PhoneBot = PageWho & { readonly turns: readonly PhoneTurn[]; readonly more: boolean; readonly works: readonly PhoneWork[] };
 /** What a phone hears. A line always comes whole. */
 export type PhoneEvent =

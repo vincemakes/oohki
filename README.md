@@ -4,7 +4,7 @@
 
 <p align="center">
   A personal agent for your Mac, with an app for your iPhone.<br>
-  You talk to one chief. It puts a team of Bots to work, and asks you before what matters.
+  You talk to Oohki. It puts Bots to work, and asks you before what matters.
 </p>
 
 <p align="center">
@@ -14,7 +14,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme/hero-dark.webp">
-    <img src="docs/readme/hero-light.webp" width="100%" alt="Oohki on a Mac, with a chief, its Bots and a goal under way. In front of it the iPhone app, where a Bot asks for a yes.">
+    <img src="docs/readme/hero-light.webp" width="100%" alt="Oohki on a Mac, with its Bots, a team and a goal under way. In front of it the iPhone app, where a Bot asks for a yes.">
   </picture>
 </p>
 
@@ -27,26 +27,27 @@
 
 ### Say what you want to reach
 
-Small things the chief does itself. For something larger it puts a goal to you: what there will be, how one can tell that it
-is done, and which Bots work on it. After your yes they go on by themselves, for up to 24 tasks. Then it waits for you. You
+Small things Oohki does itself. For something larger it puts a goal to you: what there will be, how one can tell that it is
+done, and which Bots work on it. After your yes they go on by themselves, for up to 24 tasks. Then it waits for you. You
 can stop it at any moment.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme/goal-dark.webp">
-    <img src="docs/readme/goal-light.webp" width="100%" alt="The chief waves and puts a goal to the person: what it is about, when it is reached, who works on it, and the buttons Yes and No.">
+    <img src="docs/readme/goal-light.webp" width="100%" alt="Oohki waves and puts a goal to the person: what it is about, when it is reached, who works on it, and the buttons Yes and No.">
   </picture>
 </p>
 
-### Follow the team
+### Give a long matter its own team
 
-Each Bot has its own job, its own conversation, its own memory and its own folder. In the team chat you see who is on what and
-what came of it. Name a Bot with @ and it answers there.
+Oohki has Bots of its own, each with a job, a conversation, a memory and a folder. What goes on for weeks gets a team: a chief
+with whom you talk, its Bots, its goals, and a team chat where you see who is on what. Make one with the + beside Oohki, or
+just say so. Oohki can look up what was said there, and hands something over to it when you ask.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme/team-dark.webp">
-    <img src="docs/readme/team-light.webp" width="100%" alt="The team chat: three pieces of work are done, the chief shows a poster, and two Bots are at work.">
+    <img src="docs/readme/team-light.webp" width="100%" alt="The team chat: three pieces of work are done, the chief shows the plan of a kitchen, and two Bots are at work.">
   </picture>
 </p>
 
@@ -69,7 +70,7 @@ is put down and your words are read first.
 - **Open what was made.** Pages, games, documents and pictures are listed beside the conversation, one click away.
 - **Send anything along.** Pictures, PDFs, Word, Excel, slides and other files.
 - **Connect services** that speak the [Model Context Protocol](https://modelcontextprotocol.io): issues, notes, a calendar.
-- **Keep apart what is apart.** Another team for another part of your life, with its own chief and its own goals.
+- **Correct a Bot.** Tell it so in its own conversation. Whoever gave it the work is told as well.
 
 ## Mac and iPhone
 
@@ -78,11 +79,11 @@ The Mac is where the Bots work and where everything is kept. The iPhone app is t
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme/iphone-dark.webp">
-    <img src="docs/readme/iphone-light.webp" width="100%" alt="Three pages of the iPhone app: Chat with all Bots, Now with what waits and what is under way, and Made with what the Bots have made.">
+    <img src="docs/readme/iphone-light.webp" width="100%" alt="Three pages of the iPhone app: Chat with Oohki, its Bots and the teams, Now with what waits and what is under way, and Made with what the Bots have made.">
   </picture>
 </p>
 
-- **Chat.** Talk to the chief, to one Bot or to all of them.
+- **Chat.** Talk to Oohki, to the chief of a team or to one Bot.
 - **Now.** Answer what waits for you, and see what is under way.
 - **Made.** Open the pages and papers they made.
 
@@ -94,9 +95,9 @@ Its own words are in English for now. You can talk to it in your language.
 ## How it works
 
 1. You say something. It is written to the disk before anything else, so it is not lost.
-2. The chief does it, gives it to a Bot, or puts a goal to you.
-3. The Bots work on your Mac, in folders of their own, and tell the chief what came of it.
-4. The chief tells you. What was made is one click away.
+2. Oohki does it, gives it to a Bot, or puts a goal to you.
+3. The Bots work on your Mac, in folders of their own, and tell Oohki what came of it.
+4. Oohki tells you. What was made is one click away.
 
 Each Bot runs on what you choose for it:
 
@@ -114,7 +115,7 @@ Bots search the web only when they run on Claude Code or Codex. With a key they 
 |---|---|
 | Work in its own folder | Look into a folder of yours, and each change there |
 | Read public websites, unless you turn that off | Upload to GitHub |
-| Remember what you have just said | Read in a service you connected, the first time (a chief may), and change anything there |
+| Remember what you have just said | Read in a service you connected, the first time (Oohki and the chiefs may), and change anything there |
 | Give a piece of work to another Bot | Begin a goal, or add a Bot |
 | Set itself one day to come back to what it did | Do something again and again, or whenever something has changed |
 

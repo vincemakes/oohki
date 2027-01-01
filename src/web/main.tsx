@@ -15,7 +15,7 @@ import { onlyCard } from "./said.ts";
 import { lastIn, lastOf, useSeen } from "./seen.ts";
 import { Settings, type Part } from "./settings.tsx";
 import { Figure, Side } from "./side.tsx";
-import { asksIn, busyIn, nameOf, NoTalk, Pair, TeamChat, ToTeam } from "./team.tsx";
+import { asksIn, busyIn, isTeam, nameOf, NoTalk, Pair, TeamChat, ToTeam } from "./team.tsx";
 import { Lines, standing, TeamForm, Teams } from "./teams.tsx";
 import { t } from "./texts.ts";
 
@@ -44,7 +44,7 @@ function App(): ReactNode {
 	const [about, setAbout] = useState<string>();
 	/** What is seen beside a Bot. Beside another one begins with its work. */
 	const [beside, setBeside] = useState<{ readonly bot: string; readonly tab: Tab }>();
-	const several = known.teams.length > 1, all = several && at.bot === ALL, chat = known.teams.map((x) => inTeam(known, x.id)).find((x) => x.place === at.bot), bot = chat?.bots[0] ?? known.bots.find((b) => b.id === at.bot) ?? known.bots[0];
+	const teams = known.teams.slice(1).map((x) => inTeam(known, x.id)), all = teams.length > 0 && at.bot === ALL, chat = teams.find((x) => x.place === at.bot), bot = chat?.bots[0] ?? known.bots.find((b) => b.id === at.bot) ?? known.bots[0];
 	const mine = bot && inTeam(known, bot.team), together = !!chat && chat.bots.length > 1, place = all ? ALL : together ? chat.place : bot?.id, seen = useSeen(place, all || !bot ? 0 : together ? lastIn(chat.chat) : lastOf(bot));
 	const choose = useCallback((): void => setSet("models"), []), limits = useCallback((): void => setSet("limits"), []), away = (): void => { if (side.over) side.show(false); if (panel.over) panel.show(false); };
 	/** What Escape stops: what is under way in the conversation that is open. In the team chat many are at work, and none is meant. */
@@ -76,22 +76,22 @@ function App(): ReactNode {
 	const asks = together && asksIn(mine), busy = together ? busyIn(mine) : 0, team = asks ? "needsYou" : known.link !== "open" ? "away" : busy ? "working" : "ready";
 	const form = (what: "hire" | "team" | "delete", id?: string): void => { setAbout(id); setDialog(what); };
 	/** Whose news one does not see while the list is away: first who waits for the person. */
-	const hidden = side.shown ? [] : known.bots.filter((b) => b.id !== place && !(together && b.team === mine.team.id)), news = hidden.find((b) => moodOf(known, b) === "needsYou") ?? hidden.find((b) => !seen(b.id, lastOf(b))) ?? (side.shown ? undefined : known.teams.map((x) => inTeam(known, x.id)).find((x) => x.place !== place && x.bots.length > 1 && !seen(x.place, lastIn(x.chat)))?.bots[0]);
+	const hidden = side.shown ? [] : known.bots.filter((b) => b.id !== place && !(together && b.team === mine.team.id)), news = hidden.find((b) => moodOf(known, b) === "needsYou") ?? hidden.find((b) => !seen(b.id, lastOf(b))) ?? (side.shown ? undefined : teams.find((x) => x.place !== place && x.bots.length > 1 && !seen(x.place, lastIn(x.chat)))?.bots[0]);
 	return (
-		<div className={`app ${side.shown && !side.over ? "" : "folded"} ${all ? "ink" : together ? several ? mine.bots[0]!.colour : "ink" : bot.colour}`}>
+		<div className={`app ${side.shown && !side.over ? "" : "folded"} ${all ? "ink" : together ? mine.bots[0]!.colour : bot.colour}`}>
 			{side.shown && <Side known={known} at={place!} over={side.over} seen={seen} go={go} hire={(id) => form("hire", id)} form={(id) => form("team", id)} edit={(id) => { go(id); setBeside({ bot: id, tab: "who" }); panel.show(true); }} drop={(id) => form("delete", id)} settings={() => setSet("general")} />}
 			{all && <main className="main">
-				<div className="band"><div className="pill"><Lines known={known} size={24} /><b>{t.teams.all}</b><span className="stat" role="status"><i /><span>{standing(known, known.bots)}</span></span></div></div>
+				<div className="band"><div className="pill"><Lines known={known} size={24} /><b>{t.teams.title}</b><span className="stat" role="status"><i /><span>{standing(known, teams.flatMap((x) => x.bots))}</span></span></div></div>
 				<Teams known={known} go={go} hire={(id) => form("hire", id)} />
 			</main>}
 			{!all && together && <main className="main">
-				<div className="band"><div className="pill"><Pair bots={mine.bots} size={20} /><b>{several ? nameOf(mine) : t.team.title}</b>{several && <small>{t.team.title}</small>}<span className={`stat ${team}`} role="status"><i /><span>{team === "working" ? t.goal.busy(busy) : t[team]}</span></span></div></div>
+				<div className="band"><div className="pill"><Pair bots={mine.bots} size={20} /><b>{nameOf(mine)}</b><small>{t.team.title}</small><span className={`stat ${team}`} role="status"><i /><span>{team === "working" ? t.goal.busy(busy) : t[team]}</span></span></div></div>
 				{mine.chat.posts.length || mine.goals.some((g) => g.state === "open") || busy || asks ? <TeamChat key={place} known={mine} choose={choose} settings={limits} go={goThere} /> : <NoTalk known={mine} />}
 				<ToTeam key={`to ${place}`} known={mine} />
 			</main>}
 			{!all && !together && <main className="main">
 				<div className="band">
-					<button className="pill" title={t.about(bot.name)} aria-expanded={panel.shown} onClick={() => panel.show(!panel.shown)}><Figure mood={mood} size={24} /><b>{bot.name}</b>{several && <small>{nameOf(mine)}</small>}<span className={`stat ${mood}`} role="status"><i /><span>{panel.shown ? t[mood] : justNow(mood, bot)}</span></span></button>
+					<button className="pill" title={t.about(bot.name)} aria-expanded={panel.shown} onClick={() => panel.show(!panel.shown)}><Figure mood={mood} size={24} /><b>{bot.name}</b>{isTeam(known, bot.team) && <small>{nameOf(mine)}</small>}<span className={`stat ${mood}`} role="status"><i /><span>{panel.shown ? t[mood] : justNow(mood, bot)}</span></span></button>
 				</div>
 				{first ? <Hello bot={bot} chief={leads} /> : <Talk key={bot.id} bot={bot} goals={goals} line={at.line} canReveal={known.canReveal} choose={choose} settings={limits} go={goThere} />}
 				<Composer key={`to ${bot.id}`} id={bot.id} known={known} label={t.placeholder(bot.name)} colours={(leads ? mine.bots : [bot]).map((b) => b.colour)} card={onlyCard([bot])} send={(said) => ask("say", { bot: bot.id, ...said })} stop={stop} stopping={stopping === under?.id} peeker={!first && <Figure mood={mood} size={58} />}

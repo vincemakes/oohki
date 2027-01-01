@@ -142,14 +142,14 @@ const Parcel = ({ of: { title, task, goal }, came = false, children }: { readonl
 );
 /** Work for another team, where it is given away: the card when the person has not said so themselves, and a way to it once it is there. */
 export function HandsOver({ hands, card, bot, name, go }: { readonly hands: NonNullable<PageStep["hands"]>; readonly card: string | undefined; readonly bot: string; readonly name: string; readonly go: Go }): ReactNode {
-	const { to, line, title, files } = hands, w = t.over, other = plain(to.name);
+	const { to, line, title, files, fate } = hands, w = t.over, other = plain(to.name);
 	return card ? (
 		<div className="card over">
 			<header><b>{w.asks(name, other)}<small>{w.means(name, other)}</small></b><em className="ask">{t.needsYou}</em></header>
 			<div className="body"><Parcel of={hands}>{files.length > 0 && <div className="files">{files.map((f) => <span key={f}>{plain(f)}</span>)}</div>}</Parcel></div>
 			<footer><Do acc what={() => ask("answer", { bot, card, yes: true })}>{t.yes}</Do><Do what={() => ask("answer", { bot, card, yes: false })}>{t.no}</Do></footer>
 		</div>
-	) : <button className={`card gone ${to.colour}`} title={t.team.open(other)} onClick={() => go(to.bot, line)}><oohki-avatar size={32} /><span><b>{w.gone(other)}</b><small>{plain(title)}</small></span><Icon name="more" /></button>;
+	) : <button className={`card gone ${to.colour}`} title={t.team.open(other)} onClick={() => go(to.bot, line)}><oohki-avatar size={32} /><span><b>{w.gone(other)}</b><small>{plain(title)}{fate && fate !== "waits" && ` \u00b7 ${w.fates[fate]}`}</small></span>{fate === "waits" && <em className="ask">{t.needsYou}</em>}<Icon name="more" /></button>;
 }
 /** And where it has come to. */
 export const HandedOver = ({ handed, found }: { readonly handed: NonNullable<PageTurn["handed"]>; readonly found: boolean }): ReactNode => (

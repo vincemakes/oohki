@@ -352,7 +352,7 @@ const isGoOn = (m: Message): boolean => m.role === "user" && textIn(m.content).s
 
 /** For a line that was begun and broken off, `down`: with Oohki. A word that came last is still to be answered. */
 function cutOff(line: readonly Message[], down: boolean, place: Place): string {
-	const [first] = line, last = line.length > 1 ? line.at(-1) : undefined, open = last?.role === "user" ? last.content : "", did = place.did(brought(open).length);
+	const [first] = line, last = line.length > 1 ? line.at(-1) : undefined, open = last?.role === "user" ? last.content : "", did = place.did(brought(open).filter((w) => !w.passed).length);
 	return `(From Oohki, not from the person: this was cut off in the middle${down ? ", because the computer or Oohki went down" : ""}. Nobody stopped you or said no. Their last line was: "${first?.role === "user" ? textIn(first.content) : ""}"${did && `\nWhat came of your steps since then, all but what you only looked at:\n${did}`}\nLook at what is there already before you do anything again, then go on to the end.)${open && `\n\n${textIn(open)}`}`;
 }
 

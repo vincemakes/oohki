@@ -32,8 +32,9 @@ export function calls(before: readonly PageBot[], now: readonly PageBot[]): Call
 }
 
 /** Undefined when there is nothing to call for: it goes on, they ended it themselves, or its end is still to come. */
-function endOf({ state, steps, reply, problem, work, given, timed, byItself, last, meanwhile }: PageTurn): string | undefined {
-	if (UNDER_WAY.has(state) || state === "stopped") return undefined;
+function endOf({ state, steps, reply, problem, work, given, receipt, timed, byItself, last, meanwhile }: PageTurn): string | undefined {
+	// Whoever has done what was handed over has called already.
+	if (UNDER_WAY.has(state) || state === "stopped" || receipt) return undefined;
 	if (work) return work.state === "done" ? t.desktop.done(plain(work.by), plain(work.title), (work.changed?.files.length ?? 0) + (work.changed?.more ?? 0)) : work.state === "failed" ? t.desktop.failed(plain(work.by), plain(work.title)) : undefined;
 	if (state === "failed") return problem?.again !== undefined ? undefined : problem ? whyNot(problem) ?? t.problemElse : t.states.failed;
 	// Another Bot waits for this and not the person, unless they have put in a word.

@@ -75,10 +75,13 @@ export const unsaid = (files: readonly string[]): string => files.map((f) => f.s
 /** What a line is brought with while the Bot is at another: the words as they are, and under them which line it is. By that it
  *  is known in the log, which alone says whether it was read. `where`: said to it alone, or in the team chat; `news`: what else was said there. */
 export const bring = (line: Line, at: string, where = "", news = ""): { readonly type: "text"; readonly text: string }[] => [line.text, `\n\n(From Oohki: line ${line.id}, said ${where}at ${at}, while you were at work. They wait for a word from you: begin your next message with one or two short sentences to them about it, which they see at once. In that same message go on with the work, with this taken in. Your last answer is for this as well.${news && `\n${news}`})\n\n`].map((text) => ({ type: "text", text }));
-/** Several that came together are one after the other, two parts each, pictures aside. What a person types is never at the place of the second. */
-export function brought(content: unknown): { readonly line: number; readonly said: string }[] {
+/** What the person said to another Bot, as who directs that one is brought it. */
+export const passOn = (line: number, told: string): ReturnType<typeof bring> => [told, `\n\n(From Oohki: line ${line}, passed on to you. Go on with your work, with this taken in.)\n\n`].map((text) => ({ type: "text", text }));
+/** Several that came together are one after the other, two parts each, pictures aside. What a person types is never at the place of the second.
+ *  `passed`: it was said to another Bot. */
+export function brought(content: unknown): { readonly line: number; readonly said: string; readonly passed?: true }[] {
 	if (!Array.isArray(content)) return [];
-	const parts = content.filter((b: { type?: string }) => b.type !== "image").map((b: { text?: string }) => b.text ?? ""), all = parts.flatMap((p, i) => { const [, line] = i % 2 ? /^\n\n\(From Oohki: line (\d+), said /.exec(p) ?? [] : []; return line === undefined ? [] : [{ line: Number(line), said: parts[i - 1]! }]; });
+	const parts = content.filter((b: { type?: string }) => b.type !== "image").map((b: { text?: string }) => b.text ?? ""), all = parts.flatMap((p, i) => { const [, line, how] = i % 2 ? /^\n\n\(From Oohki: line (\d+), (said|passed on) /.exec(p) ?? [] : []; return line === undefined ? [] : [{ line: Number(line), said: parts[i - 1]!, ...(how === "said" ? {} : { passed: true as const }) }]; });
 	return all.length * 2 === parts.length ? all : [];
 }
 
@@ -127,7 +130,7 @@ export function readTurn(line: Line, events: readonly Event[]): Turn {
 		switch (e.type) {
 			case "user_input": {
 				const more = brought(e.content);
-				meanwhile.push(...more.map((m) => ({ ...m, steps: list.length })));
+				meanwhile.push(...more.filter((m) => !m.passed).map((m) => ({ ...m, steps: list.length })));
 				// It had answered already when this came.
 				if (more.length && text.trim()) answered.push(text.trim());
 				text = ""; outcome = null; sameAnswer = false;
@@ -169,6 +172,6 @@ export function readTurn(line: Line, events: readonly Event[]): Turn {
 	if (outcome || line.state === "stopped") for (const s of list) if (s.state === "running" || s.state === "waiting") { s.state = "stopped"; delete s.card; }
 	const state: Turn["state"] = line.state === "queued" || line.state === "failed" ? line.state
 		: line.state === "working" ? (list.some((s) => s.state === "waiting") ? "waiting" : "working")
-		: line.state === "stopped" || outcome?.kind === "aborted" ? "stopped" : outcome?.kind === "completed" ? "done" : "limit";
+		: line.state === "stopped" || outcome?.kind === "aborted" ? "stopped" : outcome?.kind === "completed" || line.session === null ? "done" : "limit";
 	return { id: line.id, at: line.at, said: line.text, ...(line.pictures.length ? { pictures: line.pictures } : {}), ...(line.shows.length ? { shows: line.shows } : {}), ...(line.question === null ? {} : { question: line.question }), ...(line.news === null ? {} : { news: line.news }), state, steps: list, reply: [...answered, text.trim()].filter(Boolean).join("\n\n"), ...(meanwhile.length ? { meanwhile } : {}), ...(line.problem ? { problem: line.problem } : {}) };
 }

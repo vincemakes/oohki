@@ -2,7 +2,7 @@
 import Foundation
 
 enum Texts {
-	static let chat = "Chat", you = "You", yes = "Yes", no = "No", working = "Working", needsYou = "Needs you", everyone = "Everyone", chief = "Chief", stop = "Stop", back = "Back", close = "Close", cancel = "Cancel", cancelled = "Cancelled", send = "Send", older = "Show earlier"
+	static let chat = "Chat", you = "You", yes = "Yes", no = "No", working = "Working", needsYou = "Needs you", everyone = "Team chat", chief = "Chief", stop = "Stop", back = "Back", close = "Close", cancel = "Cancel", cancelled = "Cancelled", send = "Send", older = "Show earlier"
 	static let scan = "Scan the code on your Mac", scanMore = "In Oohki, open Settings, then Phone.", safe = "Only this phone and your Mac can read what is sent."
 	static let noCamera = "Oohki may not use the camera. Allow it in Settings, or scan the code with the Camera app.", openSettings = "Open Settings"
 	static let connect = "Connect", connecting = "Connecting\u{2026}", removed = "This phone was removed on your computer. Scan a new code to come back."
@@ -14,8 +14,6 @@ enum Texts {
 	static func lastSeen(_ when: String) -> String { "Last heard from: \(when)" }
 	static let sayHi = "Say what you need", hello = "Tell me what you want to do."
 	static let starts = ["Make a small game", "A page of news every morning", "Tidy up the files on my desktop"]
-	static func teamOf(_ name: String) -> String { "\(name)\u{2019}s team" }
-	static func atWork(_ n: Int) -> String { "\(n) at work" }
 	static func message(_ name: String) -> String { "Message \(name)" }
 	static let messageAll = "Message everyone, or @ one"
 	static let queued = "Waits for the lines before it", soon = "Read as soon as this step is done", late = "Sent when your Mac is back", sending = "Sending", takeBack = "Take back", tryAgain = "Try again"
@@ -78,7 +76,11 @@ enum Texts {
 	static func onDays(_ days: String, _ time: String) -> String { "\(days) at \(time)" }
 	static func until(_ often: String, _ day: String) -> String { "\(often), until \(day)" }
 	static func once(_ day: String, _ time: String) -> String { "Once, \(day) at \(time)" }
-	static let newBot = "New bot", newBotMore = "It has its own conversation, its own memory and its own folder.", job = "Its job", jobHint = "In a word: Writer, Tester", does = "What is it there for?", doesHint = "Say it in your own words", colour = "Colour", team = "Team", create = "Create"
+	static let newBot = "New bot", newBotMore = "It has its own conversation, its own memory and its own folder.", job = "Its job", jobHint = "In a word: Writer, Tester", does = "What is it there for?", doesHint = "Say it in your own words", colour = "Colour", create = "Create"
+	static let oohkiDoes = "Your personal agent", addWhat = "New bot or team", teams = "Teams", newTeam = "New team", newTeamMore = "For something long: a chief of its own, with whom you talk, and its Bots. Oohki can look up what is said there when you ask, and gives nobody there work.", teamFor = "What the team is for", teamHint = "Games, Home, Studies", chiefName = "Its chief is called", chiefs = ["Nest", "Atlas", "Juno", "Pip", "Miko", "Sol"]
+	static func inside(_ chief: String) -> String { "Who is in the team of \(chief)" }
+	static func leadsWhy(_ chief: String) -> String { "\(chief) leads it and finds its Bots. You talk with \(chief) there." }
+	static func handedTo(_ name: String) -> String { "Handed over to \(name)" }
 	static let ideas: [(job: String, colour: Colour, does: String)] = [("Writer", .coral, "Drafts and edits what I write. Plain words, short sentences."), ("Builder", .blue, "Works on my code. Small changes, and it runs the tests."), ("Reader", .violet, "Reads long things for me and says what matters in them."), ("Ledger", .green, "Looks after bills, receipts and sums. Never guesses a number.")]
 	static func name(of c: Colour) -> String { c == .ink ? "Black and white" : c.rawValue.capitalized }
 	static let today = "Today", yesterday = "Yesterday", tomorrow = "Tomorrow"

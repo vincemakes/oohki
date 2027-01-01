@@ -57,8 +57,8 @@ test("the page's token opens nothing from outside, a phone's key nothing on this
 
 test("a phone may answer, give a task, look and stop: all else is refused here, also what comes later", async () => {
 	const a = await reachable(); await a.ask("phones", { on: true }); const phone = await paired(a.door.at, codeIn(await a.link()));
-	assert.deepEqual([...PHONE_MAY].sort(), ["about", "allow", "answer", "callOff", "connect", "drop", "find", "further", "halt", "hire", "hold", "older", "pieces", "post", "posts", "reopen", "reply", "retry", "say", "share", "stop", "thing", "things", "time"]);
-	for (const no of ["always", "provide", "withdraw", "models", "change", "correct", "forget", "team", "limit", "room", "web", "addService", "signIn", "turnService", "removeService", "checkServices", "skills", "skill", "removeSkill", "showSkills", "files", "show", "showGoal", "made", "open", "close", "dismiss", "phones", "lookPhones", "pairPhone", "removePhone"])
+	assert.deepEqual([...PHONE_MAY].sort(), ["about", "allow", "answer", "callOff", "connect", "drop", "find", "further", "halt", "hire", "hold", "older", "pieces", "post", "posts", "reopen", "reply", "retry", "say", "share", "stop", "team", "thing", "things", "time"]);
+	for (const no of ["always", "provide", "withdraw", "models", "change", "correct", "forget", "nameTeam", "limit", "room", "web", "addService", "signIn", "turnService", "removeService", "checkServices", "skills", "skill", "removeSkill", "showSkills", "files", "show", "showGoal", "made", "open", "close", "dismiss", "phones", "lookPhones", "pairPhone", "removePhone"])
 		{ const r = await phone.ask(no, {}); assert.equal(r.status, 403, no); assert.equal(r.error!.code, "not_from_phone", no); }
 	const dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="; assert.equal((await phone.ask("say", { text: "see", pictures: [dot] })).status, 200);
 	const look = (key: string) => fetch(`${a.door.at}/api/picture/${a.oohki.bots.turns("oohki")[0]!.pictures![0]}`, { headers: { authorization: `Bearer ${key}` } }), seen = await look(phone.key);
@@ -135,6 +135,12 @@ test("what was said in between stands where it was said, though a phone is told 
 	const step = (id: number, tool: string): PageTurn["steps"][number] => ({ id, tool, input: { path: "a.txt" }, state: "done" }), said = (line: number, steps: number) => ({ line, said: `word ${line}`, steps });
 	const told = forPhone({ id: 1, at: 0, said: "go", state: "done", reply: "ok", steps: [step(2, "read_file"), step(3, "write_file"), step(4, "read_file"), step(5, "write_file")], meanwhile: [said(6, 1), said(7, 3), said(8, 4)] } as unknown as PageTurn);
 	assert.deepEqual(told.steps.map((s) => s.id), [3, 5]); assert.deepEqual(told.meanwhile!.map((m) => m.steps), [0, 1, 2]);
+});
+
+test("what went to another team is told to a phone in the words of the page: how it is there, and that it has ended", () => {
+	const nest = { bot: "nest", name: "Nest", colour: "green" }, gone = (fate: string) => forPhone({ id: 1, at: 0, said: "go", state: "done", reply: "ok", steps: [{ id: 2, tool: "give_task", input: {}, state: "done", hands: { to: nest, title: "The door", task: "long", files: [], line: 4, fate } }] } as unknown as PageTurn).steps[0]!;
+	assert.deepEqual([gone("waits").over, gone("done").over], [{ to: nest, title: "The door", needs: true }, { to: nest, title: "The door", stands: "Done" }]); assert.equal("hands" in gone("done"), false);
+	assert.deepEqual(forPhone({ id: 3, at: 0, said: "The door", state: "done", reply: "", steps: [], receipt: { by: nest, line: 4, fate: "missed" } } as unknown as PageTurn).receipt, { by: nest, words: "Nest did not finish \u201cThe door\u201d" });
 });
 
 test("what a phone sends twice, because it heard no answer, is done once", async () => {

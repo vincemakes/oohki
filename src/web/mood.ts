@@ -4,7 +4,7 @@ import type { AvatarState } from "./avatar.ts";
 import type { PageBot, PageGoal } from "../app/api.ts";
 import type { Known } from "./live.ts";
 import { plain } from "./plain.ts";
-import { bare, called, doing, wants } from "./said.ts";
+import { bare, called, doing, over, wants } from "./said.ts";
 import { t } from "./texts.ts";
 
 export type Mood = "ready" | "working" | "needsYou" | "noModel" | "away";
@@ -71,5 +71,5 @@ export function news({ turns, does, works }: PageBot, questions = 0): string {
 	if (questions) return t.goal.questions(questions);
 	if (busy) return `${t.on} ${bare(busy.said)}`;
 	if (under) return `${t.on} ${plain(under.title)}`;
-	return last ? last.reply ? bare(last.reply) : last.work || last.news !== undefined ? bare(last.said) : `${t.you}: ${bare(last.said)}` : does || t.sayHi;
+	return last ? last.receipt ? over(last) : last.reply ? bare(last.reply) : last.work || last.news !== undefined ? bare(last.said) : `${t.you}: ${bare(last.said)}` : does || t.sayHi;
 }

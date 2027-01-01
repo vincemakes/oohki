@@ -25,6 +25,8 @@ const SHOWN = new Set<PageTurn["state"]>(["working", "waiting", "failed"]);
 export const asksIn = ({ bots }: Known): boolean => bots.some((b) => b.turns.some((x) => x.chat && x.state === "waiting") || b.works.some((w) => w.chat && w.asks.length > 0));
 /** and how many are at work. */
 export const busyIn = ({ bots }: Known): number => bots.filter((b) => b.turns.some((x) => x.chat && x.state === "working") || b.works.some((w) => w.chat)).length;
+/** Those that belong to Oohki are in none. */
+export const isTeam = ({ teams }: Known, id: string): boolean => id !== teams[0]!.id;
 /** What a team is called: by its chief, until it has a name of its own. */
 export const nameOf = ({ team, bots }: OfTeam): string => team.name || t.teams.of(bots[0]!.name);
 /** What a chief said last when it was told what the others have done. It says so to nobody in particular, and there one sees how far they are. */
@@ -117,8 +119,8 @@ export function TeamChat({ known, choose, settings, go }: { readonly known: OfTe
 }
 
 /** Before anything is said there. */
-export const NoTalk = ({ known, known: { bots, teams } }: { readonly known: OfTeam }): ReactNode => (
-	<div className="hello"><div className="shelf row">{bots.slice(0, 4).map((b) => <span key={b.id} className={b.colour}><oohki-avatar size={96} /></span>)}</div><h1>{teams.length > 1 ? nameOf(known) : t.team.title}</h1><p>{t.team.more(bots[0]!.name)}</p></div>
+export const NoTalk = ({ known, known: { bots } }: { readonly known: OfTeam }): ReactNode => (
+	<div className="hello"><div className="shelf row">{bots.slice(0, 4).map((b) => <span key={b.id} className={b.colour}><oohki-avatar size={96} /></span>)}</div><h1>{nameOf(known)}</h1><p>{t.team.more(bots[0]!.name)}</p></div>
 );
 
 /** Before it is sent one sees who will be asked, and for which goal. */
@@ -129,7 +131,7 @@ export function ToTeam({ known }: { readonly known: OfTeam }): ReactNode {
 	const fits = (text: string): typeof goals => { const who = asked(text); return goals.filter((x) => x.state === "open" && who.some((b) => x.team.includes(b.id))); };
 	const goalOf = (text: string): number | undefined => { const some = fits(text); return picked === undefined ? some.length === 1 ? some[0]!.id : undefined : some.find((x) => x.id === picked)?.id; };
 	return (
-		<Composer id={place} known={known} label={known.teams.length > 1 ? t.placeholder(nameOf(known)) : g.placeholder} colours={known.bots.map((b) => b.colour)}
+		<Composer id={place} known={known} label={t.placeholder(nameOf(known))} colours={known.bots.map((b) => b.colour)}
 			card={onlyCard(bots, true)} send={async (said) => { const goal = goalOf(said.text); await ask("post", { team: team.id, ...said, ...(goal === undefined ? {} : { goal }) }); pick(undefined); }}
 			hint={(text) => { const who = asked(text); return who.length ? g.goes(who.map((b) => plain(b.name))) : g.toChief(plain(bots[0]!.name)); }}
 			above={(text, put) => {
