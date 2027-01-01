@@ -1,0 +1,10 @@
+{
+	// Nothing here is a secret. APNS_KEY, APNS_KEY_ID and APNS_TEAM_ID are: `wrangler secret put <name>`.
+	"name": "oohki-push-relay",
+	"main": "worker.ts",
+	"compatibility_date": "2026-12-01",
+	"vars": { "APNS_TOPIC": "app.oohki.ios" },
+	"durable_objects": { "bindings": [{ "name": "PHONES", "class_name": "Phone" }] },
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Phone"] }],
+	"observability": { "enabled": false }
+}
