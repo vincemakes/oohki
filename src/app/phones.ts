@@ -6,8 +6,9 @@ import os from "node:os";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { writeWhole } from "../bot/index.ts";
 import type { PagePhone, PagePhones, Way } from "./api.ts";
+import type { Bell } from "./notices.ts";
 
-type Kept = PagePhone & { readonly digest: string };
+type Kept = PagePhone & { readonly digest: string; readonly bell?: Bell };
 interface File { readonly on: boolean; readonly address?: string; readonly phones: readonly Kept[] }
 
 /** A code is good for so long, and after so many wrong ones none is taken until the first of them is as old. */
@@ -43,7 +44,7 @@ export class Phones {
 	}
 	watch(w: () => void): () => void { this.#watchers.add(w); return () => { this.#watchers.delete(w); }; }
 
-	get page(): PagePhones { const { on, phones } = this.#kept; return { on, ...(on && this.#way ? { way: this.#way } : {}), phones: phones.map(({ digest: _, ...p }) => p) }; }
+	get page(): PagePhones { const { on, phones } = this.#kept; return { on, ...(on && this.#way ? { way: this.#way } : {}), phones: phones.map(({ digest: _, bell: _b, ...p }) => p) }; }
 	/** What a phone calls this computer. */
 	readonly computer = os.hostname().replace(/\.(local|lan|home)$/, "");
 
@@ -95,5 +96,10 @@ export class Phones {
 	}
 	/** Whose key this is. */
 	who(authorization: string | undefined): string | undefined { const [, key] = /^Bearer (\S+)$/.exec(authorization ?? "") ?? [], its = key && digest(key); return this.#kept.on && its ? this.#kept.phones.find((p) => p.digest === its)?.id : undefined; }
+	/** Those that can be called, while phones may come in at all. */
+	get bells(): string[] { return this.#kept.on ? this.#kept.phones.flatMap((p) => p.bell ? [p.id] : []) : []; }
+	bell(id: string): Bell | undefined { return this.#kept.phones.find((p) => p.id === id)?.bell; }
+	/** Undefined: it is not called any more. */
+	ring(id: string, bell: Bell | undefined): void { this.#keep({ phones: this.#kept.phones.map(({ bell: had, ...p }) => { const now = p.id === id ? bell : had; return now ? { ...p, bell: now } : p; }) }); }
 	saw(id: string): void { this.#keep({ phones: this.#kept.phones.map((p) => p.id === id ? { ...p, seen: this.#now() } : p) }); }
 }

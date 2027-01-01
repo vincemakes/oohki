@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, powerMonitor, powerSaveBlocker, session, shell, utilityProcess, type MenuItemConstructorOptions, type UtilityProcess } from "electron";
 import type { PageBot, PageGoal } from "../app/api.ts";
-import type { Reply, Word } from "../app/main.ts";
+import type { Reply, Told, Word } from "../app/main.ts";
 import { eventsOf, heard } from "../web/heard.ts";
 import type { AtLogin } from "../web/login.ts";
 import { t } from "../web/texts.ts";
@@ -46,11 +46,11 @@ function show(to?: Pick<Call, "bot" | "line">): void {
 	void w.loadURL(address + place).catch(() => {});
 }
 
-let bots: readonly PageBot[] = [], goals: readonly PageGoal[] = [], count = 0;
+let bots: readonly PageBot[] = [], goals: readonly PageGoal[] = [], count = 0, locked = false;
 /** As they were when it was last judged whether the person is called. */
 let judged: { readonly bots: readonly PageBot[]; readonly goals: readonly PageGoal[] } | undefined, soon: NodeJS.Timeout | undefined;
 /** What is heard within this time is judged together: that a goal rests is heard after its chief's last word on it, and is one call with it. */
-const TOGETHER_MS = 250;
+const TOGETHER_MS = 250, LOOK_MS = 10_000;
 /** What they were called for and have not looked at. */
 const open = new Map<string, { readonly call: Call; readonly note: Notification }>();
 /** Whose conversation they have before them. The chief's address is the plain one; a window whose page is still to come has none. */
@@ -78,15 +78,21 @@ function stay(): void {
 	else if (awake !== undefined) { powerSaveBlocker.stop(awake); awake = undefined; }
 }
 
+/** The phones are called from the process beside this one. Here it is known whether anybody is at the computer. */
+function tell(ends: readonly Call[] = []): void {
+	beside?.postMessage({ stands: { waits: waiting(bots, goals), ends, idle: locked ? Infinity : powerMonitor.getSystemIdleTime() * 1000 } } satisfies Told);
+}
+
 /** Whether what has come since calls for the person. */
 function judge(): void {
 	soon = undefined;
-	const wait = waiting(bots, goals), ids = new Set(wait.map((c) => c.id));
+	const wait = waiting(bots, goals), ids = new Set(wait.map((c) => c.id)), fresh = judged ? calls(judged.bots, bots, judged.goals, goals) : [];
 	// What was there before the first look is in the window that opens now, if one does.
-	for (const c of judged ? calls(judged.bots, bots, judged.goals, goals) : quiet ? wait : []) call(c);
+	for (const c of judged ? fresh : quiet ? wait : []) call(c);
 	judged = { bots, goals };
 	stay();
 	away((c) => c.waits && !ids.has(c.id));
+	tell(fresh.filter((c) => !c.waits));
 	if (count === wait.length) return;
 	count = wait.length;
 	if (unseen) console.log(`waits: ${count}`); else app.setBadgeCount(count);
@@ -164,6 +170,10 @@ function start(): void {
 		ending = true;
 		app.quit();
 	});
+	powerMonitor.on("lock-screen", () => { locked = true; tell(); });
+	powerMonitor.on("unlock-screen", () => { locked = false; tell(); });
+	// Nothing says when somebody has gone.
+	setInterval(() => { if (judged) tell(); }, LOOK_MS);
 	// The Mac waits for us when it shuts down, so that what is under way can be put down in order.
 	powerMonitor.on("shutdown", ((e?: { preventDefault(): void }) => { e?.preventDefault(); app.quit(); }) as () => void);
 }

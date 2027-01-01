@@ -11,6 +11,7 @@ import { forPhone, workForPhone } from "./far.ts";
 import { ServiceError } from "./link.ts";
 import { typeOf } from "./made.ts";
 import { ModelError, SERVICES } from "./models.ts";
+import { wantedOf } from "./notices.ts";
 import { NotABotError, type For, type Oohki } from "./oohki.ts";
 import { PhoneError, Phones } from "./phones.ts";
 
@@ -151,7 +152,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		phones: async ({ on }) => { await oohki.phones.turn(sure(on)); return { ok: true }; },
 		lookPhones: async () => { await oohki.phones.look(); return { ok: true }; },
 		pairPhone: () => oohki.phones.offer(),
-		removePhone: ({ id }) => ({ ok: oohki.phones.remove(text(id)) }),
+		removePhone: ({ id }) => { oohki.notices.leave(text(id)); return { ok: oohki.phones.remove(text(id)) }; },
 		older: ({ bot, before }) => oohki.page(to(bot), PAGE, number(before)),
 		find: ({ text: t }) => ({ found: oohki.find(text(t), FOUND) }),
 		hire: ({ team: of, name, job, does, colour }) => ({ id: oohki.hire({ team: team(of), name: text(name), job: maybe(job) ?? "", does: text(does), colour: text(colour) as Colour }).id }),
@@ -204,7 +205,7 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 	/** What a phone hears of what the page hears. Null: nothing. */
 	const far = (e: LiveEvent): PhoneEvent | null => {
 		switch (e.type) {
-			case "state": return { type: "state", computer: oohki.phones.computer, teams: e.teams, bots: e.bots.map(({ holds: _, turns, works, ...b }) => ({ ...b, turns: turns.map(forPhone), works: works.map(workForPhone) })), goals: e.goals, model: e.model };
+			case "state": { const notices = oohki.notices.next(); return { type: "state", computer: oohki.phones.computer, ...(notices === undefined ? {} : { notices }), teams: e.teams, bots: e.bots.map(({ holds: _, turns, works, ...b }) => ({ ...b, turns: turns.map(forPhone), works: works.map(workForPhone) })), goals: e.goals, model: e.model }; }
 			case "turn": return { ...e, turn: forPhone(e.turn as PageTurn) };
 			case "works": return { ...e, works: e.works.map(workForPhone) };
 			case "gone": case "post": case "unpost": case "goals": case "bot": case "left": case "team": case "model": return e;
@@ -359,8 +360,9 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			res.writeHead(200, { ...HEADERS, "content-type": "text/event-stream; charset=utf-8" });
 			if (phone !== undefined) oohki.phones.saw(phone);
 			const l = new Live(res, phone);
+			const gone = phone === undefined ? undefined : oohki.notices.here(phone);
 			live.add(l);
-			res.on("close", () => { live.delete(l); l.end(); });
+			res.on("close", () => { live.delete(l); l.end(); gone?.(); });
 			return;
 		}
 		if (name.startsWith("picture/") && req.method === "GET") {
@@ -378,8 +380,10 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 			await pipeline(fs.createReadStream(file), res).catch(() => {});
 			return;
 		}
-		if (phone !== undefined && !PHONE_MAY.has(name)) throw new Refused(403, "not_from_phone", "This can be done on the computer only.");
-		if (req.method !== "POST" || !pairs && !Object.hasOwn(handlers, name)) throw new Refused(404, "not_found", "nothing here");
+		/** It says so of itself, as it does when it pairs. */
+		const bell = phone !== undefined && name === "notices";
+		if (phone !== undefined && !bell && !PHONE_MAY.has(name)) throw new Refused(403, "not_from_phone", "This can be done on the computer only.");
+		if (req.method !== "POST" || !pairs && !bell && !Object.hasOwn(handlers, name)) throw new Refused(404, "not_found", "nothing here");
 		if (!/^application\/json\b/.test(req.headers["content-type"] ?? "")) throw new Refused(415, "bad_request", "JSON expected");
 		const chunks: Buffer[] = [];
 		let size = 0;
@@ -390,7 +394,9 @@ export async function serve({ oohki, assets, port = 0 }: { readonly oohki: Oohki
 		let body: unknown;
 		try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { throw new Refused(400, "bad_request", "JSON expected"); }
 		if (typeof body !== "object" || body === null) throw new Refused(400, "bad_request", "JSON expected");
-		const given = body as Record<string, unknown>, does = (): unknown => pairs ? oohki.phones.pair(text(given["code"]), text(given["name"])) : (handlers[name as keyof Handlers] as (b: object) => unknown)(given);
+		const given = body as Record<string, unknown>, wanted = bell ? wantedOf(given) : undefined;
+		if (wanted === null) throw new Refused(400, "bad_request", "no such phone can be called");
+		const does = (): unknown => bell ? oohki.notices.want(phone, wanted).then(() => ({ ok: true })) : pairs ? oohki.phones.pair(text(given["code"]), text(given["name"])) : (handlers[name as keyof Handlers] as (b: object) => unknown)(given);
 		if (phone !== undefined && !isTheirs(name, given)) throw new Refused(403, "not_from_phone", "This can be done on the computer only.");
 		const key = req.headers["x-once"], came = await (phone === undefined ? does() : onlyOnce(typeof key === "string" ? `${phone} ${name} ${key}` : undefined, does));
 		const result = phone !== undefined && name === "older" ? { ...came as Answers["older"], turns: (came as Answers["older"]).turns.map(forPhone) } : came;
