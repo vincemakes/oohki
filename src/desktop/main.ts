@@ -46,13 +46,17 @@ function show(to?: Pick<Call, "bot" | "line">): void {
 	void w.loadURL(address + place).catch(() => {});
 }
 
-let bots: readonly PageBot[] | undefined, count = 0;
+let bots: readonly PageBot[] = [], goals: readonly PageGoal[] = [], count = 0;
+/** As they were when it was last judged whether the person is called. */
+let judged: { readonly bots: readonly PageBot[]; readonly goals: readonly PageGoal[] } | undefined, soon: NodeJS.Timeout | undefined;
+/** What is heard within this time is judged together: that a goal rests is heard after its chief's last word on it, and is one call with it. */
+const TOGETHER_MS = 250;
 /** What they were called for and have not looked at. */
 const open = new Map<string, { readonly call: Call; readonly note: Notification }>();
 /** Whose conversation they have before them. The chief's address is the plain one; a window whose page is still to come has none. */
 function inView(): string | undefined {
 	const at = window?.isFocused() && window.webContents.getURL();
-	return at ? /^#\/([\w-]+)/.exec(new URL(at).hash)?.[1] ?? bots?.[0]?.id : undefined;
+	return at ? /^#\/([\w-]+)/.exec(new URL(at).hash)?.[1] ?? bots[0]?.id : undefined;
 }
 
 function away(is: (call: Call) => boolean): void { for (const [id, { call, note }] of open) if (is(call)) { open.delete(id); note.close(); } }
@@ -68,10 +72,24 @@ function call(c: Call): void {
 
 /** While they go on for a goal with a time, the computer does not fall asleep by itself. Its screen may. */
 let awake: number | undefined;
-function stay(goals: readonly PageGoal[]): void {
+function stay(): void {
 	const wanted = goals.some((g) => g.state === "open" && g.until !== null && !g.rests);
 	if (wanted) awake ??= powerSaveBlocker.start("prevent-app-suspension");
 	else if (awake !== undefined) { powerSaveBlocker.stop(awake); awake = undefined; }
+}
+
+/** Whether what has come since calls for the person. */
+function judge(): void {
+	soon = undefined;
+	const wait = waiting(bots, goals), ids = new Set(wait.map((c) => c.id));
+	// What was there before the first look is in the window that opens now, if one does.
+	for (const c of judged ? calls(judged.bots, bots, judged.goals, goals) : quiet ? wait : []) call(c);
+	judged = { bots, goals };
+	stay();
+	away((c) => c.waits && !ids.has(c.id));
+	if (count === wait.length) return;
+	count = wait.length;
+	if (unseen) console.log(`waits: ${count}`); else app.setBadgeCount(count);
 }
 
 /** Listens as the page does, also while there is none. */
@@ -80,15 +98,9 @@ async function follow(): Promise<void> {
 	while (beside && !ending) {
 		try {
 			for await (const e of eventsOf(await fetch(`${origin}/api/live`, { headers: { authorization: `Bearer ${hash.slice(1)}` } }))) {
-				const now = heard(bots ?? [], e), wait = waiting(now), ids = new Set(wait.map((c) => c.id));
-				// What was there before the first look is in the window that opens now, if one does.
-				for (const c of bots ? calls(bots, now) : quiet ? waiting(now) : []) call(c);
-				bots = now;
-				if ("goals" in e) stay(e.goals);
-				away((c) => c.waits && !ids.has(c.id));
-				if (count === wait.length) continue;
-				count = wait.length;
-				if (unseen) console.log(`waits: ${count}`); else app.setBadgeCount(count);
+				bots = heard(bots, e);
+				if ("goals" in e) goals = e.goals;
+				soon ??= setTimeout(judge, TOGETHER_MS);
 			}
 		} catch { /* asked again below */ }
 		await new Promise((r) => setTimeout(r, 1000));

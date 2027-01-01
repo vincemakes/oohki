@@ -1,7 +1,7 @@
 // When the person is called: for what waits for their yes, and for the end of what they waited for. For nothing else.
 import test from "node:test";
 import assert from "node:assert/strict";
-import type { PageBot, PageRunning, PageTurn, PageWork } from "../../src/app/api.ts";
+import type { PageBot, PageGoal, PageRunning, PageTurn, PageWork } from "../../src/app/api.ts";
 import { calls, waiting, type Call } from "../../src/desktop/calls.ts";
 import { eventsOf, heard } from "../../src/web/heard.ts";
 import { newHome, until } from "../bot/scripted.ts";
@@ -15,8 +15,8 @@ const bodies = (before: PageTurn, after: PageTurn): string[] => calls([bot([befo
 
 test("what waits for a yes is called for once, by whom and for what", () => {
 	const asks = turn(5, "waiting", card("run")), before = [bot([turn(5, "working")])], now = [bot([asks])], [call, ...more] = calls(before, now);
-	assert.deepEqual(call, { id: "card-1", bot: "ledger", line: 5, title: "Ledger", body: "Wants to run a command", waits: true }); assert.deepEqual(more, []); assert.deepEqual(calls(now, now), []); assert.deepEqual(waiting(now), [call]); assert.deepEqual(waiting([bot([turn(5, "working")])]), []);
-	assert.deepEqual(waiting([bot([turn(5, "waiting", card("reach", { place: "example.com" }))])]).map((c) => c.body), ["Wants to reach example.com"]);
+	assert.deepEqual(call, { id: "card-1", bot: "ledger", line: 5, title: "Ledger", body: "Wants to run a command", waits: true }); assert.deepEqual(more, []); assert.deepEqual(calls(now, now), []); assert.deepEqual(waiting(now, []), [call]); assert.deepEqual(waiting([bot([turn(5, "working")])], []), []);
+	assert.deepEqual(waiting([bot([turn(5, "waiting", card("reach", { place: "example.com" }))])], []).map((c) => c.body), ["Wants to reach example.com"]);
 	const running = (asks: object[]): PageRunning => ({ ...work("running"), doing: { kind: "think", what: "" }, asks } as unknown as PageRunning), asked = calls([bot([], [running([])])], [bot([], [running([{ id: "a1" }])])]);
 	assert.deepEqual(asked, [{ id: "3 a1", bot: "ledger", title: "Ledger", body: "Claude Code needs your yes. For \u201csnake\u201d.", waits: true }]);
 });
@@ -52,9 +52,27 @@ test("nobody is called for what they did themselves, for steps in between, or fo
 	assert.deepEqual(calls([], [bot([turn(1, "done", { reply: "from before" })])]), [], "a Bot that is new here");
 });
 
+const goal = (more: Partial<PageGoal> = {}): PageGoal => ({ id: 4, title: "A shop", state: "open", chief: "ledger", rests: false, aside: false, tasks: [], questions: [], ...more } as unknown as PageGoal);
+test("a goal for which nothing goes on without them calls for them: in its chief's last words, and not once more for those", () => {
+	const at = [bot([turn(5, "working")])], ended = [bot([turn(5, "done", { reply: "Red or blue?" })])], rests = goal({ rests: true }), called = { id: "rests 4", bot: "ledger", line: 5, title: "Ledger", body: "Red or blue?", waits: true };
+	assert.deepEqual(calls(at, ended, [goal()], [rests]), [called]); assert.deepEqual(calls(ended, ended, [rests], [rests]), [], "once"); assert.deepEqual(waiting(ended, [rests]), [called]);
+	assert.deepEqual(calls(at, ended, [goal()], [goal()]).map((c) => c.waits), [false], "something still goes on for it");
+	// They had it stopped, have turned to something else, or it is over.
+	for (const calm of [{ aside: true }, { state: "done" } as const]) assert.deepEqual(waiting(ended, [goal({ rests: true, ...calm })]), []);
+	assert.deepEqual(waiting([bot([turn(5, "stopped")])], [rests]).map((c) => c.body), ["\u201cA shop\u201d waits for your word."], "nothing was said");
+	assert.deepEqual(waiting(ended, [rests, goal({ id: 9, title: "A game", rests: true })]).map((c) => c.id), ["rests 4", "rests 9"]);
+});
+
+test("what could not go on waits for them when it is for a goal, unless it is tried again by itself", () => {
+	const failed = (again?: number): PageTurn => turn(7, "failed", { problem: { code: "auth", message: "x", ...(again === undefined ? {} : { again }) } }), its = (bots: PageBot[], goals: PageGoal[]): [string, boolean][] => calls([bot([turn(7, "working")]), bot([turn(8, "working")], [], "nest", "Nest")], bots, [], goals).map((c) => [c.id, c.waits]), nest = bot([turn(8, "working")], [], "nest", "Nest");
+	assert.deepEqual(its([bot([failed()]), nest], [goal()]), [["stuck 7", true]], "who leads it"); assert.deepEqual(its([bot([failed()]), nest], []), [["end 7", false]], "for no goal"); assert.deepEqual(its([bot([failed(9)]), nest], [goal()]), []);
+	const task = (again?: number): PageGoal => goal({ chief: "nest", tasks: [{ id: 1, title: "Page", state: "failed", bot: "ledger", name: "Ledger", colour: "blue", line: 7, ...(again === undefined ? {} : { again }) }] as unknown as PageGoal["tasks"] });
+	assert.deepEqual(its([bot([failed()]), nest], [task()]), [["stuck 7", true]]); assert.deepEqual(its([bot([failed(9)]), nest], [task(9)]), []);
+});
+
 test("followed from the outside, with the real Oohki: a card, a yes, an end", async () => {
 	const things = newHome(), a = await connected((m) => lastIsResult(m) ? "Written." : /note/.test(lastSaid(m)) ? { tool: "read_file", input: { path: things } } : "Hello."), told: Call[] = [], stop = new AbortController(); let bots: readonly PageBot[] | undefined;
 	const following = (async () => { for await (const e of eventsOf(await fetch(`${a.served.url}api/live`, { headers: { authorization: `Bearer ${a.oohki.token}` }, signal: stop.signal }))) { const now = heard(bots ?? [], e); if (bots) told.push(...calls(bots, now)); bots = now; } })().catch(() => {});
-	await until(() => bots); await a.ask("say", { text: "Look for my note" }); const [call] = await until(() => told.length ? told : undefined); assert.equal(call!.waits, true); assert.match(call!.body, /^Wants to look into /); assert.equal(waiting(bots!).length, 1);
-	await a.ask("answer", { card: call!.id, yes: true }); await until(() => told.length === 2); assert.deepEqual([told[1]!.title, told[1]!.body, told[1]!.waits], ["Oohki", "Written.", false]); assert.deepEqual(waiting(bots!), []); stop.abort(); await following; await a.close();
+	await until(() => bots); await a.ask("say", { text: "Look for my note" }); const [call] = await until(() => told.length ? told : undefined); assert.equal(call!.waits, true); assert.match(call!.body, /^Wants to look into /); assert.equal(waiting(bots!, []).length, 1);
+	await a.ask("answer", { card: call!.id, yes: true }); await until(() => told.length === 2); assert.deepEqual([told[1]!.title, told[1]!.body, told[1]!.waits], ["Oohki", "Written.", false]); assert.deepEqual(waiting(bots!, []), []); stop.abort(); await following; await a.close();
 });
