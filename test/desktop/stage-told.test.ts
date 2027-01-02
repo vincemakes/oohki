@@ -15,10 +15,18 @@ test("a phone has fingers, a computer a mouse, and both can type", async () => {
 	}
 });
 
-test("what goes wrong in it is told: errors, files that are missing, a loop without an end, a key there is not", async () => {
+test("what goes wrong in it is told: errors, files that are missing, a key there is not", async () => {
 	file("bad.html", `<title>Bad</title><script src=gone.js></script><script>console.error("no sound", 3); setTimeout(() => { undefinedThing(); }, 200);</script>`); const told = await tried("bad.html"); for (const part of [/no sound 3/, /undefinedThing is not defined/, /Not found: gone\.js/]) assert.match(told, part); assert.match(await tried("bad.html"), /No errors\./, "said once");
-	assert.match(await tried("bad.html", [{ press: "Jump" }]), /There is no key "Jump"/); assert.match(await tried("none.html"), /There is no such file/); assert.match(await tried("bad.txt"), /Name the \.html file/); assert.match(await tried("/etc/x.html"), /not in your folder/); assert.match(await tried("bad.html", [{ wait: 31_000 }]), /At most 30 seconds/); assert.match(await tried("bad.html", [{ js: "new Promise(() => {})" }]), /needs time/); assert.match(await tried("bad.html", [{ js: "nope()" }]), /nope is not defined/);
-	file("stuck.html", `<title>Stuck</title><script>setTimeout(() => { for (;;); }, 100);</script>`); assert.match(await tried("stuck.html"), /The page hangs/); assert.match(await tried("bad.html"), /^"Bad"/, "and the next one opens");
+	assert.match(await tried("bad.html", [{ press: "Jump" }]), /There is no key "Jump"/); assert.match(await tried("none.html"), /There is no such file/); assert.match(await tried("bad.txt"), /Name the \.html file/); assert.match(await tried("/etc/x.html"), /not in your folder/); assert.match(await tried("bad.html", [{ js: "new Promise(() => {})" }]), /needs time/); assert.match(await tried("bad.html", [{ js: "nope()" }]), /nope is not defined/);
+	assert.match(await tried("bad.html", [{ js: "window.was = 1" }, { press: "Jump" }]), /There is no key "Jump"/); assert.deepEqual(js(await tried("bad.html", [{ js: "typeof was" }])), ["undefined"], "said before anything is done");
+});
+
+test("a key is called as the Bot or the page calls it, and the page knows which others are held", async () => {
+	file("keys.html", `<title>Keys</title><script>window.seen = []; for (const k of ["keydown", "keyup"]) addEventListener(k, (e) => seen.push([k.slice(3), e.key, e.code, (e.shiftKey ? "S" : "") + (e.ctrlKey ? "C" : "") + (e.metaKey ? "M" : "") + (e.altKey ? "A" : "")].join(" ")));</script><input autofocus id=i>`);
+	const of = async (press: string): Promise<unknown> => js(await tried("keys.html", [{ js: "seen.length = 0; i.focus(); 0" }, { press }, { js: "seen" }]))[1];
+	for (const name of ["p", "KeyP"]) assert.deepEqual(await of(name), ["down p KeyP ", "up p KeyP "]); assert.deepEqual(await of("Digit1"), ["down 1 Digit1 ", "up 1 Digit1 "]); for (const name of ["Shift", "ShiftLeft"]) assert.deepEqual(await of(name), ["down Shift ShiftLeft S", "up Shift ShiftLeft "]);
+	assert.deepEqual(await of("Shift+a"), ["down Shift ShiftLeft S", "down A KeyA S", "up A KeyA S", "up Shift ShiftLeft "]); assert.deepEqual(await of("Meta+KeyW"), ["down Meta MetaLeft M", "down w KeyW M", "up w KeyW M", "up Meta MetaLeft "], "and nothing is closed");
+	assert.deepEqual(js(await tried("keys.html", [{ js: "i.value" }])), ["pp1A"], "what was held with Meta writes nothing");
 });
 
 test("a page reaches nothing but the files beside it: not the internet, not this computer, not Oohki, not a link that leads out", async (t) => {

@@ -9,8 +9,8 @@ import { serve } from "./server.ts";
 import type { Stands } from "./notices.ts";
 import type { Stage, Trial, Tried } from "./stage.ts";
 
-/** What the desktop's window is told: where the page is, or why there is none; a trial of a Bot's; and what the person wants to open, a page or a site. */
-export type Word = { readonly at: string } | { readonly wrong: string } | { readonly id: number; readonly trial: Trial } | { readonly play: string } | { readonly id: number; readonly visit: string; readonly name: string };
+/** What the desktop's window is told: where the page is, or why there is none; a trial of a Bot's, and that it was stopped; and what the person wants to open, a page or a site. */
+export type Word = { readonly at: string } | { readonly wrong: string } | { readonly id: number; readonly trial: Trial } | { readonly leave: string } | { readonly play: string } | { readonly id: number; readonly visit: string; readonly name: string };
 /** What it says to a trial, and of a site when its window is closed; */
 export type Reply = { readonly id: number } & ({ readonly tried: Tried } | { readonly wrong: string } | { readonly closed: true });
 /** and by itself, what the person is called for and whether anybody is there. */
@@ -21,10 +21,11 @@ const window = (process as { parentPort?: { postMessage(word: Word): void; on(wh
 const waiting = new Map<number, (r: Reply) => void>();
 let asked = 0;
 window?.on("message", ({ data }) => { if ("id" in data) { waiting.get(data.id)?.(data); waiting.delete(data.id); } });
-const stage: Stage | undefined = window && ((trial) => new Promise((yes, no) => {
+const stage: Stage | undefined = window && ((trial, signal) => new Promise((yes, no) => {
 	const id = ++asked;
 	waiting.set(id, (r) => { if ("tried" in r) yes(r.tried); else if ("wrong" in r) no(new Error(r.wrong)); });
 	window.postMessage({ id, trial });
+	signal?.addEventListener("abort", () => window.postMessage({ leave: trial.bot }), { once: true });
 }));
 
 const home = process.env["OOHKI_HOME"] ?? path.join(os.homedir(), ".oohki");

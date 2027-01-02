@@ -4,8 +4,8 @@ import { execFile } from "node:child_process";
 import net from "node:net";
 import type { Bots } from "../bot/index.ts";
 
-/** So long it may take until it listens, */
-const COMES = 30_000;
+/** So many seconds it may take until it listens, */
+const COMES = 30;
 /** and so long it goes on after the last try: as long as its page (`src/desktop/stage.ts`). */
 const IDLE = 600_000;
 /** Of what it prints, the end. */
@@ -51,8 +51,9 @@ export class Serving {
 		const s: Served = { command, port, at: `http://localhost:${port}`, stop, printed: "", ended: false, idle, over: Promise.resolve().then(() => this.#run(bot, command, { port, signal: stop.signal, heard: (text) => { s.printed = (s.printed + text).slice(-PRINTED); } })).then(({ end, output }) => { s.ended = true; if (end === "broken" && !s.printed) s.printed = output; }) };
 		this.#now.set(who, s);
 		if (!idle) this.#ports.set(who, port);
-		for (const until = Date.now() + COMES; Date.now() < until && !s.ended; await new Promise((r) => setTimeout(r, 100))) if (await listens(port) && !s.ended) { await this.#shut(who, port); return s.at; }
-		const why = s.ended ? "The server ended before it could be reached." : `Nothing listened on port $PORT within ${COMES / 1000} seconds.`, said = this.printed(who);
+		// Looked at so often, and not until a time: a computer that slept meanwhile gave it none.
+		for (let n = 0; n < COMES * 10 && !s.ended; n++, await new Promise((r) => setTimeout(r, 100))) if (await listens(port) && !s.ended) { await this.#shut(who, port); return s.at; }
+		const why = s.ended ? "The server ended before it could be reached." : `Nothing listened on port $PORT within ${COMES} seconds.`, said = this.printed(who);
 		await this.close(who);
 		throw new Error(`${why}${said ? ` It printed:\n${said}` : " It printed nothing."}`);
 	}

@@ -2,15 +2,17 @@
 // only goes while something is done: a game does not go on while the Bot thinks.
 import fs from "node:fs";
 import { BrowserWindow, type Debugger, type NativeImage } from "electron";
-import { holdOf, lookAt, MOST, type Act, type Trial, type Tried } from "../app/stage.ts";
+import { holdOf, inTime, lookAt, MOST, type Act, type Trial, type Tried } from "../app/stage.ts";
 import { addressOf, hold, HOME, keep } from "./held.ts";
 
 /** So many pages are open at once, and tried at once; the one that was not used the longest gives way. */
 const PAGES = 4;
 /** Closed when it was not used for so long. */
 const IDLE = 600_000;
-/** What does not answer for so long hangs. */
-const PATIENCE = 15_000;
+/** A page that still loads something after so many seconds is taken as it is. */
+const LOADS = 15;
+/** Its time passes in parts of so many milliseconds, by the clock on the wall. */
+const PART = 4_000;
 /** A finger that touches so soon after it moved over the page only stops what it set going. That is no tap, on a real phone neither. */
 const SETTLES = 700;
 const SIZES = { phone: [390, 844], computer: [1000, 700] } as const;
@@ -34,7 +36,7 @@ const CLOCK = `(() => {
 		now = to; const due = [...frames.values()]; frames.clear(); for (const f of due) call(f, now);
 	};
 	Object.defineProperty(window, "__oohki", { value: Object.freeze({
-		go: async (ms) => { const end = now + ms, from = RealDate.now(), start = now; while (now < end) { step(Math.min(end, now + 1000 / 60)); await new Promise((r) => later(r, Math.max(0, now - start - (RealDate.now() - from)))); } return now; },
+		go: async (ms) => { const end = now + ms, from = RealDate.now(), start = now; while (now < end && RealDate.now() - from < ${PART}) { step(Math.min(end, now + 1000 / 60)); await new Promise((r) => later(r, Math.max(0, now - start - (RealDate.now() - from)))); } return [now, now - start]; },
 		value: async (source) => {
 			const v = await Promise.race([(0, eval)(source), new Promise((r) => later(r, 2000, "It waits for something that needs time. Let time pass with wait, and look then."))]);
 			try { return JSON.stringify(v) ?? "nothing"; } catch { return String(v); }
@@ -46,13 +48,20 @@ const CLOCK = `(() => {
 
 const KEYS: Readonly<Record<string, readonly [key: string, code: string, number: number]>> = {
 	Space: [" ", "Space", 32], Enter: ["Enter", "Enter", 13], Escape: ["Escape", "Escape", 27], Tab: ["Tab", "Tab", 9], Backspace: ["Backspace", "Backspace", 8], Shift: ["Shift", "ShiftLeft", 16], Control: ["Control", "ControlLeft", 17],
+	Alt: ["Alt", "AltLeft", 18], Meta: ["Meta", "MetaLeft", 91],
 	ArrowLeft: ["ArrowLeft", "ArrowLeft", 37], ArrowUp: ["ArrowUp", "ArrowUp", 38], ArrowRight: ["ArrowRight", "ArrowRight", 39], ArrowDown: ["ArrowDown", "ArrowDown", 40],
 };
-function keyOf(name: string): readonly [string, string, number] {
+function keyOf(given: string): readonly [string, string, number] {
+	// As the page calls them: KeyP, Digit1, ShiftLeft.
+	const name = given.replace(/^Key([A-Z])$/, (_, c: string) => c.toLowerCase()).replace(/^Digit(?=\d$)/, "").replace(/^(Shift|Control|Alt|Meta)(Left|Right)$/, "$1");
 	const known = KEYS[name] ?? (/^[a-z0-9]$/i.test(name) ? [name, `${/\d/.test(name) ? "Digit" : "Key"}${name.toUpperCase()}`, name.toUpperCase().charCodeAt(0)] as const : undefined);
-	if (!known) throw new Error(`There is no key "${name}". There are letters, digits, ${Object.keys(KEYS).join(", ")}.`);
+	if (!known) throw new Error(`There is no key "${given}". There are letters, digits, ${Object.keys(KEYS).join(", ")}.`);
 	return known;
 }
+/** As the page is told which of them are held. */
+const HELD: Readonly<Record<string, number>> = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
+const heldOf = (keys: readonly (readonly [string, string, number])[]): number => keys.reduce((all, [key]) => all + (HELD[key] ?? 0), 0);
+const keysOf = (press: string): (readonly [string, string, number])[] => press.split("+").map((k) => keyOf(k.trim()));
 
 class Page {
 	readonly file: string;
@@ -69,6 +78,9 @@ class Page {
 	#wrong: string[] = [];
 	#missing = new Set<string>();
 	#ms = 0;
+	/** So much of its two minutes is left, and so much of what is being done had no place in them. */
+	#left = MOST.ms;
+	#short = 0;
 	/** When a finger last moved over it. */
 	#moved = 0;
 
@@ -93,11 +105,13 @@ class Page {
 	get size(): readonly [number, number] { return SIZES[this.phone ? "phone" : "computer"]; }
 	get gone(): boolean { return this.#window.isDestroyed() || this.#window.webContents.isCrashed(); }
 	close(): void { if (!this.#window.isDestroyed()) this.#window.destroy(); }
+	/** What it is in the middle of ends here, as if its time were over. */
+	leave(): void { this.#left = 0; }
 	#note(text: string): void { if (this.#wrong.length < 20 && !this.#wrong.includes(text)) this.#wrong.push(text); }
 
-	#send(what: string, more: object = {}): Promise<any> { return inTime(this.#to.sendCommand(what, more)); }
+	#send(what: string, more: object = {}): Promise<any> { return inTime(this.#to.sendCommand(what, more), MOST.still, () => new Hangs()); }
 	/** Of the window, not by the page's own command: that one takes seconds for a window that nobody sees, or never answers. */
-	#picture(): Promise<NativeImage> { return inTime(this.#window.webContents.capturePage(undefined, { stayHidden: true })); }
+	#picture(): Promise<NativeImage> { return inTime(this.#window.webContents.capturePage(undefined, { stayHidden: true }), MOST.still, () => new Hangs()); }
 	/** The value of an expression in the page, when it has one. */
 	async #run(expression: string): Promise<{ readonly value?: unknown; readonly wrong?: string }> {
 		let got: any;
@@ -107,9 +121,18 @@ class Page {
 		return e ? { wrong: String(e.exception?.description ?? e.text).split("\n")[0]! } : { value: result.value };
 	}
 	/** When the page that it goes to is there. */
-	async #there(): Promise<void> { for (const until = Date.now() + PATIENCE; !this.gone && this.#window.webContents.isLoadingMainFrame() && Date.now() < until;) await new Promise((r) => setTimeout(r, 20)); }
-	/** Its time passes. In parts, so that a long game is not taken for one that hangs. */
-	async #go(ms: number): Promise<void> { for (let left = ms; left > 0; left -= 5_000) this.#ms = Number((await this.#run(`__oohki.go(${Math.min(left, 5_000)})`)).value ?? this.#ms); }
+	async #there(): Promise<void> { for (let n = 0; !this.gone && this.#window.webContents.isLoadingMainFrame() && n < LOADS * 50; n++) await new Promise((r) => setTimeout(r, 20)); }
+	/** Its time passes. In parts, so that one that is long or slow is not taken for one that hangs. */
+	async #go(ms: number): Promise<void> {
+		for (let rest = ms; rest > .01;) {
+			if (this.#left <= 0) { this.#short += rest; return; }
+			const from = Date.now(), { value } = await this.#run(`__oohki.go(${rest})`), took = Date.now() - from;
+			// What the computer slept is not counted.
+			this.#left -= Math.min(took, 2 * PART);
+			// A page that went on to another one meanwhile did not say how much had passed.
+			if (Array.isArray(value)) { this.#ms = Number(value[0]); rest -= Number(value[1]); } else rest -= Math.max(took, 1);
+		}
+	}
 
 	async open(): Promise<void> {
 		const [width, height] = this.size;
@@ -131,10 +154,8 @@ class Page {
 
 	/** To another address of the same server, as the same person. */
 	async to(at: string): Promise<void> {
-		this.#at = at;
-		let late: NodeJS.Timeout | undefined;
-		await Promise.race([this.#window.loadURL(at).catch((e: unknown) => { this.#note(String(e)); }), new Promise((r) => { late = setTimeout(r, PATIENCE); })]);
-		clearTimeout(late);
+		this.#at = at; this.#left = MOST.ms;
+		await inTime(this.#window.loadURL(at).catch((e: unknown) => { this.#note(String(e)); }), LOADS, () => new Hangs()).catch(() => {});
 		await this.#go(500);
 	}
 	/** Asked for the last time, or come to by itself. */
@@ -147,11 +168,14 @@ class Page {
 		const move = (at: readonly number[]): Promise<unknown> => this.phone ? touch("touchMove", at) : mouse("mouseMoved", at);
 		const up = (at: readonly number[]): Promise<unknown> => this.phone ? touch("touchEnd") : mouse("mouseReleased", at, 0);
 		if (a.press) {
-			const keys = a.press.split("+").map((k) => keyOf(k.trim()));
-			// What a key writes makes it more than a key: without it, Enter sends no form.
-			for (const [key, code, number] of keys) { const text = key === "Enter" ? "\r" : key.length === 1 ? key : undefined; await this.#send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", key, code, windowsVirtualKeyCode: number, ...(text ? { text } : {}) }); }
+			const keys = keysOf(a.press), key = (type: string, i: number, held: number, text?: string): Promise<unknown> => { const [key, code, number] = keys[i]!; return this.#send("Input.dispatchKeyEvent", { type, key: held & 8 && key.length === 1 ? key.toUpperCase() : key, code, windowsVirtualKeyCode: number, modifiers: held, ...(text ? { text } : {}) }); };
+			for (const [i, [name]] of keys.entries()) {
+				// What a key writes makes it more than a key: without it, Enter sends no form. Held with Control or Meta it writes nothing.
+				const held = heldOf(keys.slice(0, i + 1)), text = held & 6 ? undefined : name === "Enter" ? "\r" : name.length === 1 ? held & 8 ? name.toUpperCase() : name : undefined;
+				await key(text ? "keyDown" : "rawKeyDown", i, held, text);
+			}
 			await this.#go(holdOf(a));
-			for (const [key, code, number] of keys.toReversed()) await this.#send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: number });
+			for (const i of [...keys.keys()].toReversed()) await key("keyUp", i, heldOf(keys.slice(0, i)));
 			await this.#go(20);
 		} else if (a.click) { await down(a.click); await this.#go(holdOf(a)); await up(a.click); await this.#go(20); }
 		else if (a.drag) {
@@ -170,29 +194,32 @@ class Page {
 	}
 
 	async play(acts: readonly Act[], next: () => string): Promise<Tried> {
-		const looks: string[] = [], js: string[] = [];
-		for (const a of acts) {
+		const looks: string[] = [], js: string[] = [], look = async (): Promise<void> => { const f = next(); await this.#look(f); looks.push(f); }; let until: Tried["until"], seen = false;
+		// Said before anything is done: otherwise all of it would be for nothing.
+		for (const a of acts) if (a.press) keysOf(a.press);
+		this.#left = MOST.ms; this.#short = 0;
+		for (const [i, a] of acts.entries()) {
 			if (a.js) { const { value, wrong } = await this.#run(`__oohki.value(${JSON.stringify(a.js)})`); js.push((wrong ?? String(value)).slice(0, 1_000)); } else await this.#do(a);
 			await this.#there();
-			if (a.look) { const f = next(); await this.#look(f); looks.push(f); }
+			if (seen = !!a.look && looks.length < MOST.looks) await look();
+			if (this.#left <= 0 && (this.#short || i < acts.length - 1)) { until = { act: i + 1, left: Math.round(this.#short) }; break; }
 		}
-		if (!acts.at(-1)?.look) { const f = next(); await this.#look(f); looks.push(f); }
+		if (!seen) await look();
 		const { value } = await this.#run("[document.title, document.body ? document.body.innerText : \"\"]"), [title = "", text = ""] = (value ?? []) as string[];
-		const tried: Tried = { title, ...(this.#home === HOME ? {} : { at: this.#window.webContents.getURL().slice(this.#home.length - 1) }), size: this.size, ms: this.#ms, text: text.replace(/\s*\n\s*/g, "\n").trim().slice(0, MOST.text), looks, js, wrong: this.#wrong, missing: [...this.#missing] };
+		const tried: Tried = { title, ...(this.#home === HOME ? {} : { at: this.#window.webContents.getURL().slice(this.#home.length - 1) }), size: this.size, ms: this.#ms, ...(until ? { until } : {}), text: text.replace(/\s*\n\s*/g, "\n").trim().slice(0, MOST.text), looks, js, wrong: this.#wrong, missing: [...this.#missing] };
 		this.#wrong = []; this.#missing.clear();
 		return tried;
 	}
 }
-async function inTime<T>(work: Promise<T>): Promise<T> {
-	let late: NodeJS.Timeout | undefined;
-	try { return await Promise.race([work, new Promise<never>((_, no) => { late = setTimeout(() => no(new Hangs()), PATIENCE); })]); } finally { clearTimeout(late); }
-}
 class Hangs extends Error { constructor() { super("The page hangs: something in it never ends. It was closed."); } }
 
 const pages = new Map<string, Page>(), queues = new Map<string, Promise<unknown>>();
-let pictures = 0;
+/** How many each Bot has had made: their names go round, and none of one call may take the place of another. */
+const pictures = new Map<string, number>();
 /** Closes those that nobody has used for a while, or all of them. */
 export function clear(idle = 0): void { for (const [bot, p] of pages) if (!idle || !p.busy && Date.now() - p.used >= idle || p.gone) { p.close(); pages.delete(bot); } }
+/** The Bot was stopped: whoever comes next does not wait for what nobody wants any more. */
+export function leave(bot: string): void { pages.get(bot)?.leave(); }
 /** Oohki ends. Who still waits for a turn opens nothing any more: a window that comes now would keep the program from ending. */
 let ends = false;
 export function shut(): void { ends = true; clear(); }
@@ -226,7 +253,7 @@ async function tried({ bot, file, at, phone, anew, acts, looks }: Trial): Promis
 		page.used = Date.now();
 		page.busy = true;
 		fs.mkdirSync(looks, { recursive: true });
-		return await page.play(acts, () => lookAt(looks, pictures++));
+		return await page.play(acts, () => { const n = pictures.get(bot) ?? 0; pictures.set(bot, n + 1); return lookAt(looks, n); });
 	} catch (e) {
 		// What hangs would hang the next time as well.
 		if (e instanceof Hangs || page?.gone) { page?.close(); pages.delete(bot); }

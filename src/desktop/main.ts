@@ -12,7 +12,7 @@ import { t } from "../web/texts.ts";
 import { calls, waiting, type Call } from "./calls.ts";
 import { isHeld, prepare } from "./held.ts";
 import { endAll, play } from "./play.ts";
-import { shut, stage } from "./stage.ts";
+import { leave, shut, stage } from "./stage.ts";
 
 const home = process.env["OOHKI_HOME"] ?? path.join(os.homedir(), ".oohki"), own = path.join(home, "window"), sizeFile = path.join(own, "size.json");
 /** For tests: all of it happens, and nobody sees it. "login": as if the Mac had opened it. */
@@ -161,7 +161,7 @@ function start(): void {
 	quiet = unseen ? process.env["OOHKI_UNSEEN"] === "login" : canOpenAtLogin && app.getLoginItemSettings().wasOpenedAtLogin;
 	let wrong = "";
 	const child = beside = utilityProcess.fork(path.join(import.meta.dirname, "../app/main.ts"), [], { serviceName: "Oohki", stdio: "inherit", execArgv: ["--disable-warning=ExperimentalWarning"] });
-	child.on("message", (word: Word) => { if ("at" in word) { address = word.at; if (!quiet) show(); void follow(); } else if ("wrong" in word) wrong = word.wrong; else if ("play" in word) play({ file: word.play }, unseen); else if ("visit" in word) play({ at: word.visit, name: word.name }, unseen, () => { if (beside === child) child.postMessage({ id: word.id, closed: true } satisfies Reply); }); else void stage(word.trial).then((tried): Reply => ({ id: word.id, tried }), (e: unknown): Reply => ({ id: word.id, wrong: e instanceof Error ? e.message : String(e) })).then((r) => { if (beside === child) child.postMessage(r); }); });
+	child.on("message", (word: Word) => { if ("at" in word) { address = word.at; if (!quiet) show(); void follow(); } else if ("wrong" in word) wrong = word.wrong; else if ("leave" in word) leave(word.leave); else if ("play" in word) play({ file: word.play }, unseen); else if ("visit" in word) play({ at: word.visit, name: word.name }, unseen, () => { if (beside === child) child.postMessage({ id: word.id, closed: true } satisfies Reply); }); else void stage(word.trial).then((tried): Reply => ({ id: word.id, tried }), (e: unknown): Reply => ({ id: word.id, wrong: e instanceof Error ? e.message : String(e) })).then((r) => { if (beside === child) child.postMessage(r); }); });
 	child.once("exit", () => {
 		beside = null;
 		shut();
