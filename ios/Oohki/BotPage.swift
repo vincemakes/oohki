@@ -82,7 +82,7 @@ struct BotPage: View {
 	var body: some View {
 		let bot = link.known.bot(id)
 		ScrollView { if let bot { parts(of: bot).padding(.horizontal, 20).padding(.bottom, 24) } }
-			.scrollIndicators(.hidden).background(Color.ground).toolbar(.hidden, for: .navigationBar)
+			.scrollIndicators(.hidden).background(Color.ground).toolbar(.hidden, for: .navigationBar).fronts(covered: choosing)
 			.head { HStack { RoundButton(icon: "chevron.left", name: Texts.back) { dismiss() }; Spacer() } }
 			.foot { if let bot { foot(bot) } }
 			.onChange(of: bot == nil) { _, gone in if gone { dismiss() } }
@@ -111,14 +111,14 @@ struct BotPage: View {
 		VStack(alignment: .leading, spacing: 12) {
 			VStack(spacing: 4) {
 				Avatar(colour: bot.colour, state: link.known.mood(bot, open: link.state != .lost).face, size: 112).padding(.bottom, 10)
-				Text(bot.name).font(.of(28, weight: .bold)).tracking(-0.6).accessibilityAddTraits(.isHeader)
+				Text(bot.name).font(.of(28, weight: .bold)).tracking(-0.6).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
 				Text(under(bot)).font(.of(16)).foregroundStyle(Color.mute).multilineTextAlignment(.center)
 			}.frame(maxWidth: .infinity).padding(.bottom, 14)
 			if link.state == .lost { Away() }
 			if let about {
 				let now = wanted ?? bot.model ?? link.known.model, efforts = about.offer(of: now)?.efforts ?? []
 				Panel {
-					Button { choosing = true } label: { Line(Texts.model) { value(now.map { about.name(of: $0) } ?? Texts.none, icon: "chevron.right") } }.buttonStyle(Press()).disabled(off || about.providers.isEmpty).opacity(faint)
+					Opens(shade: .panel(18)) { choosing = true } words: { Line(Texts.model) { value(now.map { about.name(of: $0) } ?? Texts.none, icon: "chevron.right") } }.disabled(off || about.providers.isEmpty).opacity(faint)
 					if let now, !efforts.isEmpty {
 						Rule()
 						Menu {
@@ -176,7 +176,7 @@ struct BotPage: View {
 /// Lines that belong together, on a shade.
 private struct Panel<Content: View>: View {
 	@ViewBuilder let content: Content
-	var body: some View { VStack(alignment: .leading, spacing: 0) { content }.foregroundStyle(Color.ink).padding(.horizontal, 18).background(Color.soft, in: RoundedRectangle(cornerRadius: 24)) }
+	var body: some View { VStack(alignment: .leading, spacing: 0) { content }.foregroundStyle(Color.ink).padding(.horizontal, 18).background(Color.soft).clipShape(RoundedRectangle(cornerRadius: 24)) }
 }
 private struct Rule: View { var body: some View { Rectangle().fill(Color(0xe6e6e3, 0x303030)).frame(height: 1) } }
 private struct Line<End: View>: View {

@@ -6,7 +6,7 @@ private let hour = 3_600_000.0
 
 struct TalkPage: View {
 	let place: Place
-	let go: (Place) -> Void
+	let go: (Place) -> Void, about: (BotID) -> Void
 	@Environment(Link.self) private var link
 	@Environment(\.dismiss) private var dismiss
 	@AppStorage("seen") private var seen = Data()
@@ -40,7 +40,7 @@ struct TalkPage: View {
 		.defaultScrollAnchor(.bottom).defaultScrollAnchor(.top, for: .alignment).scrollDismissesKeyboard(.interactively).scrollIndicators(.hidden).background(Color.ground)
 		.head { head }
 		.foot { Composer(place: place, name: team == nil ? Texts.message(bot?.name ?? "") : Texts.messageAll, seeing: { InView.shared.one(bot.map { link.known.answerable([$0]) } ?? team.flatMap { link.known.answerable(link.known.members(of: $0.id), chat: true) }) }) { link.say($0, $1.pictures, $1.files, to: to, card: $1.card); follows = true; at.scrollTo(edge: .bottom) } }
-		.toolbar(.hidden, for: .navigationBar)
+		.toolbar(.hidden, for: .navigationBar).fronts()
 		.onChange(of: notice, initial: true) { toNotice() }.onChange(of: link.state) { toNotice() }
 		.onDisappear { if let it = Bell.shared.tapped, place == .bot(it.bot) { Bell.shared.tapped = nil } }
 		.onChange(of: bot?.turns.last?.id, initial: true) { if let bot { Seen.note(link.known.bots, open: bot.id, in: &seen) } }
@@ -60,7 +60,7 @@ struct TalkPage: View {
 		return VStack(spacing: 10) {
 			ZStack {
 				HStack { RoundButton(icon: "chevron.left", name: Texts.back) { dismiss() }; Spacer() }
-				Group { if let bot { NavigationLink(value: BotID(id: bot.id)) { title }.buttonStyle(Press()) } else { title } }.padding(.horizontal, 60)
+				Group { if let bot { Opens(shade: .card(22)) { about(BotID(id: bot.id)) } words: { title } } else { title } }.padding(.horizontal, 60)
 			}
 			if link.state == .lost { Away(notice: notice) }
 			if !goals.isEmpty { GoalLines(goals: goals, here: place, go: go) }
@@ -164,8 +164,8 @@ private struct Late: View {
 		Mine(text: of.text, own: of.pictures, files: (of.files ?? []).map(\.name), question: of.question?.ask, faint: of.refused == nil) {
 			HStack(spacing: 12) {
 				Text(of.refused ?? (link.state == .open ? Texts.sending : Texts.late)).foregroundStyle(Color.mute)
-				if of.refused != nil { Button(Texts.tryAgain) { link.again(of.id) } }
-				if of.lines == nil, of.refused != nil || link.state != .open { Button(Texts.takeBack) { link.drop(of.id) } }
+				if of.refused != nil { Button { link.again(of.id) } label: { Text(Texts.tryAgain).reach(14) } }
+				if of.lines == nil, of.refused != nil || link.state != .open { Button { link.drop(of.id) } label: { Text(Texts.takeBack).reach(14) } }
 			}.font(.of(13, weight: .medium)).tint(.ink)
 		}
 	}
@@ -191,9 +191,9 @@ private struct Busy: View {
 	var body: some View {
 		HStack(spacing: 10) {
 			Dots(colour: bot.colour)
-			Text(turn.doing ?? Texts.working).font(.of(15)).foregroundStyle(Color.mute).lineLimit(1)
+			Text(turn.doing ?? Texts.working).font(.of(15)).foregroundStyle(Color.mute).lineLimit(3)
 			Spacer(minLength: 4)
-			Do { () throws(LinkError) in struct Stop: Encodable { var bot: String; var line: Int }; try await link.ask("stop", Stop(bot: bot.id, line: turn.id)) } label: { Label(Texts.stop, systemImage: "stop.fill").font(.of(13, weight: .semibold)).labelStyle(.titleAndIcon).imageScale(.small).foregroundStyle(Color.ink).padding(.horizontal, 12).frame(height: 30).lifted() }.buttonStyle(Press())
+			Do { () throws(LinkError) in struct Stop: Encodable { var bot: String; var line: Int }; try await link.ask("stop", Stop(bot: bot.id, line: turn.id)) } label: { Label(Texts.stop, systemImage: "stop.fill").font(.of(13, weight: .semibold)).labelStyle(.titleAndIcon).imageScale(.small).foregroundStyle(Color.ink).padding(.horizontal, 12).frame(height: 30).lifted().reach(7) }.buttonStyle(Press())
 		}.padding(.leading, 4).padding(.vertical, 4)
 	}
 }
@@ -206,7 +206,7 @@ private struct OneTurn: View {
 		if let t = turn.timed { Note(Texts.timed(t.title, look: t.look)) } else if let w = turn.work { Pieces(all: [(nil, "\(w.by): \(w.title)", w.state)]) } else if let r = turn.receipt { Told(receipt: r) { go(.bot(r.by.bot)) } } else if let g = turn.given ?? turn.handed { Given(given: g) } else if let back = turn.back { Pieces(all: back.map { (Hand(bot: $0.bot, name: $0.name, colour: $0.colour), $0.title, $0.state) }) } else if let title = turn.goes { Note(Texts.goes(title)) } else {
 			Mine(text: turn.said, pictures: turn.pictures ?? [], files: turn.files ?? [], question: turn.question) {
 				if turn.state == "queued" {
-					HStack(spacing: 12) { Text(turn.soon == true ? Texts.soon : Texts.queued).foregroundStyle(Color.mute); Do { () throws(LinkError) in try await link.ask("drop", ["line": turn.id]) } label: { Text(Texts.takeBack) } }.font(.of(13, weight: .medium)).tint(.ink)
+					HStack(spacing: 12) { Text(turn.soon == true ? Texts.soon : Texts.queued).foregroundStyle(Color.mute); Do { () throws(LinkError) in try await link.ask("drop", ["line": turn.id]) } label: { Text(Texts.takeBack).reach(14) } }.font(.of(13, weight: .medium)).tint(.ink)
 				}
 				Taken(settled: turn.settled)
 			}
@@ -264,7 +264,7 @@ private struct ComesBack: View {
 			Image(systemName: "clock").font(.of(11, weight: .bold))
 			VStack(alignment: .leading, spacing: 0) {
 				Text("\(Texts.comesBack(Date(timeIntervalSince1970: back.at / 1000))) \(Text(back.title).foregroundStyle(Color.ink2).strikethrough(back.isOff))").font(.of(14)).fixedSize(horizontal: false, vertical: true)
-				if back.isOff { Text(Texts.cancelled).font(.of(14)) } else if back.waits() { Do { () throws(LinkError) in try await link.ask("time", Off(bot: bot, id: back.id)) } label: { Text(Texts.cancel).font(.of(14, weight: .semibold)).foregroundStyle(Color.ink).frame(minWidth: 44, minHeight: 36, alignment: .leading).contentShape(Rectangle()) }.buttonStyle(Press()) }
+				if back.isOff { Text(Texts.cancelled).font(.of(14)) } else if back.waits() { Do { () throws(LinkError) in try await link.ask("time", Off(bot: bot, id: back.id)) } label: { Text(Texts.cancel).font(.of(14, weight: .semibold)).foregroundStyle(Color.ink).frame(minWidth: 44, minHeight: 36, alignment: .leading).reach(4) }.buttonStyle(Press()) }
 			}
 		}.foregroundStyle(Color.mute).padding(.leading, 4)
 	}
@@ -274,7 +274,7 @@ private struct Gone: View {
 	let over: Step.Over
 	let open: () -> Void
 	var body: some View {
-		Button(action: open) {
+		Opens(shade: .card(20), does: open) {
 			HStack(spacing: 11) {
 				Avatar(colour: over.to.colour, state: over.needs == true ? .ask : .idle, size: 30)
 				VStack(alignment: .leading, spacing: 2) {
@@ -283,7 +283,7 @@ private struct Gone: View {
 				}.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
 				Image(systemName: "chevron.right").font(.of(12, weight: .semibold)).foregroundStyle(Color.mute)
 			}.foregroundStyle(Color.ink).padding(14).outlined()
-		}.buttonStyle(Press())
+		}
 	}
 }
 /// That it has ended there. Nobody said it, so it has no face of its own size, and it leads to what was said about it.
@@ -291,7 +291,7 @@ private struct Told: View {
 	let receipt: Receipt
 	let open: () -> Void
 	var body: some View {
-		Button(action: open) { HStack(spacing: 7) { Avatar(colour: receipt.by.colour, size: 18); Text(receipt.words).font(.of(13)).multilineTextAlignment(.leading); Image(systemName: "chevron.right").font(.of(10, weight: .semibold)) }.foregroundStyle(Color.mute).frame(maxWidth: .infinity, minHeight: 36).contentShape(Rectangle()) }.buttonStyle(Press())
+		Opens(shade: .row(0, 0), does: open) { HStack(spacing: 7) { Avatar(colour: receipt.by.colour, size: 18); Text(receipt.words).font(.of(13)).multilineTextAlignment(.leading); Image(systemName: "chevron.right").font(.of(10, weight: .semibold)) }.foregroundStyle(Color.mute).frame(maxWidth: .infinity, minHeight: 36).contentShape(Rectangle()) }
 	}
 }
 private struct Given: View {

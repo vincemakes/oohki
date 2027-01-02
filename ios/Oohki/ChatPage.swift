@@ -22,7 +22,7 @@ struct ChatPage: View {
 		ScrollView {
 			LazyVStack(alignment: .leading, spacing: 0) {
 				Text(Texts.chat).font(.of(34, weight: .bold)).tracking(-1).accessibilityAddTraits(.isHeader).padding(.top, 14).padding(.bottom, 10)
-				if link.state == .lost { Away().padding(.vertical, 8) } else if !later { NotCalled { withAnimation(.snappy) { later = true } }.padding(.vertical, 8).padding(.trailing, 10) }
+				if link.state == .lost { Away().padding(.vertical, 8).padding(.trailing, 10) } else if !later { NotCalled { withAnimation(.snappy) { later = true } }.padding(.vertical, 8).padding(.trailing, 10) }
 				if let oohki = known.bots.first {
 					let own = known.members(of: oohki.id).dropFirst()
 					HStack(spacing: 2) {
@@ -37,7 +37,7 @@ struct ChatPage: View {
 			}
 			.padding(.leading, 20).padding(.trailing, 10).padding(.bottom, 40)
 		}
-		.scrollIndicators(.hidden).background(Color.ground).toolbar(.hidden, for: .navigationBar)
+		.scrollIndicators(.hidden).background(Color.ground).clear().toolbar(.hidden, for: .navigationBar).fronts()
 		.sheet(item: $making) { what in Make(what: what) { making = nil; go(.bot($0)) } }
 		.alert(Texts.rename, isPresented: Binding { naming != nil } set: { if !$0 { naming = nil } }, presenting: naming) { team in
 			TextField(Texts.teamHint, text: $name)
@@ -78,7 +78,8 @@ struct ChatPage: View {
 	@ViewBuilder private func more(_ bot: Bot, @ViewBuilder _ ways: () -> some View) -> some View {
 		if link.state != .lost { Menu(content: ways) { AtEnd { Image(systemName: "ellipsis").font(.of(17, weight: .semibold)).foregroundStyle(Color.mute) } }.accessibilityLabel(Texts.more(bot.name)) }
 	}
-	private func row(_ to: Place, @ViewBuilder _ what: () -> some View) -> some View { NavigationLink(value: to, label: what).buttonStyle(Press()) }
+	/// Its shade goes on under what stands at its end.
+	private func row(_ to: Place, @ViewBuilder _ what: () -> some View) -> some View { let ends = link.state == .lost; return Opens(shade: .row(10, ends ? 10 : 46)) { go(to) } words: { what() }.padding(.trailing, ends ? 10 : 0) }
 	private func isFresh(_ bot: Bot) -> Bool { let last = bot.turns.last { $0.state == "done" && !$0.reply.isEmpty }?.id ?? 0; return last > (Seen.all(seen)[bot.id] ?? .max) }
 }
 /// What stands at the end of a row and is pressed for itself.
@@ -131,11 +132,20 @@ private struct BotRow: View {
 		Row(at: team == nil && !late ? bot.turns.last?.at : nil) {
 			Avatar(colour: bot.colour, state: mood.face, size: big ? 46 : 38)
 		} title: {
-			Text(bot.name).font(.of(17, weight: .semibold)).layoutPriority(1)
-			if let team { if !team.name.isEmpty { Text(team.name).font(.of(15)).foregroundStyle(Color.mute) }; if folds { Color.clear.frame(width: 14, height: 14).anchorPreference(key: Behind.self, value: .bounds) { $0 } } }
-			else if bot.id != bot.team, let what = [bot.job, bot.does].first(where: { !$0.isEmpty && $0 != bot.name && $0.count <= 28 }) { Text(what).font(.of(15)).foregroundStyle(Color.mute) }
+			let what = team?.name ?? (bot.id == bot.team ? nil : [bot.job, bot.does].first { !$0.isEmpty && $0 != bot.name && $0.count <= 28 }) ?? ""
+			// Beside a long name there is room for a letter or two of it. Then it is left out.
+			ViewThatFits(in: .horizontal) { if !what.isEmpty { named(what) }; named() }.layoutPriority(1)
 		} news: { waits.map { "\($0.name): \(known.news($0))" } ?? known.news(bot) } asks: { !known.questions(for: bot).isEmpty } end: {
-			if let who = waits ?? (mood == .needsYou ? bot : nil) { NeedsYou(colour: who.colour) } else if let who = mood == .working ? bot : works { Breath(colour: who.colour) } else if late { Image(systemName: "clock").font(.of(13)).foregroundStyle(Color.mute).accessibilityLabel(Texts.late) } else if fresh { Circle().fill(bot.colour.body()).frame(width: 7, height: 7) }
+			if let who = waits ?? (mood == .needsYou ? bot : nil) { NeedsYou(colour: who.colour) } else if let who = mood == .working ? bot : works { Breath(colour: who.colour) } else if late { Image(systemName: "clock").font(.of(13)).foregroundStyle(Color.mute).accessibilityLabel(Texts.late) } else if fresh { Circle().fill(bot.colour.body()).frame(width: 7, height: 7).accessibilityElement().accessibilityLabel(Texts.fresh) }
+		}
+	}
+}
+private extension BotRow {
+	func named(_ what: String? = nil) -> some View {
+		HStack(spacing: 7) {
+			Text(bot.name).font(.of(17, weight: .semibold)).layoutPriority(1)
+			if let what { Text(what).font(.of(15)).foregroundStyle(Color.mute).frame(idealWidth: 44) }
+			if folds { Color.clear.frame(width: 14, height: 14).anchorPreference(key: Behind.self, value: .bounds) { $0 } }
 		}
 	}
 }
@@ -177,6 +187,6 @@ struct Faces: View {
 struct Starts: View {
 	let take: (String) -> Void
 	var body: some View {
-		VStack(alignment: .leading, spacing: 9) { ForEach(Texts.starts, id: \.self) { s in Button { take(s) } label: { Text(s).font(.of(16)).foregroundStyle(Color.ink).padding(.horizontal, 18).frame(height: 42).background(Color.soft, in: Capsule()) }.buttonStyle(Press()) } }
+		VStack(alignment: .leading, spacing: 9) { ForEach(Texts.starts, id: \.self) { s in Button { take(s) } label: { Text(s).font(.of(16)).foregroundStyle(Color.ink).multilineTextAlignment(.leading).padding(.horizontal, 18).padding(.vertical, 8).frame(minHeight: 44).background(Color.soft, in: RoundedRectangle(cornerRadius: 22)) }.buttonStyle(Press()) } }
 	}
 }

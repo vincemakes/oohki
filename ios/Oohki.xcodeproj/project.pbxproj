@@ -30,6 +30,18 @@
 			target = 00C41EF00000000000000050 /* Notices */;
 			targetProxy = 00C41EF00000000000000043;
 		};
+		00C41EF00000000000000060 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 00C41EF00000000000000001;
+			proxyType = 1;
+			remoteGlobalIDString = 00C41EF00000000000000006;
+			remoteInfo = Oohki;
+		};
+		00C41EF00000000000000061 = {
+			isa = PBXTargetDependency;
+			target = 00C41EF00000000000000006 /* Oohki */;
+			targetProxy = 00C41EF00000000000000060;
+		};
 		00C41EF00000000000000045 /* Notices.appex */ = {
 			isa = PBXBuildFile;
 			fileRef = 00C41EF00000000000000051 /* Notices.appex */;
@@ -65,6 +77,13 @@
 			explicitFileType = wrapper.cfbundle;
 			includeInIndex = 0;
 			path = OohkiTests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		00C41EF00000000000000062 /* OohkiUITests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = OohkiUITests.xctest;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
 		00C41EF00000000000000042 = {
@@ -107,6 +126,11 @@
 			path = OohkiTests;
 			sourceTree = "<group>";
 		};
+		00C41EF00000000000000063 /* OohkiUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = OohkiUITests;
+			sourceTree = "<group>";
+		};
 		00C41EF00000000000000002 = {
 			isa = PBXGroup;
 			children = (
@@ -114,6 +138,7 @@
 				00C41EF00000000000000053 /* Notices */,
 				00C41EF00000000000000054 /* Shared */,
 				00C41EF00000000000000005 /* OohkiTests */,
+				00C41EF00000000000000063 /* OohkiUITests */,
 				00C41EF00000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -125,6 +150,7 @@
 				00C41EF00000000000000008 /* Oohki.app */,
 				00C41EF00000000000000051 /* Notices.appex */,
 				00C41EF00000000000000009 /* OohkiTests.xctest */,
+				00C41EF00000000000000062 /* OohkiUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -192,6 +218,26 @@
 			productReference = 00C41EF00000000000000009;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		00C41EF00000000000000064 /* OohkiUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 00C41EF00000000000000024;
+			buildPhases = (
+				00C41EF00000000000000017,
+				00C41EF00000000000000018,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				00C41EF00000000000000061,
+			);
+			fileSystemSynchronizedGroups = (
+				00C41EF00000000000000063 /* OohkiUITests */,
+			);
+			name = OohkiUITests;
+			productName = OohkiUITests;
+			productReference = 00C41EF00000000000000062;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		00C41EF00000000000000001 /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
@@ -199,6 +245,9 @@
 				LastUpgradeCheck = 2730;
 				TargetAttributes = {
 					00C41EF00000000000000007 = {
+						TestTargetID = 00C41EF00000000000000006;
+					};
+					00C41EF00000000000000064 = {
 						TestTargetID = 00C41EF00000000000000006;
 					};
 				};
@@ -220,6 +269,7 @@
 				00C41EF00000000000000006 /* Oohki */,
 				00C41EF00000000000000050 /* Notices */,
 				00C41EF00000000000000007 /* OohkiTests */,
+				00C41EF00000000000000064 /* OohkiUITests */,
 			);
 		};
 		00C41EF00000000000000010 = {
@@ -265,6 +315,20 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		00C41EF00000000000000016 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		00C41EF00000000000000017 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		00C41EF00000000000000018 = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -412,6 +476,39 @@
 				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
 			};
 			name = Release;
+		};
+		00C41EF00000000000000038 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = app.oohki.ios.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
+				TEST_TARGET_NAME = Oohki;
+			};
+			name = Debug;
+		};
+		00C41EF00000000000000039 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = app.oohki.ios.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
+				TEST_TARGET_NAME = Oohki;
+			};
+			name = Release;
+		};
+		00C41EF00000000000000024 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				00C41EF00000000000000038 /* Debug */,
+				00C41EF00000000000000039 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
 		};
 		00C41EF00000000000000023 = {
 			isa = XCConfigurationList;

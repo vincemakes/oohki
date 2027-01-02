@@ -117,7 +117,7 @@ private struct Detail: View {
 		VStack(alignment: .leading, spacing: 3) {
 			if !name.isEmpty { Text(name).font(.of(13)).foregroundStyle(Color.mute) }
 			Text(text).font(.of(15)).lineSpacing(2).lineLimit(all || !long ? nil : 8).textSelection(.enabled)
-			if long, !all { Button(Texts.all) { all = true }.font(.of(14, weight: .semibold)).tint(.ink) }
+			if long, !all { Button { all = true } label: { Text(Texts.all).reach(12) }.font(.of(14, weight: .semibold)).tint(.ink) }
 		}.frame(maxWidth: .infinity, alignment: .leading)
 	}
 }
