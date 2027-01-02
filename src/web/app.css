@@ -48,7 +48,7 @@ oohki-avatar { --body:var(--pc); --eyes:var(--pe); flex:none; }
 .bot .what { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; } .bot .what > b { grid-column:1/3; } .bot .what > b:has(+ small) { grid-column:1/-1; } .bot .what > time { margin-left:8px; font-size:11px; color:var(--mute); } .bot .what > small { min-height:19px; line-height:19px; } .bot .what > small:last-child { grid-column:1/-1; } .bot .what > :is(.ask, .dot) { grid-column:2/-1; justify-self:end; margin-left:8px; }
 .add { margin:2px 6px; height:38px; flex:none; display:flex; align-items:center; justify-content:center; gap:7px; border:0; border-radius:12px; background:none; color:var(--mute); font-size:13px; transition:background .12s; } .add:hover { color:var(--ink); background:var(--hover); } .add .icon { width:14px; height:14px; }
 .group { display:flex; flex-direction:column; flex:none; } .fold > .icon { width:13px; height:13px; transition:transform .12s; } .fold[aria-expanded=true] > .icon { transform:rotate(90deg); } 
-.quiet { opacity:0; } :is(header, .row):hover > .quiet, .quiet:focus-visible, .quiet[aria-expanded=true] { opacity:1; } .quiet .icon { stroke-width:3; }
+.quiet { opacity:0; } :is(header, .row):hover > .quiet, .quiet:focus-visible, .quiet[aria-expanded=true] { opacity:1; }
 /* Where the time stands, for as long as one points there. */
 .row { position:relative; flex:none; } .row > .quiet { position:absolute; top:8px; right:7px; width:24px; height:22px; border:0; border-radius:7px; background:none; display:grid; place-items:center; color:var(--mute); } .row > .quiet:hover { background:var(--line); color:var(--ink); } .row:is(:hover, :has(> .quiet:is(:focus-visible, [aria-expanded=true]))) time { visibility:hidden; }
 @media (hover:none) { .quiet { opacity:1; } .row time { margin-right:26px; } .row time { visibility:visible !important; } }
@@ -134,7 +134,7 @@ div.step, .step summary { display:flex; align-items:flex-start; gap:8px; } .step
 .step q { color:var(--ink2); } .step.undone q { text-decoration:line-through; } .step em { font-style:normal; white-space:nowrap; }
 .step.running > *, .step.running summary { animation:dots 1.8s ease-in-out infinite; }
 .step .all { display:flex; flex-direction:column; gap:7px; padding:8px 0 2px 24px; }
-details[open] > summary > .icon:has(path[d="M9 6l6 6-6 6"]) { transform:rotate(90deg); }
+details[open] > summary > .icon:has(path[d="M9 18l6-6-6-6"]) { transform:rotate(90deg); }
 pre { font:12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space:pre-wrap; overflow-wrap:anywhere; max-height:240px; overflow:auto; }
 pre del { color:var(--mute); } pre ins { text-decoration:none; font-weight:600; }
 .steps { display:flex; flex-direction:column; gap:7px; margin:0 0 10px 17px; padding:2px 0 2px 14px; border-left:1px solid var(--line); min-width:0; } .steps p { font-size:13px; color:var(--ink2); overflow-wrap:anywhere; }
