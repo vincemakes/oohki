@@ -9,6 +9,8 @@ type Said = { role: string; content: unknown }[];
 const done = (m: Said): number => m.slice(m.findLastIndex((x) => x.role === "user")).filter((x) => x.role === "tool").length;
 const LOOK = { tool: "read_file", input: { path: newHome() } }, SLOGAN = { tool: "give_task", input: { to: "Writer", title: "Slogan", task: "Write a slogan." } };
 const does = (m: Said) => { const said = lastSaid(m), n = done(m); return said.includes("LOOK") && !n ? LOOK : said.includes("SLOGAN") && !n ? SLOGAN : said.includes("Write a slogan.") ? "**Play** now." : /What the others say/.test(said) ? "The slogan is there." : `Heard: ${said}`; };
+/** At the front of a row: in the middle of that of a chief can be its arrow, as wide as the letters are there. */
+const ON = { x: 24, y: 16 };
 const open = async (answer: Parameters<typeof set>[0] = does, more: Parameters<typeof set>[1] = {}) => {
 	const x = await set(answer, more), { page } = x, a: typeof x.a = { ...x.a, ask: ((name: string, body: object) => x.a.ask(name as "post", { ...(["post", "posts", "hire"].includes(name) ? { team: "nest" } : name === "say" ? { bot: "nest" } : {}), ...body } as { text: string })) as typeof x.a.ask };
 	await a.ask("team", { name: "Home", chief: "Nest", colour: "green" }); await a.ask("hire", { name: "Builder", does: "builds", colour: "blue" }); await a.ask("hire", { name: "Writer", does: "writes", colour: "coral" }); await page.getByRole("button", { name: "Who is in Home" }).click();
@@ -91,11 +93,11 @@ test("while they work on a goal, what was said last is still the last one sees; 
 	const { page, a, row, thread, send, end } = await open((m) => lastSaid(m) === "Go." ? [{ tool: "begin_goal", input }, ...tasks][done(m)] ?? "They are on it." : does(m)), goal = page.getByRole("region", { name: "Small games" }), place = async (x: typeof goal) => (await x.boundingBox())!, own = page.getByRole("textbox", { name: "Message Nest" });
 	/** In view, and with nothing below it but what waits for their yes. */
 	const last = async (text: string) => { const all = thread.locator(".col > :not(:has(.btn))"); await until(async () => (await all.last().innerText()).includes(text)); let seen = ""; await until(async () => { const t = await place(thread), l = await place(all.last()); seen = `${l.y} to ${l.y + l.height} in ${t.y} to ${t.y + t.height}`; return l.y >= t.y && l.y + l.height <= t.y + t.height; }, 2_000).catch(() => assert.fail(`${text}: ${seen}`)); };
-	await row("Nest").click(); await own.fill("Go."); await own.press("Enter"); await page.getByRole("button", { name: "Yes", exact: true }).click(); await goal.getByText("12 at work \u00b7 one needs you").waitFor(); await last("They are on it.");
+	await row("Nest").click({ position: ON }); await own.fill("Go."); await own.press("Enter"); await page.getByRole("button", { name: "Yes", exact: true }).click(); await goal.getByText("12 at work \u00b7 one needs you").waitFor(); await last("They are on it.");
 	for (const [where, say] of [["Nest", async (x: string) => { await own.fill(x); await own.press("Enter"); }], ["Team chat", send]] as const) {
-		await row(where).click(); await say(`How is it, ${where}?`); await last(`Heard: How is it, ${where}?`); const [g, t] = [await place(goal), await place(thread)]; assert.ok(g.height <= 46, `${g.height} px`); assert.ok(g.y + g.height <= t.y, "above and not in it");
+		await row(where).click({ position: ON }); await say(`How is it, ${where}?`); await last(`Heard: How is it, ${where}?`); const [g, t] = [await place(goal), await place(thread)]; assert.ok(g.height <= 46, `${g.height} px`); assert.ok(g.y + g.height <= t.y, "above and not in it");
 	}
 	// Opened, it leaves the conversation its place, and the end stays in view.
-	await row("Nest").click(); const all = (await place(page.locator("main"))).height; await goal.locator(".fold").click(); await goal.getByText("Part 12").waitFor(); assert.ok((await place(thread)).height > all / 5, "there is still a conversation"); await last("Heard: How is it, Team chat?");
+	await row("Nest").click({ position: ON }); const all = (await place(page.locator("main"))).height; await goal.locator(".fold").click(); await goal.getByText("Part 12").waitFor(); assert.ok((await place(thread)).height > all / 5, "there is still a conversation"); await last("Heard: How is it, Team chat?");
 	await row("Team chat").click(); await goal.getByText("Part 12").waitFor(); await goal.locator(".fold").click(); await until(async () => (await place(goal)).height <= 46); await a.ask("callOff", { goal: 1 }); await until(async () => await goal.count() === 0); await a.oohki.bots.quiet(); await end();
 });
