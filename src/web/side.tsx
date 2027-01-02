@@ -43,7 +43,7 @@ export function Side({ known, at, over, seen, go, hire, form, edit, drop, settin
 			<label className="search"><Icon name="back" /><input type="search" value={wanted} placeholder={t.search} aria-label={t.search} onChange={(e) => setWanted(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && wanted) { e.stopPropagation(); setWanted(""); } }} /></label>
 			<div className="list">
 				{looking ? <Found known={known} wanted={wanted} go={go} /> : <>
-					<Row known={first!} bot={oohki!} on={oohki!.id === at} seen={seen} go={go} always ways={[{ icon: "bot", says: t.newBot, does: () => hire(oohki!.id) }, { icon: "team", says: t.teams.make, does: () => form() }]} />
+					<Row known={first!} bot={oohki!} on={oohki!.id === at} seen={seen} go={go} ways={[{ icon: "bot", says: t.newBot, does: () => hire(oohki!.id) }, { icon: "team", says: t.teams.make, does: () => form() }]} />
 					{own.map((b) => <Row key={b.id} known={first!} bot={b} on={b.id === at} seen={seen} go={go} ways={[change(edit, b), leave(drop, b.id)]} />)}
 					{teams.length > 0 && <Heading teams={teams} at={at} away={away} seen={seen} go={go} fold={() => fold(ALL)} />}
 					{!away && teams.map((x) => <Group key={x.team.id} mine={x} at={at} shown={shown.includes(x.team.id)} seen={seen} go={go} fold={() => fold(x.team.id)} hire={() => hire(x.team.id)} edit={edit} drop={drop} form={() => form(x.team.id)} />)}
@@ -94,10 +94,10 @@ const End = ({ asks, works, isNew, at }: { readonly asks?: Pick<PageBot, "colour
 	<span className="end">{asks ? <em className={`ask ${asks.colour}`}>{t.needsYou}</em> : works ? <i className={`dot works ${works.colour}`} role="img" aria-label={t.working} /> : isNew ? <i className="dot" role="img" aria-label={t.unread} /> : at !== undefined && <time>{brief(at)}</time>}</span>;
 
 /** `note`: the name of its team, beside that of a chief. `waits`, `works`: somebody who is not seen here waits for the person, or is at work; `fresh`: or has something new. `children`: what stands behind the name. */
-function Row({ known, bot, note, on, waits, works, fresh = false, seen, go, always = false, ways, children }: Pick<Props, "seen" | "go"> & { readonly known: Known; readonly bot: PageBot; readonly note?: string; readonly on: boolean; readonly waits?: PageBot | undefined; readonly works?: PageBot | undefined; readonly fresh?: boolean; readonly always?: boolean; readonly ways: readonly Way[]; readonly children?: ReactNode }): ReactNode {
+function Row({ known, bot, note, on, waits, works, fresh = false, seen, go, ways, children }: Pick<Props, "seen" | "go"> & { readonly known: Known; readonly bot: PageBot; readonly note?: string; readonly on: boolean; readonly waits?: PageBot | undefined; readonly works?: PageBot | undefined; readonly fresh?: boolean; readonly ways: readonly Way[]; readonly children?: ReactNode }): ReactNode {
 	const mood = moodOf(known, bot), small = isSmall(known, bot), other = mood === "needsYou" ? undefined : waits, says = other ? `${plain(other.name)}: ${news(other)}` : news(bot, asked(known.goals, bot));
 	return (
-		<div className={`row ${always ? "always" : ""}`}>
+		<div className="row">
 			<button className={`bot ${small ? "one" : ""} ${bot.colour} ${on ? "on" : ""}`} aria-current={on} title={small ? says : undefined} onClick={() => go(other?.id ?? bot.id)}>
 				<Face known={known} bot={bot} />
 				<span className="what"><b><span><em>{bot.name}</em>{note ? <i className="job">{note}</i> : bot.team !== bot.id && <Job of={bot} />}</span></b>{!small && <small>{says}</small>}</span>

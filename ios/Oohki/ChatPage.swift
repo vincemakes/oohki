@@ -122,7 +122,7 @@ private struct BotRow: View {
 			if let team { if !team.name.isEmpty { Text(team.name).font(.of(15)).foregroundStyle(Color.mute) }; if folds { Color.clear.frame(width: 14, height: 14).anchorPreference(key: Behind.self, value: .bounds) { $0 } } }
 			else if bot.id != bot.team, let what = [bot.job, bot.does].first(where: { !$0.isEmpty && $0 != bot.name && $0.count <= 28 }) { Text(what).font(.of(15)).foregroundStyle(Color.mute) }
 		} news: { waits.map { "\($0.name): \(known.news($0))" } ?? known.news(bot) } asks: { !known.questions(for: bot).isEmpty } end: {
-			if let who = waits ?? (mood == .needsYou ? bot : nil) { NeedsYou(colour: who.colour) } else if let who = mood == .working ? bot : works { Breath(colour: who.colour) } else if late { Image(systemName: "clock").font(.of(13)).foregroundStyle(Color.mute).accessibilityLabel(Texts.late) } else if fresh { Circle().fill(bot.colour.body()).frame(width: 9, height: 9) }
+			if let who = waits ?? (mood == .needsYou ? bot : nil) { NeedsYou(colour: who.colour) } else if let who = mood == .working ? bot : works { Breath(colour: who.colour) } else if late { Image(systemName: "clock").font(.of(13)).foregroundStyle(Color.mute).accessibilityLabel(Texts.late) } else if fresh { Circle().fill(bot.colour.body()).frame(width: 7, height: 7) }
 		}
 	}
 }

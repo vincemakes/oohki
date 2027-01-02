@@ -84,8 +84,8 @@ struct Breath: View {
 	@Environment(\.accessibilityReduceMotion) private var still
 	var body: some View {
 		TimelineView(.animation(minimumInterval: 1 / 20, paused: still)) { time in
-			if still { Circle().strokeBorder(colour.body(), lineWidth: 2) } else { Circle().fill(colour.body()).opacity(0.6 + 0.4 * cos(time.date.timeIntervalSinceReferenceDate / 2.2 * 2 * .pi)) }
-		}.frame(width: 9, height: 9).accessibilityElement().accessibilityLabel(Texts.working)
+			if still { Circle().strokeBorder(colour.body(), lineWidth: 1.5) } else { Circle().fill(colour.body()).opacity(0.6 + 0.4 * cos(time.date.timeIntervalSinceReferenceDate / 2.2 * 2 * .pi)) }
+		}.frame(width: 7, height: 7).accessibilityElement().accessibilityLabel(Texts.working)
 	}
 }
 
