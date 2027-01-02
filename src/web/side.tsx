@@ -8,7 +8,7 @@ import { asked, brief, moodOf, news, useFace, type Mood } from "./mood.ts";
 import { plain } from "./plain.ts";
 import { lastIn, lastOf } from "./seen.ts";
 import { More, type Way } from "./more.tsx";
-import { asksIn, isTeam, lastSaid, nameOf, Pair } from "./team.tsx";
+import { asksIn, isTeam, lastSaid, nameOf } from "./team.tsx";
 import { t } from "./texts.ts";
 
 export const Figure = ({ mood, size }: { readonly mood: Mood; readonly size: number }): ReactNode => <oohki-avatar size={size} state={useFace(mood)} />;
@@ -43,9 +43,7 @@ export function Side({ known, at, over, seen, go, hire, form, edit, drop, settin
 			<label className="search"><Icon name="back" /><input type="search" value={wanted} placeholder={t.search} aria-label={t.search} onChange={(e) => setWanted(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && wanted) { e.stopPropagation(); setWanted(""); } }} /></label>
 			<div className="list">
 				{looking ? <Found known={known} wanted={wanted} go={go} /> : <>
-					<Row known={first!} bot={oohki!} big on={oohki!.id === at} seen={seen} go={go} ways={[change(edit, oohki!)]}>
-						<More icon="plus" says={t.add} ways={[{ icon: "bot", says: t.newBot, does: () => hire(oohki!.id) }, { icon: "team", says: t.teams.make, does: () => form() }]} />
-					</Row>
+					<Row known={first!} bot={oohki!} on={oohki!.id === at} seen={seen} go={go} always ways={[{ icon: "bot", says: t.newBot, does: () => hire(oohki!.id) }, { icon: "team", says: t.teams.make, does: () => form() }]} />
 					{own.map((b) => <Row key={b.id} known={first!} bot={b} on={b.id === at} seen={seen} go={go} ways={[change(edit, b), away(drop, b.id)]} />)}
 					{teams.length > 0 && <button className={`grp ${at === ALL ? "on" : ""}`} aria-current={at === ALL} title={t.teams.all} onClick={() => go(ALL)}>{t.teams.title}<Icon name="more" /></button>}
 					{teams.map((x) => <Group key={x.team.id} mine={x} at={at} shown={shown.includes(x.team.id)} seen={seen} go={go} fold={() => fold(x.team.id)} hire={() => hire(x.team.id)} edit={edit} drop={drop} form={() => form(x.team.id)} />)}
@@ -59,46 +57,53 @@ const change = (edit: Props["edit"], { id }: PageBot): Way => ({ icon: "change",
 
 interface Its extends Pick<Props, "at" | "seen" | "go" | "edit" | "drop"> { readonly mine: OfTeam }
 
-/** A team is its chief, with whom one talks. Its Bots and their chat are only seen when one wants to; that somebody in there waits for the person always is. */
+/** A team is its chief, with whom one talks. Its Bots and their chat are only seen when one wants to; that somebody in there waits for the person, or is at work, always is. */
 function Group({ mine, at, shown, seen, go, fold, hire, form, edit, drop }: Its & { readonly shown: boolean; readonly fold: () => void; readonly hire: () => void; readonly form: () => void }): ReactNode {
-	const { bots, place, team } = mine, name = nameOf(mine), [chief, ...others] = bots, inside = at === place || others.some((b) => b.id === at), waits = shown ? undefined : others.find((b) => moodOf(mine, b) === "needsYou");
+	const { bots, place, team } = mine, name = nameOf(mine), [chief, ...others] = bots, inside = at === place || others.some((b) => b.id === at), within = shown ? [] : others, waits = within.find((b) => moodOf(mine, b) === "needsYou");
 	return (
 		<section className="group" aria-label={name}>
-			<Row known={mine} bot={chief!} big note={plain(team.name)} on={chief!.id === at || !shown && inside} fresh={!shown && (!seen(place, lastIn(mine.chat)) || others.some((b) => !seen(b.id, lastOf(b))))} waits={waits} seen={seen} go={go} ways={[{ icon: "plus", says: t.newBot, does: hire }, change(edit, chief!), { icon: "team", says: t.rename, does: form }, away(drop, chief!.id)]}>
-				<button className="fold" aria-expanded={shown} aria-label={t.teams.inside(name)} title={t.teams.inside(name)} onClick={fold}>{others.length > 0 && <i>{others.length}</i>}<Icon name="more" /></button>
+			<Row known={mine} bot={chief!} note={plain(team.name)} on={chief!.id === at || !shown && inside} fresh={!shown && (!seen(place, lastIn(mine.chat)) || others.some((b) => !seen(b.id, lastOf(b))))} waits={waits} works={within.find((b) => moodOf(mine, b) === "working")} seen={seen} go={go} ways={[{ icon: "plus", says: t.teams.hire, does: hire }, change(edit, chief!), { icon: "name", says: t.teams.rename, does: form }, { ...away(drop, chief!.id), says: t.teams.delete }]}>
+				{others.length > 0 && <button className="fold" aria-expanded={shown} aria-label={t.teams.inside(name)} title={t.teams.inside(name)} onClick={fold}><Icon name="more" /></button>}
 			</Row>
-			{shown && <div className="in">
-				{others.length > 0 && <Together mine={mine} at={at} seen={seen} go={go} />}
+			{shown && others.length > 0 && <>
+				<Together mine={mine} at={at} seen={seen} go={go} />
 				{others.map((b) => <Row key={b.id} known={mine} bot={b} on={b.id === at} seen={seen} go={go} ways={[change(edit, b), away(drop, b.id)]} />)}
-				<button className="add" onClick={hire}><Icon name="plus" />{t.newBot}</button>
-			</div>}
+			</>}
 		</section>
 	);
 }
 
-/** `note`: beside the name of a chief. `waits`: somebody who is not seen here waits for the person; `fresh`: or has something new. `children`: a button that is always there. */
-function Row({ known, bot, big = false, note, on, waits, fresh = false, seen, go, ways, children }: Pick<Props, "seen" | "go"> & { readonly known: Known; readonly bot: PageBot; readonly big?: boolean; readonly note?: string; readonly on: boolean; readonly waits?: PageBot | undefined; readonly fresh?: boolean; readonly ways: readonly Way[]; readonly children?: ReactNode }): ReactNode {
-	const mood = moodOf(known, bot), last = bot.turns.at(-1), other = mood === "needsYou" ? undefined : waits, isNew = fresh || !seen(bot.id, lastOf(bot));
+/** Who leads is large, for with them one talks. */
+const Face = ({ known, bot }: { readonly known: Known; readonly bot: PageBot }): ReactNode => <span className="av"><Figure mood={moodOf(known, bot)} size={bot.team === bot.id ? 34 : 18} /></span>;
+
+/** How it stands, at the end of a row. One thing at a time, and first what waits for the person. */
+const End = ({ asks, works, isNew, at }: { readonly asks?: Pick<PageBot, "colour"> | false | undefined; readonly works?: Pick<PageBot, "colour"> | false | undefined; readonly isNew: boolean; readonly at: number | undefined }): ReactNode =>
+	<span className="end">{asks ? <em className={`ask ${asks.colour}`}>{t.needsYou}</em> : works ? <i className={`dot works ${works.colour}`} role="img" aria-label={t.working} /> : isNew ? <i className="dot" role="img" aria-label={t.unread} /> : at !== undefined && <time>{brief(at)}</time>}</span>;
+
+/** `note`: the name of its team, beside that of a chief. `waits`, `works`: somebody who is not seen here waits for the person, or is at work; `fresh`: or has something new. `children`: what stands behind the name. */
+function Row({ known, bot, note, on, waits, works, fresh = false, seen, go, always = false, ways, children }: Pick<Props, "seen" | "go"> & { readonly known: Known; readonly bot: PageBot; readonly note?: string; readonly on: boolean; readonly waits?: PageBot | undefined; readonly works?: PageBot | undefined; readonly fresh?: boolean; readonly always?: boolean; readonly ways: readonly Way[]; readonly children?: ReactNode }): ReactNode {
+	const mood = moodOf(known, bot), leads = bot.team === bot.id, other = mood === "needsYou" ? undefined : waits, says = other ? `${plain(other.name)}: ${news(other)}` : news(bot, asked(known.goals, bot));
 	return (
-		<div className={`row ${children ? "wide" : ""}`}>
-			<button className={`bot ${note === undefined ? "" : "leads"} ${bot.colour} ${on ? "on" : ""}`} aria-current={on} onClick={() => go(other?.id ?? bot.id)}>
-				<span className="av"><Figure mood={mood} size={big ? 44 : 36} /></span>
-				<span className="what"><b>{bot.name}{note === undefined ? !big && <Job of={bot} /> : <><em>{t.chief}</em>{note && <i className="job">{note}</i>}</>}</b>{last && !note && <time>{brief(last.at)}</time>}<small>{other ? `${plain(other.name)}: ${news(other)}` : news(bot, asked(known.goals, bot))}</small>{other ? <em className={`ask ${other.colour}`}>{t.needsYou}</em> : mood === "needsYou" ? <em className="ask">{t.needsYou}</em> : isNew && <i className="dot" aria-label={t.unread} />}</span>
+		<div className={`row ${always ? "always" : ""}`}>
+			<button className={`bot ${leads ? "" : "one"} ${bot.colour} ${on ? "on" : ""}`} aria-current={on} title={leads ? undefined : says} onClick={() => go(other?.id ?? bot.id)}>
+				<Face known={known} bot={bot} />
+				<span className="what"><b><span><em>{bot.name}</em>{note ? <i className="job">{note}</i> : !leads && <Job of={bot} />}</span></b>{leads && <small>{says}</small>}</span>
+				<End asks={other ?? (mood === "needsYou" && bot)} works={mood === "working" ? bot : works} isNew={fresh || !seen(bot.id, lastOf(bot))} at={bot.turns.at(-1)?.at} />
 			</button>
-			<More of={bot.name} ways={ways} />
 			{children}
+			<More of={bot.name} ways={ways} />
 		</div>
 	);
 }
 
-/** Where all of them talk. */
-function Together({ mine, at, seen: seenAt, go }: Omit<Its, "edit" | "drop">): ReactNode {
-	const { bots, chat, place } = mine, last = chat.posts.at(-1), asks = asksIn(mine), on = at === place, seen = seenAt(place, lastIn(chat));
+/** Where all of them talk: the chief in front, and one of the others. */
+function Together({ mine, at, seen, go }: Omit<Its, "edit" | "drop">): ReactNode {
+	const { bots, chat, place } = mine, on = at === place;
 	return (
-		<button className={`bot ink ${on ? "on" : ""}`} aria-current={on} onClick={() => go(place)}>
-			<span className="av"><Pair bots={bots} size={24} /></span>
-			<span className="what"><b>{t.team.title}</b>{last && <time>{brief(last.at)}</time>}<small>{lastSaid(mine)}</small>{asks ? <em className="ask">{t.needsYou}</em> : !seen && <i className="dot" aria-label={t.unread} />}</span>
-		</button>
+		<div className="row"><button className={`bot one ${bots[0]!.colour} ${on ? "on" : ""}`} aria-current={on} title={lastSaid(mine)} onClick={() => go(place)}>
+			<span className="av faces">{bots.slice(0, 2).map((b, n) => <span key={b.id} className={b.colour}><oohki-avatar size={n ? 14 : 17} /></span>)}</span><span className="what"><b>{t.team.title}</b></span>
+			<End asks={asksIn(mine) && bots[0]} isNew={!seen(place, lastIn(chat))} at={chat.posts.at(-1)?.at} />
+		</button></div>
 	);
 }
 
@@ -112,12 +117,13 @@ function Found({ known, wanted, go }: { readonly known: Known; readonly wanted: 
 	}, [word]);
 	return (
 		<>
-			{named.map((b) => <button key={b.id} className={`bot ${b.colour}`} onClick={() => go(b.id)}><span className="av"><Figure mood={moodOf(known, b)} size={34} /></span><span className="what"><b>{b.name}{its(b)}</b><small>{news(b)}</small></span></button>)}
+			{named.map((b) => <button key={b.id} className={`bot ${b.colour}`} onClick={() => go(b.id)}><Face known={known} bot={b} /><span className="what"><b>{b.name}{its(b)}</b><small>{news(b)}</small></span></button>)}
 			{found?.map((f) => {
 				const b = known.bots.find((x) => x.id === f.bot), at = f.text.toLowerCase().indexOf(word.toLowerCase());
 				return b && <button key={`${f.line} ${f.byBot}`} className={`bot line ${b.colour}`} onClick={() => go(b.id, f.line)}>
-					<span className="av"><oohki-avatar size={26} /></span>
-					<span className="what"><b>{f.byBot ? b.name : t.toBot(b.name)}{its(b)}</b><time>{brief(f.at)}</time><small>{at < 0 ? plain(f.text) : <>{plain(f.text.slice(0, at))}<mark>{plain(f.text.slice(at, at + word.length))}</mark>{plain(f.text.slice(at + word.length))}</>}</small></span>
+					<Face known={known} bot={b} />
+					<span className="what"><b>{f.byBot ? b.name : t.toBot(b.name)}{its(b)}</b><small>{at < 0 ? plain(f.text) : <>{plain(f.text.slice(0, at))}<mark>{plain(f.text.slice(at, at + word.length))}</mark>{plain(f.text.slice(at + word.length))}</>}</small></span>
+					<span className="end"><time>{brief(f.at)}</time></span>
 				</button>;
 			})}
 			{found && !found.length && !named.length && <p className="none">{t.foundNone}</p>}

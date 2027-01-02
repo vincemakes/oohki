@@ -79,7 +79,7 @@ function Work({ known, bot, chief, go }: { readonly known: Known; readonly bot: 
 			{done.length > 0 && <><Head>{t.done}</Head>{done.map(row)}</>}
 			{turns.length + works.length + times.length === 0 && <p>{t.nothingYet}</p>}
 			{known.canReveal && <><Head>{t.itsFiles}</Head><Item icon={<Icon name="folder" />} title={t.itsFolder} more={t.itsFolderMore} does={() => void ask("files", { bot: bot.id }).catch(() => {})} /></>}
-			{chief && others.length > 0 && <><Head end={others.length}>{t.bots}</Head>{others.map((b) => <div key={b.id} className={b.colour}><Item icon={<Figure mood={moodOf(known, b)} size={28} />} title={b.name} more={news(b)} does={() => go(b.id)} /></div>)}</>}
+			{chief && others.length > 0 && <><Head end={others.length}>{t.bots}</Head>{others.map((b) => { const its = moodOf(known, b); return <div key={b.id} className={b.colour}><Item icon={<Figure mood={its} size={28} />} title={b.name} more={its === "working" ? justNow(its, b) : news(b)} does={() => go(b.id)} /></div>; })}</>}
 		</>
 	);
 }

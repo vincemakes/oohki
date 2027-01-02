@@ -62,14 +62,11 @@ export function justNow(mood: Mood, { turns, works }: PageBot): string {
 /** So many things the person is asked by this Bot, and nobody waits for the answer. */
 export const asked = (goals: readonly PageGoal[], bot: PageBot): number => goals.reduce((n, g) => n + (g.chief === bot.id && !g.aside ? g.questions.length : 0), 0);
 
-/** What there is to say of it in one line. `questions`: so many are open. */
+/** What there is to say of it in one line: what it asks, or what was said last. That it is at work is seen beside it. `questions`: so many are open. */
 export function news({ turns, does, works }: PageBot, questions = 0): string {
-	const asking = turns.find((x) => x.state === "waiting"), busy = turns.find((x) => x.state === "working"), last = turns.findLast((x) => x.state !== "queued");
-	const stuck = works.find((w) => w.asks.length), under = works.at(-1);
+	const asking = turns.find((x) => x.state === "waiting"), stuck = works.find((w) => w.asks.length), last = turns.findLast((x) => x.state !== "queued" && x.state !== "working") ?? turns.find((x) => x.state === "working");
 	if (asking) return wants(asking);
 	if (stuck) return t.work.wants(stuck.by);
 	if (questions) return t.goal.questions(questions);
-	if (busy) return `${t.on} ${bare(busy.said)}`;
-	if (under) return `${t.on} ${plain(under.title)}`;
 	return last ? last.receipt ? over(last) : last.reply ? bare(last.reply) : last.work || last.news !== undefined ? bare(last.said) : `${t.you}: ${bare(last.said)}` : does || t.sayHi;
 }

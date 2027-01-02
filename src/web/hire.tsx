@@ -12,8 +12,9 @@ export function Swatches({ colour, pick }: { readonly colour: Colour; readonly p
 	return <div className="swatches" role="radiogroup" aria-label={t.colour}>{COLOURS.map((c) => <button key={c} type="button" role="radio" aria-checked={c === colour} aria-label={t.colours[c]} title={t.colours[c]} className={`swatch ${c}`} onClick={() => pick(c)} />)}</div>;
 }
 
-export function Hire({ team, bots, close, hired }: { readonly team: string; readonly bots: readonly PageBot[]; readonly close: () => void; readonly hired: (id: string) => void }): ReactNode {
-	const dialog = useRef<HTMLDialogElement>(null), free = COLOURS.find((c) => c !== "ink" && !bots.some((b) => b.colour === c)) ?? "blue";
+/** `to`: what the team is called; Oohki's own Bots are in none. */
+export function Hire({ team, to, bots, close, hired }: { readonly team: string; readonly to: string | undefined; readonly bots: readonly PageBot[]; readonly close: () => void; readonly hired: (id: string) => void }): ReactNode {
+	const title = to === undefined ? t.newBot : t.teams.hireTo(to), dialog = useRef<HTMLDialogElement>(null), free = COLOURS.find((c) => c !== "ink" && !bots.some((b) => b.colour === c)) ?? "blue";
 	const [job, setJob] = useState(""), [name, setName] = useState(""), [does, setDoes] = useState(""), [colour, setColour] = useState<Colour>(free), [busy, setBusy] = useState(false), [wrong, setWrong] = useState("");
 	useEffect(() => { dialog.current!.showModal(); }, []);
 	const make = async (): Promise<void> => {
@@ -21,9 +22,9 @@ export function Hire({ team, bots, close, hired }: { readonly team: string; read
 		try { const { id } = await ask("hire", { team, name, job, does, colour }); hired(id); close(); } catch (e) { setWrong(e instanceof RefusedError ? e.message : t.gone); setBusy(false); }
 	};
 	return (
-		<dialog className={`dlg ${colour}`} ref={dialog} onClose={close} aria-label={t.newBot}>
+		<dialog className={`dlg ${colour}`} ref={dialog} onClose={close} aria-label={title}>
 			<form onSubmit={(e) => { e.preventDefault(); void make(); }}>
-				<h2>{t.newBot}</h2><p>{t.newBotMore}</p>
+				<h2>{title}</h2><p>{t.newBotMore}</p>
 				<div className="stage"><oohki-avatar size={112} state="hello" /></div>
 				<div className="ideas">{t.ideas.filter((i) => !bots.some((b) => b.job === i.job)).map((i) => <button key={i.job} type="button" className={`idea ${i.colour}`} aria-pressed={i.job === job} onClick={() => { setJob(i.job); setDoes(i.does); setColour(i.colour); }}><oohki-avatar size={18} />{i.job}</button>)}</div>
 				<label className="field">{t.job}<input value={job} maxLength={30} autoFocus placeholder={t.jobHint} onChange={(e) => setJob(e.target.value)} /></label>

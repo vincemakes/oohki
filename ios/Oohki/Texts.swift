@@ -78,8 +78,10 @@ enum Texts {
 	static func until(_ often: String, _ day: String) -> String { "\(often), until \(day)" }
 	static func once(_ day: String, _ time: String) -> String { "Once, \(day) at \(time)" }
 	static let newBot = "New bot", newBotMore = "It has its own conversation, its own memory and its own folder.", job = "Its job", jobHint = "In a word: Writer, Tester", does = "What is it there for?", doesHint = "Say it in your own words", colour = "Colour", create = "Create"
-	static let oohkiDoes = "Your personal agent", addWhat = "New bot or team", teams = "Teams", newTeam = "New team", newTeamMore = "For something long: a chief of its own, with whom you talk, and its Bots. Oohki can look up what is said there when you ask, and gives nobody there work.", teamFor = "What the team is for", teamHint = "Games, Home, Studies", chiefName = "Its chief is called", chiefs = ["Nest", "Atlas", "Juno", "Pip", "Miko", "Sol"]
+	static let oohkiDoes = "Your personal agent", addBot = "Add a bot", teams = "Teams", newTeam = "New team", newTeamMore = "For something long: a chief of its own, with whom you talk, and its Bots. Oohki can look up what is said there when you ask, and gives nobody there work.", teamFor = "What the team is for", teamHint = "Games, Home, Studies", chiefName = "Its chief is called", chiefs = ["Nest", "Atlas", "Juno", "Pip", "Miko", "Sol"]
 	static func inside(_ chief: String) -> String { "Who is in the team of \(chief)" }
+	static func more(_ name: String) -> String { "More for \(name)" }
+	static func addTo(_ team: String) -> String { "Add a bot to \(team)" }
 	static func leadsWhy(_ chief: String) -> String { "\(chief) leads it and finds its Bots. You talk with \(chief) there." }
 	static func handedTo(_ name: String) -> String { "Handed over to \(name)" }
 	static let ideas: [(job: String, colour: Colour, does: String)] = [("Writer", .coral, "Drafts and edits what I write. Plain words, short sentences."), ("Builder", .blue, "Works on my code. Small changes, and it runs the tests."), ("Reader", .violet, "Reads long things for me and says what matters in them."), ("Ledger", .green, "Looks after bills, receipts and sums. Never guesses a number.")]

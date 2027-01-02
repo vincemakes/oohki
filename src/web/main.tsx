@@ -103,7 +103,7 @@ function App(): ReactNode {
 			<button className="tool corner left" aria-label={news ? `${side.shown ? t.hideSide : t.showSide}: ${t.news}` : side.shown ? t.hideSide : t.showSide} title={side.shown ? t.hideSide : t.showSide} aria-expanded={side.shown} onClick={() => side.show(!side.shown)}><Icon name="column" />{news && <i className={`dot ${news.colour}`} />}</button>
 			{!all && !together && <button className="tool corner right" aria-label={t.details} title={t.details} aria-pressed={panel.shown} onClick={() => panel.show(!panel.shown)}><Icon name="list" /></button>}
 			{set && <Settings known={known} at={set} go={setSet} close={() => setSet(undefined)} />}
-			{dialog === "hire" && about && <Hire team={about} bots={inTeam(known, about).bots} close={() => setDialog(null)} hired={go} />}
+			{dialog === "hire" && about && <Hire team={about} to={isTeam(known, about) ? nameOf(inTeam(known, about)) : undefined} bots={inTeam(known, about).bots} close={() => setDialog(null)} hired={go} />}
 			{dialog === "delete" && about && <Delete known={known} id={about} close={() => setDialog(null)} />}
 			{dialog === "team" && <TeamForm known={known} team={about === undefined ? undefined : inTeam(known, about)} close={() => setDialog(null)} made={go} />}
 		</div>

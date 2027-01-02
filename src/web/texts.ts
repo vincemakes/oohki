@@ -73,14 +73,14 @@ const en = {
 		there: "Connected", seen: (when: string) => `Last here: ${when}`, remove: "Remove", removeIt: (name: string) => `Remove ${name}`, sure: "It is signed out at once.",
 		safe: "A connected phone can give your Bots tasks and say yes for you. If you lose it, remove it here.",
 	},
-	you: "You", on: "On it:", sayHi: "Say what you need",
+	you: "You", sayHi: "Say what you need",
 	/** What it waits for, in a few words. */
 	wants: { open_folder: (p) => `Wants to look into ${p}`, write_file: (p) => `Wants to write ${p}`, edit_file: (p) => `Wants to change ${p}`, run: () => "Wants to run a command", read_page: (p) => `Wants to read ${p}`, hand_over: (p) => `Wants to hand over \u201c${p}\u201d`, give_task: (p) => `Wants to hand over to ${p}`, begin_goal: (p) => `Wants to begin \u201c${p}\u201d`, upload: (p) => `Wants to upload to ${p}`, use_service: (p) => `Wants to use ${p}`, keep_skill: (p) => `Wants to keep how to do ${p}`, hire_bot: (p) => `Suggests a new bot: ${p}`, schedule: (p) => `Wants to put \u201c${p}\u201d on its schedule`, reach: (p) => `Wants to reach ${p}`, use_tool: (p) => `Wants to use \u201c${p}\u201d`, remember: () => "Wants to keep something", forget: () => "Wants to forget something" } as Readonly<Record<string, (place: string) => string>>,
 	wantsTeam: (team: string) => `Suggests a new team: ${team}`,
 	wantsIn: (service: string) => `Wants to read in ${service} from now on`,
 	isPublic: (place: string) => `${place} (public)`,
 	wantsElse: () => "Wants your yes",
-	add: "New bot or team", newBot: "New bot", newBotMore: "It has its own conversation, its own memory and its own folder. Of the others it sees only what they give it to do.",
+	newBot: "New bot", newBotMore: "It has its own conversation, its own memory and its own folder. Of the others it sees only what they give it to do.",
 	name: "Name", nickname: "Nickname", nicknameHint: "If you want to call it something else", job: "Its job", jobHint: "In a word: Writer, Tester, Bookkeeper", does: "What is it there for?", doesHint: "Say it in your own words", isFor: "What it is there for, and how it should be", colour: "Colour", cancel: "Cancel", create: "Create",
 	colours: { ink: "Black and white", blue: "Blue", coral: "Coral", green: "Green", violet: "Violet", orange: "Orange", pink: "Pink" } as Readonly<Record<Colour, string>>,
 	ideas: [
@@ -104,7 +104,7 @@ const en = {
 	keeps: "What it remembers", allKnow: "What all your Bots know", forAll: "All your Bots know this", youSaid: (day: string) => `You said this ${day}`, onDay: (day: string) => `on ${day}`, keepsHow: "These are your own words. Change or drop one here, or just say so.",
 	change: "Change", changeIt: (quote: string) => `Change \u201c${quote}\u201d`, dropKept: "Drop", dropIt: (quote: string) => `Drop \u201c${quote}\u201d`, inYourWords: "In your words", save: "Save", keepsNone: "Nothing yet. Tell it something worth keeping, and it is kept here in your own words.",
 	runsOn: "Runs on",
-	more: (of: string) => `More for ${of}`, edit: "Edit", rename: "Rename", delete: "Delete",
+	more: (of: string) => `More for ${of}`, edit: "Edit", delete: "Delete",
 	/** Before a Bot or a team goes. */
 	goes: {
 		sure: (name: string) => `Delete ${name}?`, do: "Delete",
@@ -174,7 +174,7 @@ const en = {
 	/** Where the person and all their Bots talk. */
 	teams: {
 		title: "Teams", all: "See all teams", inside: (team: string) => `Who is in ${team}`, of: (chief: string) => `${chief}\u2019s team`, waits: (n: number) => n === 1 ? "1 needs you" : `${n} need you`, busy: (n: number) => `${n} at work`,
-		make: "New team", makeMore: "For something long: a chief of its own, with whom you talk, and its Bots. Oohki can look up what is said there when you ask, and gives nobody there work.", change: "Name of this team",
+		make: "New team", makeMore: "For something long: a chief of its own, with whom you talk, and its Bots. Oohki can look up what is said there when you ask, and gives nobody there work.", change: "Name of this team", hire: "Add a bot", hireTo: (team: string) => `Add a bot to ${team}`, rename: "Rename team", delete: "Delete team",
 		name: "What the team is for", nameHint: "Games, Home, Studies", chief: "Its chief is called", chiefs: ["Nest", "Atlas", "Juno", "Pip", "Miko", "Sol"], colour: "Its chief\u2019s colour",
 	},
 	team: {
