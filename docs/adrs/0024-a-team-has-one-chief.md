@@ -39,10 +39,12 @@ could only be added to a team, though many a Bot belongs to no long matter at al
    skills, the switch for websites, and the limits on money, memory and disk.
 5. **A name is taken only within its team**, for only there is anybody called by it. A chief that looks for a "Builder" is
    not told that another has one. Two chiefs are never called the same.
-6. **The person sees whose each thing is.** On the left Oohki is on top, with a "+" for a Bot of its own or a new team,
-   and its Bots beneath it. Then come the teams, one row each: the chief, with whom a click leads to a talk. Who else is
-   in it is seen when one opens it, and a new Bot for that team is made there. Closed, it still says who waits for them
-   and leads there. Above a conversation stands the team beside the name. Without a team there is no word of teams.
+6. **The person sees whose each thing is.** On the left Oohki is on top, and its Bots beneath it. Then come the teams, one
+   row each: the chief, with whom a click leads to a talk, and an arrow behind the name that shows who else is in it. What
+   can be done with any of them is in one menu at the end of its row: a Bot of its own or a new team with Oohki, a Bot for
+   that team with a chief. Closed, a team still says who waits for them and leads there, and that somebody in it is at
+   work: a dot that breathes, in the colour of who works. Above a conversation stands the team beside the name. Without a
+   team there is no word of teams.
 7. **There is one store.** Lines, goals and tasks keep their numbers over all teams. A goal is the team's whose chief has
    begun it, and what is said in a chat keeps whose chat that was. What was there before is
    Oohki's, stored as that of a first team, so nothing had to be moved. What was said in the chat that this first team
