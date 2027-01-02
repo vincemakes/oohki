@@ -62,7 +62,7 @@ struct MadePage: View {
 				} else if !away { ProgressView().frame(maxWidth: .infinity).padding(.top, 120) }
 			}.padding(.horizontal, 20).padding(.bottom, 24)
 		}
-		.scrollIndicators(.hidden).background(Color.ground).toolbar(.hidden, for: .navigationBar).fronts(covered: open != nil)
+		.scrollIndicators(.hidden).background(Color.ground).clear().toolbar(.hidden, for: .navigationBar).fronts(covered: open != nil)
 		.task(id: link.state == .open) { await link.look() }.refreshable { await link.look() }
 		.fullScreenCover(item: $open) { Opened(which: $0.which, title: $0.title) }
 	}

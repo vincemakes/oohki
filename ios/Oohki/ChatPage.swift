@@ -37,7 +37,7 @@ struct ChatPage: View {
 			}
 			.padding(.leading, 20).padding(.trailing, 10).padding(.bottom, 40)
 		}
-		.scrollIndicators(.hidden).background(Color.ground).toolbar(.hidden, for: .navigationBar).fronts()
+		.scrollIndicators(.hidden).background(Color.ground).clear().toolbar(.hidden, for: .navigationBar).fronts()
 		.sheet(item: $making) { what in Make(what: what) { making = nil; go(.bot($0)) } }
 		.alert(Texts.rename, isPresented: Binding { naming != nil } set: { if !$0 { naming = nil } }, presenting: naming) { team in
 			TextField(Texts.teamHint, text: $name)

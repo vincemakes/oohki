@@ -39,6 +39,10 @@ extension View {
 				.background { VStack(spacing: 0) { Color.ground; LinearGradient(colors: [.ground, .ground.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 16) }.ignoresSafeArea() }
 		}
 	}
+	/// A page whose title moves with it has nothing at its head, and yet nothing runs into the clock.
+	func clear() -> some View {
+		overlay(alignment: .top) { LinearGradient(colors: [.ground, .ground.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 14).background(alignment: .bottom) { Color.ground.padding(.bottom, 14).ignoresSafeArea() }.allowsHitTesting(false) }
+	}
 	/// What floats at the foot of a page keeps as far from the edge of the screen as from its sides.
 	func foot(@ViewBuilder _ what: () -> some View) -> some View {
 		safeAreaInset(edge: .bottom, spacing: 0) {

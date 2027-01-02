@@ -156,7 +156,7 @@ private struct NowPage: View {
 				NotCalled().padding(.top, 14)
 			}.padding(.horizontal, 20).padding(.bottom, 24)
 		}
-		.scrollIndicators(.hidden).background(Color.ground).toolbar(.hidden, for: .navigationBar)
+		.scrollIndicators(.hidden).background(Color.ground).clear().toolbar(.hidden, for: .navigationBar)
 	}
 	private func title(_ text: String) -> some View { Text(text).font(.of(17, weight: .semibold)).padding(.top, 14).accessibilityAddTraits(.isHeader) }
 }
