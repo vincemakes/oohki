@@ -78,6 +78,17 @@ struct Dots: View {
 	}
 }
 
+/// The same in a list: one dot, as large as that of what is new, and it breathes.
+struct Breath: View {
+	let colour: Colour
+	@Environment(\.accessibilityReduceMotion) private var still
+	var body: some View {
+		TimelineView(.animation(minimumInterval: 1 / 20, paused: still)) { time in
+			if still { Circle().strokeBorder(colour.body(), lineWidth: 2) } else { Circle().fill(colour.body()).opacity(0.6 + 0.4 * cos(time.date.timeIntervalSinceReferenceDate / 2.2 * 2 * .pi)) }
+		}.frame(width: 9, height: 9).accessibilityElement().accessibilityLabel(Texts.working)
+	}
+}
+
 /// Something stands still until they say a word. What goes on without them never has this.
 struct NeedsYou: View {
 	let colour: Colour

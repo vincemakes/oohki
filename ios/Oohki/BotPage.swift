@@ -257,7 +257,7 @@ struct Make: View {
 		let known = link.known, isTeam = what == .team, leads = chief ?? Texts.chiefs.first { n in !known.bots.contains { $0.name == n } } ?? "", shade = colour ?? Colour.free(of: near.map(\.colour)), said = { (s: String) in !s.trimmingCharacters(in: .whitespaces).isEmpty }, ready = said(name) && (!isTeam || said(leads)) && !busy && link.state == .open
 		ScrollView {
 			VStack(alignment: .leading, spacing: 18) {
-				HStack { Text(isTeam ? Texts.newTeam : Texts.newBot).font(.of(24, weight: .bold)).tracking(-0.5).accessibilityAddTraits(.isHeader); Spacer(); RoundButton(icon: "xmark", name: Texts.close) { dismiss() } }
+				HStack { Text(title).font(.of(24, weight: .bold)).tracking(-0.5).accessibilityAddTraits(.isHeader); Spacer(); RoundButton(icon: "xmark", name: Texts.close) { dismiss() } }
 				Avatar(colour: shade, state: .hello, size: 104).frame(maxWidth: .infinity).animation(.easeOut(duration: 0.2), value: shade)
 				if link.state == .lost { Away() }
 				if isTeam {
@@ -283,6 +283,12 @@ struct Make: View {
 		.scrollIndicators(.hidden).scrollDismissesKeyboard(.interactively).background(Color.ground)
 		.foot { Button(Texts.create) { make(leads, shade) }.buttonStyle(Pill(strong: true, wide: true)).disabled(!ready).opacity(ready ? 1 : 0.35).padding([.horizontal, .bottom], 20).padding(.top, 8) }
 		.presentationDetents([.large]).presentationDragIndicator(.hidden).presentationCornerRadius(32)
+	}
+	/// Oohki's own are in no team.
+	private var title: String {
+		guard case .bot(let id) = what else { return Texts.newTeam }
+		guard let team = link.known.led.first(where: { $0.id == id }) else { return Texts.newBot }
+		return Texts.addTo(team.name.isEmpty ? link.known.members(of: id).first?.name ?? "" : team.name)
 	}
 	/// Beside whom it will stand.
 	private var near: [Bot] { switch what { case .bot(let team): link.known.members(of: team); case .team: link.known.bots.filter(\.isChief) } }
