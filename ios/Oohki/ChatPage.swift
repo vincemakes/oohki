@@ -25,7 +25,7 @@ struct ChatPage: View {
 						row(.bot(oohki.id)) { BotRow(bot: oohki, big: true, fresh: isFresh(oohki)) }
 						more(oohki) { Button(Texts.newBot, systemImage: "person.badge.plus") { making = .bot(oohki.id) }; Button(Texts.newTeam, systemImage: "person.2.badge.plus") { making = .team } }
 					}
-					ForEach(own) { bot in row(.bot(bot.id)) { BotRow(bot: bot, fresh: isFresh(bot)) } }
+					ForEach(own) { bot in row(.bot(bot.id)) { BotRow(bot: bot, big: true, fresh: isFresh(bot)) } }
 					if known.bots.count == 1, oohki.turns.isEmpty { Starts { go(.bot(oohki.id)); Drafts.put($0, in: .bot(oohki.id)) }.padding(.leading, 66).padding(.top, 8) }
 				}
 				if !known.led.isEmpty { Text(Texts.teams).font(.of(15, weight: .semibold)).foregroundStyle(Color.mute).padding(.top, 20).padding(.bottom, 2).accessibilityAddTraits(.isHeader) }
@@ -120,7 +120,7 @@ private struct BotRow: View {
 		} title: {
 			Text(bot.name).font(.of(17, weight: .semibold)).layoutPriority(1)
 			if let team { if !team.name.isEmpty { Text(team.name).font(.of(15)).foregroundStyle(Color.mute) }; if folds { Color.clear.frame(width: 14, height: 14).anchorPreference(key: Behind.self, value: .bounds) { $0 } } }
-			else if !big, let what = [bot.job, bot.does].first(where: { !$0.isEmpty && $0 != bot.name && $0.count <= 28 }) { Text(what).font(.of(15)).foregroundStyle(Color.mute) }
+			else if bot.id != bot.team, let what = [bot.job, bot.does].first(where: { !$0.isEmpty && $0 != bot.name && $0.count <= 28 }) { Text(what).font(.of(15)).foregroundStyle(Color.mute) }
 		} news: { waits.map { "\($0.name): \(known.news($0))" } ?? known.news(bot) } asks: { !known.questions(for: bot).isEmpty } end: {
 			if let who = waits ?? (mood == .needsYou ? bot : nil) { NeedsYou(colour: who.colour) } else if let who = mood == .working ? bot : works { Breath(colour: who.colour) } else if late { Image(systemName: "clock").font(.of(13)).foregroundStyle(Color.mute).accessibilityLabel(Texts.late) } else if fresh { Circle().fill(bot.colour.body()).frame(width: 9, height: 9) }
 		}
