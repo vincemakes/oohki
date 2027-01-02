@@ -40,8 +40,8 @@ test("one that has changed takes the place of the other, for the same goal, also
 
 test("a question needs a goal that is open, its words, and no more choices than one sees at once; a dozen are enough", async () => {
 	const c = crew(), none = await c.say("chief", plan([ask(WHERE)])); assert.match(none.steps[0]!.result!, /No goal is open\. Ask them in your answer\./); c.bots.say("chief", plan([begin(), begin({ title: "Second" })])); await c.yes(); await until(() => c.bots.turns("chief")[1]!.steps[1]?.card); await c.yes(); await c.bots.quiet();
-	const t = await c.say("chief", plan([ask(WHERE), ask({ ...WHERE, goal: 7 }), ask({ goal: 1, question: "What?", meanwhile: " " }), ask({ ...WHERE, goal: 1, choices: ["a", "b", "c", "d"] }), ...Array.from({ length: 13 }, (_, i) => ask({ goal: 1, question: `Which ${i}?`, meanwhile: "None." }))])), says = t.steps.map((s) => s.result!);
-	assert.match(says[0]!, /Say with goal which one it is for: goal 1, "Games"; goal 2, "Second"/); assert.match(says[1]!, /Say with goal/); assert.match(says[2]!, /what you do until they answer/); assert.match(says[3]!, /more than 3 items/); assert.match(says.at(-1)!, /^12 are open already/); assert.equal(open(c).length, 12);
+	const t = await c.say("chief", plan([ask(WHERE), ask({ ...WHERE, goal: "g7" }), ask({ goal: "g1", question: "What?", meanwhile: " " }), ask({ ...WHERE, goal: "g1", choices: ["a", "b", "c", "d"] }), ...Array.from({ length: 13 }, (_, i) => ask({ goal: "g1", question: `Which ${i}?`, meanwhile: "None." }))])), says = t.steps.map((s) => s.result!);
+	assert.match(says[0]!, /Say with goal which one it is for: goal g1, "Games"; goal g2, "Second"/); assert.match(says[1]!, /Say with goal/); assert.match(says[2]!, /what you do until they answer/); assert.match(says[3]!, /more than 3 items/); assert.match(says.at(-1)!, /^12 are open already/); assert.equal(open(c).length, 12);
 	assert.deepEqual((await c.say("builder", "hi")).state, "done"); assert.equal(c.log.at(-1)!.request.tools!.some((x) => x.name === "ask_person"), false, "only the chief asks"); await c.bots.close();
 });
 
@@ -58,6 +58,6 @@ test("read while the chief is at work: the answer comes with its question, and w
 });
 
 test("a goal that ends says what was never answered, and that is no question any more", async () => {
-	const c = await asked({}, { tool: "end_goal", input: { goal: 1, checks: [{ met: true, how: "Seen." }, { met: true, how: "Seen." }] } }), end = c.bots.turns("chief")[0]!.steps.at(-1)!; assert.match(end.result!, /what they never answered \("Where shall the site be\?"\), with what you said you would do until then/);
+	const c = await asked({}, { tool: "end_goal", input: { goal: "g1", checks: [{ met: true, how: "Seen." }, { met: true, how: "Seen." }] } }), end = c.bots.turns("chief")[0]!.steps.at(-1)!; assert.match(end.result!, /what they never answered \("Where shall the site be\?"\), with what you said you would do until then/);
 	const late = c.bots.reply(1, "America")!; await c.bots.quiet(); assert.equal(c.bots.turn(late)!.state, "done", "their words are heard all the same"); assert.equal(c.bots.team!.questions(1).length, 1, "it was not answered while it mattered"); await c.bots.close();
 });

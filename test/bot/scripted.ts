@@ -51,7 +51,7 @@ export interface Set { bots: Bots; log: Asked[]; home: string; clock: { now: num
 /** `trouble`: why a Bot's request is not even made. */
 export function set(script: Script, options: Partial<BotsOptions> & { clock?: { now: number }; trouble?: (bot: string) => Problem | undefined } = {}): Set {
 	const { clock = { now: Date.UTC(2026, 11, 23, 9) }, home = newHome(), trouble, ...rest } = options, log: Asked[] = [];
-	const bots = new Bots({ home, now: () => clock.now, timeZone: "UTC", connect: ({ id }) => {
+	const bots = new Bots({ home, now: () => clock.now, timeZone: "UTC", codes: (n) => `g${n}`, connect: ({ id }) => {
 		const adapter = scripted(script, log);
 		let why: Problem | undefined;
 		return { model: "scripted", windowTokens: 1_000_000, ...(trouble ? { trouble: () => why, adapter: { async *stream(o) { why = trouble(id); if (why) throw Object.assign(new Error(why.message), { code: "quota", retryable: false }); yield* adapter.stream(o); } } } : { adapter }) };

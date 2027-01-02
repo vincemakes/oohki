@@ -77,7 +77,7 @@ const NOBODY = { env: { PATH: "/nowhere", SHELL: "/usr/bin/false" } };
  *  `assets`: a built page, for a real browser. Without it the files hold only their names. */
 export async function app({ home = newHome(), keys = new KeysUntilExit(), assets = "", port = 0, ...more }: { home?: string; keys?: Keys; assets?: string; port?: number } & Pick<ConstructorParameters<typeof Oohki>[0], "person" | "reveal" | "hosts" | "harnesses" | "runners" | "now" | "stage" | "github" | "openers" | "patience" | "way" | "relay"> = {}): Promise<App> {
 	if (!assets) { assets = path.join(home, "assets"); fs.mkdirSync(assets, { recursive: true }); for (const f of ["index.html", "app.js", "app.css"]) fs.writeFileSync(path.join(assets, f), `the ${f}`); }
-	const oohki = new Oohki({ home: path.join(home, "oohki"), keys, harnesses: [], runners: [], github: NOBODY, ...more }), served = await serve({ oohki, assets, port });
+	const oohki = new Oohki({ home: path.join(home, "oohki"), keys, harnesses: [], runners: [], github: NOBODY, codes: (n) => `g${n}`, ...more }), served = await serve({ oohki, assets, port });
 	oohki.start();
 	const ask: App["ask"] = async (name, body) => {
 		const res = await fetch(`${served.url}api/${name}`, { method: "POST", headers: { authorization: `Bearer ${oohki.token}`, "content-type": "application/json" }, body: JSON.stringify(body) });

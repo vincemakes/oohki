@@ -21,7 +21,7 @@ test("what goes on again is not taken back, nor what is somebody else's or has e
 });
 
 test("a task stands still also when something else keeps its Bot, when what it gave on does, and when work it handed over asks", async () => {
-	const c = set(); await start(c); c.bots.say("builder", plan([CARD])); await stands(c); c.bots.say("chief", plan([give("Builder", plan([], "x"), { goal: 1 }), give("Writer", plan([], READY), { goal: 1 })])); await ended(c, 2); await later(c, 6); assert.match(told(c)[0]!, /Builder, stands still since [^:]+, 09:00: it waits for the person's yes/); await c.bots.close(10);
+	const c = set(); await start(c); c.bots.say("builder", plan([CARD])); await stands(c); c.bots.say("chief", plan([give("Builder", plan([], "x"), { goal: "g1" }), give("Writer", plan([], READY), { goal: "g1" })])); await ended(c, 2); await later(c, 6); assert.match(told(c)[0]!, /Builder, stands still since [^:]+, 09:00: it waits for the person's yes/); await c.bots.close(10);
 	const d = set(); await start(d, give("Writer", plan([], READY)), give("Builder", plan([give("Writer", plan([REFUSE]))]))); await until(() => d.bots.turns("writer").some((t) => t.state === "failed")); await later(d, 6); await until(() => told(d).some((l) => l.includes("Go on with your own task 2")));
 	assert.match(told(d).find((l) => l.includes("Go on with your own task 2"))!, /Writer, stands still/, "who gave it is told, and that is Builder"); assert.equal(told(d).length, 1);
 	await until(() => d.bots.turns("builder").at(-1)!.state === "done"); await later(d, 6); assert.equal(told(d).length, 2, "it has answered, and nothing goes on: then the chief"); assert.match(told(d)[1]!, /Builder, stands still since [^:]+, \d\d:\d\d: it waits for Writer: it could not go on: [^.]+ cannot be reached\. It says so far:\nseen/); await later(d, 30); assert.equal(told(d).length, 2); await d.bots.close();
@@ -41,8 +41,8 @@ test("with a time it is the same: the chief hears of it before the card is answe
 
 test("the time of a goal is over while one stands still: that is not waited for either, and the chief ends the goal", async () => {
 	for (const [why, minutes] of [[REFUSE, 6], [CARD, 11]] as const) {
-		const c = set({ down: AWAY, next: (line, step) => !step && /time is over/i.test(line) ? { tool: "end_goal", input: { goal: 1, checks: [{ met: false, how: "There is none." }, { met: false, how: "Nobody could." }] } } : "seen" });
-		c.bots.say("chief", plan([begin({ ...TWO, hours: 1 })])); await c.yes(); await c.bots.quiet(); c.clock.now += 58 * MINUTE; c.bots.say("chief", plan([give("Builder", plan([why]), { goal: 1 })])); await stands(c); await until(() => c.bots.turns("chief").at(-1)!.state === "done"); await later(c, minutes - 2); assert.deepEqual([c.goal().state, c.bots.team!.task(1)!.state], ["open", "open"], "it may still be about to go on");
+		const c = set({ down: AWAY, next: (line, step) => !step && /time is over/i.test(line) ? { tool: "end_goal", input: { goal: "g1", checks: [{ met: false, how: "There is none." }, { met: false, how: "Nobody could." }] } } : "seen" });
+		c.bots.say("chief", plan([begin({ ...TWO, hours: 1 })])); await c.yes(); await c.bots.quiet(); c.clock.now += 58 * MINUTE; c.bots.say("chief", plan([give("Builder", plan([why]), { goal: "g1" })])); await stands(c); await until(() => c.bots.turns("chief").at(-1)!.state === "done"); await later(c, minutes - 2); assert.deepEqual([c.goal().state, c.bots.team!.task(1)!.state], ["open", "open"], "it may still be about to go on");
 		await until(async () => { await later(c, 3); return c.goal().state === "missed"; }); await c.bots.quiet(); const task = c.bots.team!.task(1)!; assert.equal(task.state, "limit"); assert.match(task.says!, why === CARD ? /time was over.*waits for the person's yes/ : /time was over.*could not go on: .*cannot be reached/); assert.ok(c.bots.turns("builder")[0]!.steps.every((x) => !x.card)); await c.bots.close();
 	}
 });

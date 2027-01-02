@@ -16,7 +16,7 @@ const steps = (c: Crew, n = 1): string[] => c.bots.turns("chief")[n]!.steps.map(
 test("said once, everything ends at once in the middle of a step; the goal stays, and the chief is not told to go on", async () => {
 	const c = await busy(), n = c.log.length; await c.say("chief", plan([stop()], "All stopped."));
 	assert.deepEqual(states(c), ["stopped", "stopped"]); assert.deepEqual(["builder", "writer"].map((b) => c.bots.turns(b).map((t) => t.state)), [["stopped"], ["stopped"]]);
-	assert.match(steps(c)[0]!, /^Stopped: task 1 \(Builder, "[^)]+\), task 2 \(Writer, "[^)]+\)\. What has been made is in the folders\. Goal 1 stays open and rests until the person wants it to go on\.$/);
+	assert.match(steps(c)[0]!, /^Stopped: task 1 \(Builder, "[^)]+\), task 2 \(Writer, "[^)]+\)\. What has been made is in the folders\. Goal g1 stays open and rests until the person wants it to go on\.$/);
 	assert.deepEqual([c.goal().state, c.goal().paused !== null, c.bots.turns("chief").length], ["open", true, 2]); assert.equal(c.log.length, n + 2, "nobody was asked anything more"); await c.bots.close();
 });
 
@@ -29,7 +29,7 @@ test("one that is named ends, the rest goes on, and its goal with it", async () 
 test("a goal with hours left is not taken up again by itself; what the person then wants done is, and so is one day more", async () => {
 	const c = await busy({ next: () => "Seen." }, { hours: 5 }); await c.say("chief", plan([stop()])); const n = c.bots.turns("chief").length;
 	for (let i = 0; i < 2; i++) { c.clock.now += HOUR; c.bots.look(); await c.bots.quiet(); } assert.equal(c.bots.turns("chief").length, n);
-	const line = c.bots.say("chief", plan([give("Builder", "Go on.", { goal: 1 })])); await until(() => c.bots.turn(line)!.state === "done"); assert.equal(c.goal().paused !== null, false); await c.bots.quiet(); assert.ok(c.bots.turns("chief").length > n + 1, "it is told how that went");
+	const line = c.bots.say("chief", plan([give("Builder", "Go on.", { goal: "g1" })])); await until(() => c.bots.turn(line)!.state === "done"); assert.equal(c.goal().paused !== null, false); await c.bots.quiet(); assert.ok(c.bots.turns("chief").length > n + 1, "it is told how that went");
 	await c.bots.close();
 });
 

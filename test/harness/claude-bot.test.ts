@@ -46,7 +46,7 @@ test("a command that stays in the sandbox is no card, also when the program cann
 });
 
 test("two of them work on one goal: both write in its folder, from the yes on, and in nothing else of each other's", async () => {
-	const b = brain({ yes: () => true, team: { chief: "nest", does: () => "builds" } }), goal = path.join(b.home, "goals/1"), task = line({ says: "The page is there." });
+	const b = brain({ yes: () => true, team: { chief: "nest", does: () => "builds" } }), goal = path.join(b.home, "goals/g1"), task = line({ says: "The page is there." });
 	const t = await b.say(line({ ours: "begin_goal", input: { title: "Games", what: "A site.", done_when: ["There is a page"], team: [{ name: "Builder", does: "builds" }] } }, { ours: "give_task", input: { to: "Builder", title: "Page", task } }, { says: "Given." })); assert.deepEqual(short(t.steps), ["begin_goal done", "give_task done"]); assert.deepEqual(b.asked.map((s) => s.tool), ["begin_goal"]);
 	const all = b.stand.all("settings.jsonl") as { permissions: { additionalDirectories: string[] }; sandbox: { filesystem: { allowRead: string[]; allowWrite: string[] } } }[], can = all.map((s) => [s.permissions.additionalDirectories, s.sandbox.filesystem.allowWrite, s.sandbox.filesystem.allowRead.includes(goal)]);
 	assert.deepEqual(can, [[[], [], false], [[goal], [goal], true], [[goal], [goal], true], [[goal], [goal], true]], "the chief's before and after the yes, the Builder's, the chief's again"); assert.ok(!all[2]!.sandbox.filesystem.allowRead.includes(b.bots.filesOf("nest")));

@@ -39,6 +39,10 @@ on without being told to. That is also how a computer can work through a night f
 6. **Nobody who gets a task sees the conversation it came from.** It is told the task, the goal, and who gave it. Bots
    have their own memory, their own folder, and what was opened to them, as before.
 7. **A goal has a folder**, and those who are in on it work there as in their own. It is the only place they share.
+   Since 2 January 2027 it is called by four letters and digits, chosen by chance, and a Bot names the goal by them too.
+   Before, both went by a running number, as tasks, questions and lines do, so "1" could be any of them. Goals from before
+   keep their number. Names made from the title were not chosen: it can be in any script, and a path with spaces or other
+   letters goes wrong in many a command.
 8. **A task is not the person's word.** It says from whom it is. No sentence of it can be kept as theirs, no address in
    it counts as given by them, and every step that needs a yes needs it as before, on a card in the conversation of the
    Bot that takes it.

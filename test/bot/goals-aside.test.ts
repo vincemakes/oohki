@@ -10,7 +10,7 @@ const looks = (c: Crew): Call => ({ tool: "write_file", input: { path: path.join
 
 test("a goal at rest is the person's turn until they turn to something else with who leads it; nothing else changes that", async () => {
 	const c = crew({ next: () => "Red or blue?" }), team = c.bots.team!, stands = (id = 1): boolean[] => [team.rests(c.goal(id)), team.isAside(c.goal(id))]; c.bots.say("chief", plan([begin(), give("Builder", "Make it.")])); await c.yes(); await c.bots.quiet(); assert.deepEqual(stands(), [true, false]);
-	later(c); await c.say("writer", "hi"); c.bots.look(); assert.deepEqual(stands(), [true, false], "that was said to another"); later(c); c.bots.say("chief", plan([begin({ title: "Letters" }), give("Builder", "Write.", { goal: 2 })])); await c.yes(); await c.bots.quiet();
+	later(c); await c.say("writer", "hi"); c.bots.look(); assert.deepEqual(stands(), [true, false], "that was said to another"); later(c); c.bots.say("chief", plan([begin({ title: "Letters" }), give("Builder", "Write.", { goal: "g2" })])); await c.yes(); await c.bots.quiet();
 	assert.deepEqual(stands(), [true, true], "they have begun something else"); assert.deepEqual(stands(2), [true, false]); later(c); assert.equal(team.further(1), true); assert.deepEqual(stands(), [false, false]); await c.bots.quiet(); assert.deepEqual(stands(), [true, false], "it asks anew"); assert.deepEqual(stands(2), [true, false]); await c.bots.close();
 });
 
@@ -25,7 +25,7 @@ test("held, everything for it ends at once and it stays open; nobody is told, th
 	const lines = [...c.bots.turns("builder"), ...c.bots.turns("writer")].map((t) => t.id), team = c.bots.team!; assert.equal(team.hold(1), true); assert.equal(team.hold(9), false); await c.bots.quiet(); c.bots.look(); await c.bots.quiet();
 	assert.deepEqual([c.goal().state, team.rests(c.goal()), team.isAside(c.goal()), team.tasksFor(1).map((t) => t.state)], ["open", true, true, ["stopped", "stopped", "stopped"]]); assert.equal(c.bots.turns("chief").length, 1, "nobody is told"); assert.deepEqual(new Set(halted), new Set([id, ...lines]));
 	later(c); await c.say("chief", "hi"); assert.match(c.log.at(-1)!.system, /It rests: the person had the work on it stopped\. Give nothing more for it until they want it to go on\./); assert.equal(team.isAside(c.goal()), true);
-	later(c); await c.say("chief", plan([give("Builder", "On.", { goal: 1 })])); await c.bots.quiet(); assert.deepEqual([c.goal().paused, team.isAside(c.goal())], [null, false]); assert.equal(team.hold(1), true); assert.equal(team.further(1), true); await c.bots.quiet(); assert.equal(c.goal().paused, null); assert.match(last(c).said, /The person lets it go on/); await c.bots.close();
+	later(c); await c.say("chief", plan([give("Builder", "On.", { goal: "g1" })])); await c.bots.quiet(); assert.deepEqual([c.goal().paused, team.isAside(c.goal())], [null, false]); assert.equal(team.hold(1), true); assert.equal(team.further(1), true); await c.bots.quiet(); assert.equal(c.goal().paused, null); assert.match(last(c).said, /The person lets it go on/); await c.bots.close();
 });
 
 test("one with hours left does not begin again by itself when it is held", async () => {

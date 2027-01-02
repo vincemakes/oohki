@@ -110,7 +110,7 @@ test("with a word from the team chat it is told what was said there that it has 
 });
 
 test("a word for the goal goes into what is done for that goal, and the chief hears of both; one for another goal waits", async () => {
-	const { c, h } = team(); c.bots.say("chief", plan([begin({ team: [{ name: "Builder" }] }), begin({ title: "Other", team: [{ name: "Builder" }] }), give("Builder", plan([HOLD], "Built."), { goal: 1 })])); await c.yes(); await until(() => c.bots.team!.goals().length === 1 && c.bots.turns("chief")[0]!.state === "waiting"); await c.yes(); await h.begun();
+	const { c, h } = team(); c.bots.say("chief", plan([begin({ team: [{ name: "Builder" }] }), begin({ title: "Other", team: [{ name: "Builder" }] }), give("Builder", plan([HOLD], "Built."), { goal: "g1" })])); await c.yes(); await until(() => c.bots.team!.goals().length === 1 && c.bots.turns("chief")[0]!.state === "waiting"); await c.yes(); await h.begun();
 	const [mine] = c.bots.post("@Builder Make it blue.", 1), [others] = c.bots.post("@Builder And the other?", 2); assert.deepEqual([c.bots.turn(mine!)!.soon, c.bots.turn(others!)!.soon], [true, undefined]); h.open(); await c.bots.quiet();
 	assert.notEqual(c.bots.turn(mine!)!.readIn, undefined); assert.equal(c.bots.turn(others!)!.readIn, undefined); assert.deepEqual(c.bots.team!.tasksFor(1).map((t) => [t.title.slice(0, 8), t.state, t.told]), [[plan([HOLD]).slice(0, 8), "done", true], ["Make it ", "done", true]]);
 	const report = c.log.filter((a) => a.line.includes("What the others say below")).map((a) => a.line).find((l) => l.includes("Make it blue"))!; assert.match(report, /which the person asked of Builder in the team chat, is done\. It says the same\./); await c.bots.close();

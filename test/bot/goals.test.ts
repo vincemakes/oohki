@@ -7,9 +7,9 @@ import { NoModelError, type BotTool } from "../../src/bot/index.ts";
 import { gate, HOUR, scripted, until, type Call } from "./scripted.ts";
 import { begin, crew, give, GOAL, plan, WAIT, type Crew } from "./team.ts";
 
-const end = (...checks: object[]): Call => ({ tool: "end_goal", input: { goal: 1, checks } }), MET = { met: true, how: "Looked at it." };
+const end = (...checks: object[]): Call => ({ tool: "end_goal", input: { goal: "g1", checks } }), MET = { met: true, how: "Looked at it." };
 const last = (c: Crew, bot = "chief") => c.bots.turns(bot).at(-1)!;
-const folder = (c: Crew): string => path.join(fs.realpathSync(c.home), "goals/1");
+const folder = (c: Crew): string => path.join(fs.realpathSync(c.home), "goals/g1");
 
 test("after one yes they go on by themselves, round after round, until every condition is met", async () => {
 	const rounds = [[give("Builder", "Make the page.")], [give("Writer", "Play it."), give("Builder", "Tidy up.")], [end(MET, { ...MET, file: "page.html" })]]; let round = -1;
@@ -18,7 +18,7 @@ test("after one yes they go on by themselves, round after round, until every con
 	fs.mkdirSync(folder(c), { recursive: true }); fs.writeFileSync(path.join(folder(c), "page.html"), "x"); await c.yes(); await c.bots.quiet();
 	assert.deepEqual(c.bots.turns("chief").map((t) => t.reply), ["We begin.", "after round 1", "after round 2", "after round 3"]); const g = c.goal(); assert.deepEqual([g.state, g.checks!.map((x) => x.met), g.team], ["done", [true, true], ["builder", "writer"]]);
 	assert.deepEqual(c.bots.team!.tasksFor(1).map((t) => [t.bot, t.state]), [["builder", "done"], ["builder", "done"], ["writer", "done"], ["builder", "done"]], "what is given in the lines that follow is for the goal without saying so");
-	assert.match(c.bots.turns("chief")[1]!.said, /Goal 1, "Games": A site with small games\.\nIt is reached when: 1\. There is a page 2\. Somebody played it\nIts folder: .*goals\/1\. Tasks used: 1 of 24\./); await c.bots.close();
+	assert.match(c.bots.turns("chief")[1]!.said, /Goal g1, "Games": A site with small games\.\nIt is reached when: 1\. There is a page 2\. Somebody played it\nIts folder: .*goals\/g1\. Tasks used: 1 of 24\./); await c.bots.close();
 });
 
 test("a no begins nothing, and what could not be begun is refused without a card", async () => {
@@ -41,7 +41,7 @@ test("those who are in on it write in its folder without asking, the others do n
 	const c = crew(), at = folder(c), write = (name: string): Call => ({ tool: "write_file", input: { path: path.join(at, name), content: "x" } }); c.bots.say("chief", plan([begin({ team: [{ name: "Builder" }] }), give("Builder", plan([write("a.txt"), { tool: "run", input: { command: `echo y > "${at}/b.txt" && cat "${at}/a.txt"` } }]))])); await c.yes(); await c.bots.quiet();
 	const [a, b] = c.bots.turns("builder")[0]!.steps; assert.equal(a!.state, "done"); assert.equal(fs.readFileSync(path.join(at, "a.txt"), "utf8"), "x"); if (process.platform === "darwin") { assert.equal(b!.state, "done", b!.result); assert.equal(fs.readFileSync(path.join(at, "b.txt"), "utf8"), "y\n"); }
 	assert.equal(c.bots.place("builder", path.join(at, "a.txt")).shown, "Games/a.txt"); const w = await c.say("writer", plan([write("c.txt")])); assert.equal(w.steps[0]!.state, "failed"); assert.match(w.steps[0]!.result!, /Oohki's own/);
-	await c.say("chief", plan([give("Writer", plan([write("c.txt")]), { goal: 1 })])); assert.equal(fs.existsSync(path.join(at, "c.txt")), true, "who gets a task for it is in on it"); await c.bots.close();
+	await c.say("chief", plan([give("Writer", plan([write("c.txt")]), { goal: "g1" })])); assert.equal(fs.existsSync(path.join(at, "c.txt")), true, "who gets a task for it is in on it"); await c.bots.close();
 });
 
 test("it is not ended while somebody is at it, nor without a word on each condition, nor by a file that is not there", async () => {
@@ -52,20 +52,20 @@ test("it is not ended while somebody is at it, nor without a word on each condit
 
 test("the chief asks and it rests; the person's answer is an ordinary line, and what it leads to is for the goal again", async () => {
 	const c = crew({ next: () => "Red or blue?" }); c.bots.say("chief", plan([begin(), give("Builder", "Make it.")])); await c.yes(); await c.bots.quiet(); const team = c.bots.team!; assert.equal(team.rests(c.goal()), true);
-	await c.say("chief", plan([give("Builder", "Blue.", { goal: 1 }), give("Builder", "Red.", { goal: 7 })])); assert.equal(c.bots.team!.tasksFor(1).length, 2); assert.match(last(c).said, /Tasks used: 2 of 24/); assert.match(c.bots.turns("chief").at(-2)!.steps[1]!.result!, /There is no goal 7/); await c.bots.close();
+	await c.say("chief", plan([give("Builder", "Blue.", { goal: "g1" }), give("Builder", "Red.", { goal: "g7" })])); assert.equal(c.bots.team!.tasksFor(1).length, 2); assert.match(last(c).said, /Tasks used: 2 of 24/); assert.match(c.bots.turns("chief").at(-2)!.steps[1]!.result!, /There is no goal g7/); await c.bots.close();
 });
 
 test("stopped, everything for it ends at once, nobody is told, and the chief knows when it is next spoken to", async () => {
 	const halted: number[] = [], c = crew({ halt: (line) => { halted.push(line); } }), id = c.bots.say("chief", plan([begin(), give("Builder", plan([give("Writer", plan([WAIT])), WAIT])), give("Builder", "Later.")])); await c.yes(); await until(() => c.bots.turns("writer")[0]?.steps.length && c.bots.turns("builder")[0]?.steps.length === 2 && c.bots.turn(id)!.state === "done");
 	const lines = [...c.bots.turns("builder"), ...c.bots.turns("writer")].map((t) => t.id), team = c.bots.team!; assert.equal(team.stop(1), true); assert.equal(team.stop(1), false); await c.bots.quiet();
 	assert.deepEqual([c.goal().state, team.tasksFor(1).map((t) => t.state)], ["stopped", ["stopped", "stopped", "stopped"]]); assert.deepEqual(c.bots.turns("builder").map((t) => t.state), ["stopped"], "what had not begun is gone"); assert.equal(c.bots.turns("chief").length, 1); assert.deepEqual(new Set(halted), new Set([id, ...lines]));
-	c.bots.tell("builder", "work 1", "Stopped too.", lines[0]); assert.equal(c.bots.turns("builder").length, 1, "nor is it told of what was handed over"); await c.say("chief", plan([give("Builder", "On.", { goal: 1 })])); assert.match(c.log.at(-1)!.system, /Goal 1, "Games", was stopped by the person\./); assert.match(last(c).steps[0]!.result!, /Goal 1 was stopped by the person\. Nothing more is done for it/); await c.bots.close();
+	c.bots.tell("builder", "work 1", "Stopped too.", lines[0]); assert.equal(c.bots.turns("builder").length, 1, "nor is it told of what was handed over"); await c.say("chief", plan([give("Builder", "On.", { goal: "g1" })])); assert.match(c.log.at(-1)!.system, /Goal g1, "Games", was stopped by the person\./); assert.match(last(c).steps[0]!.result!, /Goal g1 was stopped by the person\. Nothing more is done for it/); await c.bots.close();
 });
 
 test("Stop reaches the line in which the person has answered, and what was handed over in the line that began it", async () => {
 	const halted: number[] = [], away = new Set<number>(), c = crew({ next: () => "Red or blue?", halt: (l) => { halted.push(l); }, awaits: (l) => away.has(l) }), first = c.bots.say("chief", plan([begin()])), team = c.bots.team!; away.add(first); await c.yes(); await c.bots.quiet(); assert.equal(team.rests(c.goal()), false, "a program is at it");
 	away.clear(); c.bots.tell("chief", "work 1", plan([give("Builder", "Go on from there.")]), first); await c.bots.quiet(); assert.equal(team.task(1)!.goal, 1); assert.equal(team.rests(c.goal()), true);
-	const answer = c.bots.say("chief", plan([give("Builder", "Blue.", { goal: 1 }), WAIT])); await until(() => c.bots.turn(answer)!.steps[1]?.execution); assert.equal(team.stop(1), true); await c.bots.quiet(); assert.equal(c.bots.turn(answer)!.state, "stopped"); assert.ok(halted.includes(first) && halted.includes(answer));
+	const answer = c.bots.say("chief", plan([give("Builder", "Blue.", { goal: "g1" }), WAIT])); await until(() => c.bots.turn(answer)!.steps[1]?.execution); assert.equal(team.stop(1), true); await c.bots.quiet(); assert.equal(c.bots.turn(answer)!.state, "stopped"); assert.ok(halted.includes(first) && halted.includes(answer));
 	const before = c.bots.turns("chief").length; c.bots.tell("chief", "work 2", "Stopped too.", answer); assert.equal(c.bots.turns("chief").length, before); await c.bots.close();
 });
 
@@ -81,8 +81,8 @@ test("a task that could not go on is not done after Stop either, nor is the one 
 });
 
 test("a goal is not ended while a report on it lies unread", async () => {
-	const held = gate(), hold: BotTool = { tool: { name: "hold", description: "", parameters: { type: "object", properties: {} }, execute: async () => { await held.shut; return { content: "x", isError: false }; } }, asks: () => false }, end = { tool: "end_goal", input: { goal: 1, checks: [{ met: true, how: "Seen." }, { met: true, how: "Seen." }] } };
-	const c = crew({ tools: () => [hold], next: (_, step) => step ? "Then not." : { ...end, input: { goal: 1, checks: [{ met: false, how: "Broken." }, { met: false, how: "Broken." }] } } }); c.bots.say("chief", plan([begin(), give("Builder", plan([], "It is broken."))])); const early = c.bots.post(`@Oohki \n${plan([{ tool: "hold", input: {} }, end])}`)[0]!; await c.yes(); await until(() => c.bots.turns("chief").length === 3); held.open(); await c.bots.quiet();
+	const held = gate(), hold: BotTool = { tool: { name: "hold", description: "", parameters: { type: "object", properties: {} }, execute: async () => { await held.shut; return { content: "x", isError: false }; } }, asks: () => false }, end = { tool: "end_goal", input: { goal: "g1", checks: [{ met: true, how: "Seen." }, { met: true, how: "Seen." }] } };
+	const c = crew({ tools: () => [hold], next: (_, step) => step ? "Then not." : { ...end, input: { goal: "g1", checks: [{ met: false, how: "Broken." }, { met: false, how: "Broken." }] } } }); c.bots.say("chief", plan([begin(), give("Builder", plan([], "It is broken."))])); const early = c.bots.post(`@Oohki \n${plan([{ tool: "hold", input: {} }, end])}`)[0]!; await c.yes(); await until(() => c.bots.turns("chief").length === 3); held.open(); await c.bots.quiet();
 	assert.match(c.bots.turn(early)!.steps[1]!.result!, /a report on it that you have not read yet/); assert.equal(c.goal().state, "missed"); await c.bots.close();
 });
 
@@ -93,5 +93,5 @@ test("a goal begun while another is worked for has its own tasks; one begun for 
 });
 
 test("a chief that begins a new stretch is told what is open and what has ended", async () => {
-	const c = crew({ next: () => "Red or blue?" }); c.bots.say("chief", plan([begin(), give("Builder", "Make it.")])); await c.yes(); await c.bots.quiet(); c.clock.now += 2 * HOUR; await c.say("chief", "Good morning."); assert.match(c.log.at(-1)!.system, new RegExp(`Goal 1, "${GOAL.title}": ${GOAL.what}[^]*Nothing goes on for it now: it waits for the person\\.`)); await c.bots.close();
+	const c = crew({ next: () => "Red or blue?" }); c.bots.say("chief", plan([begin(), give("Builder", "Make it.")])); await c.yes(); await c.bots.quiet(); c.clock.now += 2 * HOUR; await c.say("chief", "Good morning."); assert.match(c.log.at(-1)!.system, new RegExp(`Goal g1, "${GOAL.title}": ${GOAL.what}[^]*Nothing goes on for it now: it waits for the person\\.`)); await c.bots.close();
 });

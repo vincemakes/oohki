@@ -106,6 +106,8 @@ export interface BotsOptions {
 	/** Whether so much is taken that no further Bot should begin while another is at work. */
 	readonly full?: () => boolean;
 	readonly now?: () => number;
+	/** What the next goal is called among Bots, the `n`th. Absent: a few letters and digits by chance. */
+	readonly codes?: (n: number) => string;
 	readonly timeZone?: string;
 	/** A new stretch begins after this long without a line, */
 	readonly pauseMs?: number;
@@ -196,7 +198,7 @@ export class Bots {
 		this.#zone = options.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 		fs.mkdirSync(path.join(this.#home, "bots"), { recursive: true });
 		this.#pictures = new Pictures(this.#home);
-		this.#lines = new Lines(path.join(this.#home, "oohki.sqlite"), options.team && { first: options.team.chief, of: (bot) => this.chiefOf(bot) });
+		this.#lines = new Lines(path.join(this.#home, "oohki.sqlite"), options.team && { first: options.team.chief, of: (bot) => this.chiefOf(bot) }, options.codes);
 		this.#store = new SessionStore(path.join(this.#home, "sessions"));
 		this.#service = createSessionService({ store: this.#store, open: (id) => this.#open(id) });
 		this.times = new Schedules({
