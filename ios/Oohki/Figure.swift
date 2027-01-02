@@ -82,11 +82,12 @@ struct Avatar: View {
 
 	@Environment(\.accessibilityReduceMotion) private var still
 	@Environment(\.colorScheme) private var scheme
+	// Named in full: older compilers take `State` for the one above.
 	/// The way it stood when it was given the state it has now, and when that was. Nil: it stands.
-	@State private var was: (stand: Stand, at: Date)?
+	@SwiftUI.State private var was: (stand: Stand, at: Date)?
 	/// When its eyes began to close.
-	@State private var blinks: Date?
-	@State private var seen = true
+	@SwiftUI.State private var blinks: Date?
+	@SwiftUI.State private var seen = true
 
 	/// From one way of standing to the next, a greeting, and a blink, in seconds: as in src/web/avatar.ts.
 	private static let turning = 0.36, greeting = 2.4, blink = 0.21
