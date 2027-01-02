@@ -28,6 +28,8 @@ extension Font {
 }
 
 extension View {
+	/// Small words that are pressed can be met with a finger all the same. It takes no more room.
+	func reach(_ by: CGFloat) -> some View { padding(by).contentShape(Rectangle()).padding(-by) }
 	/// What lies over the page is lifted, and has no dark edge.
 	func lifted(_ shape: some Shape = Capsule()) -> some View {
 		background { shape.fill(Color.up).shadow(color: .black.opacity(0.10), radius: 12, y: 4) }.overlay { shape.stroke(Color(0x000000, 0xffffff).opacity(0.06), lineWidth: 0.5) }

@@ -72,7 +72,7 @@ struct Composer: View {
 		}
 	}
 	private func leave(_ out: @escaping (inout Drafts.Draft) -> Void) -> some View {
-		Button { out(&draft.wrappedValue) } label: { Image(systemName: "xmark").font(.of(10, weight: .bold)).foregroundStyle(.white).frame(width: 22, height: 22).background(.black.opacity(0.65), in: Circle()).padding(4) }.accessibilityLabel(Texts.leaveOut)
+		Button { out(&draft.wrappedValue) } label: { Image(systemName: "xmark").font(.of(10, weight: .bold)).foregroundStyle(.white).frame(width: 22, height: 22).background(.black.opacity(0.65), in: Circle()).padding(4).padding([.leading, .bottom], 14).contentShape(Rectangle()).padding([.leading, .bottom], -14) }.accessibilityLabel(Texts.leaveOut)
 	}
 	private func add(_ picture: Data) { let d = draft.wrappedValue; if d.pictures.contains(picture) { return }; if d.left < 1 || picture.count > d.room { wrong = Texts.tooMuch } else { draft.wrappedValue.pictures.append(picture) } }
 	private func add(_ file: Paper) { let d = draft.wrappedValue; if d.files.contains(file) { return }; if d.left < 1 || file.data.count > d.room { wrong = Texts.tooMuch } else { draft.wrappedValue.files.append(file) } }

@@ -105,7 +105,7 @@ private struct Answering<Else: View>: ViewModifier {
 		content.foot {
 			if let q = own {
 				VStack(alignment: .leading, spacing: 0) {
-					HStack(spacing: 8) { Text(Texts.replyTo(q.ask)).font(.of(14)).foregroundStyle(Color.mute).lineLimit(2); Spacer(minLength: 4); Button { own = nil } label: { Image(systemName: "xmark").font(.of(13, weight: .semibold)).foregroundStyle(Color.mute).frame(width: 44, height: 36).contentShape(Rectangle()) }.accessibilityLabel(Texts.cancel) }.padding(.leading, 34).padding(.trailing, 18)
+					HStack(spacing: 8) { Text(Texts.replyTo(q.ask)).font(.of(14)).foregroundStyle(Color.mute).lineLimit(2); Spacer(minLength: 4); Button { own = nil } label: { Image(systemName: "xmark").font(.of(13, weight: .semibold)).foregroundStyle(Color.mute).frame(width: 44, height: 36).reach(4) }.accessibilityLabel(Texts.cancel) }.padding(.leading, 34).padding(.trailing, 18)
 					Composer(place: "question \(q.id)", name: Texts.ownWords, pictures: false, now: true) { text, _ in own = nil; link.answer(text, q) }.id(q.id)
 				}
 			} else { other }
@@ -125,7 +125,7 @@ struct Asked: View {
 		VStack(alignment: .leading, spacing: 12) {
 			VStack(alignment: .leading, spacing: 5) { Text(question.ask).font(.of(17, weight: .semibold)); Text(question.note).font(.of(15)).foregroundStyle(Color.mute) }.fixedSize(horizontal: false, vertical: true)
 			if !question.choices.isEmpty { (question.choices.count == 2 && question.choices.allSatisfy { $0.count <= 10 } ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 8))) { ForEach(question.choices, id: \.self) { c in Button(c) { answer(c) }.buttonStyle(Pill(wide: true)) } } }
-			Button(action: words) { Label(Texts.reply, systemImage: "arrowshape.turn.up.left").font(.of(15, weight: .medium)).foregroundStyle(Color.ink).frame(minHeight: 36).contentShape(Rectangle()) }.buttonStyle(Press())
+			Button(action: words) { Label(Texts.reply, systemImage: "arrowshape.turn.up.left").font(.of(15, weight: .medium)).foregroundStyle(Color.ink).frame(minHeight: 28).reach(8) }.buttonStyle(Press())
 		}.frame(maxWidth: .infinity, alignment: .leading).padding(18).outlined()
 	}
 }
@@ -140,5 +140,5 @@ struct Taken: View {
 		}
 	}
 	private func line(_ q: Settled) -> some View { Text("\(Texts.settled) \(q.ask) \(Text(q.answer).fontWeight(.semibold).foregroundStyle(Color.ink))").foregroundStyle(Color.mute).multilineTextAlignment(.trailing) }
-	@ViewBuilder private func undo(_ q: Settled) -> some View { if q.open { Do { () throws(LinkError) in try await link.ask("reopen", ["question": q.id]) } label: { Text(Texts.undo).fontWeight(.semibold).foregroundStyle(Color.ink).frame(minHeight: 28).contentShape(Rectangle()) } } }
+	@ViewBuilder private func undo(_ q: Settled) -> some View { if q.open { Do { () throws(LinkError) in try await link.ask("reopen", ["question": q.id]) } label: { Text(Texts.undo).fontWeight(.semibold).foregroundStyle(Color.ink).frame(minHeight: 28).reach(8) } } }
 }
