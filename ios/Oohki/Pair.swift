@@ -21,7 +21,7 @@ struct PairPage: View {
 				words
 			}
 		}
-		.sheet(item: $offered) { invite in Sure(invite: invite) { offered = nil; go(invite) } no: { offered = nil } }
+		.sheet(item: $offered) { invite in Sure(invite: invite) { offered = nil } }
 	}
 	private var words: some View {
 		VStack(alignment: .leading, spacing: 0) {
@@ -46,16 +46,27 @@ struct PairPage: View {
 	}
 }
 
+/// It stays until the computer has answered: behind it may be the pages of a phone that is paired already, where nothing would be said.
 private struct Sure: View {
-	let invite: Invitation, yes: () -> Void, no: () -> Void
+	@Environment(Link.self) private var link
+	let invite: Invitation, done: () -> Void
+	@State private var busy = false
+	@State private var wrong: String?
 	var body: some View {
 		VStack(spacing: 0) {
-			Avatar(state: .ask, size: 84).padding(.bottom, 18)
-			Text(Texts.connectTo(invite.address.host() ?? "")).font(.of(22, weight: .bold)).multilineTextAlignment(.center)
-			Text(Texts.connectMore).font(.of(15)).foregroundStyle(Color.mute).multilineTextAlignment(.center).padding(.top, 8).padding(.bottom, 24)
-			HStack(spacing: 10) { Button(Texts.cancel, action: no).buttonStyle(Pill(wide: true)); Button(Texts.connect, action: yes).buttonStyle(Pill(strong: true, wide: true)) }
+			Avatar(state: busy ? .hello : .ask, size: 84).padding(.bottom, 18)
+			Text(busy ? Texts.connecting : Texts.connectTo(invite.address.host() ?? "")).font(.of(22, weight: .bold)).multilineTextAlignment(.center)
+			Text(wrong ?? Texts.connectMore).font(.of(15)).foregroundStyle(wrong == nil ? Color.mute : .ink2).multilineTextAlignment(.center).padding(.top, 8).padding(.bottom, 24)
+			HStack(spacing: 10) { Button(Texts.cancel, action: done).buttonStyle(Pill(wide: true)); Button(Texts.connect, action: go).buttonStyle(Pill(strong: true, wide: true)).disabled(busy) }
 		}
 		.padding(24).presentationDetents([.height(318)]).presentationDragIndicator(.visible).presentationCornerRadius(38).presentationBackground(Color.ground)
+	}
+	private func go() {
+		busy = true; wrong = nil
+		Task {
+			defer { busy = false }
+			do { try await link.pair(invite, name: UIDevice.current.name); UINotificationFeedbackGenerator().notificationOccurred(.success); done() } catch { wrong = LinkError.words(error) ?? Texts.cannotReach }
+		}
 	}
 }
 
