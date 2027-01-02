@@ -127,8 +127,6 @@ const STEPS = new Set<Event["type"]>(["tool_call_end", "permission_requested", "
 export const GO_ON = "(From Oohki, not from the person: the connection broke before you had finished. Go on with their last line. What the steps above show as done is done.)";
 const NOT_KNOWN = "Oohki went down during this step. It is not known whether it happened. Find out before you do it again; if you cannot find out, ask the person.";
 const SWITCHED: Problem = { code: "switched", message: "Another model was chosen while this one did not answer." };
-/** Requests to a model on a key for one line. Reached, the line ends as "limit" and the person decides. */
-const MOST_REQUESTS = 40;
 /** After a stop, a step has this long to end by itself. */
 const TO_END = 1_000;
 /** With a goal that has a time: how long a card waits for an answer, */
@@ -1003,8 +1001,9 @@ export class Bots {
 			tools: tools.map(({ tool }) => ({ ...tool, execute: (input, ctx) => orCut(tool.execute(input, ctx), ctx.signal, TO_END, () => ({ content: CUT_OFF, isError: true })) })),
 			// Nothing runs because nobody spoke: what no rule allows waits for the person.
 			permissionPolicy: { rules: [], default: "defer" },
-			// A program keeps its own context small, and may work for long before there is something to tell. It ends when it is done: cut off after so many steps, it could not say what it had found, and all was done again.
-			...(program ? { streamIdleMs: 0 } : { maxTurns: MOST_REQUESTS, contextPolicy: { tiers: { windowTokens, compactAt: () => "auto" } } }),
+			// A line ends when it is done, and not after so many steps: cut off, a Bot cannot say what it has found, and all is done again.
+			// A program keeps its own context small, and may work for long before there is something to tell.
+			...(program ? { streamIdleMs: 0 } : { contextPolicy: { tiers: { windowTokens, compactAt: () => "auto" } } }),
 		});
 	}
 
