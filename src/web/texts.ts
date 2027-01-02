@@ -271,7 +271,7 @@ const en = {
 	},
 	sending: "Sending\u2026", notSent: "Not sent. Your line is still here.", tooLong: "Not sent: this is too long for one line. It is still here.",
 	noToken: "Open Oohki with the address it printed when it started.", noTokenMore: "It ends with a long code. Only a page that was opened with it may talk to Oohki.",
-	desktop: { done: (by: string, title: string, files: number) => `${by} is done with \u201c${title}\u201d.${files ? ` ${files} ${files === 1 ? "file" : "files"} changed.` : ""}`, failed: (by: string, title: string) => `${by} could not finish \u201c${title}\u201d.`,
+	desktop: { done: (by: string, title: string, files: number) => `${by} is done with \u201c${title}\u201d.${files ? ` ${files} ${files === 1 ? "file" : "files"} changed.` : ""}`, failed: (by: string, title: string) => `${by} could not finish \u201c${title}\u201d.`, rests: (title: string) => `\u201c${title}\u201d waits for your word.`, over: "No longer waits for you.",
 		view: "View", copyAll: "Copy message", ended: "Oohki has ended", endedMore: "Something went wrong. Open it again: whatever it was doing goes on from where it was." },
 	model: {
 		providers: "Providers", keysLast: "Where your models come from. Keys stay in your Mac\u2019s keychain, and each goes to its own service only.", keysDoNotLast: "Where your models come from. Keys are kept until Oohki ends, and each goes to its own service only.",

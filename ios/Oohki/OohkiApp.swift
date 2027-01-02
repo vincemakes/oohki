@@ -2,6 +2,7 @@
 import SwiftUI
 
 @main struct OohkiApp: App {
+	@UIApplicationDelegateAdaptor private var start: AtStart
 	@State private var link = Link()
 	var body: some Scene { WindowGroup { Root().environment(link).tint(.ink) } }
 }
@@ -11,6 +12,7 @@ private struct Root: View {
 	@Environment(\.scenePhase) private var phase
 	@State private var offered: Invitation?
 	@State private var path = NavigationPath()
+	@State private var bell = Bell.shared
 	@AppStorage("seen") private var seen = Data()
 
 	var body: some View {
@@ -27,7 +29,8 @@ private struct Root: View {
 		}
 		.animation(.easeOut(duration: 0.25), value: link.paired)
 		.onOpenURL { if let invite = Invitation($0) { offered = invite } }
-		.onChange(of: phase, initial: true) { _, now in if now == .active { link.wake() } else if now == .background { link.rest() } }
+		.called(link, bell) { path = NavigationPath([$0]) }
+		.onChange(of: phase, initial: true) { _, now in if now == .active { link.wake(); Task { await bell.look() } } else if now == .background { link.rest() } }
 		.onChange(of: link.known.bots.map(\.id)) { Seen.note(link.known.bots, in: &seen) }
 		.onChange(of: link.paired) { _, now in if now == nil { path = NavigationPath(); seen = Data(); Drafts.shared.all = [:] } }
 	}

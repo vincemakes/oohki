@@ -72,7 +72,8 @@ extension Goal {
 /// One thing that stands still until they say a word.
 enum Want: Identifiable {
 	case card(Bot, Step), work(Bot, Work, Ask), stuck(Bot, Turn, Trouble), rests(Bot, Goal)
-	var id: String { switch self { case .card(_, let s): "card \(s.card ?? "")"; case .work(_, let w, let a): "work \(w.id) \(a.id)"; case .stuck(let b, _, _): "stuck \(b.id)"; case .rests(_, let g): "rests \(g.id)" } }
+	/// As in src/desktop/calls.ts: a notice says by this what it is about.
+	var id: String { switch self { case .card(_, let s): s.card ?? ""; case .work(_, let w, let a): "\(w.id) \(a.id)"; case .stuck(_, let t, _): "stuck \(t.id)"; case .rests(_, let g): "rests \(g.id)" } }
 	var bot: Bot { switch self { case .card(let b, _), .work(let b, _, _), .stuck(let b, _, _), .rests(let b, _): b } }
 }
 /// Who is at what.

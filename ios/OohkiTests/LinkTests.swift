@@ -117,7 +117,7 @@ struct NowTests {
 		var builder = bot("builder", [card(3)]); builder.works = [asks]
 		let k = Known(bots: [bot("oohki", [turn(1)]), builder, bot("tester", [turn(5, state: "failed")]), bot("writer", [turn(6, state: "failed")])], goals: [goal(1, questions: [1, 2], tasks: [piece(1, "tester", "failed")]), goal(2, rests: true, questions: [3])])
 		// Of a failure outside of any goal the conversation speaks.
-		#expect(k.wants.map(\.id) == ["card c3", "work 4 a", "work 4 b", "stuck tester", "rests 2"])
+		#expect(k.wants.map(\.id) == ["c3", "4 a", "4 b", "stuck 5", "rests 2"])
 		// Those of a goal that rests are asked with it.
 		#expect(k.asked.map(\.id) == [1, 2])
 	}

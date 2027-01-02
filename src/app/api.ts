@@ -204,7 +204,7 @@ export type PhoneTurn = Omit<PageTurn, "steps" | "work" | "receipt"> & { readonl
 export type PhoneBot = PageWho & { readonly turns: readonly PhoneTurn[]; readonly more: boolean; readonly works: readonly PhoneWork[] };
 /** What a phone hears. A line always comes whole. */
 export type PhoneEvent =
-	| { readonly type: "state"; /** What it is called. */ readonly computer: string; readonly teams: readonly PageTeam[]; readonly bots: readonly PhoneBot[]; readonly goals: readonly PageGoal[]; readonly model: PageModel | null }
+	| { readonly type: "state"; /** What it is called. */ readonly computer: string; /** It can call a phone whose app is closed. No notice with a lower number than this is new any more. */ readonly notices?: number; readonly teams: readonly PageTeam[]; readonly bots: readonly PhoneBot[]; readonly goals: readonly PageGoal[]; readonly model: PageModel | null }
 	| { readonly type: "turn"; readonly bot: string; readonly turn: PhoneTurn }
 	| { readonly type: "works"; readonly bot: string; readonly works: readonly PhoneWork[] }
 	| Extract<LiveEvent, { type: "gone" | "post" | "unpost" | "goals" | "bot" | "left" | "team" | "model" }>;

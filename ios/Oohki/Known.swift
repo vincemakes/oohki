@@ -188,6 +188,8 @@ struct Known: Codable, Equatable {
 	var bots: [Bot] = []
 	var goals: [Goal] = []
 	var model: Runs?
+	/// The computer can call this phone. No notice with a lower number than this says anything new.
+	var notices: Int?
 
 	func bot(_ id: String) -> Bot? { bots.first { $0.id == id } }
 	/// Those that a chief leads. Oohki leads none, though its Bots are kept like one.

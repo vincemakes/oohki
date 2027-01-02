@@ -1,5 +1,5 @@
-// What the person is called for when they are not looking: something waits for their yes, or what they waited for has ended.
-import type { PageBot, PageTurn } from "../app/api.ts";
+// What the person is called for when they are not looking: something waits for them, or what they waited for has ended.
+import type { PageBot, PageGoal, PageTurn } from "../app/api.ts";
 import { plain } from "../web/plain.ts";
 import { bare, wants, whyNot } from "../web/said.ts";
 import { t } from "../web/texts.ts";
@@ -9,23 +9,33 @@ export interface Call { readonly id: string; readonly bot: string; readonly line
 
 const UNDER_WAY = new Set<PageTurn["state"]>(["queued", "working", "waiting"]);
 const MOST = 160;
+const isStuck = ({ state, again }: { readonly state: string; readonly again?: number | undefined }): boolean => state === "failed" && again === undefined;
 
-/** Everything that waits for them now. */
-export const waiting = (bots: readonly PageBot[]): Call[] => bots.flatMap(({ id: bot, name, turns, works }) => [
-	...turns.flatMap((turn): Call[] => {
-		const card = turn.state === "waiting" ? turn.steps.find((s) => s.card)?.card : undefined;
-		return card ? [{ id: card, bot, line: turn.id, title: plain(name), body: wants(turn), waits: true }] : [];
-	}),
-	...works.flatMap((w) => w.asks.map((a): Call => ({ id: `${w.id} ${a.id}`, bot, title: plain(name), body: `${t.work.wants(w.by)}. ${t.work.forWork(plain(w.title))}`, waits: true }))),
-]);
+/** Everything that waits for them now: a yes, and a goal for which nothing goes on without them, as its own line says. */
+export function waiting(bots: readonly PageBot[], goals: readonly PageGoal[]): Call[] {
+	const open = goals.filter((g) => g.state === "open"), stuck = new Set(open.flatMap((g) => [g.chief, ...g.tasks.filter(isStuck).map((x) => x.bot)]));
+	return bots.flatMap(({ id: bot, name, turns, works }) => {
+		const title = plain(name), failed = stuck.has(bot) ? turns.findLast((x) => isStuck({ state: x.state, again: x.problem?.again })) : undefined, last = turns.findLast((x) => !UNDER_WAY.has(x.state));
+		return [
+			...turns.flatMap((turn): Call[] => {
+				const card = turn.state === "waiting" ? turn.steps.find((s) => s.card)?.card : undefined;
+				return card ? [{ id: card, bot, line: turn.id, title, body: wants(turn), waits: true }] : [];
+			}),
+			...works.flatMap((w) => w.asks.map((a): Call => ({ id: `${w.id} ${a.id}`, bot, title, body: `${t.work.wants(w.by)}. ${t.work.forWork(plain(w.title))}`, waits: true }))),
+			...(failed ? [{ id: `stuck ${failed.id}`, bot, line: failed.id, title, body: endOf(failed) ?? t.states.failed, waits: true }] : []),
+			// What its chief said last tells why it rests.
+			...open.filter((g) => g.chief === bot && g.rests && !g.aside).map((g): Call => ({ id: `rests ${g.id}`, bot, ...(last ? { line: last.id } : {}), title, body: (last && endOf(last)) ?? t.desktop.rests(plain(g.title)), waits: true })),
+		];
+	});
+}
 
 /** What is new since: each is told once. */
-export function calls(before: readonly PageBot[], now: readonly PageBot[]): Call[] {
-	const known = new Set(waiting(before).map((c) => c.id));
-	return [...waiting(now).filter((c) => !known.has(c.id)), ...now.flatMap(({ id: bot, name, turns }) => {
-		const had = before.find((b) => b.id === bot), last = had?.turns.at(-1)?.id ?? -1;
+export function calls(before: readonly PageBot[], now: readonly PageBot[], had: readonly PageGoal[] = [], goals: readonly PageGoal[] = []): Call[] {
+	const known = new Set(waiting(before, had).map((c) => c.id)), waits = waiting(now, goals).filter((c) => !known.has(c.id)), told = new Set(waits.map((c) => c.line));
+	return [...waits, ...now.flatMap(({ id: bot, name, turns }) => {
+		const its = before.find((b) => b.id === bot), last = its?.turns.at(-1)?.id ?? -1;
 		return turns.flatMap((turn): Call[] => {
-			const was = had?.turns.find((x) => x.id === turn.id), body = had && (was ? UNDER_WAY.has(was.state) : turn.id > last) ? endOf(turn) : undefined;
+			const was = its?.turns.find((x) => x.id === turn.id), body = its && !told.has(turn.id) && (was ? UNDER_WAY.has(was.state) : turn.id > last) ? endOf(turn) : undefined;
 			return body === undefined ? [] : [{ id: `end ${turn.id}`, bot, line: turn.id, title: plain(name), body, waits: false }];
 		});
 	})];
