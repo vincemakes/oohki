@@ -77,10 +77,11 @@ enum Texts {
 	static func onDays(_ days: String, _ time: String) -> String { "\(days) at \(time)" }
 	static func until(_ often: String, _ day: String) -> String { "\(often), until \(day)" }
 	static func once(_ day: String, _ time: String) -> String { "Once, \(day) at \(time)" }
-	static let newBot = "New bot", newBotMore = "It has its own conversation, its own memory and its own folder.", job = "Its job", jobHint = "In a word: Writer, Tester", does = "What is it there for?", doesHint = "Say it in your own words", colour = "Colour", create = "Create"
+	static let newBot = "New bot", newBotMore = "It has its own conversation, its own memory and its own folder.", job = "Its job", jobHint = "In a word: Writer, Tester", does = "What is it there for?", doesHint = "Say it in your own words", colour = "Colour", create = "Create", save = "Save", edit = "Edit", rename = "Rename team", nickname = "Nickname"
 	static let oohkiDoes = "Your personal agent", addBot = "Add a bot", teams = "Teams", newTeam = "New team", newTeamMore = "For something long: a chief of its own, with whom you talk, and its Bots. Oohki can look up what is said there when you ask, and gives nobody there work.", teamFor = "What the team is for", teamHint = "Games, Home, Studies", chiefName = "Its chief is called", chiefs = ["Nest", "Atlas", "Juno", "Pip", "Miko", "Sol"]
 	static func inside(_ chief: String) -> String { "Who is in the team of \(chief)" }
 	static func more(_ name: String) -> String { "More for \(name)" }
+	static func editing(_ name: String) -> String { "Edit \(name)" }
 	static func addTo(_ team: String) -> String { "Add a bot to \(team)" }
 	static func leadsWhy(_ chief: String) -> String { "\(chief) leads it and finds its Bots. You talk with \(chief) there." }
 	static func handedTo(_ name: String) -> String { "Handed over to \(name)" }

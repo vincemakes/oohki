@@ -43,8 +43,9 @@ could only be added to a team, though many a Bot belongs to no long matter at al
    row each: the chief, with whom a click leads to a talk, and an arrow behind the name that shows who else is in it. What
    can be done with any of them is in one menu at the end of its row: a Bot of its own or a new team with Oohki, a Bot for
    that team with a chief. Closed, a team still says who waits for them and leads there, and that somebody in it is at
-   work: a dot that breathes, in the colour of who works. Above a conversation stands the team beside the name. Without a
-   team there is no word of teams.
+   work: a dot that breathes, in the colour of who works. The word above the teams leads to all of them at once, and the arrow
+   beside it puts them away; the word then says the same of all. Above a conversation stands the team beside the name. Without
+   a team there is no word of teams.
 7. **There is one store.** Lines, goals and tasks keep their numbers over all teams. A goal is the team's whose chief has
    begun it, and what is said in a chat keeps whose chat that was. What was there before is
    Oohki's, stored as that of a first team, so nothing had to be moved. What was said in the chat that this first team

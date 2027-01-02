@@ -12,6 +12,10 @@ struct ChatPage: View {
 	/// They do not want to be asked here whether they are called. Under Now it still stands.
 	@AppStorage("not called") private var later = false
 	@State private var making: Making?
+	/// The team that gets another name, and what is typed for it.
+	@State private var naming: Team?
+	@State private var name = ""
+	@State private var wrong: String?
 
 	var body: some View {
 		let known = link.known
@@ -25,7 +29,7 @@ struct ChatPage: View {
 						row(.bot(oohki.id)) { BotRow(bot: oohki, big: true, fresh: isFresh(oohki)) }
 						more(oohki) { Button(Texts.newBot, systemImage: "person.badge.plus") { making = .bot(oohki.id) }; Button(Texts.newTeam, systemImage: "person.2.badge.plus") { making = .team } }
 					}
-					ForEach(own) { bot in row(.bot(bot.id)) { BotRow(bot: bot, big: true, fresh: isFresh(bot)) } }
+					ForEach(own) { line($0, big: true) }
 					if known.bots.count == 1, oohki.turns.isEmpty { Starts { go(.bot(oohki.id)); Drafts.put($0, in: .bot(oohki.id)) }.padding(.leading, 66).padding(.top, 8) }
 				}
 				if !known.led.isEmpty { Text(Texts.teams).font(.of(15, weight: .semibold)).foregroundStyle(Color.mute).padding(.top, 20).padding(.bottom, 2).accessibilityAddTraits(.isHeader) }
@@ -35,6 +39,12 @@ struct ChatPage: View {
 		}
 		.scrollIndicators(.hidden).background(Color.ground).toolbar(.hidden, for: .navigationBar)
 		.sheet(item: $making) { what in Make(what: what) { making = nil; go(.bot($0)) } }
+		.alert(Texts.rename, isPresented: Binding { naming != nil } set: { if !$0 { naming = nil } }, presenting: naming) { team in
+			TextField(Texts.teamHint, text: $name)
+			Button(Texts.cancel, role: .cancel) {}
+			Button(Texts.save) { let now = name; Task { do { _ = try await link.ask("nameTeam", ["team": team.id, "name": now]) } catch { wrong = LinkError.words(error) ?? Texts.gone } } }
+		} message: { _ in Text(Texts.teamFor) }
+		.alert(wrong ?? "", isPresented: Binding { wrong != nil } set: { if !$0 { wrong = nil } }) { Button("OK") {} }
 	}
 	/// A team is its chief, with whom one talks. Who else is in it is seen when one wants to; that one of them waits for the person, or is at work, always is.
 	@ViewBuilder private func group(_ team: Team) -> some View {
@@ -51,16 +61,19 @@ struct ChatPage: View {
 							}.buttonStyle(Press()).accessibilityLabel(Texts.inside(chief.name)).accessibilityValue("\(others.count)").accessibilityAddTraits(open ? .isSelected : []).position(x: all[at].midX, y: all[at].midY)
 						} }
 					}
-				more(chief) { Button(Texts.addBot, systemImage: "plus") { making = .bot(team.id) } }
+				more(chief) { Button(Texts.addBot, systemImage: "plus") { making = .bot(team.id) }; change(chief); Button(Texts.rename, systemImage: "character.cursor.ibeam") { name = team.name; naming = team } }
 			}
 			if open, !others.isEmpty {
 				VStack(alignment: .leading, spacing: 0) {
-					row(.team(team.id)) { TeamRow(team: team, members: members) }
-					ForEach(others) { bot in row(.bot(bot.id)) { BotRow(bot: bot, fresh: isFresh(bot)) } }
+					// It ends where the others do, though nothing is pressed there.
+					row(.team(team.id)) { TeamRow(team: team, members: members) }.padding(.trailing, link.state == .lost ? 0 : 46)
+					ForEach(others) { line($0, big: false) }
 				}.padding(.leading, 16)
 			}
 		}
 	}
+	private func line(_ bot: Bot, big: Bool) -> some View { HStack(spacing: 2) { row(.bot(bot.id)) { BotRow(bot: bot, big: big, fresh: isFresh(bot)) }; more(bot) { change(bot) } } }
+	private func change(_ bot: Bot) -> some View { Button(Texts.edit, systemImage: "pencil") { making = .change(bot) } }
 	/// What else one can do, at the end of a row. Nothing can be done while the computer is away.
 	@ViewBuilder private func more(_ bot: Bot, @ViewBuilder _ ways: () -> some View) -> some View {
 		if link.state != .lost { Menu(content: ways) { AtEnd { Image(systemName: "ellipsis").font(.of(17, weight: .semibold)).foregroundStyle(Color.mute) } }.accessibilityLabel(Texts.more(bot.name)) }
@@ -122,7 +135,7 @@ private struct BotRow: View {
 			if let team { if !team.name.isEmpty { Text(team.name).font(.of(15)).foregroundStyle(Color.mute) }; if folds { Color.clear.frame(width: 14, height: 14).anchorPreference(key: Behind.self, value: .bounds) { $0 } } }
 			else if bot.id != bot.team, let what = [bot.job, bot.does].first(where: { !$0.isEmpty && $0 != bot.name && $0.count <= 28 }) { Text(what).font(.of(15)).foregroundStyle(Color.mute) }
 		} news: { waits.map { "\($0.name): \(known.news($0))" } ?? known.news(bot) } asks: { !known.questions(for: bot).isEmpty } end: {
-			if let who = waits ?? (mood == .needsYou ? bot : nil) { NeedsYou(colour: who.colour) } else if let who = mood == .working ? bot : works { Breath(colour: who.colour) } else if late { Image(systemName: "clock").font(.of(13)).foregroundStyle(Color.mute).accessibilityLabel(Texts.late) } else if fresh { Circle().fill(bot.colour.body()).frame(width: 9, height: 9) }
+			if let who = waits ?? (mood == .needsYou ? bot : nil) { NeedsYou(colour: who.colour) } else if let who = mood == .working ? bot : works { Breath(colour: who.colour) } else if late { Image(systemName: "clock").font(.of(13)).foregroundStyle(Color.mute).accessibilityLabel(Texts.late) } else if fresh { Circle().fill(bot.colour.body()).frame(width: 7, height: 7) }
 		}
 	}
 }
