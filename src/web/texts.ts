@@ -173,7 +173,7 @@ const en = {
 	},
 	/** Where the person and all their Bots talk. */
 	teams: {
-		title: "Teams", all: "See all teams", inside: (team: string) => `Who is in ${team}`, of: (chief: string) => `${chief}\u2019s team`, waits: (n: number) => n === 1 ? "1 needs you" : `${n} need you`, busy: (n: number) => `${n} at work`,
+		title: "Teams", all: "See all teams", fold: (away: boolean) => away ? "Show the teams" : "Hide the teams", inside: (team: string) => `Who is in ${team}`, of: (chief: string) => `${chief}\u2019s team`, waits: (n: number) => n === 1 ? "1 needs you" : `${n} need you`, busy: (n: number) => `${n} at work`,
 		make: "New team", makeMore: "For something long: a chief of its own, with whom you talk, and its Bots. Oohki can look up what is said there when you ask, and gives nobody there work.", change: "Name of this team", hire: "Add a bot", hireTo: (team: string) => `Add a bot to ${team}`, rename: "Rename team", delete: "Delete team",
 		name: "What the team is for", nameHint: "Games, Home, Studies", chief: "Its chief is called", chiefs: ["Nest", "Atlas", "Juno", "Pip", "Miko", "Sol"], colour: "Its chief\u2019s colour",
 	},
