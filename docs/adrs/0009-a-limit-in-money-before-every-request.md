@@ -26,6 +26,9 @@ do not tell how much is left.
    as a dear one, and the settings say so. An answer that was cut off, or came without its use, is guessed from its length.
 7. **What runs on the person's own computers or network is free. Claude Code and Codex are not counted**: they draw on a
    plan that has its own limit (0006, 0007).
+8. **It takes the place of the 40 requests.** Bigger work needs more of them, and a Bot that is cut off cannot say what it
+   has found, so that all is done again. What ends a line is that it is done, the person, the time of its goal, or this
+   limit, as with Claude Code (0007, point 9).
 
 ## Consequences
 
@@ -33,4 +36,5 @@ do not tell how much is left.
 - What is counted is near the bill and is not the bill. Prices change, and some plans and discounts are not known here.
 - With a cheap model that has no known price the limit comes much too early. The person sees why, and can raise it.
 - A paid service behind an address on the person's own computer is taken for free.
+- A Bot on a free model that goes round in a circle does so until the person stops it, or its goal's time is over.
 - There is no limit for one Bot yet. What each spends is written down, so it can be added.

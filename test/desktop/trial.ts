@@ -9,7 +9,7 @@ import type { Act } from "../../src/app/stage.ts";
 import { lastIsResult, lastSaid, service } from "../app/page.ts";
 import { newHome, textOf, until } from "../bot/scripted.ts";
 
-const root = path.resolve(import.meta.dirname, "../.."), program = path.join(root, "node_modules/electron/dist", process.platform === "darwin" ? "Electron.app/Contents/MacOS/Electron" : "electron");
+export const root = path.resolve(import.meta.dirname, "../.."), program = path.join(root, "node_modules/electron/dist", process.platform === "darwin" ? "Electron.app/Contents/MacOS/Electron" : "electron");
 export let app: ElectronApplication, own = "", ask: (what: string, body: object) => Promise<unknown>; let s: Awaited<ReturnType<typeof service>>; export const results: string[] = [];
 before(async () => {
 	await buildPage(path.join(root, "dist/web")); const home = newHome();

@@ -20,8 +20,16 @@ has: to open it, to play, and to look.
 4. **What a Bot has written is not trusted.** The page has a session of its own, gets only the files beside it or below, and
    no internet, no dialog, no sound, no download, no other window, and nothing of Oohki's.
 5. **It asks nobody.** It changes nothing but the pictures in the Bot's own folder, of which the last 24 are kept.
-6. **At most 30 seconds in one call, and four pages at once.** Others wait their turn. A page that hangs is closed, and the
-   Bot is told; one that nobody used for ten minutes is closed too.
+6. **Two minutes in one call, and four pages at once.** Others wait their turn. What does not fit is not refused: the page
+   stops there, and the Bot is told how far it came and goes on. The same holds for more than 12 pictures. There was a limit
+   of 30 seconds that refused the whole call, mostly for a few seconds more. A Stop
+   ends it at once.
+7. **Slow is not stuck.** A page that says nothing for a minute is closed, and the Bot is told. It was 15 seconds of the clock
+   on the wall, and that was wrong again and again: when many Bots worked at once, when a page drew something big, and when
+   the computer slept. So its time passes in parts of four seconds, and only the time in which Oohki itself goes on is counted.
+   A page that nobody used for ten minutes is closed too.
+8. **A key is called as the Bot or the page calls it**, p or KeyP, and the page is told which others are held. A key there
+   is not is said before anything is done.
 
 ## Consequences
 
@@ -33,4 +41,5 @@ has: to open it, to play, and to look.
 - The window is hidden and not offscreen: Electron 45 breaks down in an offscreen one when a finger leaves in the middle of a
   move, and Oohki would go down with it.
 - Whether a game is fun it cannot say. It says whether it can be played.
+- A page with a loop that never ends is found out after a minute, and not after 15 seconds.
 - The memory of these pages is not in the limit for what the Bots run (0014).

@@ -145,10 +145,9 @@ test("two Oohkis on one folder: the second says so and changes nothing", async (
 	await one.bots.close(); const two = set(() => "ok", { home: one.home }); assert.deepEqual(said(two.bots), ["hi", "still there?"]); await two.bots.close();
 });
 
-test("a run that uses up its requests ends as unfinished, not as done", async () => {
-	const { bots, log } = set(({ step }) => ({ tool: "recall", input: { query: `try ${step}` } }));
-	const turn = await say(bots, "find it");
-	assert.equal(turn.state, "limit"); assert.ok(log.length <= 40, String(log.length));
+test("a Bot on a key goes on until it is done, however many steps that takes, and says what it found", async () => {
+	const { bots, log } = set(({ step }) => step < 90 ? { tool: "recall", input: { query: `try ${step}` } } : "Found.");
+	const turn = await say(bots, "find it"); assert.deepEqual([turn.state, turn.reply, turn.steps.length, log.length], ["done", "Found.", 90, 91]);
 	await bots.close();
 });
 

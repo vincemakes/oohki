@@ -58,7 +58,7 @@ test("what could not go on is tried again by itself, at the time that is said or
 
 test("a card that nobody answers for ten minutes is answered with that, and the Bot goes on; without a time it stays", async () => {
 	for (const hours of [undefined, 9]) {
-		const c = days(() => end(true, true)); c.bots.say("chief", plan([begin(hours ? { hours } : {}), give("Builder", plan([{ tool: "read_page", input: { url: "https://made-up.example/x" } }], "Without it."))])); await c.yes(); const card = () => c.bots.turns("builder")[0]?.steps[0]; await until(() => card()?.card);
+		const c = days((_, step) => step ? "There it is." : end(true, true)); c.bots.say("chief", plan([begin(hours ? { hours } : {}), give("Builder", plan([{ tool: "read_page", input: { url: "https://made-up.example/x" } }], "Without it."))])); await c.yes(); const card = () => c.bots.turns("builder")[0]?.steps[0]; await until(() => card()?.card);
 		c.bots.look(); await new Promise((r) => setTimeout(r, 20)); c.clock.now += 9 * MINUTE; c.bots.look(); await new Promise((r) => setTimeout(r, 20)); assert.equal(card()!.state, "waiting"); c.clock.now += 2 * MINUTE; c.bots.look();
 		if (!hours) { await new Promise((r) => setTimeout(r, 50)); assert.equal(card()!.state, "waiting"); await c.bots.close(); continue; }
 		await c.bots.quiet(); assert.deepEqual([card()!.state, card()!.unanswered], ["refused", true]); assert.match(card()!.result!, /did not answer/); assert.equal(c.bots.turns("builder")[0]!.reply, "Without it."); assert.equal(c.goal().state, "done"); await c.bots.close();
