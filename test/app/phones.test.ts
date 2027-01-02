@@ -57,8 +57,8 @@ test("the page's token opens nothing from outside, a phone's key nothing on this
 
 test("a phone may answer, give a task, look and stop: all else is refused here, also what comes later", async () => {
 	const a = await reachable(); await a.ask("phones", { on: true }); const phone = await paired(a.door.at, codeIn(await a.link()));
-	assert.deepEqual([...PHONE_MAY].sort(), ["about", "allow", "answer", "callOff", "connect", "drop", "find", "further", "halt", "hire", "hold", "older", "pieces", "post", "posts", "reopen", "reply", "retry", "say", "share", "stop", "team", "thing", "things", "time"]);
-	for (const no of ["always", "provide", "withdraw", "models", "change", "correct", "forget", "nameTeam", "limit", "room", "web", "addService", "signIn", "turnService", "removeService", "checkServices", "skills", "skill", "removeSkill", "showSkills", "files", "show", "showGoal", "made", "open", "close", "dismiss", "phones", "lookPhones", "pairPhone", "removePhone"])
+	assert.deepEqual([...PHONE_MAY].sort(), ["about", "allow", "answer", "callOff", "change", "connect", "drop", "find", "further", "halt", "hire", "hold", "nameTeam", "older", "pieces", "post", "posts", "reopen", "reply", "retry", "say", "share", "stop", "team", "thing", "things", "time"]);
+	for (const no of ["always", "provide", "withdraw", "models", "correct", "forget", "limit", "room", "web", "addService", "signIn", "turnService", "removeService", "checkServices", "skills", "skill", "removeSkill", "showSkills", "files", "show", "showGoal", "made", "open", "close", "dismiss", "phones", "lookPhones", "pairPhone", "removePhone"])
 		{ const r = await phone.ask(no, {}); assert.equal(r.status, 403, no); assert.equal(r.error!.code, "not_from_phone", no); }
 	const dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="; assert.equal((await phone.ask("say", { text: "see", pictures: [dot] })).status, 200);
 	const look = (key: string) => fetch(`${a.door.at}/api/picture/${a.oohki.bots.turns("oohki")[0]!.pictures![0]}`, { headers: { authorization: `Bearer ${key}` } }), seen = await look(phone.key);
@@ -109,6 +109,16 @@ test("a phone sees what a Bot runs on, keeps and does on its own; it chooses amo
 	for (const no of [runs, { bot: "", ...runs }, { bot: "writer", ...runs, key: "sk-other" }, { bot: "writer", ...runs, card: "c" }, { bot: "writer", ...runs, address: "http://127.0.0.1:9/v1" }, { bot: "writer", source: "deepseek", model }, { bot: "writer", ...runs, model: "another" }]) { const r = await phone.ask("connect", no); assert.equal(r.status, 403, JSON.stringify(no)); assert.equal(r.error!.code, "not_from_phone"); }
 	assert.equal((await phone.ask("share", { bot: "writer", card: "c" })).status, 403); assert.equal(a.oohki.providers.length, 1); assert.equal(a.oohki.who("writer").model, null);
 	live.close(); await a.close();
+});
+
+test("a phone gives a Bot another name, task and colour, and a team another name, and every device hears of it; it lets nobody go", async () => {
+	const a = await reachable(); await a.ask("phones", { on: true }); const phone = await paired(a.door.at, codeIn(await a.link())), live = await phone.hears(), p = await a.page(), { id } = await a.ask("team", { name: "Home", chief: "Nora", colour: "green" }); await a.ask("hire", { team: id, name: "Cook", does: "cooks", colour: "pink" });
+	try {
+		assert.equal((await phone.ask("change", { id: "cook", name: "Chef", does: "bakes", colour: "blue" })).ok, true); const { name, job, does, colour } = a.oohki.who("cook"); assert.deepEqual([name, job, does, colour], ["Chef", "Cook", "bakes", "blue"]); await until(() => live.events.some((e) => e.type === "bot" && e.bot.name === "Chef")); await until(() => p.events.some((e) => e.type === "bot" && e.bot.name === "Chef"));
+		const taken = await phone.ask("change", { id: "cook", name: "Nora", does: "bakes", colour: "blue" }); assert.equal(taken.status, 400, JSON.stringify(taken)); assert.equal(a.oohki.who("cook").name, "Chef");
+		assert.equal((await phone.ask("nameTeam", { team: id, name: "Garden" })).ok, true); assert.equal(a.oohki.teams.find((x) => x.id === id)!.name, "Garden"); await until(() => live.events.some((e) => e.type === "team" && e.team.name === "Garden"));
+		assert.equal((await phone.ask("dismiss", { bot: "cook" })).status, 403); assert.equal(a.oohki.who("cook").name, "Chef");
+	} finally { live.close(); p.close(); await a.close(); }
 });
 
 test("a day that a Bot has set itself is seen where it was set, and is taken off from there, on every device", async () => {

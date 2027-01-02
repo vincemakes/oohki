@@ -27,7 +27,7 @@ what matters is who can become such a phone, and how fast one stops being it.
    Removing a phone, or switching the way off, ends its stream at once and refuses its next request.
 5. **What a phone may ask for is a list**, in the server. What is not on it is refused, also what the page learns later. Not on
    it: keys and models, services, skills, limits, the whole web, folders and files opened on this computer, letting a Bot go, and
-   other phones.
+   other phones. A Bot and a team can be made and named there, for that can be taken back with the same hand.
 6. **A phone is sent little.** The last 12 lines of each Bot, then a page of 40 when it asks. Of what was done for a line it gets
    the few words the page would show; all of a step only while that waits for a yes. It is told of a line four times a second at
    most, and not at all when nothing it shows has changed.

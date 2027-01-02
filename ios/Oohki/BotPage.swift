@@ -235,8 +235,8 @@ private struct Models: View {
 }
 private extension About.Provider { var key: String { "\(source) \(address ?? "")" } }
 
-/// What a "+" makes: a Bot of this team, or a team with a chief of its own.
-enum Making: Hashable, Identifiable { case bot(String), team; var id: Self { self } }
+/// What the form is for: a new Bot of this team, a team with a chief of its own, or another look for a Bot there is.
+enum Making: Hashable, Identifiable { case bot(String), team, change(Bot); var id: Self { self } }
 
 /// A new Bot: what it is there for, in a word and in a sentence. Of a team: what that is for, and who leads it. All else they can be told.
 struct Make: View {
@@ -244,7 +244,7 @@ struct Make: View {
 	let made: (String) -> Void
 	@Environment(Link.self) private var link
 	@Environment(\.dismiss) private var dismiss
-	/// The job of a Bot, or the name of a team.
+	/// The job of a new Bot, the nickname of one there is, or the name of a team.
 	@State private var name = ""
 	@State private var does = ""
 	@State private var chief: String?
@@ -253,8 +253,14 @@ struct Make: View {
 	@State private var wrong: String?
 	@FocusState private var typing: Bool
 
+	init(what: Making, made: @escaping (String) -> Void) {
+		self.what = what; self.made = made
+		if case .change(let bot) = what { _name = State(initialValue: bot.name == bot.job ? "" : bot.name); _does = State(initialValue: bot.does); _colour = State(initialValue: bot.colour) }
+	}
+	private var old: Bot? { if case .change(let bot) = what { bot } else { nil } }
+
 	var body: some View {
-		let known = link.known, isTeam = what == .team, leads = chief ?? Texts.chiefs.first { n in !known.bots.contains { $0.name == n } } ?? "", shade = colour ?? Colour.free(of: near.map(\.colour)), said = { (s: String) in !s.trimmingCharacters(in: .whitespaces).isEmpty }, ready = said(name) && (!isTeam || said(leads)) && !busy && link.state == .open
+		let known = link.known, isTeam = what == .team, leads = chief ?? Texts.chiefs.first { n in !known.bots.contains { $0.name == n } } ?? "", shade = colour ?? Colour.free(of: near.map(\.colour)), said = { (s: String) in !s.trimmingCharacters(in: .whitespaces).isEmpty }, ready = (old != nil || said(name)) && (!isTeam || said(leads)) && !busy && link.state == .open
 		ScrollView {
 			VStack(alignment: .leading, spacing: 18) {
 				HStack { Text(title).font(.of(24, weight: .bold)).tracking(-0.5).accessibilityAddTraits(.isHeader); Spacer(); RoundButton(icon: "xmark", name: Texts.close) { dismiss() } }
@@ -263,6 +269,10 @@ struct Make: View {
 				if isTeam {
 					field(Texts.teamFor) { TextField(Texts.teamHint, text: $name).focused($typing) }
 					field(Texts.chiefName) { TextField("", text: Binding { leads } set: { chief = $0 }).focused($typing) }
+				} else if let old {
+					field(Texts.nickname) { TextField(old.job, text: $name).focused($typing) }
+					// What a chief is there for is to lead.
+					if !old.isChief { field(Texts.does) { TextField(Texts.doesHint, text: $does, axis: .vertical).lineLimit(2...5).focused($typing) } }
 				} else {
 					ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { ForEach(Texts.ideas.filter { i in !known.bots.contains { $0.job == i.job } }, id: \.job) { i in
 						Button { name = i.job; does = i.does; colour = i.colour; typing = false } label: { HStack(spacing: 8) { Avatar(colour: i.colour, size: 18); Text(i.job).font(.of(15, weight: .medium)) }.foregroundStyle(Color.ink).padding(.horizontal, 14).frame(height: 42).background(Color.soft, in: Capsule()).overlay { if name == i.job { Capsule().strokeBorder(Color.ink, lineWidth: 1.5) } } }.buttonStyle(Press()).accessibilityAddTraits(name == i.job ? .isSelected : [])
@@ -276,33 +286,40 @@ struct Make: View {
 						Button { colour = c } label: { Circle().fill(c.body()).frame(width: 30, height: 30).padding(5).overlay { if c == shade { Circle().strokeBorder(Color.ink, lineWidth: 1.5) } }.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(Press()).accessibilityLabel(Texts.name(of: c)).accessibilityAddTraits(c == shade ? .isSelected : [])
 					} }
 				}
-				Text(isTeam ? Texts.newTeamMore : Texts.newBotMore).font(.of(14)).foregroundStyle(Color.mute)
-				if let wrong { Text(wrong).font(.of(15, weight: .medium)).foregroundStyle(Color.ink) }
+				if old == nil { Text(isTeam ? Texts.newTeamMore : Texts.newBotMore).font(.of(14)).foregroundStyle(Color.mute) }
 			}.padding(20)
 		}
 		.scrollIndicators(.hidden).scrollDismissesKeyboard(.interactively).background(Color.ground)
-		.foot { Button(Texts.create) { make(leads, shade) }.buttonStyle(Pill(strong: true, wide: true)).disabled(!ready).opacity(ready ? 1 : 0.35).padding([.horizontal, .bottom], 20).padding(.top, 8) }
+		.foot {
+			VStack(spacing: 12) {
+				// Beside the button, where the keyboard does not cover it.
+				if let wrong { Text(wrong).font(.of(15, weight: .medium)).foregroundStyle(Color.ink).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true) }
+				Button(old == nil ? Texts.create : Texts.save) { make(leads, shade) }.buttonStyle(Pill(strong: true, wide: true)).disabled(!ready).opacity(ready ? 1 : 0.35)
+			}.padding([.horizontal, .bottom], 20).padding(.top, 8)
+		}
 		.presentationDetents([.large]).presentationDragIndicator(.hidden).presentationCornerRadius(32)
 	}
 	/// Oohki's own are in no team.
 	private var title: String {
+		if let old { return Texts.editing(old.name) }
 		guard case .bot(let id) = what else { return Texts.newTeam }
 		guard let team = link.known.led.first(where: { $0.id == id }) else { return Texts.newBot }
 		return Texts.addTo(team.name.isEmpty ? link.known.members(of: id).first?.name ?? "" : team.name)
 	}
 	/// Beside whom it will stand.
-	private var near: [Bot] { switch what { case .bot(let team): link.known.members(of: team); case .team: link.known.bots.filter(\.isChief) } }
+	private var near: [Bot] { switch what { case .bot(let team): link.known.members(of: team); case .team: link.known.bots.filter(\.isChief); case .change: [] } }
 	private func field(_ name: String, @ViewBuilder _ what: () -> some View) -> some View {
 		VStack(alignment: .leading, spacing: 8) { Text(name).font(.of(14, weight: .medium)).foregroundStyle(Color.mute); what().font(.of(17)).padding(.horizontal, 16).padding(.vertical, 14).background(Color.soft, in: RoundedRectangle(cornerRadius: 18)) }
 	}
 	private func make(_ chief: String, _ colour: Colour) {
 		struct NewBot: Encodable { var team: String; var name = ""; var job: String; var does: String; var colour: Colour }
 		struct NewTeam: Encodable { var name: String; var chief: String; var colour: Colour }
+		struct Now: Encodable { var id: String; var name: String; var does: String; var colour: Colour }
 		struct Got: Decodable { var id: String }
 		busy = true; wrong = nil
 		Task {
 			do throws(LinkError) {
-				let data = switch what { case .bot(let team): try await link.ask("hire", NewBot(team: team, job: name, does: does, colour: colour)); case .team: try await link.ask("team", NewTeam(name: name, chief: chief, colour: colour)) }
+				let data = switch what { case .bot(let team): try await link.ask("hire", NewBot(team: team, job: name, does: does, colour: colour)); case .team: try await link.ask("team", NewTeam(name: name, chief: chief, colour: colour)); case .change(let bot): try await link.ask("change", Now(id: bot.id, name: name, does: does, colour: colour)) }
 				if let got = try? JSONDecoder().decode(Got.self, from: data) { made(got.id) } else { dismiss() }
 			} catch { wrong = LinkError.words(error) ?? Texts.gone }
 			busy = false

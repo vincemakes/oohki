@@ -27,9 +27,9 @@ const REST = 4;
 /** So many lines of each Bot a phone gets at first, it is told of one at most this often, and it hears something at least this often: it
  *  could not tell otherwise that nobody is there any more. */
 const FEW = 12, FAR_MS = 250, BEAT_MS = 20_000;
-/** All that a phone may ask for: to answer, to give a task, to look, to stop, and to add a Bot or a team and see to one. Whatever is not named here is refused, also what the
- *  page learns later: keys, services, skills, limits and what opens on this computer are for who sits at it. */
-export const PHONE_MAY: ReadonlySet<string> = new Set<keyof Requests>(["say", "post", "posts", "answer", "reply", "reopen", "allow", "retry", "further", "stop", "drop", "halt", "hold", "callOff", "older", "pieces", "find", "things", "thing", "about", "time", "connect", "share", "hire", "team"]);
+/** All that a phone may ask for: to answer, to give a task, to look, to stop, and to add a Bot or a team, name it and see to it. Whatever is not named here is refused, also what
+ *  the page learns later: keys, services, skills, limits, letting a Bot go and what opens on this computer are for who sits at it. */
+export const PHONE_MAY: ReadonlySet<string> = new Set<keyof Requests>(["say", "post", "posts", "answer", "reply", "reopen", "allow", "retry", "further", "stop", "drop", "halt", "hold", "callOff", "older", "pieces", "find", "things", "thing", "about", "time", "connect", "share", "hire", "team", "change", "nameTeam"]);
 /** Of so many things that phones have sent it is known what came of them. */
 const SENT = 400;
 /** How a line stands that is not over yet. */
