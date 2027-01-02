@@ -6,7 +6,7 @@ import path from "node:path";
 import { textIn, writeWhole } from "../bot/index.ts";
 import { bare, codex, counting, endOf, MISSING, questionOf, serve, side, SIGNED_OUT, toml, type Message } from "./codex.ts";
 import type { Trouble } from "./harness.ts";
-import { nodeOn, temporary, text, type Guarded } from "./process.ts";
+import { nodeOn, temporary, text, trusted, type Guarded } from "./process.ts";
 import { lookedFor, SAID_NO, Talk, USUAL, type Call, type Input, type Model, type Runner, type Said, type Signal, type Skill, type Talking, type Told, type Wish } from "./talk.ts";
 
 /** What it has besides and a Bot has no use for: it needs somebody at a window of Codex's, goes on after the answer, leaves
@@ -161,7 +161,7 @@ class CodexTalk extends Talk {
 			`projects={${JSON.stringify(own)}={trust_level="untrusted"}}`, "project_doc_max_bytes=0", "notify=[]", ...OFF.map((f) => `features.${f}=false`), "agents.enabled=false", "skills.bundled.enabled=false", "tools.experimental_request_user_input.enabled=false",
 			// What it opens by an address could carry something out. Then only what was put by for all is searched.
 			`web_search="${web() ? "live" : "cached"}"`,
-			`shell_environment_policy.set=${toml({ TMPPREFIX: path.join(aside, "zsh") })}`,
+			`shell_environment_policy.set=${toml({ TMPPREFIX: path.join(aside, "zsh"), SSL_CERT_FILE: this.#with.env["SSL_CERT_FILE"] ?? trusted().list })}`,
 		].flatMap((s) => ["-c", s]);
 	}
 

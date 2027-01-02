@@ -7,7 +7,7 @@ import pkg from "../../package.json" with { type: "json" };
 import { siteOf, textIn } from "../bot/index.ts";
 import { claudeCode, endOf, HELD, MISSING, tidy, troubleIn } from "./claude.ts";
 import type { Trouble } from "./harness.ts";
-import { guarded, nodeOn, passedOn, temporary, text, type Guarded } from "./process.ts";
+import { guarded, nodeOn, passedOn, temporary, text, trusted, type Guarded } from "./process.ts";
 import { lookedFor, Talk, USUAL, type Input, type Model, type Runner, type Said, type Signal, type Talking, type Told, type Wish } from "./talk.ts";
 
 /** Its short names, until it has said itself what they stand for. */
@@ -148,7 +148,7 @@ class ClaudeTalk extends Talk {
 			"--strict-mcp-config", "--mcp-config", JSON.stringify({ mcpServers: { oohki: { type: "sdk", name: "oohki" } } }), "--allowedTools", "mcp__oohki,Skill",
 			"--append-system-prompt-file", role, ...(model === USUAL ? [] : ["--model", model]), ...(effort === undefined ? [] : ["--effort", effort]), again ? "--resume" : "--session-id", this.#sessions[this.#session]!,
 		// One of Oohki's tools may wait for the person as long as they like.
-		], { cwd: place.own, env: { ...passedOn(env), ...own.env, PATH: found.path, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", MCP_TOOL_TIMEOUT: "2000000000" }, hear: (m) => this.#hear(m) });
+		], { cwd: place.own, env: { ...passedOn(env), ...own.env, PATH: found.path, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", CLAUDE_ENV_FILE: trusted().said, MCP_TOOL_TIMEOUT: "2000000000" }, hear: (m) => this.#hear(m) });
 		this.runs(to, ({ code, complained, why }) => {
 			aside.gone();
 			own.gone();

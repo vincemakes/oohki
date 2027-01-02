@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import pkg from "../../package.json" with { type: "json" };
 import type { Ask, Doing, End, Harness, Job, Run, Trouble, Used } from "./harness.ts";
-import { find, from, guarded, masked, passedOn, temporary, text, type Guarded } from "./process.ts";
+import { find, from, guarded, masked, passedOn, temporary, text, trusted, type Guarded } from "./process.ts";
 
 export const MISSING: Trouble = { code: "missing", message: "Codex is not installed on this computer, or Oohki cannot find it." };
 export const SIGNED_OUT: Trouble = { code: "signed_out", message: "Codex is not signed in. The person signs in themselves: open a terminal, type codex, and follow what it says." };
@@ -175,7 +175,7 @@ function allowed({ folder, ground, shut, fixed, open, env }: Job, temporary: str
 		`projects={${JSON.stringify(folder)}={trust_level="untrusted"}}`,
 		// Its own rules for what a command is told may leave some of it out.
 		// zsh puts what is written with << into /tmp, which is not open, unless it is told of another place.
-		`shell_environment_policy.set=${toml({ TMPPREFIX: path.join(temporary, "zsh"), ...env })}`,
+		`shell_environment_policy.set=${toml({ TMPPREFIX: path.join(temporary, "zsh"), SSL_CERT_FILE: process.env["SSL_CERT_FILE"] ?? trusted().list, ...env })}`,
 	].flatMap((s) => ["-c", s]);
 }
 

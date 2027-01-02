@@ -33,13 +33,14 @@ test("a Bot that runs on Claude Code: the same for each line", async () => {
 	assert.notEqual(had[0], had[1]); await b.close();
 });
 
-/** Ends Oohki while its Bot is at work. The folders that the program had then: one to work in, one with what it was told. */
+/** Ends Oohki while its Bot is at work. The folders that the program had then: one to work in, one with what it was told, and one with whom its
+ *  commands trust. */
 async function ends(root: string, on: By, by: NodeJS.Signals): Promise<string[]> {
 	const child = spawn(process.execPath, [path.join(import.meta.dirname, "child-temporary.ts"), root, on], { stdio: ["ignore", "pipe", "inherit"] }), over = new Promise((r) => child.on("exit", r)); after(() => { child.kill("SIGKILL"); });
 	await new Promise<void>((ready, failed) => { child.stdout.on("data", () => ready()); child.on("exit", () => failed(new Error("ended by itself"))); });
-	const notes = path.join(root, "temporary"), own = talker(path.join(root, on), on).calls()[0]!.env["TMPDIR"]!, both = fs.readdirSync(notes).map((n) => fs.readFileSync(path.join(notes, n), "utf8")); assert.equal(both.length, 2); assert.ok(both.includes(own));
+	const notes = path.join(root, "temporary"), own = talker(path.join(root, on), on).calls()[0]!.env["TMPDIR"]!, all = fs.readdirSync(notes).map((n) => fs.readFileSync(path.join(notes, n), "utf8")); assert.equal(all.length, 3); assert.ok(all.includes(own));
 	for (let i = 0; i < 300; i++) fs.writeFileSync(path.join(own, `${i}`), "x");
-	assert.deepEqual(both.map((f) => fs.existsSync(f)), [true, true]); child.kill(by); await over; return both;
+	assert.deepEqual(all.map((f) => fs.existsSync(f)), [true, true, true]); child.kill(by); await over; return all;
 }
 const there = (folders: readonly string[]): string[] => folders.filter((f) => fs.existsSync(f));
 
