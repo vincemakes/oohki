@@ -6,8 +6,8 @@ import path from "node:path";
 import { textIn, writeWhole } from "../bot/index.ts";
 import { bare, codex, counting, endOf, MISSING, questionOf, serve, side, SIGNED_OUT, toml, type Message } from "./codex.ts";
 import type { Trouble } from "./harness.ts";
-import { nodeOn, temporary, text, type Guarded } from "./process.ts";
-import { lookedFor, SAID_NO, Talk, USUAL, type Call, type Input, type Model, type Runner, type Said, type Signal, type Skill, type Talking, type Told, type Wish } from "./talk.ts";
+import { nodeOn, temporary, text, trusted, type Guarded } from "./process.ts";
+import { lookedFor, OWED, SAID_NO, Talk, USUAL, type Call, type Input, type Model, type Runner, type Said, type Signal, type Skill, type Talking, type Told, type Wish } from "./talk.ts";
 
 /** What it has besides and a Bot has no use for: it needs somebody at a window of Codex's, goes on after the answer, leaves
  *  this conversation, or is there twice, for Oohki has what must outlast an answer or be seen by others. */
@@ -22,6 +22,8 @@ const ONE_BY_ONE = "Not done, and they were not asked: outside your own folder, 
 const SOON = 100;
 /** What begins so long after a command is not beside it: the command was left running. */
 const LATER = 1_000;
+/** The longest that it waits for a command it has just begun. Only then is it told how to ask for that one again. */
+const FIRST_WAIT = 30_000;
 
 const inputOf = ({ line, pictures }: Said): object[] => [...pictures.map((p) => ({ type: "image", url: `data:${p.mediaType};base64,${p.data}` })), { type: "text", text: line, text_elements: [] }];
 
@@ -60,7 +62,8 @@ function wanted(more: Message | null | undefined): { readonly network: boolean; 
 }
 
 /** `program`: another one than the one that is found. */
-export function codexBot({ env = process.env, program }: { readonly env?: NodeJS.ProcessEnv; readonly program?: string } = {}): Runner {
+/** `firstWait`: see `FIRST_WAIT`. */
+export function codexBot({ env = process.env, program, firstWait = FIRST_WAIT }: { readonly env?: NodeJS.ProcessEnv; readonly program?: string; readonly firstWait?: number } = {}): Runner {
 	const where = lookedFor("codex", env, program);
 	return {
 		id: "codex", name: "Codex", first: [{ id: USUAL, name: USUAL, efforts: [] }],
@@ -75,7 +78,7 @@ export function codexBot({ env = process.env, program }: { readonly env?: NodeJS
 			clearTimeout(late);
 			return told;
 		},
-		talk: (stretch, place, model, effort, skills) => { const talk = new CodexTalk({ env, where, stretch, place, model, effort, skills }); return { adapter: talk, program: talk }; },
+		talk: (stretch, place, model, effort, skills) => { const talk = new CodexTalk({ env, where, stretch, place, model, effort, skills }, firstWait); return { adapter: talk, program: talk }; },
 	};
 }
 /** `theirs`: what they have chosen in Codex. */
@@ -103,17 +106,25 @@ class CodexTalk extends Talk {
 	#fresh: { readonly id: string; readonly told: Told[]; readonly late: NodeJS.Timeout } | undefined;
 	/** When its commands began. */
 	readonly #began = new Map<string, number>();
+	/** They wait for a word from it. */
+	#owes = false;
+	#late: NodeJS.Timeout | undefined;
+	/** When it last read something of theirs. */
+	#heard = 0;
+	/** Its turn was broken off for that, and goes on in another one. */
+	#broken = false;
+	readonly #firstWait: number;
 	readonly #count = counting();
 
-	constructor(talking: Talking) {
+	constructor(talking: Talking, firstWait: number) {
 		super("Codex", talking.place);
-		this.#with = talking;
+		this.#with = talking; this.#firstWait = firstWait;
 		this.#file = path.join(path.dirname(talking.place.own), "codex.json");
 	}
 
 	protected override forget(): void {
-		clearTimeout(this.#fresh?.late);
-		this.#line = this.#turn = this.#last = this.#fresh = undefined;
+		clearTimeout(this.#fresh?.late); clearTimeout(this.#late);
+		this.#line = this.#turn = this.#last = this.#fresh = this.#late = undefined; this.#owes = this.#broken = false;
 		for (const m of [this.#sent, this.#refused, this.#began]) m.clear();
 		super.forget();
 	}
@@ -130,6 +141,18 @@ class CodexTalk extends Talk {
 	/** What went to it cannot be fetched back, only answered for. After a stop it has forgotten it by itself. */
 	protected callBack(id: string): void { if (!this.stopping && this.#sent.has(id)) this.#tellsBesides(`They took this back before you read it. It does not count: ${JSON.stringify(this.words.get(id)!.line)}`); }
 	#tellsBesides(what: string): void { if (this.#turn) this.#call("turn/steer", { expectedTurnId: this.#turn, input: inputOf({ line: `(From Oohki, not from the person.) ${what}`, pictures: [] }) }).catch(() => {}); }
+	/** What it has begun it waits for half a minute at most, and then reads what there is. After that it may wait for the same one again, for
+	 *  minutes. Broken off there, it loses nothing: the command goes on, and it is told so. */
+	aside(): void { this.#owes = true; this.#breakOff(); }
+	#breakOff(): void {
+		clearTimeout(this.#late);
+		if (!this.#owes || !this.#began.size || !this.#turn || this.stopping) return;
+		// Has it read a word since, it has been asked since, and that wait was over.
+		const at = Math.max(...this.#began.values()), wait = at < this.#heard ? 0 : at + this.#firstWait - Date.now();
+		if (wait > 0) { this.#late = setTimeout(() => this.#breakOff(), wait).unref(); return; }
+		this.#owes = false; this.#broken = true;
+		this.#call("turn/interrupt", { turnId: this.#turn }).catch(() => {});
+	}
 	protected hush(to: Guarded): void { if (this.#last) to.close(); else if (this.#turn) this.#call("turn/interrupt", { turnId: this.#turn }).catch(() => {}); else to.end(); }
 
 	/** What the thread was made with. With other tools it cannot go on, for it keeps those it had. */
@@ -161,7 +184,7 @@ class CodexTalk extends Talk {
 			`projects={${JSON.stringify(own)}={trust_level="untrusted"}}`, "project_doc_max_bytes=0", "notify=[]", ...OFF.map((f) => `features.${f}=false`), "agents.enabled=false", "skills.bundled.enabled=false", "tools.experimental_request_user_input.enabled=false",
 			// What it opens by an address could carry something out. Then only what was put by for all is searched.
 			`web_search="${web() ? "live" : "cached"}"`,
-			`shell_environment_policy.set=${toml({ TMPPREFIX: path.join(aside, "zsh") })}`,
+			`shell_environment_policy.set=${toml({ TMPPREFIX: path.join(aside, "zsh"), SSL_CERT_FILE: this.#with.env["SSL_CERT_FILE"] ?? trusted().list })}`,
 		].flatMap((s) => ["-c", s]);
 	}
 
@@ -238,7 +261,7 @@ class CodexTalk extends Talk {
 
 	#started(item: Message): void {
 		this.#flush();
-		if (item["type"] === "agentMessage") { this.#leave(0); this.says(""); return; }
+		if (item["type"] === "agentMessage") { if (!this.words.size) this.#owes = false; this.#leave(0); this.says(""); return; }
 		const id = text(item["id"]), told = stepsOf(item);
 		if (!told.length) return;
 		this.#leave(LATER);
@@ -249,7 +272,7 @@ class CodexTalk extends Talk {
 	#completed(item: Message): void {
 		this.#flush();
 		const id = text(item["id"]);
-		if (item["type"] === "userMessage") { for (const word of text(item["clientId"]).split(" ")) this.words.delete(word); return; }
+		if (item["type"] === "userMessage") { this.#heard = Date.now(); for (const word of text(item["clientId"]).split(" ")) this.words.delete(word); return; }
 		// Of some it says only at the end what they were.
 		if (!this.calls.has(id)) this.#tells(id, stepsOf(item));
 		this.#began.delete(id);
@@ -277,9 +300,11 @@ class CodexTalk extends Talk {
 	#over(turn: Message): void {
 		this.#flush();
 		this.#turn = undefined;
+		const broken = this.#broken && turn["status"] === "interrupted"; this.#broken = false;
 		if (this.stopping) { this.#last = turn; this.#line?.to.close(); return; }
+		if (broken) { this.#leave(0); if (!this.words.size) this.besides(OWED); }
 		// What it has not read yet it reads now, and answers.
-		if (turn["status"] === "completed" && this.words.size) {
+		if ((broken || turn["status"] === "completed") && this.words.size) {
 			const ids = [...this.words.keys()];
 			for (const id of ids) this.#sent.add(id);
 			this.#begin([...this.words.values()].flatMap(inputOf), ids.join(" ")).catch(() => { this.#line?.to.close(); });

@@ -7,8 +7,8 @@ import pkg from "../../package.json" with { type: "json" };
 import { siteOf, textIn } from "../bot/index.ts";
 import { claudeCode, endOf, HELD, MISSING, tidy, troubleIn } from "./claude.ts";
 import type { Trouble } from "./harness.ts";
-import { guarded, nodeOn, passedOn, temporary, text, type Guarded } from "./process.ts";
-import { lookedFor, Talk, USUAL, type Input, type Model, type Runner, type Said, type Signal, type Talking, type Told, type Wish } from "./talk.ts";
+import { guarded, nodeOn, passedOn, temporary, text, trusted, type Guarded } from "./process.ts";
+import { lookedFor, OWED, Talk, USUAL, type Call, type Input, type Model, type Runner, type Said, type Signal, type Talking, type Told, type Wish } from "./talk.ts";
 
 /** Its short names, until it has said itself what they stand for. */
 const MODELS: readonly Model[] = [USUAL, "opus", "sonnet", "haiku", "fable"].map((id) => ({ id, name: id, efforts: ["low", "medium", "high", "xhigh", "max"] }));
@@ -19,6 +19,11 @@ const FETCH = "ToolSearch", ITS_OWN = ["Agent", "Bash", "Edit", "NotebookEdit", 
 
 /** What only a Bot on Claude Code has to know. All else is told to every Bot alike. */
 const TOLD = "Oohki's tools are the ones that begin with mcp__oohki__. Nothing you start goes on after your answer, but for what you give to another Bot or hand over with these tools.";
+/** A rule for it to ask. By itself it has helpers go on beside its work, and a command when it likes: then it has them under way when it
+ *  answers, and what they wait for goes on without anybody having asked for it. */
+const ASKED = ["Agent", "Bash(run_in_background:true)"], IN_FRONT = "Not done. Leave run_in_background out: what takes long goes on by itself when the person waits for a word from you.";
+/** Milliseconds. What it lets a command take, and the most; and after how long it tells of one that it began. */
+const LIMIT = 120_000, MOST = 600_000, TOLD_AFTER = 3_000;
 const NO_WEB = "This address is not opened: only the web is read, not this computer or the network it is in, and no address with a password in it.";
 
 function stepOf(tool: string, input: Input): Told {
@@ -40,6 +45,13 @@ function stepOf(tool: string, input: Input): Told {
 
 /** A line of theirs is no command to the program, and names no file for it to read unasked: it would, also a shut one. */
 const plain = (line: string): string => line.replace(/(^|\s)@(?=\S)/g, "$1\u2060@").replace(/^(?=\s*\/)/, "\u2060");
+/** The end of what a command printed. */
+function lastOf(file: string, most = 8_000): string {
+	try {
+		const at = fs.openSync(file, "r");
+		try { const { size } = fs.fstatSync(at), end = Buffer.alloc(Math.min(size, most)); fs.readSync(at, end, 0, end.length, size - end.length); return end.toString("utf8").trim(); } finally { fs.closeSync(at); }
+	} catch { return ""; }
+}
 /** What it is given to read, and to look at. */
 const inside = ({ line, pictures }: Said): string | object[] => pictures.length ? [...pictures.map((p) => ({ type: "image", source: { type: "base64", media_type: p.mediaType, data: p.data } })), { type: "text", text: plain(line) }] : plain(line);
 
@@ -88,6 +100,16 @@ class ClaudeTalk extends Talk {
 	#last: Record<string, any> | undefined;
 	#code: Trouble["code"] | undefined;
 	readonly #answers = new Map<string, () => void>();
+	/** How long a command may take, by its call; and until when that is. */
+	readonly #limits = new Map<string, number>();
+	readonly #until = new Map<string, number>();
+	/** What it has under way, commands and helpers, each with the call it came from; and of these, by the call, what goes on without it. */
+	readonly #tasks = new Map<string, string>();
+	readonly #going = new Map<string, NodeJS.Timeout | undefined>();
+	/** One of them has ended, and it has not been told yet. */
+	#news = false;
+	/** It has said all there is to say and waits for one of them. That is a step, for whoever looks wants to know what it waits for. */
+	#rest: Call | undefined;
 
 	constructor(talking: Talking) {
 		super("Claude Code", talking.place);
@@ -100,13 +122,24 @@ class ClaudeTalk extends Talk {
 		});
 	}
 
-	protected override forget(): void { this.#last = undefined; this.#code = undefined; this.#answers.clear(); super.forget(); }
+	protected override forget(): void {
+		this.#last = this.#code = this.#rest = undefined; this.#news = false;
+		for (const late of this.#going.values()) clearTimeout(late);
+		for (const m of [this.#answers, this.#limits, this.#until, this.#tasks, this.#going]) m.clear();
+		super.forget();
+	}
 
 	// ---- what goes to it --------------------------------------------------------
 
 	protected pass(uuid: string, said: Said): void { this.to!.send({ type: "user", uuid, message: { role: "user", content: inside(said) }, priority: "next" }); }
-	protected callBack(uuid: string): void { this.to?.send({ type: "control_request", request_id: randomUUID(), request: { subtype: "cancel_async_message", message_uuid: uuid } }); }
-	protected hush(to: Guarded): void { if (this.#last) to.close(); else to.send({ type: "control_request", request_id: randomUUID(), request: { subtype: "interrupt" } }); }
+	#order(request: object, id: string = randomUUID()): void { this.to?.send({ type: "control_request", request_id: id, request }); }
+	protected callBack(uuid: string): void { this.#order({ subtype: "cancel_async_message", message_uuid: uuid }); }
+	/** At rest there is nothing that it would put down and say so. */
+	protected hush(to: Guarded): void { if (!this.#last) this.#order({ subtype: "interrupt" }); if (this.#last || this.#rest) to.close(); }
+	aside(): void {
+		for (const c of this.calls.values()) if ((c.step === "run" || c.step === "helper") && !(c.aside || c.of || c.wish || c.done || c.left)) this.#order({ subtype: "background_tasks", tool_use_id: c.id });
+		if (!this.words.size) this.besides(OWED);
+	}
 	#reply(request: string, response: object): void { this.to?.send({ type: "control_response", response: { subtype: "success", request_id: request, response } }); }
 
 	/** Told while it runs. */
@@ -118,12 +151,12 @@ class ClaudeTalk extends Talk {
 		await new Promise<void>((done) => {
 			const late = setTimeout(done, 3_000);
 			this.#answers.set(id, () => { clearTimeout(late); done(); });
-			this.to!.send({ type: "control_request", request_id: id, request: { subtype: "apply_flag_settings", settings: JSON.parse(now) } });
+			this.#order({ subtype: "apply_flag_settings", settings: JSON.parse(now) }, id);
 		});
 	}
 	#held(): string {
 		const { own, shared, shut, opened } = this.place, together = shared();
-		return JSON.stringify({ autoMemoryEnabled: false, disableBundledSkills: true, permissions: { additionalDirectories: together }, sandbox: { ...HELD, filesystem: { denyRead: [...["/Users", "/home", "/Volumes"].filter((d) => fs.existsSync(d)), ...shut], allowRead: [own, this.#kept, ...together, ...opened(), ...this.#node], allowWrite: together } } });
+		return JSON.stringify({ autoMemoryEnabled: false, disableBundledSkills: true, permissions: { additionalDirectories: together, ask: ASKED }, sandbox: { ...HELD, filesystem: { denyRead: [...["/Users", "/home", "/Volumes"].filter((d) => fs.existsSync(d)), ...shut], allowRead: [own, this.#kept, ...together, ...opened(), ...this.#node], allowWrite: together } } });
 	}
 
 	protected *ways(known: boolean): Iterable<{ readonly again: boolean }> {
@@ -148,7 +181,7 @@ class ClaudeTalk extends Talk {
 			"--strict-mcp-config", "--mcp-config", JSON.stringify({ mcpServers: { oohki: { type: "sdk", name: "oohki" } } }), "--allowedTools", "mcp__oohki,Skill",
 			"--append-system-prompt-file", role, ...(model === USUAL ? [] : ["--model", model]), ...(effort === undefined ? [] : ["--effort", effort]), again ? "--resume" : "--session-id", this.#sessions[this.#session]!,
 		// One of Oohki's tools may wait for the person as long as they like.
-		], { cwd: place.own, env: { ...passedOn(env), ...own.env, PATH: found.path, CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", MCP_TOOL_TIMEOUT: "2000000000" }, hear: (m) => this.#hear(m) });
+		], { cwd: place.own, env: { ...passedOn(env), ...own.env, PATH: found.path, CLAUDE_ENV_FILE: trusted().said, MCP_TOOL_TIMEOUT: "2000000000" }, hear: (m) => this.#hear(m) });
 		this.runs(to, ({ code, complained, why }) => {
 			aside.gone();
 			own.gone();
@@ -165,11 +198,12 @@ class ClaudeTalk extends Talk {
 	#hear(m: Record<string, any>): void {
 		const helper = typeof m["parent_tool_use_id"] === "string", blocks = (Array.isArray(m["message"]?.content) ? m["message"].content : []) as Record<string, any>[];
 		switch (m["type"]) {
-			case "system": if (m["subtype"] === "init") this.ready = true; break;
+			case "system": if (m["subtype"] === "init") this.ready = true; else this.#task(m); break;
 			case "rate_limit_event": { const { status, resetsAt, errorCode } = m["rate_limit_info"] ?? {}; this.more = status === "rejected" && typeof resetsAt === "number" && !errorCode ? resetsAt * 1000 : undefined; break; }
 			case "stream_event": {
 				const e = m["event"];
 				if (helper) return;
+				if (e.type === "message_start") { this.#news = false; if (this.#rest) this.#rest.left = true; this.#rest = undefined; }
 				if (e.type === "content_block_delta" && e.delta?.type === "text_delta" && e.delta.text) this.says(e.delta.text);
 				else if (e.type === "content_block_start" && e.content_block?.type === "text") this.says("");
 				break;
@@ -179,12 +213,18 @@ class ClaudeTalk extends Talk {
 				// That it has what is said of a tool fetched is no step of its work.
 				for (const b of blocks) if (b["type"] === "tool_use" && b["name"] !== FETCH) {
 					if (helper) this.helpers.set(b["id"], m["parent_tool_use_id"]); else this.tell({ id: b["id"], ...stepOf(b["name"], b["input"] ?? {}), aside: false });
+					if (b["name"] === "Bash") this.#limits.set(b["id"], Math.min(Number(b["input"]?.timeout) || LIMIT, MOST));
 					this.known(b["id"]);
 				}
 				break;
 			case "user":
 				if (m["isReplay"]) this.words.delete(String(m["uuid"]));
-				for (const b of blocks) if (b["type"] === "tool_result") this.came(b["tool_use_id"], textIn(b["content"]).replace(/<system-reminder>[^]*?<\/system-reminder>/g, "").trim(), b["is_error"] === true);
+				for (const b of blocks) if (b["type"] === "tool_result") {
+					const id = b["tool_use_id"], says = textIn(b["content"]).replace(/<system-reminder>[^]*?<\/system-reminder>/g, "").trim();
+					// What goes on has not come to anything yet.
+					if (!this.#going.has(id)) this.came(id, says, b["is_error"] === true);
+					else if (!this.calls.get(id)?.left) this.came(id, `${says.replace(/\s*Command did not complete within [^]*$/, "")}\nStopped: it took longer than it may.`.trim(), true);
+				}
 				break;
 			case "control_request": this.#request(String(m["request_id"]), m["request"] ?? {}); break;
 			case "control_response": this.#answers.get(m["response"]?.request_id)?.(); break;
@@ -194,7 +234,12 @@ class ClaudeTalk extends Talk {
 				this.spent.read += n("input_tokens"); this.spent.kept += n("cache_read_input_tokens"); this.spent.made += n("cache_creation_input_tokens"); this.spent.written += n("output_tokens");
 				const { how, problem } = endOf(m, { stopping: this.stopping, trouble: this.#code, code: null, complained: "" });
 				// What it has not read yet it reads now, and answers.
-				if (!this.stopping && !problem && this.words.size) break;
+				// What has just ended it is told of now, and it goes on by itself; and what still goes on ends with it if it ends.
+				const going = [...this.#going.keys()].map((id) => this.calls.get(id)).find((c) => c && !c.done);
+				if (!this.stopping && !problem && (this.words.size || this.#news || going)) {
+					if (going && !this.words.size && !this.#news) this.tell(this.#rest = { id: `rest ${this.calls.size}`, step: going.step, input: going.input, aside: false, of: going });
+					break;
+				}
 				this.#last = m;
 				if (this.stopping) { this.to?.close(); break; }
 				// That there is no such session is seen when it ends.
@@ -206,10 +251,30 @@ class ClaudeTalk extends Talk {
 		this.seen();
 	}
 
+	/** A command or a helper has begun, goes on without it, or has ended. */
+	#task(m: Record<string, any>): void {
+		const task = text(m["task_id"]), id = this.#tasks.get(task) ?? text(m["tool_use_id"]), call = this.calls.get(id);
+		if (m["subtype"] === "task_started") { this.#tasks.set(task, id); const limit = this.#limits.get(id); if (limit !== undefined) this.#until.set(id, Date.now() + limit - TOLD_AFTER); }
+		if (m["subtype"] === "task_notification" && this.#going.has(id)) {
+			clearTimeout(this.#going.get(id));
+			this.#news = true;
+			if (call && !call.done) this.came(id, (call.step === "run" ? lastOf(text(m["output_file"])) : "") || text(m["summary"]), m["status"] !== "completed");
+		} else if ((m["is_backgrounded"] ?? m["patch"]?.is_backgrounded) === true && !this.#going.has(id)) {
+			// It would let it go on for half an hour. A command keeps the time it was given, and has none left if that is why it is told of here.
+			const until = this.#until.get(id), rest = until === undefined ? undefined : until - Date.now(), left = rest !== undefined && rest < 500 ? 0 : rest;
+			this.#going.set(id, left === undefined ? undefined : setTimeout(() => this.#order({ subtype: "stop_task", task_id: task }), left).unref());
+			if (call && left !== 0) call.left = true;
+		}
+	}
+
 	#request(id: string, r: Record<string, any>): void {
 		if (r["subtype"] === "can_use_tool") {
 			const deny = (message: string): void => this.#reply(id, { behavior: "deny", message });
-			const tool = String(r["tool_name"]), input = (r["input"] ?? {}) as Input, ruled = r["decision_reason_type"] === "rule", told = stepOf(tool, input), wish: Wish = { id, allow: () => this.#reply(id, { behavior: "allow", updatedInput: input }), deny };
+			const tool = String(r["tool_name"]), input = (r["input"] ?? {}) as Input;
+			if (tool === "Agent") { this.#reply(id, { behavior: "allow", updatedInput: { ...input, run_in_background: false } }); return; }
+			// Not changed for it here: a rule of their house for that command would not be seen then.
+			if (tool === "Bash" && input["run_in_background"]) { deny(IN_FRONT); return; }
+			const ruled = r["decision_reason_type"] === "rule", told = stepOf(tool, input), wish: Wish = { id, allow: () => this.#reply(id, { behavior: "allow", updatedInput: input }), deny };
 			// Its sandbox holds a command, whoever says yes to it, and none leaves it. It asks when it cannot read one; only a rule of the person's house is a reason.
 			// What a company's own settings keep out of the sandbox looks the same here and is not asked for either (ADR 0007).
 			const said = tool === "Bash" && !ruled ? true : this.#verdict(tool, input);

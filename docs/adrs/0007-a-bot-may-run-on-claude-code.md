@@ -61,6 +61,9 @@ cannot simply be used as an address (0006, point 9). But the program can be run 
   **Known limit.** A company can keep commands out of the sandbox with `sandbox.excludedCommands` in the settings it manages
   (the person's own do not count here). Those run outside it, and since they cannot be told apart from the others by what
   the program asks, they are no card either.
+- A command in the sandbox cannot ask the system whom to trust, and Python has no list of its own. So every command is told
+  of the list that Node goes by, unless the person has set one. The program itself is not told: whom it trusts is a matter
+  of how the person, or their company, has set it up. The same with Codex (0035), and with a helper of either (0006).
 - With the web shut, a command asks for the internet site by site. A yes to a site holds until the line is answered.
 - A helper of its own is shown as one step. What the helper asks for is a card; what it need not ask for is not shown.
 - The log keeps the first and the last 1,000 characters of what a step gave back: what went wrong is often said last. (Until

@@ -1,7 +1,7 @@
 // Stands in for Codex as a Bot's model: speaks as the app-server of version 0.169.0 was seen to speak with a stand-in for the model, and does
 // what a line tells it to, `do: [step, …]`, or says what it heard. A step is {text} | {write, content} | {edit: [path, …]} | {run, loose?, net?, changes?,
 // reads?, host?, takes?, goes?} | {ours, input} | {search} | {fetch} | {looks} | {server} | {atOnce: [step, …]} | {limit: words, resets?}, once, | {fails, code} | {dies: code}; {says, slowly?} is
-// its last word. `loose`: it wants to leave the sandbox. `net`, `changes`, `reads`: what it asks for besides. `goes`: it does not wait for its end.
+// its last word. `loose`: it wants to leave the sandbox. `net`, `changes`, `reads`: what it asks for besides. `goes`: it does not wait for its end. `lives`: broken off, it goes on.
 // A word said to it meanwhile is read when what is under way is done, and forgotten when it is stopped. `deaf`: after this step none is read, as if it had just ended.
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -58,7 +58,8 @@ async function does(s: Step): Promise<void> {
 		const a = more || s["loose"] ? await ask("item/commandExecution/requestApproval", { itemId: id, command, reason: s["why"] ?? null, ...(more ? { additionalPermissions: more } : {}) }) : s["host"] ? await ask("item/commandExecution/requestApproval", { itemId: id, networkApprovalContext: { host: s["host"], protocol: "https" } }) : undefined;
 		if (a && a.decision !== "accept") { item("completed", { ...it, status: "declined", exitCode: null, aggregatedOutput: null }); return; }
 		note("ran", s["run"]); if (s["goes"]) { await new Promise((r) => setTimeout(r, s["goes"])); return; }
-		if (s["takes"]) await until(s["takes"]); item("completed", { ...it, status: "completed", exitCode: s["code"] ?? 0, aggregatedOutput: "ok\n" });
+		if (s["takes"]) try { await until(s["takes"]); } catch (e) { if (s["lives"]) { const look = setInterval(() => { if (!fs.existsSync(s["takes"])) return; clearInterval(look); item("completed", { ...it, status: "completed", exitCode: 0, aggregatedOutput: "ok\n" }); }, 10); } throw e; }
+		item("completed", { ...it, status: "completed", exitCode: s["code"] ?? 0, aggregatedOutput: "ok\n" });
 	} else if (s["write"] || s["edit"]) {
 		const all = ([s["edit"] ?? s["write"]].flat() as string[]).map((p) => path.resolve(p)), it = { type: "fileChange", id, status: "inProgress", changes: all.map((p) => s["write"] ? { path: p, kind: { type: "add" }, diff: s["content"] ?? "x" } : { path: p, kind: { type: "update", move_path: null }, diff: "@@ -1 +1 @@\n-old\n+new\n" }) }; item("started", it);
 		const may = all.every(isMine) || (await ask("item/fileChange/requestApproval", { itemId: id, reason: null })).decision === "accept"; if (may) for (const p of all) fs.writeFileSync(p, s["content"] ?? "new\n"); item("completed", { ...it, status: may ? "completed" : "declined" });

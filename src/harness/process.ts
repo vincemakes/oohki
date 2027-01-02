@@ -3,10 +3,12 @@ import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { Duplex, Readable, Writable } from "node:stream";
+import os from "node:os";
+import { rootCertificates } from "node:tls";
 
 /** Of Oohki's own environment. Everything else may be a secret, or make the program use another account than the one the person
  *  has signed in with. */
-const PASSED_ON = /^(PATH|HOME|USER|LOGNAME|SHELL|LANG|LC_.*|TZ|TERM|TMPDIR|XDG_\w+|(https?|all|no)_proxy|NODE_EXTRA_CA_CERTS|CLAUDE_CONFIG_DIR|CODEX_HOME)$/i;
+const PASSED_ON = /^(PATH|HOME|USER|LOGNAME|SHELL|LANG|LC_.*|TZ|TERM|TMPDIR|XDG_\w+|(https?|all|no)_proxy|NODE_EXTRA_CA_CERTS|SSL_CERT_FILE|CLAUDE_CONFIG_DIR|CODEX_HOME)$/i;
 export const passedOn = (env: NodeJS.ProcessEnv): Record<string, string> => Object.fromEntries(Object.entries(env).filter(([n, v]) => v !== undefined && PASSED_ON.test(n)) as [string, string][]);
 
 /** The folders below that are there now, each with the note of it. */
@@ -38,6 +40,18 @@ export function temporary(under = fs.realpathSync("/tmp")): { readonly folder: s
 	// npm keeps what it fetches in the person's home, which is shut, and then says that they must change the owner of it. Claude Code
 	// lets commands write in this part of the folder.
 	return { folder, env: { TMPDIR: folder, CLAUDE_CODE_TMPDIR: folder, NPM_CONFIG_CACHE: path.join(folder, `claude-${process.getuid?.()}`, "npm") }, gone: () => remove(folder) };
+}
+
+/** Whom a command in such a program may trust. It cannot ask the system, and Python brings no list of its own: this is the one that Node
+ *  goes by. Only commands are told of it, for the program itself goes on as it was set up. It is where no command can write. */
+let trust: { readonly list: string; readonly said: string } | undefined;
+export function trusted(): { /** The list itself. */ readonly list: string; /** What a shell reads to know of it, if the person has none of their own. */ readonly said: string } {
+	// The system tidies up in there after some days.
+	if (trust && fs.existsSync(trust.list) && fs.existsSync(trust.said)) return trust;
+	const { folder } = temporary(os.tmpdir()), list = path.join(folder, "certificates.pem"), said = path.join(folder, "trust.sh");
+	fs.writeFileSync(list, rootCertificates.join("\n"));
+	fs.writeFileSync(said, `export SSL_CERT_FILE="\${SSL_CERT_FILE:-${list}}"\n`);
+	return trust = { list, said };
 }
 
 function on(where: string, name: string): string | undefined {

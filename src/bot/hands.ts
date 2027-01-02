@@ -6,6 +6,7 @@ import { defineTool, type Tool, type ToolContext, type ToolResult } from "@vince
 import { diskPath, editFileTool, readFileTool, writeFileTool, type WorkspaceToolsOptions } from "@vincemakes/kiso-tools-node";
 import { canBox, runBoxed, type Ran } from "./box.ts";
 import { KeptList } from "./files.ts";
+import { isWait, type Going } from "./going.ts";
 import type { BotTool } from "./tools.ts";
 import { CUT_OFF } from "./turns.ts";
 
@@ -105,8 +106,8 @@ export function told({ output, end, loose, lost = "" }: Ran, seconds: number, li
 	return { content: [why, lost, rest, output, limits].filter(Boolean).join("\n"), isError: true };
 }
 
-/** `scratch`: see `runBoxed`. `agreed`: whether the person said yes to this very call. */
-export function handTools(reach: Reach, scratch: string, agreed: (session: string, call: string) => boolean, web: () => boolean = () => false, programs?: () => Promise<readonly string[]>): BotTool[] {
+/** `scratch`: see `runBoxed`. `going`: what becomes of a command that they will not wait for. `agreed`: whether the person said yes to this very call. */
+export function handTools(reach: Reach, scratch: string, going: Going, agreed: (session: string, call: string) => boolean, web: () => boolean = () => false, programs?: () => Promise<readonly string[]>): BotTool[] {
 	/** Which version of a file the model has seen, by stretch and file. What it has not seen it cannot write over. */
 	const seen = new Map<string, string>(), key = (session: string | undefined, full: string): string => `${session} ${full}`;
 	const observedRevision = (session: string | undefined, full: string): string | undefined => seen.get(key(session, full));
@@ -167,11 +168,12 @@ export function handTools(reach: Reach, scratch: string, agreed: (session: strin
 			},
 		},
 		execute: async ({ command, changes = [], network = false, seconds = 60 }, ctx) => {
+			if (isWait(command)) return going.wait(ctx.sessionId!);
 			const shut = changes.find((p) => !reach.root(p));
 			if (shut !== undefined) return shutOff(shut);
-			const ran = await runBoxed(command, { own: reach.mine(), look: reach.look(), change: changes.map((p) => reach.full(p)), shut: reach.shut, network, person: reach.person, scratch, programs, seconds, signal: ctx.signal });
+			const box = { own: reach.mine(), look: reach.look(), change: changes.map((p) => reach.full(p)), shut: reach.shut, network, person: reach.person, scratch, programs, seconds };
 			// What the system says to a command does not tell whose rule it met, or that there is a way.
-			return told(ran, seconds, `(If that was a limit of yours: it writes in your folder and in what changes names, and reads there and in opened folders. read_file asks the person to open one.${network ? "" : " Without network it has no internet."})`);
+			return going.run(ctx.sessionId!, command, ctx.signal, async (signal) => told(await runBoxed(command, { ...box, signal }), seconds, `(If that was a limit of yours: it writes in your folder and in what changes names, and reads there and in opened folders. read_file asks the person to open one.${network ? "" : " Without network it has no internet."})`));
 		},
 	});
 

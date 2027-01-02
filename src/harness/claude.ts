@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { Ask, Doing, End, Ground, Harness, Job, Run, Trouble, Used } from "./harness.ts";
-import { find, from, guarded, masked, passedOn, printed, temporary, text, type Guarded } from "./process.ts";
+import { find, from, guarded, masked, passedOn, printed, temporary, text, trusted, type Guarded } from "./process.ts";
 
 export const MISSING: Trouble = { code: "missing", message: "Claude Code is not installed on this computer, or Oohki cannot find it." };
 const SIGNED_OUT: Trouble = { code: "signed_out", message: "Claude Code is not signed in. The person signs in themselves: open a terminal, type claude, and follow what it says." };
@@ -67,7 +67,7 @@ export function claudeCode({ env = process.env, program }: { readonly env?: Node
 				to = guarded(found.program, [
 					"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-prompt-tool", "stdio",
 					...(job.session ? ["--resume", session] : ["--session-id", session]), ...allowed(job),
-				], { cwd: job.folder, env: { ...passedOn(env), ...own.env, PATH: found.path, ...job.env }, hear: heard });
+				], { cwd: job.folder, env: { ...passedOn(env), ...own.env, CLAUDE_ENV_FILE: trusted().said, PATH: found.path, ...job.env }, hear: heard });
 				if (to.pid !== undefined) say({ type: "process", id: to.pid });
 				to.send({ type: "user", message: { role: "user", content: job.task } });
 				const { code, complained, why } = await to.over;

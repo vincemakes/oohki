@@ -9,6 +9,7 @@ import { canBox, runBoxed, type Boxed, type Ran } from "./box.ts";
 import { allSaidAlone, hearing, saidAlone, type Heard } from "./chat.ts";
 import { writeWhole } from "./files.ts";
 import type { KeptList } from "./files.ts";
+import { Going } from "./going.ts";
 import { handTools, Reach } from "./hands.ts";
 import { isLive, Lines, type Handed, type Line, type Page, type Post, type Problem, type Stretch } from "./lines.ts";
 import { inShared, isShared, Memory, sentenceIn, showFact, type Fact } from "./memory.ts";
@@ -49,6 +50,8 @@ export interface Program {
 	readonly trouble: () => Problem | undefined;
 	/** Said while it is at work. It reads it by itself as soon as its step is done, which is where it comes into the log too. */
 	readonly hear: (line: string, pictures: readonly ImageContentBlock[]) => Word;
+	/** They wait for a word from it, and it is at something that takes long: that goes on without it. */
+	readonly aside: () => void;
 }
 export interface Word {
 	/** Then it is too late to take it back. */
@@ -111,6 +114,8 @@ export interface BotsOptions {
 	readonly pauseMs?: number;
 	/** or when the stretch has grown past this many tokens. */
 	readonly roomTokens?: number;
+	/** So long what the person wrote may wait for a step. */
+	readonly heardMs?: number;
 }
 
 export class NoModelError extends Error {
@@ -129,6 +134,8 @@ const NOT_KNOWN = "Oohki went down during this step. It is not known whether it 
 const SWITCHED: Problem = { code: "switched", message: "Another model was chosen while this one did not answer." };
 /** After a stop, a step has this long to end by itself. */
 const TO_END = 1_000;
+/** So long they wait for a step that the Bot is at before it reads what they wrote, or says something to it. */
+const HEARD = 5_000;
 /** With a goal that has a time: how long a card waits for an answer, */
 const PATIENCE = 600_000;
 /** and how long what could not go on waits until it is tried again, longer each time. A limit that does not say when it ends is not over in a minute. */
@@ -163,6 +170,7 @@ export class Bots {
 	readonly #reach = new Map<string, Reach>();
 	readonly #sites = new Map<string, KeptList>();
 	readonly #hands = new Map<string, readonly BotTool[]>();
+	readonly #going = new Going();
 	/** Bots at work now. */
 	readonly #busy = new Map<string, Promise<void>>();
 	/** Would be at work if there were room for it. */
@@ -312,7 +320,7 @@ export class Bots {
 		this.#reach.set(bot.id, reach);
 		const web = webTools({ dir, said: () => [...this.#lines.of(bot.id).map((l) => theirs(l).text), ...this.times.agreedTo(bot.id)], open: () => this.#lentSites(bot.id), all: () => this.#web, hosts: this.#options.hosts });
 		this.#sites.set(bot.id, web.sites);
-		this.#hands.set(bot.id, [...handTools(reach, this.#scratch(bot.id), (session, call) => this.agreed(session, call), () => this.#web, this.#options.programs), ...web.tools]);
+		this.#hands.set(bot.id, [...handTools(reach, this.#scratch(bot.id), this.#going, (session, call) => this.agreed(session, call), () => this.#web, this.#options.programs), ...web.tools]);
 		return bot;
 	}
 
@@ -563,7 +571,23 @@ export class Bots {
 			heard = l.post ?? heard;
 			this.#changed(l.id);
 		}
+		this.#going.leave(line.session, true);
+		this.#hurry(line);
 		void this.#putDown(line).catch(() => { /* the card stays */ });
+	}
+	/** When the Bot is made to leave what it is at, by the line it is at. */
+	readonly #hurried = new Map<number, NodeJS.Timeout>();
+	/** Nobody who wrote is kept waiting by a step: until the Bot has said something to them, one that takes longer goes on without it.
+	 *  What is over sooner is waited for. Whether they still wait, the log says. */
+	#hurry(line: Line): void {
+		clearTimeout(this.#hurried.get(line.id));
+		this.#hurried.set(line.id, setTimeout(() => {
+			if (this.#closing) return;
+			const { steps, meanwhile = [] } = this.#turn(line), unread = this.#lines.unread(line.bot).some((l) => this.#brought.has(l.id)), last = meanwhile.at(-1);
+			if (!steps.some((s) => s.state === "running") || !unread && (!last || last.answer !== undefined)) return;
+			const program = this.#programs.get(line.session!);
+			if (program) program.aside(); else this.#going.leave(line.session!);
+		}, this.#options.heardMs ?? HEARD).unref());
 	}
 	/** What the person has said to Bots of this one's alone, and it has not heard. */
 	#saidAlone(chief: string): Heard[] { return this.chiefOf(chief) !== chief ? [] : this.#lines.unheardOf(this.#of(chief).map((b) => b.id)).map((l) => this.#alone(l)); }
@@ -833,7 +857,7 @@ export class Bots {
 		if (!outcome || outcome.kind === "error" || (outcome.kind === "aborted" && stored.problem?.code === SWITCHED.code)) {
 			const unfinished = this.#service.openRun(session) !== null;
 			if (unfinished) await this.#settleUnknown(session, line.bot);
-			const unfollow = await this.#service.subscribe(session, mine().at(-1)?.seq ?? after, (e) => { this.#trying.delete(session); if (e.type === "user_input") this.#noteRead(line); if (e.type === "tool_call_end") this.#noteAnswers(line); this.#changed(line.id); if (STEPS.has(e.type)) this.#bring(line.bot); if (e.type === "permission_requested" || e.type === "permission_decided") this.#receipts(); if (this.#held.size && (e.type === "permission_requested" || e.type === "tool_result")) this.goOn(); if (e.type === "permission_requested") void this.#covered(line.bot, session, e).then(() => this.#putDown(line)).catch(() => { /* the card stays */ }); });
+			const unfollow = await this.#service.subscribe(session, mine().at(-1)?.seq ?? after, (e) => { this.#trying.delete(session); if (e.type === "user_input") this.#noteRead(line); if (e.type === "tool_call_end") this.#noteAnswers(line); this.#changed(line.id); if (STEPS.has(e.type)) this.#bring(line.bot); if (e.type === "tool_execution_started") this.#hurry(line); if (e.type === "permission_requested" || e.type === "permission_decided") this.#receipts(); if (this.#held.size && (e.type === "permission_requested" || e.type === "tool_result")) this.goOn(); if (e.type === "permission_requested") void this.#covered(line.bot, session, e).then(() => this.#putDown(line)).catch(() => { /* the card stays */ }); });
 			try {
 				const run = unfinished ? await this.#service.resume(session)
 					: outcome ? await this.#service.run(session, this.#timed(session, GO_ON), { source: "system" })
@@ -850,6 +874,8 @@ export class Bots {
 				for (const l of this.#lines.unread(line.bot)) if (this.#brought.delete(l.id)) this.#changed(l.id);
 				for (const [id, w] of this.#ahead) if (w.bot === line.bot) this.#ahead.delete(id);
 				for (const [id, w] of this.#passed) if (w.to === line.bot) this.#passed.delete(id);
+				clearTimeout(this.#hurried.get(line.id)); this.#hurried.delete(line.id);
+				this.#going.end(session);
 				void this.#programs.get(session)?.over(this.#closing);
 			}
 			outcome = outcomeOf(mine());
@@ -983,7 +1009,7 @@ export class Bots {
 			if (before === undefined) this.#openedWith.delete(session); else this.#openedWith.set(session, before);
 			throw e;
 		}
-		const { windowTokens, program, trouble, ...connection } = made, given = this.#toolsOf(bot), tools = program?.tools(given) ?? given.filter((t) => !t.forProgram);
+		const { windowTokens, program, trouble, adapter, ...connection } = made, given = this.#toolsOf(bot), tools = program?.tools(given) ?? given.filter((t) => !t.forProgram);
 		if (program) this.#programs.set(session, program); else this.#programs.delete(session);
 		if (trouble) this.#troubles.set(session, trouble); else this.#troubles.delete(session);
 		const byName = new Map(tools.map((t) => [t.tool.name, t]));
@@ -996,7 +1022,7 @@ export class Bots {
 			approvals: [{ decide: async ({ name, input }, { callId }) => { let asks: boolean | undefined = true; try { asks = await byName.get(name)?.asks?.(input as Input, session, callId!); } catch { /* asked */ } return { action: asks === false ? "allow" : "ask" }; } }],
 		};
 		return createAgent({
-			...connection, store: this.#store, systemPrompt: stretch.prompt, toolTable: "off", extensions: [asking],
+			...connection, ...(adapter && { adapter: program ? adapter : this.#going.heeded(session, adapter) }), store: this.#store, systemPrompt: stretch.prompt, toolTable: "off", extensions: [asking],
 			// kiso waits for a step to its end, also after a stop. One that does not hear it is left.
 			tools: tools.map(({ tool }) => ({ ...tool, execute: (input, ctx) => orCut(tool.execute(input, ctx), ctx.signal, TO_END, () => ({ content: CUT_OFF, isError: true })) })),
 			// Nothing runs because nobody spoke: what no rule allows waits for the person.

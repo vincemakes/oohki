@@ -23,10 +23,10 @@ export function stand({ home = fs.realpathSync(newHome()), env = {}, by = "claud
 	return { home, at, text, harness: { claude: claudeCode, codex }[by]({ env: { ...process.env, ...env, HOME: home, PATH: `${bin}:${process.env["PATH"]}` } }), calls: () => text("calls.jsonl").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Call) };
 }
 /** The same for a Bot that runs on it: see talk.ts and codex-talk.ts. */
-export function talker(home = fs.realpathSync(newHome()), by: By = "claude"): Omit<Stand, "harness"> & { readonly runner: Runner; readonly all: (name: string) => any[] } {
+export function talker(home = fs.realpathSync(newHome()), by: By = "claude", firstWait?: number): Omit<Stand, "harness"> & { readonly runner: Runner; readonly all: (name: string) => any[] } {
 	const bin = path.join(home, "bin"), program = path.join(bin, by), at = (name: string) => path.join(home, name), text = (name: string): string => fs.existsSync(at(name)) ? fs.readFileSync(at(name), "utf8") : "", all = (name: string) => text(name).split("\n").filter(Boolean).map((l) => JSON.parse(l) as never);
 	fs.mkdirSync(bin, { recursive: true }); fs.writeFileSync(program, `#!/bin/sh\nexec "${process.execPath}" "${path.join(import.meta.dirname, { claude: "talk.ts", codex: "codex-talk.ts" }[by])}" "$@"\n`, { mode: 0o755 });
-	return { home, at, text, all, calls: () => all("calls.jsonl"), runner: { claude: claudeBot, codex: codexBot }[by]({ env: { ...process.env, HOME: home, PATH: `${bin}:${process.env["PATH"]}` } }) };
+	return { home, at, text, all, calls: () => all("calls.jsonl"), runner: { claude: claudeBot, codex: codexBot }[by]({ ...(firstWait === undefined ? {} : { firstWait }), env: { ...process.env, HOME: home, PATH: `${bin}:${process.env["PATH"]}` } }) };
 }
 /** A task the stand-in understands. */
 export const todo = (...steps: object[]): string => `Please.\ndo: ${JSON.stringify(steps)}`;
