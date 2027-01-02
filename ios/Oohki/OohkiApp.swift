@@ -14,6 +14,7 @@ private struct Root: View {
 	@State private var path = NavigationPath()
 	@State private var bell = Bell.shared
 	@AppStorage("seen") private var seen = Data()
+	@Environment(\.dynamicTypeSize) private var size
 
 	var body: some View {
 		ZStack {
@@ -25,6 +26,8 @@ private struct Root: View {
 						.navigationDestination(for: BotID.self) { BotPage(id: $0.id) }
 						.navigationDestination(for: GoalID.self) { id in GoalPage(id: id.id) { path.append($0) } }
 				}.hearsLate()
+				// How large letters are is asked once for each of them, so all are made anew when the person changes it.
+				.id(size)
 			}
 		}
 		.animation(.easeOut(duration: 0.25), value: link.paired)

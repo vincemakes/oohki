@@ -30,7 +30,7 @@ private struct GoalLine: View {
 				Spacer(minLength: 4)
 				if needs, let chief { NeedsYou(colour: chief.colour) }
 				if leads { Image(systemName: "chevron.right").font(.of(12, weight: .semibold)).foregroundStyle(Color.mute) }
-			}.foregroundStyle(Color.ink).padding(.horizontal, 16).frame(minHeight: 56).lifted(RoundedRectangle(cornerRadius: 20)).contentShape(Rectangle())
+			}.foregroundStyle(Color.ink).padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 56).lifted(RoundedRectangle(cornerRadius: 20)).contentShape(Rectangle())
 		}
 		.fronts(covered: open).disabled(!leads).accessibilityElement(children: .combine)
 		.sheet(isPresented: $open) { GoalSheet(goal: goal, asked: asked) { open = false; go($0) } }

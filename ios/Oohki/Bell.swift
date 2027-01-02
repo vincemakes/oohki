@@ -108,11 +108,13 @@ struct NotCalled: View {
 					Image(systemName: "bell").font(.of(19)).foregroundStyle(Color.mute)
 					VStack(alignment: .leading, spacing: 3) { Text(Texts.called).font(.of(16, weight: .semibold)); Text(bell.may == .denied ? Texts.calledOff : Texts.calledMore).font(.of(14)).foregroundStyle(Color.mute) }
 				}.accessibilityElement(children: .combine)
-				HStack(spacing: 10) {
-					Button(bell.may == .denied ? Texts.openSettings : Texts.turnOn) { Task { await bell.turnOn() } }.buttonStyle(Pill(strong: true))
-					if let later { Button(Texts.notNow, action: later).buttonStyle(Pill()) }
-				}
+				// Beside each other for as long as their words have room.
+				ViewThatFits(in: .horizontal) { HStack(spacing: 10) { ways.fixedSize() }; VStack(alignment: .leading, spacing: 10) { ways } }
 			}.frame(maxWidth: .infinity, alignment: .leading).carded()
 		}
+	}
+	@ViewBuilder private var ways: some View {
+		Button(bell.may == .denied ? Texts.openSettings : Texts.turnOn) { Task { await bell.turnOn() } }.buttonStyle(Pill(strong: true))
+		if let later { Button(Texts.notNow, action: later).buttonStyle(Pill()) }
 	}
 }

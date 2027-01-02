@@ -178,6 +178,6 @@ struct Faces: View {
 struct Starts: View {
 	let take: (String) -> Void
 	var body: some View {
-		VStack(alignment: .leading, spacing: 9) { ForEach(Texts.starts, id: \.self) { s in Button { take(s) } label: { Text(s).font(.of(16)).foregroundStyle(Color.ink).padding(.horizontal, 18).frame(height: 42).background(Color.soft, in: Capsule()) }.buttonStyle(Press()) } }
+		VStack(alignment: .leading, spacing: 9) { ForEach(Texts.starts, id: \.self) { s in Button { take(s) } label: { Text(s).font(.of(16)).foregroundStyle(Color.ink).multilineTextAlignment(.leading).padding(.horizontal, 18).padding(.vertical, 8).frame(minHeight: 44).background(Color.soft, in: RoundedRectangle(cornerRadius: 22)) }.buttonStyle(Press()) } }
 	}
 }
