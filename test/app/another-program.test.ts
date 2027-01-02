@@ -13,7 +13,7 @@ test("the chief, while its line runs: the line ends as it began, and the other o
 	await a.ask("answer", { card: (await cardOf(p, id)).card!, yes: true }); await until(() => c.all("heard").length === 4);
 	assert.ok((await a.ask("connect", { bot: "oohki", ...CODEX })).ok); assert.equal(p.turns.get(id)!.state, "working"); go(chief!); assert.equal((await ended(p, id)).reply, "Both are at it."); assert.equal(x.all("threads").length, 0, "it was not begun again");
 	assert.equal((await ended(p, await say(a, "Who is at what?"))).reply, "I heard: Who is at what?"); const role = x.all("threads")[0].developerInstructions;
-	for (const known of [/I like tea\./, /Goal 1, "Games"/, /There is a page/, /Builder on "Page"/, /Writer on "Words"/, /You: Both are at it\./]) assert.match(role, known);
+	for (const known of [/I like tea\./, /Goal g1, "Games"/, /There is a page/, /Builder on "Page"/, /Writer on "Words"/, /You: Both are at it\./]) assert.match(role, known);
 	go(page!); go(words!); const told = await until(() => x.all("heard").find((h) => /What the others say below/.test(h.line))); assert.match(told.line, /The page is there\.[^]*The words are there\./); await a.oohki.bots.quiet();
 	assert.deepEqual(tasks(a), [["Page", "done", "The page is there."], ["Words", "done", "The words are there."]]); assert.deepEqual([a.oohki.bots.team!.goal(1)!.state, x.all("heard").length], ["open", 2], "told once"); await a.close();
 	// And after a restart.

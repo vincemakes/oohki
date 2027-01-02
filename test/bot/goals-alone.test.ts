@@ -7,7 +7,7 @@ import { HOUR, until, type Call } from "./scripted.ts";
 import { begin, crew, give, plan, WAIT, type Crew } from "./team.ts";
 
 const ALONE = begin({ team: undefined }), news = (c: Crew): (string | undefined)[] => c.bots.turns("chief").map((t) => t.news?.replace(/\d+$/, "n"));
-const end = (...met: boolean[]): Call => ({ tool: "end_goal", input: { goal: 1, checks: met.map((m) => ({ met: m, how: "Looked." })) } });
+const end = (...met: boolean[]): Call => ({ tool: "end_goal", input: { goal: "g1", checks: met.map((m) => ({ met: m, how: "Looked." })) } });
 /** Something is done for it: in its folder. */
 const piece = (c: Crew, n: number): Call => ({ tool: "write_file", input: { path: path.join(c.bots.team!.folder(1), `${n}.txt`), content: "x" } });
 const starts = async (c: Crew, call = ALONE): Promise<void> => { c.bots.say("chief", plan([call])); await c.yes(); await c.bots.quiet(); };
@@ -15,7 +15,7 @@ const starts = async (c: Crew, call = ALONE): Promise<void> => { c.bots.say("chi
 test("it is begun with nobody named, goes on piece by piece, and ends when it is reached", async () => {
 	const says: string[] = []; let n = 0; const c: Crew = crew({ next: (line, step) => { if (!step) { says.push(line); n++; } return step ? "One more is there." : n < 4 ? piece(c, n) : end(true, true); } }); await starts(c);
 	assert.deepEqual(news(c), [undefined, "goal 1 alone n", "goal 1 alone n", "goal 1 alone n", "goal 1 alone n"]); assert.equal(c.goal().state, "done"); assert.deepEqual(c.goal().team, []);
-	assert.match(c.bots.turns("chief")[0]!.steps[0]!.result!, /^They said yes\. Goal 1 is begun, and you work on it alone\. .*It may take 24 tasks\.\nGo on by yourself\. Do the next piece of it/s); assert.match(says[2]!, /Tasks used: 2 of 24\.\nGo on by yourself\. Do the next piece/); assert.doesNotMatch(says[2]!, /The person is away|there is time left/); await c.bots.close();
+	assert.match(c.bots.turns("chief")[0]!.steps[0]!.result!, /^They said yes\. Goal g1 is begun, and you work on it alone\. .*It may take 24 tasks\.\nGo on by yourself\. Do the next piece of it/s); assert.match(says[2]!, /Tasks used: 2 of 24\.\nGo on by yourself\. Do the next piece/); assert.doesNotMatch(says[2]!, /The person is away|there is time left/); await c.bots.close();
 });
 
 test("after an answer in which it did nothing it is the person's turn; what they say and it does for the goal has it go on, and nothing else does", async () => {

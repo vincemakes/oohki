@@ -33,7 +33,7 @@ test("small talk is nobody else's: only what is said to a Bot with a task or in 
 /** The Builder is about to answer, with nothing more to do, when the person says something. */
 const late = async (goal: boolean): Promise<Crew & { readonly open: () => void }> => {
 	const { shut, open } = gate(); let there = false; const c = crew({ slow: ({ line, step }) => { if (line.includes("The page is red.") && line.startsWith("(From Oohki") && step === 1) { there = true; return shut; } return undefined; } });
-	c.bots.say("chief", plan([...(goal ? [begin({ team: [{ name: "Builder" }] })] : []), give("Builder", plan([{ tool: "recall", input: { query: "x" } }], "The page is red."), goal ? { goal: 1 } : {})])); if (goal) await c.yes(); await until(() => there); return { ...c, open };
+	c.bots.say("chief", plan([...(goal ? [begin({ team: [{ name: "Builder" }] })] : []), give("Builder", plan([{ tool: "recall", input: { query: "x" } }], "The page is red."), goal ? { goal: "g1" } : {})])); if (goal) await c.yes(); await until(() => there); return { ...c, open };
 };
 
 test("a task is not done while its Bot has not dealt with what the person said since: then both are told in one report, the newer first", async () => {

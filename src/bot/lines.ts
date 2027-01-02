@@ -1,6 +1,7 @@
 // Everything a Bot has to do is a stored line. A line is written down before anything else happens, the lines of one Bot
 // are done in order, and a line is crossed off only when kiso's log shows that its run ended. This file is the paper;
 // who does the lines is in bots.ts.
+import { randomInt } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import type { Shown } from "./turns.ts";
 
@@ -163,6 +164,8 @@ export interface Check { readonly met: boolean; readonly how: string; readonly f
 /** What the person wants to be reached, and has agreed to be worked for without being asked at each turn. */
 export interface Goal {
 	readonly id: number;
+	/** What it is called among Bots, and its folder. */
+	readonly code: string;
 	readonly step: string;
 	/** The line it was agreed to in. */
 	readonly line: number;
@@ -243,8 +246,19 @@ const taskOf = (r: Row): Task => ({
 	id: r["id"] as number, step: r["step"] as string, goal: r["goal"] as number | null, root: r["root"] as number, by: r["by"] as string, line: r["line"] as number, bot: r["bot"] as string, title: r["title"] as string, task: r["task"] as string,
 	state: r["state"] as Task["state"], at: r["at"] as number, endedAt: r["ended_at"] as number | null, says: r["says"] as string | null, told: r["told"] === 1, instead: r["instead"] as number | null, asked: (r["step"] as string).startsWith(ASKED),
 });
+/** Of letters and digits, with both in it: no word, and no number that a task or a question has too. Without what looks alike. */
+export function newCode(): string {
+	for (;;) {
+		const code = Array.from({ length: 4 }, () => "23456789bcdfghjkmnpqrstvwxyz"[randomInt(28)]).join("");
+		if (/\d/.test(code) && /\D/.test(code)) return code;
+	}
+}
+/** The one of these that a Bot means. */
+export const goalCalled = (goals: readonly Goal[], name: unknown): Goal | undefined => { const code = String(name).trim().toLowerCase().replace(/^goal\s+/, ""); return goals.find((g) => g.code === code); };
+export const isNone = (name: unknown): boolean => /^none$/i.test(String(name).trim());
 const goalOf = (r: Row): Goal => ({
-	id: r["id"] as number, step: r["step"] as string, line: r["line"] as number, title: r["title"] as string, what: r["what"] as string, doneWhen: JSON.parse(r["done_when"] as string) as string[], team: JSON.parse(r["team"] as string) as string[],
+	// From before they had one: what was told of it, and its folder, is by its number.
+	code: r["code"] as string | null ?? String(r["id"]), id: r["id"] as number, step: r["step"] as string, line: r["line"] as number, title: r["title"] as string, what: r["what"] as string, doneWhen: JSON.parse(r["done_when"] as string) as string[], team: JSON.parse(r["team"] as string) as string[],
 	state: r["state"] as Goal["state"], at: r["at"] as number, endedAt: r["ended_at"] as number | null, most: r["most"] as number, until: r["until"] as number | null, paused: r["paused"] as number || null, instead: r["instead"] as number | null, sites: JSON.parse(r["sites"] as string) as string[], folders: JSON.parse(r["folders"] as string) as string[], checks: r["checks"] === null ? null : JSON.parse(r["checks"] as string) as Check[],
 });
 const scheduleOf = (r: Row): Schedule => ({
@@ -272,8 +286,11 @@ export class Lines {
 	readonly #teams: Teams | undefined;
 	/** Within a step that is written down as one. */
 	#inOne = false;
+	readonly #codes: (n: number) => string;
 
-	constructor(file: string, teams?: Teams) {
+	/** `codes`: what the next goal is called, the `n`th. */
+	constructor(file: string, teams?: Teams, codes: (n: number) => string = newCode) {
+		this.#codes = codes;
 		this.#db = new DatabaseSync(file);
 		this.#teams = teams;
 		// One process does the lines. The lock is the file's own, so it goes when the process does, however it ends.
@@ -292,7 +309,7 @@ export class Lines {
 				CREATE TABLE IF NOT EXISTS counter (name TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT;
 				CREATE TABLE IF NOT EXISTS goal (
 					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, line INTEGER NOT NULL, title TEXT NOT NULL, what TEXT NOT NULL, done_when TEXT NOT NULL, team TEXT NOT NULL,
-					state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL, ended_at INTEGER, most INTEGER NOT NULL, checks TEXT, until INTEGER, sites TEXT NOT NULL DEFAULT '[]', folders TEXT NOT NULL DEFAULT '[]', paused INTEGER NOT NULL DEFAULT 0, instead INTEGER) STRICT;
+					state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL, ended_at INTEGER, most INTEGER NOT NULL, checks TEXT, until INTEGER, sites TEXT NOT NULL DEFAULT '[]', folders TEXT NOT NULL DEFAULT '[]', paused INTEGER NOT NULL DEFAULT 0, instead INTEGER, code TEXT) STRICT;
 				CREATE TABLE IF NOT EXISTS task (
 					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, goal INTEGER REFERENCES goal (id), root INTEGER NOT NULL, by TEXT NOT NULL, line INTEGER NOT NULL, bot TEXT NOT NULL, title TEXT NOT NULL, task TEXT NOT NULL,
 					state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL, ended_at INTEGER, says TEXT, told INTEGER NOT NULL DEFAULT 0, instead INTEGER) STRICT;
@@ -305,8 +322,8 @@ export class Lines {
 					id INTEGER PRIMARY KEY AUTOINCREMENT, step TEXT NOT NULL UNIQUE, goal INTEGER NOT NULL REFERENCES goal (id), ask TEXT NOT NULL, note TEXT NOT NULL, choices TEXT NOT NULL,
 					state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL, answer TEXT, line INTEGER) STRICT;
 				COMMIT;`);
-			// From before anything but the person could say a line, before Bots worked together, before the team chat, before a goal could have a time, before a Bot read one while it was at another, before a task could take the place of another, before a goal had folders to read in, before there were several teams, before one could hand over to another, before a line could have pictures, before one could answer a question, before an answer could have pictures, before a goal could rest, before one could take the place of another, before a schedule could have a last day, before several facts could go at once, before a Bot could set itself a day, before it could be told when something changes, before that could be for a goal, and before who directs a Bot heard what they said to it.
-			for (const [table, columns] of [["line", [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"], ["read_in", "INTEGER"], ["handed", "TEXT"], ["pictures", "TEXT"], ["question", "TEXT"], ["shows", "TEXT"], ["told_in", "INTEGER"]]], ["schedule", [["chat", "INTEGER NOT NULL DEFAULT 0"], ["until", "TEXT"], ["own", "INTEGER NOT NULL DEFAULT 0"], ["watch", "TEXT"], ["every", "INTEGER"], ["saw", "TEXT"], ["fails", "INTEGER NOT NULL DEFAULT 0"], ["goal", "INTEGER"]]], ["goal", [["until", "INTEGER"], ["sites", "TEXT NOT NULL DEFAULT '[]'"], ["folders", "TEXT NOT NULL DEFAULT '[]'"], ["paused", "INTEGER NOT NULL DEFAULT 0"], ["instead", "INTEGER"]]], ["task", [["instead", "INTEGER"]]], ["post", [["team", "TEXT"]]], ["memory_change", [["also", "TEXT NOT NULL DEFAULT '[]'"]]]] as const) {
+			// From before anything but the person could say a line, before Bots worked together, before the team chat, before a goal could have a time, before a Bot read one while it was at another, before a task could take the place of another, before a goal had folders to read in, before there were several teams, before one could hand over to another, before a line could have pictures, before one could answer a question, before an answer could have pictures, before a goal could rest, before one could take the place of another, before a schedule could have a last day, before several facts could go at once, before a Bot could set itself a day, before it could be told when something changes, before that could be for a goal, before who directs a Bot heard what they said to it, and before a goal was called by more than its number.
+			for (const [table, columns] of [["line", [["news", "TEXT"], ["task", "INTEGER"], ["goal", "INTEGER"], ["root", "INTEGER"], ["post", "INTEGER"], ["heard", "INTEGER"], ["read_in", "INTEGER"], ["handed", "TEXT"], ["pictures", "TEXT"], ["question", "TEXT"], ["shows", "TEXT"], ["told_in", "INTEGER"]]], ["schedule", [["chat", "INTEGER NOT NULL DEFAULT 0"], ["until", "TEXT"], ["own", "INTEGER NOT NULL DEFAULT 0"], ["watch", "TEXT"], ["every", "INTEGER"], ["saw", "TEXT"], ["fails", "INTEGER NOT NULL DEFAULT 0"], ["goal", "INTEGER"]]], ["goal", [["until", "INTEGER"], ["sites", "TEXT NOT NULL DEFAULT '[]'"], ["folders", "TEXT NOT NULL DEFAULT '[]'"], ["paused", "INTEGER NOT NULL DEFAULT 0"], ["instead", "INTEGER"], ["code", "TEXT"]]], ["task", [["instead", "INTEGER"]]], ["post", [["team", "TEXT"]]], ["memory_change", [["also", "TEXT NOT NULL DEFAULT '[]'"]]]] as const) {
 				const has = new Set((this.#db.prepare(`PRAGMA table_info(${table})`).all() as Row[]).map((c) => c["name"]));
 				for (const [name, type] of columns) if (!has.has(name)) this.#db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
 			}
@@ -478,9 +495,12 @@ export class Lines {
 	linesOf(what: "task" | "goal", id: number): Line[] { return (this.#db.prepare(`SELECT * FROM line WHERE ${what} = ? ORDER BY id`).all(id) as Row[]).map(lineOf); }
 
 	/** `instead`: if that one is still open, it ends with this. */
-	beginGoal({ step, line, title, what, doneWhen, team, at, most, until, sites, folders, instead }: Omit<Goal, "id" | "state" | "endedAt" | "checks" | "paused">): Goal {
+	beginGoal({ step, line, title, what, doneWhen, team, at, most, until, sites, folders, instead }: Omit<Goal, "id" | "code" | "state" | "endedAt" | "checks" | "paused">): Goal {
 		return this.#whole(() => {
-			const { bot } = this.get(line)!, goal = goalOf(this.#db.prepare("INSERT INTO goal (step, line, title, what, done_when, team, at, most, until, sites, folders, instead) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *").get(step, line, title, what, JSON.stringify(doneWhen), JSON.stringify(team), at, most, until, JSON.stringify(sites), JSON.stringify(folders), instead) as Row);
+			const taken = this.goals().map((g) => g.code);
+			let code: string;
+			do code = this.#codes(taken.length + 1); while (taken.includes(code));
+			const { bot } = this.get(line)!, goal = goalOf(this.#db.prepare("INSERT INTO goal (code, step, line, title, what, done_when, team, at, most, until, sites, folders, instead) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *").get(code, step, line, title, what, JSON.stringify(doneWhen), JSON.stringify(team), at, most, until, JSON.stringify(sites), JSON.stringify(folders), instead) as Row);
 			if (instead !== null && this.goal(instead)!.state === "open") {
 				this.endGoal(instead, "replaced", null, at, bot);
 				this.#leaveTasks(instead, at);
@@ -495,7 +515,8 @@ export class Lines {
 	/** What is done in this line from now on is done for this goal. */
 	serve(line: number, goal: number): void { this.#db.prepare("UPDATE line SET goal = ? WHERE id = ?").run(goal, line); }
 	/** Those that this chief has begun, oldest first. */
-	goals(chief: string): Goal[] { return (this.#db.prepare("SELECT goal.* FROM goal JOIN line ON line.id = goal.line WHERE line.bot = ? ORDER BY goal.id").all(chief) as Row[]).map(goalOf); }
+	/** Of every team, when no chief is named. */
+	goals(chief?: string): Goal[] { return (chief === undefined ? this.#db.prepare("SELECT * FROM goal ORDER BY id").all() as Row[] : this.#db.prepare("SELECT goal.* FROM goal JOIN line ON line.id = goal.line WHERE line.bot = ? ORDER BY goal.id").all(chief) as Row[]).map(goalOf); }
 	goal(id: number): Goal | undefined { const r = this.#db.prepare("SELECT * FROM goal WHERE id = ?").get(id) as Row | undefined; return r && goalOf(r); }
 	join(goal: number, bot: string): void {
 		const { team } = this.goal(goal)!;

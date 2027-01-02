@@ -82,7 +82,7 @@ test("the model is the one that was chosen, also in a thread that was begun with
 });
 
 test("two of them work on one goal: both write in its folder, from the yes on, and in nothing else of each other's", async () => {
-	const b = on({ yes: () => true, team: { chief: "nest", does: () => "builds" } }), goal = path.join(b.home, "goals/1"), t = await b.say(todo({ ours: "begin_goal", input: { title: "Games", what: "A site.", done_when: ["There is a page"], team: [{ name: "Builder", does: "builds" }] } }, { write: path.join(goal, "a.txt"), content: "a" }, { ours: "give_task", input: { to: "Builder", title: "Page", task: todo({ says: "The page is there." }) } }, { says: "Given." }));
+	const b = on({ yes: () => true, team: { chief: "nest", does: () => "builds" } }), goal = path.join(b.home, "goals/g1"), t = await b.say(todo({ ours: "begin_goal", input: { title: "Games", what: "A site.", done_when: ["There is a page"], team: [{ name: "Builder", does: "builds" }] } }, { write: path.join(goal, "a.txt"), content: "a" }, { ours: "give_task", input: { to: "Builder", title: "Page", task: todo({ says: "The page is there." }) } }, { says: "Given." }));
 	assert.deepEqual(short(t.steps), ["begin_goal done", "write_file done", "give_task done"]); assert.deepEqual(b.asked.map((s) => s.tool), ["begin_goal"]); assert.equal(fs.readFileSync(path.join(goal, "a.txt"), "utf8"), "a"); assert.deepEqual(b.bots.turns("builder").map((x) => x.reply), ["The page is there."]);
 	const all = b.stand.calls().map((_, i) => files(b, i)); assert.deepEqual(all.map((f) => f.get(goal)), [undefined, "write", "write"]); assert.equal(all[1]!.get(b.bots.filesOf("nest")), undefined); assert.ok(seen(b)[1]!.includes(goal)); await b.close();
 });

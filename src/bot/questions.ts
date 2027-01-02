@@ -1,7 +1,7 @@
 // What a chief wants to know of the person and goes on without. It is written down once, with what is done until it is
 // answered, and closed once: by their answer, by the chief when they have said it in passing, or because nobody needs it any more.
 import { defineTool, type ToolResult } from "@vincemakes/kiso-core";
-import type { Goal, Lines, Question } from "./lines.ts";
+import { goalCalled, type Goal, type Lines, type Question } from "./lines.ts";
 import type { BotTool } from "./tools.ts";
 import { inStretch } from "./turns.ts";
 
@@ -11,7 +11,7 @@ const MOST_CHOICES = 3;
 /** Characters: of a question or of what is said beneath it, and of a choice or an answer. */
 const LONG = 240, BRIEF = 60;
 
-type Asked = { question?: string; meanwhile?: string; choices?: unknown[]; goal?: number; instead_of?: number };
+type Asked = { question?: string; meanwhile?: string; choices?: unknown[]; goal?: string; instead_of?: number };
 export interface AskOptions {
 	readonly lines: Lines;
 	readonly now: () => number;
@@ -45,15 +45,15 @@ export function questionTools({ lines, now, chief, goals }: AskOptions): BotTool
 			properties: {
 				question: string("One sentence in their language, clear to somebody who has not followed the work."), meanwhile: string("In a sentence: what you suggest, and what you all do until they answer."),
 				choices: { type: "array", items: { type: "string" }, maxItems: MOST_CHOICES, description: "Answers of a few words, when it is one of few. They can always answer in their own words." },
-				goal: number("The goal it is for, when you are not told of one just now."), instead_of: number("Number of an open question that this one takes the place of."),
+				goal: string("The goal it is for, when you are not told of one just now."), instead_of: number("Number of an open question that this one takes the place of."),
 			},
 		},
 		idempotent: true,
 		execute: async ({ question, meanwhile, choices, goal: named, instead_of: instead }, ctx) => {
 			const step = inStretch(ctx.sessionId!, ctx.executionId!), had = lines.questionAt(step), open = goals(), old = instead === undefined ? undefined : known(instead), some = Array.isArray(choices) ? choices.map((c) => one(c, BRIEF)).filter(Boolean) : [];
 			if (had) return put(had);
-			const id = named ?? old?.goal ?? lines.next(chief)?.from.goal ?? (open.length === 1 ? open[0]!.id : undefined), goal = open.find((g) => g.id === id), words = one(question, LONG), note = one(meanwhile, LONG);
-			if (!goal) return no(open.length ? `Say with goal which one it is for: ${open.map((g) => `goal ${g.id}, "${g.title}"`).join("; ")}.` : "No goal is open. Ask them in your answer.");
+			const at = old?.goal ?? lines.next(chief)?.from.goal ?? (open.length === 1 ? open[0]!.id : undefined), goal = named === undefined ? open.find((g) => g.id === at) : goalCalled(open, named), words = one(question, LONG), note = one(meanwhile, LONG);
+			if (!goal) return no(open.length ? `Say with goal which one it is for: ${open.map((g) => `goal ${g.code}, "${g.title}"`).join("; ")}.` : "No goal is open. Ask them in your answer.");
 			if (!words || !note) return no("It needs the question, and what you do until they answer.");
 			if (some.length > MOST_CHOICES) return no(`Give ${MOST_CHOICES} choices at most.`);
 			if (instead !== undefined && !old) return no(`There is no question ${instead}.`);

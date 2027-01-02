@@ -109,7 +109,7 @@ export class Oohki {
 	readonly #openers: Openers;
 	#settings: Settings;
 
-	constructor({ home, keys, reveal = process.platform === "darwin" ? (folder) => { spawn("/usr/bin/open", [folder], { stdio: "ignore" }); } : undefined, harnesses = [claudeCode(), codex()], runners = [claudeBot(), codexBot()], stage, github = {}, openers: open = openers, patience, way = wayIn, relay, ...rest }: { /** What hands notices to phones. */ readonly relay?: string | undefined; readonly home: string; readonly keys: Keys; /** The programs a Bot can hand work to. */ readonly harnesses?: readonly Harness[]; /** Those that a Bot can run on. */ readonly runners?: readonly Runner[]; readonly reveal?: ((folder: string) => void) | undefined; /** Where Bots try the pages they make. */ readonly stage?: Stage; /** For tests: another GitHub. */ readonly github?: Pick<UploadsOptions, "env" | "address">; /** How a file is opened for the person. */ readonly openers?: Openers; /** For tests: with a service. */ readonly patience?: ServicesOptions["patience"]; /** How a phone gets here. */ readonly way?: (port: number) => Promise<Way> } & Pick<BotsOptions, "now" | "pauseMs" | "person" | "hosts">) {
+	constructor({ home, keys, reveal = process.platform === "darwin" ? (folder) => { spawn("/usr/bin/open", [folder], { stdio: "ignore" }); } : undefined, harnesses = [claudeCode(), codex()], runners = [claudeBot(), codexBot()], stage, github = {}, openers: open = openers, patience, way = wayIn, relay, ...rest }: { /** What hands notices to phones. */ readonly relay?: string | undefined; readonly home: string; readonly keys: Keys; /** The programs a Bot can hand work to. */ readonly harnesses?: readonly Harness[]; /** Those that a Bot can run on. */ readonly runners?: readonly Runner[]; readonly reveal?: ((folder: string) => void) | undefined; /** Where Bots try the pages they make. */ readonly stage?: Stage; /** For tests: another GitHub. */ readonly github?: Pick<UploadsOptions, "env" | "address">; /** How a file is opened for the person. */ readonly openers?: Openers; /** For tests: with a service. */ readonly patience?: ServicesOptions["patience"]; /** How a phone gets here. */ readonly way?: (port: number) => Promise<Way> } & Pick<BotsOptions, "now" | "codes" | "pauseMs" | "person" | "hosts">) {
 		this.reveal = reveal;
 		this.#openers = open;
 		fs.mkdirSync(home, { recursive: true, mode: 0o700 });
@@ -717,7 +717,7 @@ export class Oohki {
 			const colours = this.#free(bot, plan.team.length), open = team.goals().filter((g) => g.state === "open"), instead = open.find((g) => g.id === plan.instead?.id), beside = open.filter((g) => g !== instead).map((g) => g.title);
 			return { plan: { ...(instead ? { instead: instead.title } : {}), ...(beside.length ? { beside } : {}), title: plan.title, what: plan.what, doneWhen: plan.doneWhen, most: mostFor(plan), hours: plan.hours, sites: plan.sites, folders: plan.folders.map((f) => this.bots.place(bot, f).shown), team: plan.team.map((b) => { const { name, does, bot } = b, own = shown(this.#would(card, b)); return { name, job: bot === undefined ? name : this.who(bot).job, does, colour: bot === undefined ? colours.shift()! : this.who(bot).colour, fresh: !bot, ...(own ? { model: own } : {}) }; }) } };
 		}
-		const g = tool === "end_goal" && state === "done" ? this.#team.goal(Number(input["goal"])) : undefined;
+		const g = tool === "end_goal" && state === "done" ? this.#team.goalCalled(input["goal"]) : undefined;
 		return g?.checks ? { ended: this.#end(g) } : {};
 	}
 
@@ -751,7 +751,7 @@ export class Oohki {
 		// By their names: the person has never seen the numbers.
 		if (tool === "stop_task" && Array.isArray(input["what"]) && input["what"].length && !input["what"].some((w) => /^\s*all\s*$/i.test(String(w)))) return { place: input["what"].map((w) => { const [, kind, id] = /^(task|work) (\d+)$/i.exec(String(w).trim()) ?? []; return (kind?.toLowerCase() === "task" ? this.#team.task(Number(id))?.title : this.works.get(Number(id))?.title) ?? String(w); }).join(", ") };
 		if (tool === "hire_bot") return { place: String(input["name"] ?? ""), ...(input["team"] ? { leads: String(input["team"]) } : {}) };
-		if (tool === "end_goal") return { place: this.#team.goal(Number(input["goal"]))?.title ?? "" };
+		if (tool === "end_goal") return { place: this.#team.goalCalled(input["goal"])?.title ?? "" };
 		// What a program does beside files and commands.
 		const about = OF_PROGRAMS[tool];
 		if (about) return { place: String(input[about] ?? "") };

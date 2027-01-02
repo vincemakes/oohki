@@ -27,6 +27,6 @@ test("what the chief takes from their words is seen beneath them, and can be tak
 });
 
 test("where a goal was ended stands what they never answered, and it is asked no more", async () => {
-	const { a, page } = await begun({ "End it.": [{ tool: "end_goal", input: { goal: 1, checks: [{ met: true, how: "Seen." }] } }] }), { id } = await a.ask("say", { text: "End it." }), t = await ended(page, id);
+	const { a, page } = await begun({ "End it.": [{ tool: "end_goal", input: { goal: "g1", checks: [{ met: true, how: "Seen." }] } }] }), { id } = await a.ask("say", { text: "End it." }), t = await ended(page, id);
 	assert.deepEqual(t.steps[0]!.ended!.unanswered, [{ ask: WHERE.question, note: WHERE.meanwhile }]); await until(() => goals(page)[0]!.state === "done"); assert.deepEqual(goals(page)[0]!.questions, []); page.close(); await a.close();
 });

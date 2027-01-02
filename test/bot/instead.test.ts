@@ -43,7 +43,7 @@ test("in the team chat, and in a task that the chief gave", async () => {
 });
 
 test("an answer to a question is no word instead of a yes: the card stays", async () => {
-	const { look } = aFolder(), c = crew(); c.bots.say("chief", plan([begin(), { tool: "ask_person", input: { goal: 1, question: "Where?", meanwhile: "Here." } }, look])); await c.yes(); const card = await until(() => c.bots.turns("chief")[0]!.steps[2]?.card);
+	const { look } = aFolder(), c = crew(); c.bots.say("chief", plan([begin(), { tool: "ask_person", input: { goal: "g1", question: "Where?", meanwhile: "Here." } }, look])); await c.yes(); const card = await until(() => c.bots.turns("chief")[0]!.steps[2]?.card);
 	assert.ok(c.bots.reply(1, "There.")); await new Promise((r) => setTimeout(r, 50)); assert.equal(c.bots.turns("chief")[0]!.steps[2]!.card, card); await c.bots.close(20);
 });
 

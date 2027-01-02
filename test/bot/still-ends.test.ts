@@ -16,7 +16,7 @@ test("why one stands still is said in words, whatever number its service has for
 	] as [Record<string, unknown>, string, string?][]) assert.equal(await why(how, trouble ? { trouble: (bot) => bot === "builder" ? { code: trouble, message: "sk-secret" } : undefined } : {}), words);
 });
 
-const END = (...met: boolean[]): Call => ({ tool: "end_goal", input: { goal: 1, checks: met.map((m) => ({ met: m, how: "Looked at it." })) } });
+const END = (...met: boolean[]): Call => ({ tool: "end_goal", input: { goal: "g1", checks: met.map((m) => ({ met: m, how: "Looked at it." })) } });
 const last = (c: Crew): string => c.bots.turns("chief").at(-1)!.steps.at(-1)!.result!;
 
 test("all is there but what one could not do: the chief ends the goal, and that task ends with it as not finished", async () => {
