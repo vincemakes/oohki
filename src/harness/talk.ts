@@ -49,6 +49,8 @@ const HANDS = new Set(["read_file", "write_file", "edit_file", "run", "read_page
 const STEPS = [...HANDS, "search_web", "helper", "reach", "use_tool"];
 
 const NOT_DONE = "Oohki went down before this was done. Look at what is there before you do it again.";
+/** Said to it when it goes on without a word to them. */
+export const OWED = "They still wait for a word from you. Say it now, and go on with the work in that same message.";
 const ASIDE = "It goes on. What comes next is another step.";
 export const SAID_NO = "The person said no.";
 /** Milliseconds. It asks as soon as it has said what it will do. */
@@ -116,6 +118,8 @@ export abstract class Talk implements Adapter, Program {
 	/** Says something to it while it is at work, and calls that back. */
 	protected abstract pass(id: string, said: Said): void;
 	protected abstract callBack(id: string): void;
+	/** It is at something that takes long, and they wait for a word from it. */
+	abstract aside(): void;
 	/** Tells it to put things down. */
 	protected abstract hush(to: Guarded): void;
 	/** Its commands may read what is open now. */
@@ -180,6 +184,8 @@ export abstract class Talk implements Adapter, Program {
 		const to = this.#over ? undefined : this.to, id = to ? this.#say(line, pictures) : "";
 		return { isRead: () => !!to && !this.words.has(id), waits: () => this.words.has(id), takeBack: () => this.#takeBack(id) };
 	}
+	/** Told it by Oohki, and read like a word of theirs. */
+	protected besides(what: string): void { this.#say(`(From Oohki, not from the person.) ${what}`); }
 	#say(line: string, pictures: readonly ImageContentBlock[] = []): string {
 		const id = randomUUID(), said = { line, pictures };
 		this.words.set(id, said);
@@ -324,7 +330,7 @@ export abstract class Talk implements Adapter, Program {
 		if (!c) return;
 		// Its command was ended for all that runs: that comes with the result, and it cannot know it from the result.
 		const lost = c.step === "run" ? this.to?.lost() : undefined;
-		if (lost) this.#say(`(From Oohki, not from the person.) ${lost}`);
+		if (lost) this.besides(lost);
 		c.done = { content: `${ends(says, KEPT)}${lost ? `\n${lost}` : ""}`, isError };
 		c.wish = undefined;
 	}
