@@ -191,7 +191,7 @@ private struct Busy: View {
 	var body: some View {
 		HStack(spacing: 10) {
 			Dots(colour: bot.colour)
-			Text(turn.doing ?? Texts.working).font(.of(15)).foregroundStyle(Color.mute).lineLimit(1)
+			Text(turn.doing ?? Texts.working).font(.of(15)).foregroundStyle(Color.mute).lineLimit(3)
 			Spacer(minLength: 4)
 			Do { () throws(LinkError) in struct Stop: Encodable { var bot: String; var line: Int }; try await link.ask("stop", Stop(bot: bot.id, line: turn.id)) } label: { Label(Texts.stop, systemImage: "stop.fill").font(.of(13, weight: .semibold)).labelStyle(.titleAndIcon).imageScale(.small).foregroundStyle(Color.ink).padding(.horizontal, 12).frame(height: 30).lifted() }.buttonStyle(Press())
 		}.padding(.leading, 4).padding(.vertical, 4)

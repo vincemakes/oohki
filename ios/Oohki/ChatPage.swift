@@ -22,7 +22,7 @@ struct ChatPage: View {
 		ScrollView {
 			LazyVStack(alignment: .leading, spacing: 0) {
 				Text(Texts.chat).font(.of(34, weight: .bold)).tracking(-1).accessibilityAddTraits(.isHeader).padding(.top, 14).padding(.bottom, 10)
-				if link.state == .lost { Away().padding(.vertical, 8) } else if !later { NotCalled { withAnimation(.snappy) { later = true } }.padding(.vertical, 8).padding(.trailing, 10) }
+				if link.state == .lost { Away().padding(.vertical, 8).padding(.trailing, 10) } else if !later { NotCalled { withAnimation(.snappy) { later = true } }.padding(.vertical, 8).padding(.trailing, 10) }
 				if let oohki = known.bots.first {
 					let own = known.members(of: oohki.id).dropFirst()
 					HStack(spacing: 2) {
@@ -132,11 +132,20 @@ private struct BotRow: View {
 		Row(at: team == nil && !late ? bot.turns.last?.at : nil) {
 			Avatar(colour: bot.colour, state: mood.face, size: big ? 46 : 38)
 		} title: {
-			Text(bot.name).font(.of(17, weight: .semibold)).layoutPriority(1)
-			if let team { if !team.name.isEmpty { Text(team.name).font(.of(15)).foregroundStyle(Color.mute) }; if folds { Color.clear.frame(width: 14, height: 14).anchorPreference(key: Behind.self, value: .bounds) { $0 } } }
-			else if bot.id != bot.team, let what = [bot.job, bot.does].first(where: { !$0.isEmpty && $0 != bot.name && $0.count <= 28 }) { Text(what).font(.of(15)).foregroundStyle(Color.mute) }
+			let what = team?.name ?? (bot.id == bot.team ? nil : [bot.job, bot.does].first { !$0.isEmpty && $0 != bot.name && $0.count <= 28 }) ?? ""
+			// Beside a long name there is room for a letter or two of it. Then it is left out.
+			ViewThatFits(in: .horizontal) { if !what.isEmpty { named(what) }; named() }.layoutPriority(1)
 		} news: { waits.map { "\($0.name): \(known.news($0))" } ?? known.news(bot) } asks: { !known.questions(for: bot).isEmpty } end: {
-			if let who = waits ?? (mood == .needsYou ? bot : nil) { NeedsYou(colour: who.colour) } else if let who = mood == .working ? bot : works { Breath(colour: who.colour) } else if late { Image(systemName: "clock").font(.of(13)).foregroundStyle(Color.mute).accessibilityLabel(Texts.late) } else if fresh { Circle().fill(bot.colour.body()).frame(width: 7, height: 7) }
+			if let who = waits ?? (mood == .needsYou ? bot : nil) { NeedsYou(colour: who.colour) } else if let who = mood == .working ? bot : works { Breath(colour: who.colour) } else if late { Image(systemName: "clock").font(.of(13)).foregroundStyle(Color.mute).accessibilityLabel(Texts.late) } else if fresh { Circle().fill(bot.colour.body()).frame(width: 7, height: 7).accessibilityElement().accessibilityLabel(Texts.fresh) }
+		}
+	}
+}
+private extension BotRow {
+	func named(_ what: String? = nil) -> some View {
+		HStack(spacing: 7) {
+			Text(bot.name).font(.of(17, weight: .semibold)).layoutPriority(1)
+			if let what { Text(what).font(.of(15)).foregroundStyle(Color.mute).frame(idealWidth: 44) }
+			if folds { Color.clear.frame(width: 14, height: 14).anchorPreference(key: Behind.self, value: .bounds) { $0 } }
 		}
 	}
 }

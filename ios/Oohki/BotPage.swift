@@ -111,7 +111,7 @@ struct BotPage: View {
 		VStack(alignment: .leading, spacing: 12) {
 			VStack(spacing: 4) {
 				Avatar(colour: bot.colour, state: link.known.mood(bot, open: link.state != .lost).face, size: 112).padding(.bottom, 10)
-				Text(bot.name).font(.of(28, weight: .bold)).tracking(-0.6).accessibilityAddTraits(.isHeader)
+				Text(bot.name).font(.of(28, weight: .bold)).tracking(-0.6).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
 				Text(under(bot)).font(.of(16)).foregroundStyle(Color.mute).multilineTextAlignment(.center)
 			}.frame(maxWidth: .infinity).padding(.bottom, 14)
 			if link.state == .lost { Away() }

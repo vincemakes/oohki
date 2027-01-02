@@ -2,7 +2,7 @@
 import Foundation
 
 enum Texts {
-	static let chat = "Chat", you = "You", yes = "Yes", no = "No", working = "Working", needsYou = "Needs you", everyone = "Team chat", chief = "Chief", stop = "Stop", back = "Back", close = "Close", cancel = "Cancel", cancelled = "Cancelled", send = "Send", older = "Show earlier"
+	static let chat = "Chat", you = "You", yes = "Yes", no = "No", working = "Working", needsYou = "Needs you", everyone = "Team chat", chief = "Chief", stop = "Stop", back = "Back", close = "Close", cancel = "Cancel", cancelled = "Cancelled", send = "Send", older = "Show earlier", fresh = "New"
 	static let scan = "Scan the code on your Mac", scanMore = "In Oohki, open Settings, then Phone.", safe = "Only this phone and your Mac can read what is sent."
 	static let noCamera = "Oohki may not use the camera. Allow it in Settings, or scan the code with the Camera app.", openSettings = "Open Settings"
 	static let connect = "Connect", connecting = "Connecting\u{2026}", removed = "This phone was removed on your computer. Scan a new code to come back."
