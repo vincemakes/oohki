@@ -73,8 +73,8 @@ function Group({ mine, at, shown, seen, go, fold, hire, form, edit, drop }: Its 
 	);
 }
 
-/** Only who leads has a face here: with them one talks. Of the others one sees the colour. */
-const Face = ({ known, bot }: { readonly known: Known; readonly bot: PageBot }): ReactNode => <span className="av">{bot.team === bot.id ? <Figure mood={moodOf(known, bot)} size={bot.id === known.bots[0]!.id ? 34 : 30} /> : <i className="is" />}</span>;
+/** Who leads is large, for with them one talks. */
+const Face = ({ known, bot }: { readonly known: Known; readonly bot: PageBot }): ReactNode => <span className="av"><Figure mood={moodOf(known, bot)} size={bot.team === bot.id ? 34 : 18} /></span>;
 
 /** How it stands, at the end of a row. One thing at a time, and first what waits for the person. */
 const End = ({ asks, works, isNew, at }: { readonly asks?: Pick<PageBot, "colour"> | false | undefined; readonly works?: Pick<PageBot, "colour"> | false | undefined; readonly isNew: boolean; readonly at: number | undefined }): ReactNode =>
@@ -96,12 +96,12 @@ function Row({ known, bot, note, on, waits, works, fresh = false, seen, go, alwa
 	);
 }
 
-/** Where all of them talk. */
+/** Where all of them talk: the chief in front, and one of the others. */
 function Together({ mine, at, seen, go }: Omit<Its, "edit" | "drop">): ReactNode {
 	const { bots, chat, place } = mine, on = at === place;
 	return (
 		<div className="row"><button className={`bot one ${bots[0]!.colour} ${on ? "on" : ""}`} aria-current={on} title={lastSaid(mine)} onClick={() => go(place)}>
-			<span className="av"><Icon name="chat" /></span><span className="what"><b>{t.team.title}</b></span>
+			<span className="av faces">{bots.slice(0, 2).map((b, n) => <span key={b.id} className={b.colour}><oohki-avatar size={n ? 14 : 17} /></span>)}</span><span className="what"><b>{t.team.title}</b></span>
 			<End asks={asksIn(mine) && bots[0]} isNew={!seen(place, lastIn(chat))} at={chat.posts.at(-1)?.at} />
 		</button></div>
 	);
