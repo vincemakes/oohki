@@ -62,7 +62,7 @@ struct MadePage: View {
 				} else if !away { ProgressView().frame(maxWidth: .infinity).padding(.top, 120) }
 			}.padding(.horizontal, 20).padding(.bottom, 24)
 		}
-		.scrollIndicators(.hidden).background(Color.ground).toolbar(.hidden, for: .navigationBar)
+		.scrollIndicators(.hidden).background(Color.ground).toolbar(.hidden, for: .navigationBar).fronts(covered: open != nil)
 		.task(id: link.state == .open) { await link.look() }.refreshable { await link.look() }
 		.fullScreenCover(item: $open) { Opened(which: $0.which, title: $0.title) }
 	}
@@ -116,7 +116,7 @@ private struct Papers: View {
 				HStack(spacing: 8) { Text(Texts.papers(all.count)).font(.of(16, weight: .semibold)).fixedSize(); if !open { Text(all.prefix(3).map(\.title).joined(separator: ", ")).font(.of(14)).foregroundStyle(Color.mute).lineLimit(1) }; Spacer(minLength: 4); Image(systemName: "chevron.down").font(.of(12, weight: .semibold)).foregroundStyle(Color.mute).rotationEffect(.degrees(open ? 180 : 0)) }.frame(minHeight: 54).contentShape(Rectangle())
 			}.buttonStyle(Press()).accessibilityElement(children: .combine)
 			if open { ForEach(all) { t in Rectangle().fill(Color.line).frame(height: 1); MadeRow(thing: t) { show(t) } } }
-		}.foregroundStyle(Color.ink).padding(.horizontal, 18).background(Color.soft, in: RoundedRectangle(cornerRadius: 22))
+		}.foregroundStyle(Color.ink).padding(.horizontal, 18).background(Color.soft).clipShape(RoundedRectangle(cornerRadius: 22))
 	}
 }
 struct MadeRow: View {
@@ -125,13 +125,13 @@ struct MadeRow: View {
 	@Environment(Link.self) private var link
 	var body: some View {
 		let site = thing.kind == .site
-		Button(action: open) {
+		Opens(shade: .panel(18), does: open) {
 			HStack(spacing: 14) {
 				Image(systemName: site ? "desktopcomputer" : icon(of: thing.path, page: thing.kind == .page)).font(.of(17)).frame(width: 26)
 				VStack(alignment: .leading, spacing: 2) { Text(thing.title).font(.of(16)); Text(site ? Texts.onComputer : "\(thing.by.name) \u{00b7} \(When.brief(thing.at))").font(.of(13)).foregroundStyle(Color.mute) }.lineLimit(1)
 				Spacer(minLength: 0)
 			}.foregroundStyle(Color.ink).frame(minHeight: 58).contentShape(Rectangle())
-		}.buttonStyle(Press()).disabled(site || link.state != .open).accessibilityElement(children: .combine)
+		}.disabled(site || link.state != .open).accessibilityElement(children: .combine)
 	}
 }
 /// What kind of thing it is, by its name.
@@ -159,11 +159,11 @@ struct NamedFiles: View {
 		let some = all
 		if !some.isEmpty {
 			VStack(alignment: .leading, spacing: 8) { ForEach(some.prefix(6), id: \.which) { n in
-				Button { open = n } label: {
+				Opens(shade: .card(40)) { open = n } words: {
 					HStack(spacing: 10) { Image(systemName: icon(of: n.path, page: n.how == "window")).font(.of(15)); Text((n.path as NSString).lastPathComponent).font(.of(15, weight: .medium)).lineLimit(1).truncationMode(.middle); Image(systemName: "chevron.right").font(.of(11, weight: .semibold)).foregroundStyle(Color.mute) }
 						.foregroundStyle(Color.ink).padding(.horizontal, 16).frame(minHeight: 44).lifted().contentShape(Capsule())
-				}.buttonStyle(Press()).disabled(link.state != .open).accessibilityElement(children: .combine)
-			} }.fullScreenCover(item: $open) { Opened(which: $0.which, title: ($0.path as NSString).lastPathComponent) }
+				}.disabled(link.state != .open).accessibilityElement(children: .combine)
+			} }.fronts(covered: open != nil).fullScreenCover(item: $open) { Opened(which: $0.which, title: ($0.path as NSString).lastPathComponent) }
 		}
 	}
 }

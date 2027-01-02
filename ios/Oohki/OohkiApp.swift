@@ -21,7 +21,7 @@ private struct Root: View {
 				NavigationStack(path: $path) {
 					Home { path.append($0) } goal: { path.append($0) }
 						.background { ByTheEdge() }
-						.navigationDestination(for: Place.self) { to in TalkPage(place: to) { path.append($0) } }
+						.navigationDestination(for: Place.self) { to in TalkPage(place: to) { path.append($0) } about: { path.append($0) } }
 						.navigationDestination(for: BotID.self) { BotPage(id: $0.id) }
 						.navigationDestination(for: GoalID.self) { id in GoalPage(id: id.id) { path.append($0) } }
 				}.hearsLate()

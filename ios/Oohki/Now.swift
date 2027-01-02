@@ -17,7 +17,7 @@ struct Home: View {
 	@State private var own: Question?
 
 	var body: some View {
-		Group { switch tab { case .chat: ChatPage(go: go); case .now: NowPage(own: $own, go: go, goal: goal) { open = true }; case .made: MadePage() } }
+		Group { switch tab { case .chat: ChatPage(go: go); case .now: NowPage(own: $own, go: go, goal: goal) { open = true }.fronts(covered: open); case .made: MadePage() } }
 			.answering($own) { bar }
 			.sheet(isPresented: $open) { ForYou { open = false; go($0) } }
 			.onChange(of: Bell.shared.tapped) { _, notice in if notice != nil { open = false } }
@@ -89,7 +89,7 @@ private struct ForYou: View {
 		.background(Color.ground).scrollDismissesKeyboard(.interactively).scrollBounceBehavior(.basedOnSize)
 		.answering($own) { if let chief = link.known.bots.first { Composer(place: Place.bot(chief.id), name: Texts.message(chief.name)) { link.say($0, $1.pictures, $1.files, to: .bot(chief.id), card: $1.card); go(.bot(chief.id)) } } }
 		.onChange(of: n, initial: true) { if n > 0 { had = true } }
-		.presentationDetents(had ? [.large] : [.medium, .large]).presentationDragIndicator(.hidden).presentationCornerRadius(32).hearsLate()
+		.presentationDetents(had ? [.large] : [.medium, .large]).presentationDragIndicator(.hidden).presentationCornerRadius(32).fronts().hearsLate()
 	}
 	private func group(_ name: String, _ more: String) -> some View { VStack(alignment: .leading, spacing: 3) { Text(name).font(.of(17, weight: .semibold)).accessibilityAddTraits(.isHeader); Text(more).font(.of(14)).foregroundStyle(Color.mute) } }
 }
@@ -102,9 +102,9 @@ struct WantView: View {
 	@Environment(Link.self) private var link
 	var body: some View {
 		VStack(alignment: .leading, spacing: 6) {
-			Button { go(.bot(want.bot.id)) } label: {
-				HStack(spacing: 10) { Avatar(colour: want.bot.colour, state: .ask, size: 32); Text(want.bot.name).font(.of(16, weight: .semibold)); Spacer(minLength: 4); Image(systemName: "chevron.right").font(.of(12, weight: .semibold)).foregroundStyle(Color.mute) }.foregroundStyle(Color.ink).padding(.horizontal, 4).frame(minHeight: 36).contentShape(Rectangle())
-			}.buttonStyle(Press())
+			Opens(shade: .row(6, 10)) { go(.bot(want.bot.id)) } words: {
+				HStack(spacing: 10) { Avatar(colour: want.bot.colour, state: .ask, size: 32); Text(want.bot.name).font(.of(16, weight: .semibold)); Spacer(minLength: 4); Image(systemName: "chevron.right").font(.of(12, weight: .semibold)).foregroundStyle(Color.mute) }.foregroundStyle(Color.ink).padding(.horizontal, 4).frame(minHeight: 44).contentShape(Rectangle())
+			}
 			switch want {
 			case .card(let bot, let step): CardView(bot: bot, step: step)
 			case .work(let bot, let work, let ask): AskView(bot: bot, work: work, ask: ask)
@@ -144,11 +144,11 @@ private struct NowPage: View {
 				if !asked.isEmpty { More(faces: [], title: Texts.questions(asked.count), under: asked.count == 1 || away ? asked[0].ask : Texts.goOn, open: all) }
 				if !known.goals.isEmpty {
 					title(Texts.goals)
-					ForEach(known.goals) { g in Button { goal(GoalID(id: g.id)) } label: { GoalCard(goal: g) }.buttonStyle(Press()) }
+					ForEach(known.goals) { g in Opens(shade: .card(20)) { goal(GoalID(id: g.id)) } words: { GoalCard(goal: g) } }
 				}
 				if !others.isEmpty {
 					title(known.goals.isEmpty ? Texts.rightNow : Texts.alsoAtWork)
-					ForEach(others) { b in Button { go(.bot(b.id)) } label: { AtWork(doing: Doing(bot: b.id, name: b.name, colour: b.colour, what: known.news(b))) }.buttonStyle(Press()) }
+					ForEach(others) { b in Opens { go(.bot(b.id)) } words: { AtWork(doing: Doing(bot: b.id, name: b.name, colour: b.colour, what: known.news(b))) } }
 				}
 				if wants.isEmpty, known.goals.isEmpty, others.isEmpty, !away {
 					VStack(spacing: 8) { Avatar(colour: .ink, state: .idle, size: 96).padding(.bottom, 14); Text(Texts.quiet).font(.of(20, weight: .semibold)); Text(Texts.quietMore).font(.of(16)).foregroundStyle(Color.mute).multilineTextAlignment(.center) }.frame(maxWidth: .infinity).padding(.horizontal, 24).padding(.top, 90)
@@ -165,13 +165,13 @@ private struct More: View {
 	let faces: [Colour], title: String, under: String
 	let open: () -> Void
 	var body: some View {
-		Button(action: open) {
+		Opens(shade: .card(24), does: open) {
 			HStack(spacing: 14) {
 				if !faces.isEmpty { HStack(spacing: -6) { ForEach(Array(faces.prefix(3).enumerated()), id: \.offset) { Avatar(colour: $1, state: .ask, size: 30) } } }
 				VStack(alignment: .leading, spacing: 2) { Text(title).font(.of(16, weight: .semibold)); Text(under).font(.of(14)).foregroundStyle(Color.mute) }.lineLimit(1)
 				Spacer(minLength: 4); Image(systemName: "chevron.right").font(.of(13, weight: .semibold)).foregroundStyle(Color.mute)
 			}.foregroundStyle(Color.ink).padding(.horizontal, 18).frame(minHeight: 66).background(Color.soft, in: RoundedRectangle(cornerRadius: 24)).contentShape(Rectangle())
-		}.buttonStyle(Press()).accessibilityElement(children: .combine)
+		}.accessibilityElement(children: .combine)
 	}
 }
 private struct AtWork: View {
@@ -215,7 +215,7 @@ struct GoalPage: View {
 	var body: some View {
 		let goal = link.known.goals.first { $0.id == id }
 		ScrollView { if let goal { parts(of: goal).padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 24) } }
-			.scrollIndicators(.hidden).background(Color.ground).toolbar(.hidden, for: .navigationBar)
+			.scrollIndicators(.hidden).background(Color.ground).toolbar(.hidden, for: .navigationBar).fronts(covered: opened != nil)
 			.head { HStack { RoundButton(icon: "chevron.left", name: Texts.back) { dismiss() }; Spacer() } }
 			.answering($own) { if let goal, let chief = link.known.bot(goal.chief) { foot(goal, chief) } }
 			.onChange(of: goal == nil) { _, gone in if gone { dismiss() } }
@@ -231,8 +231,8 @@ struct GoalPage: View {
 			if away { Away() }
 			if goal.isStill { VStack(alignment: .leading, spacing: 12) { Text(goal.next(asked: !asked.isEmpty)).font(.of(15)).foregroundStyle(Color.mute); Further(goal: goal, strong: asked.isEmpty && goal.comes == nil) } }
 			if !asked.isEmpty { title(Texts.questions(asked.count)); ForEach(asked) { q in Asked(question: q, words: { own = q }) { link.answer($0, q) } } }
-			if !doing.isEmpty { title(Texts.rightNow); ForEach(doing) { d in Button { go(.bot(d.bot)) } label: { AtWork(doing: d) }.buttonStyle(Press()) } }
-			if let some = made.map({ $0.made.isEmpty ? $0.papers : $0.made }), !some.isEmpty { title(Texts.made); VStack(spacing: 0) { ForEach(some.prefix(6)) { t in if t != some.first { Rectangle().fill(Color.line).frame(height: 1) }; MadeRow(thing: t) { opened = t } } }.padding(.horizontal, 18).background(Color.soft, in: RoundedRectangle(cornerRadius: 22)) }
+			if !doing.isEmpty { title(Texts.rightNow); ForEach(doing) { d in Opens { go(.bot(d.bot)) } words: { AtWork(doing: d) } } }
+			if let some = made.map({ $0.made.isEmpty ? $0.papers : $0.made }), !some.isEmpty { title(Texts.made); VStack(spacing: 0) { ForEach(some.prefix(6)) { t in if t != some.first { Rectangle().fill(Color.line).frame(height: 1) }; MadeRow(thing: t) { opened = t } } }.padding(.horizontal, 18).background(Color.soft).clipShape(RoundedRectangle(cornerRadius: 22)) }
 			if !goal.doneWhen.isEmpty { title(Texts.doneWhen); ForEach(goal.doneWhen, id: \.self) { Point(icon: "circle", text: $0) } }
 			if !over.isEmpty { title(Texts.doneSoFar); ForEach(over.suffix(12).reversed()) { Point(icon: $0.state == "done" ? "checkmark" : "minus", text: $0.title) } }
 		}.frame(maxWidth: .infinity, alignment: .leading)

@@ -37,7 +37,7 @@ struct ChatPage: View {
 			}
 			.padding(.leading, 20).padding(.trailing, 10).padding(.bottom, 40)
 		}
-		.scrollIndicators(.hidden).background(Color.ground).toolbar(.hidden, for: .navigationBar)
+		.scrollIndicators(.hidden).background(Color.ground).toolbar(.hidden, for: .navigationBar).fronts()
 		.sheet(item: $making) { what in Make(what: what) { making = nil; go(.bot($0)) } }
 		.alert(Texts.rename, isPresented: Binding { naming != nil } set: { if !$0 { naming = nil } }, presenting: naming) { team in
 			TextField(Texts.teamHint, text: $name)
@@ -78,7 +78,8 @@ struct ChatPage: View {
 	@ViewBuilder private func more(_ bot: Bot, @ViewBuilder _ ways: () -> some View) -> some View {
 		if link.state != .lost { Menu(content: ways) { AtEnd { Image(systemName: "ellipsis").font(.of(17, weight: .semibold)).foregroundStyle(Color.mute) } }.accessibilityLabel(Texts.more(bot.name)) }
 	}
-	private func row(_ to: Place, @ViewBuilder _ what: () -> some View) -> some View { NavigationLink(value: to, label: what).buttonStyle(Press()) }
+	/// Its shade goes on under what stands at its end.
+	private func row(_ to: Place, @ViewBuilder _ what: () -> some View) -> some View { let ends = link.state == .lost; return Opens(shade: .row(10, ends ? 10 : 46)) { go(to) } words: { what() }.padding(.trailing, ends ? 10 : 0) }
 	private func isFresh(_ bot: Bot) -> Bool { let last = bot.turns.last { $0.state == "done" && !$0.reply.isEmpty }?.id ?? 0; return last > (Seen.all(seen)[bot.id] ?? .max) }
 }
 /// What stands at the end of a row and is pressed for itself.

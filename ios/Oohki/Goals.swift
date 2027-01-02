@@ -24,7 +24,7 @@ private struct GoalLine: View {
 
 	var body: some View {
 		let halted = link.known.halted(goal.chief), needs = link.state != .lost && goal.needsYou(halted: halted), chief = link.known.bot(goal.chief)
-		Button { if some { open = true } else { go(.bot(goal.chief)) } } label: {
+		Opens(shade: .card(20)) { if some { open = true } else { go(.bot(goal.chief)) } } words: {
 			HStack(spacing: 10) {
 				VStack(alignment: .leading, spacing: 2) { Text(goal.title).font(.of(15, weight: .semibold)); Text(goal.standing(halted: halted)).font(.of(14)).foregroundStyle(Color.mute) }.lineLimit(1)
 				Spacer(minLength: 4)
@@ -32,7 +32,7 @@ private struct GoalLine: View {
 				if leads { Image(systemName: "chevron.right").font(.of(12, weight: .semibold)).foregroundStyle(Color.mute) }
 			}.foregroundStyle(Color.ink).padding(.horizontal, 16).frame(minHeight: 56).lifted(RoundedRectangle(cornerRadius: 20)).contentShape(Rectangle())
 		}
-		.buttonStyle(Press()).disabled(!leads).accessibilityElement(children: .combine)
+		.fronts(covered: open).disabled(!leads).accessibilityElement(children: .combine)
 		.sheet(isPresented: $open) { GoalSheet(goal: goal, asked: asked) { open = false; go($0) } }
 	}
 	/// In the team chat it also leads to who could not go on.
@@ -57,10 +57,10 @@ private struct GoalSheet: View {
 					RoundButton(icon: "xmark", name: Texts.close) { dismiss() }
 				}.padding(.bottom, 4)
 				ForEach(goal.waiting) { t in
-					Button { go(.bot(t.bot)) } label: {
+					Opens(shade: .card(20)) { go(.bot(t.bot)) } words: {
 						HStack(spacing: 10) { Avatar(colour: t.colour, state: .ask, size: 28); VStack(alignment: .leading, spacing: 2) { Text(t.name).font(.of(15, weight: .semibold)); Text(t.title).font(.of(14)).foregroundStyle(Color.mute) }.lineLimit(1); Spacer(minLength: 4); NeedsYou(colour: t.colour) }
 							.foregroundStyle(Color.ink).padding(14).outlined()
-					}.buttonStyle(Press())
+					}
 				}
 				ForEach(asked) { q in Asked(question: q, words: { own = q }) { link.answer($0, q) } }
 				if goal.isStill || !asked.isEmpty { Text(goal.isStill ? goal.next(asked: !asked.isEmpty) : Texts.goOn).font(.of(14)).foregroundStyle(Color.mute).padding(.horizontal, 4) }
@@ -71,7 +71,7 @@ private struct GoalSheet: View {
 		.answering($own)
 		// Done with all of it. Not while they still type.
 		.onChange(of: asked.isEmpty && !goal.isStill && goal.waiting.isEmpty && own == nil) { _, done in if done { dismiss() } }
-		.presentationDetents([tall < 400 ? .height(tall) : .medium, .large]).presentationDragIndicator(.hidden).presentationCornerRadius(32)
+		.presentationDetents([tall < 400 ? .height(tall) : .medium, .large]).presentationDragIndicator(.hidden).presentationCornerRadius(32).fronts()
 	}
 }
 
