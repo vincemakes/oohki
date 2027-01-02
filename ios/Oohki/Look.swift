@@ -73,6 +73,12 @@ private struct Felt<Look: View>: View {
 	}
 }
 
+/// Two rows that are tapped in a hurry would open two pages, one over the other. Until the first has come, nothing else opens.
+private enum OneAtATime {
+	static var since = Date.distantPast
+	static func may() -> Bool { let now = Date.now; if (0..<0.7).contains(now.timeIntervalSince(since)) { return false }; since = now; return true }
+}
+
 /// What opens something else. A quiet shade says which one was tapped: from the finger on, while the next page comes, and until one is back.
 struct Opens<Words: View>: View {
 	/// Where the shade lies: behind a row, and so much wider than it; from side to side of a panel, which cuts it at its corners; or over what has a ground and corners of its own.
@@ -83,8 +89,8 @@ struct Opens<Words: View>: View {
 	@State private var went = false
 	@Environment(\.front) private var front
 	var body: some View {
-		Button { went = true; does() } label: { words }.buttonStyle(Shaded(shade: shade, on: went))
-			.onChange(of: front) { if front { went = false } }
+		Button { if OneAtATime.may() { went = true; does() } } label: { words }.buttonStyle(Shaded(shade: shade, on: went))
+			.onChange(of: front) { if front, went { went = false; OneAtATime.since = .distantPast } }
 			// It led nowhere.
 			.task(id: went) { if went { try? await Task.sleep(for: .seconds(1)); if !Task.isCancelled, front { went = false } } }
 	}

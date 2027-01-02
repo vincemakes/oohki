@@ -36,6 +36,18 @@ import XCTest
 		let now = Picture.now; XCTAssertEqual(now.light(at), now.light(other), accuracy: 0.01, "the shade stays when the page is back")
 	}
 
+	/// A hurried finger opens one page: one step back leads to the list again.
+	func testTwoQuickTapsOpenOnePage() throws {
+		_ = try start([Computer.bot("oohki", "Oohki", colour: "ink"), Computer.bot("a", "Ada"), Computer.bot("b", "Ben")])
+		XCTAssert(row("Ben").waitForExistence(timeout: 10)); Thread.sleep(forTimeInterval: 0.5)
+		let ada = CGPoint(x: 150, y: row("Ada").frame.midY), ben = CGPoint(x: 150, y: row("Ben").frame.midY), back = app.buttons["Back"]
+		for (how, second) in [("one row", ada), ("two rows", ben)] {
+			Quick.tap([(at: ada, after: 0), (at: second, after: 0.2)])
+			XCTAssert(back.waitForExistence(timeout: 5), how); Thread.sleep(forTimeInterval: 1); back.tap()
+			XCTAssert(back.waitForNonExistence(timeout: 4), "\(how): another page was under the first")
+		}
+	}
+
 	/// They blink, each at a moment of its own.
 	func testAFigureAtRestIsAlive() throws {
 		_ = try start([Computer.bot("oohki", "Oohki", colour: "ink"), Computer.bot("a", "Ada"), Computer.bot("b", "Ben"), Computer.bot("c", "Cleo")])
